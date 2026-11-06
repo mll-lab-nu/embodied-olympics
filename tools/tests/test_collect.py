@@ -31,10 +31,15 @@ HOST = textwrap.dedent("""
     import json, os, signal, sys, time
     data, end_after = sys.argv[1], float(sys.argv[2])
     seen = []
+    def put(name, obj):                  # tmp + rename, as the real Host writes final.json (core/service.py): a
+        tmp = data + "/" + name + ".tmp"  # reader (the hook's grep, the test) never sees a truncated file
+        with open(tmp, "w") as f:
+            f.write(json.dumps(obj))
+        os.replace(tmp, data + "/" + name)
     def final(**kw):
         d = {"phase": "running", "graded_ready": False, "t0": {"epoch": T0, "source": "barrier"}}
         d.update(kw)
-        open(data + "/final.json", "w").write(json.dumps(d))
+        put("final.json", d)
     T0 = int(time.time())
     final()
     def usr1(*a):
@@ -51,7 +56,7 @@ HOST = textwrap.dedent("""
         if end_after >= 0 and time.time() - t > end_after and "USR2" not in seen:
             final(phase="over", graded_ready=True, reason="match_over")
             end_after = -1
-        open(data + "/signals.json", "w").write(json.dumps(seen))
+        put("signals.json", seen)
         time.sleep(0.1)
 """)
 

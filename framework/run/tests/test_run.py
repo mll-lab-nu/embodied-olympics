@@ -783,6 +783,291 @@ class CredentialFailures(Base):
         self.assertEqual([x["state"] for x in runs], ["refused", "refused", "judged"])
 
 
+class SeatAuthLost(Base):
+    """A seat whose account is lost mid-session (REH1106: a subscription's login replaced 2 h in, every later call
+    401): the monitor stops the match within monitor.SEAT_AUTH_LOST (5 in a row, or 120 s of them) at any time of the
+    session, as platform model_access_lost of that seat, and records seat_auth_lost for the driver. 429s never count."""
+
+    def setUp(self):
+        super().setUp()
+        self._poll = monitor.POLL_S
+        monitor.POLL_S = 0.01
+
+    def tearDown(self):
+        monitor.POLL_S = self._poll
+        super().tearDown()
+
+    def test_the_streak_is_the_current_one_at_any_time(self):
+        ok = [(dt, 200, None) for dt in range(0, 3600, 600)]
+        st = monitor.auth_streak(calls(*ok, *[(7200 + 15 * i, 401, None) for i in range(5)]))
+        self.assertEqual((st["count"], st["codes"], st["span_s"]), (5, ["platform/auth"], 60.0))
+        self.assertEqual(st["last_ok_t0"], 1000.0 + 3000)
+        found = monitor.seat_auth_breach({"model_access": {"B": {"auth_streak": st}}})
+        self.assertEqual((found["metric"], found["value"], found["where"], found["seat"]),
+                         ("seat_auth_lost", 5, "gateway.B", "B"))
+        four = monitor.auth_streak(calls(*ok, *[(7200 + 5 * i, 401, None) for i in range(4)]))
+        self.assertIsNone(monitor.seat_auth_breach({"model_access": {"B": {"auth_streak": four}}}))
+        # few calls but no success for 120 s: the time branch
+        slow = monitor.auth_streak(calls(*ok, (7200, 401, None), (7330, 403, None)))
+        self.assertEqual(monitor.seat_auth_breach({"model_access": {"B": {"auth_streak": slow}}})["value"], 2)
+        # one rejected call alone never stops a match, however long ago
+        one = monitor.auth_streak(calls(*ok, (7200, 401, None)))
+        self.assertIsNone(monitor.seat_auth_breach({"model_access": {"B": {"auth_streak": one}}}))
+        # 429 (and 5xx) neither count nor end a run of 401s: a rate limit is not lost access
+        mixed = monitor.auth_streak(calls((0, 200, None), (1, 401, None), (2, 429, None), (3, 401, None),
+                                          (4, 503, None), (5, 401, None), (6, 401, None), (7, 401, None)))
+        self.assertEqual(mixed["count"], 5)
+        self.assertIsNone(monitor.auth_streak(calls((0, 200, None), *[(i, 429, None) for i in range(1, 30)])))
+        # a call that reached the model ends the run: a success, the model's own 400
+        self.assertIsNone(monitor.auth_streak(calls(*[(i, 401, None) for i in range(4)], (5, 200, None))))
+        self.assertEqual(monitor.auth_streak(calls(*[(i, 401, None) for i in range(4)], (5, 400, None),
+                                                   (6, 401, None)))["count"], 1)
+
+    def test_the_monitor_reads_it_from_the_live_gateway_log(self):
+        from framework.backends.base import GatewayTail
+        b = calls(*[(dt, 200, None) for dt in range(0, 7000, 700)], *[(7100 + 14 * i, 401, None) for i in range(6)])
+        log = "".join(json.dumps(r) + "\n" for r in b)
+        tail = GatewayTail(["B"], lambda s, off: log[off:])
+        acc = tail.access()
+        self.assertNotIn("credential_failures", acc["B"])                    # the start-of-seat check does not see it
+        self.assertEqual(acc["B"]["auth_streak"]["count"], 6)
+        self.assertEqual(monitor.seat_auth_breach({"model_access": acc})["where"], "gateway.B")
+
+    def _access(self, n, span):
+        return {"B": {"lost_s": span, "gateway_s": span, "provider_s": 0.0, "unknown_s": 0.0,
+                      "auth_streak": {"count": n, "codes": ["platform/auth"], "first_t0": 9000.0,
+                                      "last_t0": 9000.0 + span, "span_s": span, "last_ok_t0": 8990.0}}}
+
+    def test_a_lost_account_ends_the_match_void_and_the_driver_sees_the_event(self):
+        tv, f = self.fixture()
+        be = FakeBackend(live={1: [{"model_access": self._access(2, 20.0)}, {"model_access": self._access(5, 60.0)}]})
+        logs = []
+        runs = runner.Runner(be, runs_dir=self.tmp / "runs", refused_wait_s=0, log=logs.append).run(f)
+        d = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        ev = [json.loads(x) for x in (d / "platform" / "events.jsonl").read_text().splitlines()]
+        lost = [e for e in ev if e["ev"] == "seat_auth_lost"]
+        self.assertEqual([(e["seat"], e["count"], e["codes"]) for e in lost], [("B", 5, ["platform/auth"])])
+        br = [e for e in ev if e["ev"] == "integrity_breach"]
+        self.assertEqual([(e["metric"], e["value"], e["where"]) for e in br], [("seat_auth_lost", 5, "gateway.B")])
+        v = canon.read_json(d / "verdict.json")
+        self.assertEqual((v["termination"], v["valid"]), ("integrity_abort", False))
+        self.assertTrue(any(x.get("code") == "model_access_lost" and x.get("seat") == "B" and
+                            x.get("class") == "platform" for x in v["faults"]), v["faults"])
+        self.assertIsNone(monitor.credential_stop(d))                         # not the start-of-seat stop
+        self.assertEqual(monitor.seat_auth_lost(d)["seat"], "B")
+        # the fixture is rerun (here no probe: the fake backend delivers no credential files)
+        self.assertEqual([r["outcome"]["valid"] for r in runs], [False, True])
+        self.assertTrue(any("lost its account mid-session" in x for x in logs), logs)
+
+    def test_rate_limits_never_stop_the_match(self):
+        tv, f = self.fixture()
+        acc = {"B": {"lost_s": 40.0, "gateway_s": 40.0, "provider_s": 0.0, "unknown_s": 0.0}}
+        be = FakeBackend(live={1: [{"model_access": acc}]})
+        runs = runner.Runner(be, runs_dir=self.tmp / "runs", refused_wait_s=0, log=lambda *a: None).run(f)
+        self.assertEqual(len(runs), 1)
+        self.assertTrue(runs[0]["outcome"]["valid"])
+
+
+class FakeVendor:
+    """A fake ChatGPT backend for the credential probe: GET /backend-api/wham/usage answers 200 to the token it
+    currently accepts, else 401 (JSON); `mode` html403 / 429 answers that instead. It never echoes a header."""
+
+    def __init__(self, accepted: str):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        vendor = self
+        self.accepted, self.mode, self.seen = accepted, None, []
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                vendor.seen.append((self.path, self.headers.get("chatgpt-account-id")))
+                if vendor.mode == "html403":
+                    code, ctype, body = 403, "text/html", b"<html>challenge</html>"
+                elif vendor.mode == "429":
+                    code, ctype, body = 429, "application/json", b'{"error":"rate limited"}'
+                elif self.path == "/backend-api/wham/usage" and \
+                        self.headers.get("Authorization") == f"Bearer {vendor.accepted}":
+                    code, ctype, body = 200, "application/json", b'{"plan_type":"pro"}'
+                else:
+                    code, ctype, body = 401, "application/json", b'{"detail":"token invalidated"}'
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+class ProbedFakeBackend(FakeBackend):
+    """The fake backend with credential files, as compose / apptainer get them (eo run --credential)."""
+
+    def __init__(self, credentials, **kw):
+        super().__init__(**kw)
+        self.credentials = list(credentials)
+        self.env_file = None
+
+
+class CredentialProbe(Base):
+    """Before every start (reruns too) each model seat's delivered credentials are probed once (framework/run/
+    credprobe.py, players/metering/cred_probe.py): a rejected one refuses the start (credentials stale, event
+    credentials_stale), a re-delivery to the same files is read by the next start."""
+
+    def setUp(self):
+        super().setUp()
+        from framework.run import credprobe
+        self.cp = credprobe
+        self._poll, self._mpoll = credprobe.WAIT_POLL_S, monitor.POLL_S
+        credprobe.WAIT_POLL_S, monitor.POLL_S = 0.05, 0.01
+        self.vendor = FakeVendor("token-1")
+        self._env = {k: os.environ.get(k) for k in ("THINK_CHATGPT_UPSTREAM", "EO_CREDENTIAL_PROBE")}
+        os.environ["THINK_CHATGPT_UPSTREAM"] = self.vendor.url
+        os.environ.pop("EO_CREDENTIAL_PROBE", None)
+        self.cred = self.tmp / "cred" / "B.env"
+        self.cred.parent.mkdir(parents=True)
+        self.deliver("token-1")
+
+    def tearDown(self):
+        self.cp.WAIT_POLL_S, monitor.POLL_S = self._poll, self._mpoll
+        self.vendor.close()
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        super().tearDown()
+
+    def deliver(self, token):
+        """The driver's delivery: the seat's env file written anew (umask 077; cat > FILE)."""
+        tmp = self.cred.with_suffix(".tmp")
+        tmp.write_text(f"CODEX_ACCESS_TOKEN='{token}'\nCODEX_ACCOUNT_ID='acct-test'\n")
+        os.replace(tmp, self.cred)
+
+    def creds(self):
+        return [{"seat": "B", "var": v, "file": str(self.cred), "from": v}
+                for v in ("CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID")]
+
+    def sub_fixture(self):
+        tv = self.view(TT)
+        seats = {"A": entries.resolve("oracle"), "B": entries.resolve("luna-sub")}
+        return tv, fx.make(tv, seats)
+
+    def test_targets_and_the_probe(self):
+        be = ProbedFakeBackend(self.creds())
+        ents = {"A": entries.resolve("oracle"), "B": entries.resolve("luna-sub")}
+        ts = self.cp.targets(be, ents)
+        self.assertEqual([(t["seat"], t["route"]) for t in ts], [("B", "chatgpt")])
+        self.assertEqual(ts[0]["secrets"], [(str(self.cred), "CODEX_ACCESS_TOKEN", "CODEX_ACCESS_TOKEN"),
+                                            (str(self.cred), "CODEX_ACCOUNT_ID", "CODEX_ACCOUNT_ID")])
+        self.assertEqual(self.cp.targets(FakeBackend(), ents), [])          # no credential files: nothing to probe
+        remote = ProbedFakeBackend([dict(c, file="remote:/x/B.env") for c in self.creds()])
+        self.assertEqual(self.cp.targets(remote, ents), [])                 # read on the site: not probed here
+        p = self.cp.probe(ts[0])
+        self.assertEqual((p["result"], p["status"]), ("ok", 200))
+        self.assertEqual(self.vendor.seen[-1], ("/backend-api/wham/usage", "acct-test"))
+        self.vendor.accepted = "token-2"                                    # the plan changed: the login replaced
+        p = self.cp.probe(ts[0])
+        self.assertEqual((p["result"], p["status"]), ("stale", 401))
+        row = self.cp.row(p)
+        self.assertFalse(row["ok"])
+        self.assertIn("credentials stale", row["offer"])
+        self.assertNotIn("token-1", json.dumps([p, row]))                   # names, files and statuses only
+        self.vendor.mode = "html403"                                         # a CDN page: no verdict
+        self.assertEqual(self.cp.probe(ts[0])["result"], "unknown")
+        self.vendor.mode = "429"                                             # a rate limit: no verdict
+        self.assertEqual(self.cp.probe(ts[0])["result"], "unknown")
+        self.vendor.mode = None
+        self.deliver("token-2")                                              # re-delivered: read anew
+        self.assertEqual(self.cp.probe(ts[0])["result"], "ok")
+
+    def test_a_stale_credential_refuses_the_start(self):
+        tv, f = self.sub_fixture()
+        self.vendor.accepted = "token-2"
+        be = ProbedFakeBackend(self.creds())
+        logs = []
+        runs = runner.Runner(be, runs_dir=self.tmp / "runs", refused_wait_s=0, max_refusals=5,
+                             log=logs.append).run(f)
+        self.assertEqual([r["state"] for r in runs], ["refused"])            # once: waiting does not refresh it
+        self.assertNotIn(("start", runs[0]["run_id"]), be.calls)
+        d = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        pre = canon.read_json(d / "preflight.json")
+        live = [r for r in pre["checks"] if r["name"] == "credentials.B.live"]
+        self.assertEqual([(r["ok"], r["category"], bool(r.get("waived"))) for r in live], [(False, "harness", False)])
+        ev = [json.loads(x) for x in (d / "platform" / "events.jsonl").read_text().splitlines()]
+        self.assertEqual([(e["ev"], e["seat"], e["status"], e["files"]) for e in ev],
+                         [("credentials_stale", "B", 401, [str(self.cred)])])
+        self.assertTrue(any("credentials stale" in x and "not retried" in x for x in logs), logs)
+        # off: no probe, the start goes ahead
+        runs = runner.Runner(ProbedFakeBackend(self.creds()), runs_dir=self.tmp / "runs-off", refused_wait_s=0,
+                             log=lambda *a: None, options={"credential_probe": "off"}).run(f)
+        self.assertEqual([r["outcome"]["valid"] for r in runs], [True])
+
+    def _lost_mid_match(self, f, **opts):
+        """Run 1 starts on token-1 (probe ok); 'the plan changes' once it runs (the vendor accepts only token-2) and
+        the monitor stops it on seat_auth_lost; the Runner reruns the fixture."""
+        acc = {"B": {"lost_s": 60.0, "gateway_s": 60.0, "provider_s": 0.0, "unknown_s": 0.0,
+                     "auth_streak": {"count": 5, "codes": ["platform/auth"], "first_t0": 1.0, "last_t0": 61.0,
+                                     "span_s": 60.0, "last_ok_t0": 0.5}}}
+        be = ProbedFakeBackend(self.creds(), live={1: [{"model_access": acc}]})
+        logs = []
+
+        def running(backend, h):
+            if backend.attempt == 1:
+                self.vendor.accepted = "token-2"
+        r = runner.Runner(be, runs_dir=self.tmp / "runs", refused_wait_s=0, log=logs.append, options=opts)
+        return r, be, logs, running
+
+    def test_the_rerun_waits_for_re_delivered_credentials(self):
+        """credential_wait_s: the Runner waits for the files to change, then probes again and starts."""
+        tv, f = self.sub_fixture()
+        r, be, logs, running = self._lost_mid_match(f, credential_wait_s=20)
+        import threading
+        fired = []
+
+        def redeliver_when_refused():
+            p = self.tmp / "runs" / f["fixture_id"] / "run-2" / "platform" / "credential_probe.json"
+            for _ in range(400):
+                if p.exists():
+                    self.deliver("token-2")
+                    fired.append(1)
+                    return
+                threading.Event().wait(0.05)
+        t = threading.Thread(target=redeliver_when_refused, daemon=True)
+        t.start()
+        runs = r.run(f, hooks={"running": running})
+        t.join(5)
+        self.assertEqual(fired, [1])
+        self.assertEqual([(x["state"], (x.get("outcome") or {}).get("valid")) for x in runs],
+                         [("judged", False), ("refused", False), ("judged", True)])
+        self.assertEqual(monitor.seat_auth_lost(self.tmp / "runs" / f["fixture_id"] / "run-1")["seat"], "B")
+        self.assertTrue(any("re-delivered: trying again" in x for x in logs), logs)
+
+    def test_a_relaunch_after_re_delivery_reads_the_new_files(self):
+        """No wait: the Runner stops at the stale probe (the rerun not counted); the driver re-delivers to the same
+        files and starts the fixture again (a new launch): the next Run probes the new credentials and plays."""
+        tv, f = self.sub_fixture()
+        r, be, logs, running = self._lost_mid_match(f)
+        runs = r.run(f, hooks={"running": running})
+        self.assertEqual([(x["state"], (x.get("outcome") or {}).get("valid")) for x in runs],
+                         [("judged", False), ("refused", False)])
+        self.assertEqual(runs[0]["outcome"]["rerun"], "scheduled")
+        self.deliver("token-2")
+        runs = runner.Runner(ProbedFakeBackend(self.creds()), runs_dir=self.tmp / "runs", refused_wait_s=0,
+                             log=lambda *a: None).run(f)
+        self.assertEqual([(x["run_id"].rsplit("/", 1)[-1], x["outcome"]["valid"]) for x in runs], [("run-3", True)])
+        probe = canon.read_json(self.tmp / "runs" / f["fixture_id"] / "run-3" / "platform" / "credential_probe.json")
+        self.assertEqual([(p["seat"], p["result"]) for p in probe["probes"]], [("B", "ok")])
+
+
 class SimBackend:
     """A backend on a simulated clock for the monitor alone: each live_metrics call is POLL seconds of match time;
     script(t) gives the reading at time t (an exception is raised: TransportFault, the link down)."""

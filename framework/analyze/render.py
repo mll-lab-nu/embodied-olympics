@@ -27,11 +27,14 @@ def _k(n) -> str:
 
 def _score_lines(x) -> list:
     sc = x.get("score")
+    fo = {"won": " by forfeit (the opponent did not play)", "forfeited": " by forfeit"}.get(x.get("forfeit") or "", "")
     if not sc:
-        return [f"- Result: {x['result']}. This match has no per-unit score record."]
+        return [f"- Result: {x['result']}{fo}. This match has no per-unit score record."]
     units = sc["units"]
     trail = " ".join(f"{u['for']}:{u['against']}" for u in units)
-    L = [f"- Final **{sc['for']}:{sc['against']}** ({x['result']}), {len(units)} scoring units.",
+    L = [f"- Final **{sc['for']}:{sc['against']}** ({x['result']}{fo}), {len(units)} scoring units"
+         + (f", counted for side {x['side']}" if x.get("side") not in (None, "") and x.get("side") != x.get("_seat")
+            else "") + ".",
          f"- Course: {trail}",
          f"- Largest lead {sc['max_lead']} ({_sc(sc['lead_at'])}), largest deficit {sc['max_deficit']} "
          f"({_sc(sc['deficit_at'])}), lead changes {sc['lead_changes']}.",
@@ -141,7 +144,7 @@ def _review_lines(x) -> list:
         def _tok(t):
             return "—" if not t else f"input {t['in'] / 1000:.0f}k (cached {t['cached'] / 1000:.0f}k), output {t['out']}"
         L.append(f"- Wakes {wk['count']} (review {wk.get('review', 0)}, full time {wk.get('full_time', 0)}"
-                 + (f", after an abnormal end of preparation {wk['prepare']}" if wk.get("prepare") else "") + "), "
+                 + (f", in the preparation {wk['prepare']}" if wk.get("prepare") else "") + "), "
                  f"reviews submitted after a wake {wk.get('review_sent', 0)}.")
         L += ["", "| # | reason | duration s | calls | tokens | ended | review submitted |", "|---|---|---|---|---|---|---|"]
         for w in per[:20]:
@@ -213,11 +216,26 @@ def _platform_lines(a) -> list:
                  + (f", errors after the match {m['after_match_end']}" if m.get("after_match_end") else "") + ".")
     for s, e in (p["harness_exits"] or {}).items():
         L.append(f"- {s}'s agent process exited {_s(e['vs_match_end_s'])} s relative to the match end (code {e['code']}).")
+    for s, x in (p.get("sessions") or {}).items():
+        if not (x.get("in_prepare") or x.get("provider_blocks")):
+            continue
+        at = [f"{t / 60:.1f} min" for t in x.get("block_t_s") or [] if t is not None]
+        L.append(f"- {s}'s agent sessions: {x['ended']} ended ({x['abnormal']} abnormally), {x['in_prepare']} in the "
+                 f"preparation ({x['before_start']} before its start), {x['woken']} woke the seat again"
+                 + (f"; the provider blocked {x['provider_blocks']} model replies (content / safety filter"
+                    + (f", at {', '.join(at)} after t0" if at else "") + ")" if x.get("provider_blocks") else "")
+                 + ".")
     for c in p.get("crash_artifacts") or []:
         L.append(f"- core dump (not collected): {c.get('seat') or 'World/platform'} {c.get('path')}, "
                  f"{_g((c.get('bytes') or 0) / 1e9)} GB, {c.get('kind')}.")
     L.append(f"- Match wall clock {_s(p['match_wall_s'])} s, of which {_s(p['paused_in_reviews_s'])} s paused in "
              f"review windows.")
+    v = p.get("video")
+    if v:
+        L.append("- Video: " + ("recorded (world/replay.mp4" + (", complete)" if v.get("complete") else ", NOT complete)")
+                                if v.get("video") == "recorded" else f"none ({v.get('reason') or '?'})")
+                 + (", render job available (platform/video.json)" if v.get("render_job") else
+                    "" if v.get("video") == "recorded" and v.get("complete") else ", no render job") + ".")
     return L
 
 
@@ -229,12 +247,18 @@ def markdown(a: dict) -> str:
         fs = "ranking " + ", ".join(str(r) for r in a["ranking"])
     sn = a.get("score_name") or {}            # the sport's name for the score (e.g. course progress) and what goes beside it
     beside = sn.get("beside") or {}
+    never = (a.get("outcome") or {}).get("kicked_off") is False and (a.get("outcome") or {}).get("forfeit")
     score = (f"{sn.get('label') or 'score'} " + " : ".join(f"{k} {v}" + (f" ({beside[k]})" if beside.get(k) else "")
                                                            for k, v in fs.items()) if isinstance(fs, dict) else fs)
+    if never:                                 # a no-show's 0:0 is no score
+        score = "no score (the match never kicked off)"
     L = [f"# Post-match analysis: {a['run_id']}", "",
          f"{a.get('task') or a.get('taskspec')} · seed {a.get('seed')} · {a.get('continuity') or '?'} · {who} · "
          f"{score} · {_valid_word(a['platform']['valid'])}"
-         + (f" · tag {a['label']}" if a.get("label") else ""), "", "## Findings", ""]
+         + (f" · tag {a['label']}" if a.get("label") else ""), ""]
+    if a.get("outcome_text"):            # a forfeit is never read as a played score (a no-show's 0:0 is not a draw)
+        L += [f"**Result: {a['outcome_text']}.**", ""]
+    L += ["## Findings", ""]
     L += [f"{i}. {f['text']}" for i, f in enumerate(a["findings"], 1)] or ["(not enough data)"]
     multi = len(seats) > 1
     sections = (("1. Score course", _score_lines), ("2. Program version timeline", _program_lines),
@@ -244,8 +268,9 @@ def markdown(a: dict) -> str:
         L += ["", f"## {title}"]
         for s, x in seats.items():
             if multi:
-                L += ["", f"### Seat {s} ({x['entry']})"]
-            L += [""] + fn(x)
+                L += ["", f"### Seat {s} ({x['entry']})" + (f", side {x['side']}" if x.get("side") not in (None, s)
+                                                              else "")]
+            L += [""] + fn({**x, "_seat": s})
     L += ["", "## 6. Platform and integrity", ""] + _platform_lines(a)
     ga = a.get("goal_attribution")
     gl = []

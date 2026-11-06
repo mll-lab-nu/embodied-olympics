@@ -123,7 +123,10 @@ that must reproduce bit for bit.
 
 **Seeds.** Public dev seeds are for development. Official matches use a hidden seed set: only its salted commitments
 are in the repository (`sports/<sport>/seed_commitments.json`, `[official.hidden_seeds]`); no record ever carries a
-hidden seed. A sport is *frozen* once its hidden seeds are registered (`python3 tools/frozen.py`).
+hidden seed. A sport is *frozen* once its hidden seeds are registered (`python3 tools/frozen.py`). After an
+evaluation's results are published its hidden seeds and salts are revealed, so anyone can check them against the
+commitments and replay the official matches; each later evaluation uses a fresh set. The three kinds of seeds
+(public, hidden official, calibration), the commands and the reproduction steps: [SEEDS.md](SEEDS.md).
 
 **Continuous score.** Besides win / loss each side gets one number, higher is better, declared in `sport.toml
 [score]` (`share`, `margin`, `own` or a `hook`), with a fixed worst value for a side that forfeits.

@@ -6,7 +6,10 @@ reserve whole cores and GPUs, provisions and starts the match, waits for the wor
 until the match is over plus the grace period: a harness that exits is an event, not a withdrawal), collects, seals the
 evidence (every file with its sha256), calls the Judge, and decides on a rerun: a void Run whose fault class the Fixture
 lists gets a new Run of the SAME Fixture (same seed, same carry-in), up to rerun.max_runs executions. A refused Run
-(admission or the pre-start check) executed nothing and does not count; the Runner waits and tries again.
+(admission or the pre-start check) executed nothing and does not count; the Runner waits and tries again. Before
+every start, reruns included, each model seat's delivered credentials are probed once (credprobe.py): a seat whose
+account rejects them refuses the start (credentials stale; the Runner stops, or waits credential_wait_s for the files
+to be re-delivered), so a rerun never plays on the credentials that lost a match its access.
 
 Persistent: the backend loads each seat's carry-in snapshot before the start and takes a carry-out snapshot when the
 seat is reclaimed (credential paths excluded, size cap checked, digest recorded). Only after the Judge rules the Run
@@ -27,7 +30,7 @@ from pathlib import Path
 
 from framework import ckpt
 from . import admission, canon, carry, entries as entmod, evidence, fingerprint, fixture as fxmod, ids, judging, stop, tasks
-from . import fullsave
+from . import credprobe, fullsave
 from . import monitor as monmod
 from .record import RunRecord
 
@@ -175,6 +178,18 @@ class Runner:
             self._one(rec, fixture, task, ents, todo, hooks or {})
             records.append(rec.data)
             if rec.state == "refused":
+                bad = self._stale_credentials(rec.dir)
+                if bad:
+                    seats = ", ".join(f"{p['seat']} ({p['route']} {p.get('status')})" for p in bad)
+                    wait = credprobe.wait_s(self.options)
+                    refusals += 1
+                    if wait > 0 and refusals <= self.max_refusals and credprobe.await_redelivery(
+                            [f for p in bad for f in p["files"]], wait, stop.pause):
+                        self.log(f"{rid}: refused: credentials stale for seat(s) {seats}; re-delivered: trying again")
+                        continue
+                    self.log(f"{rid}: refused: credentials stale for seat(s) {seats}: re-deliver them (event "
+                             f"{credprobe.STALE_EVENT}) and start the fixture again; not retried")
+                    break
                 if self._refused_for_good(rec.dir):
                     self.log(f"{rid}: refused: a seat's credentials are not set (waiting cannot fix that); not retried")
                     break
@@ -193,6 +208,10 @@ class Runner:
             want = bool((verdict.get("rerun") or {}).get("recommended"))
             creds = monmod.credential_stop(rec.dir)      # a seat's gateway could not authenticate: no rerun cures it
             want = want and creds is None
+            lost = monmod.seat_auth_lost(rec.dir)        # an account lost mid-session: the rerun's probe waits for new ones
+            if lost:
+                self.log(f"{rid}: seat {lost.get('seat')} lost its account mid-session ({lost.get('count')} calls in a "
+                         "row rejected): the rerun starts only once its credentials pass the pre-start probe")
             if want and executed < max_runs:
                 nxt = ids.run_id(fid, n + 1)
                 rec.data["outcome"].update(rerun="scheduled", next_run=nxt)
@@ -211,6 +230,28 @@ class Runner:
                                           if creds else "not rerun (the fault is a result)"))
             break
         return records
+
+    def _probe_credentials(self, run_dir: Path, pre: dict, ents: dict, mode: str) -> None:
+        """The live credential check (framework/run/credprobe.py): one probe call per model seat with its delivered
+        credentials; a seat whose account rejects them adds an unmet row credentials.<seat>.live (never waived) and the
+        start is refused (the event credentials_stale in the refused Run's platform/events.jsonl)."""
+        from framework.backends.base import finish_row  # noqa: PLC0415
+        probes = credprobe.check(self.backend, ents, self.options)
+        if not probes:
+            return
+        for p in probes:
+            self.log(f"credential probe: seat {p['seat']} ({p['route']}): {p['result']}"
+                     + (f" ({p['status']})" if p.get("status") is not None else ""))
+        pre["checks"] = list(pre.get("checks") or []) + [finish_row(credprobe.row(p), mode) for p in probes]
+        credprobe.record(run_dir, probes)
+        if credprobe.stale(probes):
+            pre["result"] = "refuse"
+
+    @staticmethod
+    def _stale_credentials(run_dir: Path) -> list:
+        """The seats whose account rejected the pre-start probe of this refused Run: [{seat, route, status, files}]."""
+        d = canon.read_json(Path(run_dir) / "platform" / "credential_probe.json") or {}
+        return credprobe.stale(d.get("probes"))
 
     @staticmethod
     def _refused_for_good(run_dir: Path) -> bool:
@@ -349,6 +390,8 @@ class Runner:
             if persistent:
                 req.update(snapshot_quota=self._snapshot_cap(fixture, task), snapshot_store=str(self.store.root))
             pre = self.backend.check(rec.run_id, req, ents, task=task, mode=mode, carry_in=cin)
+            if pre.get("result") == "accept":     # every start, reruns too: do the seats' accounts take their credentials?
+                self._probe_credentials(run_dir, pre, ents, mode)
             canon.write_json(run_dir / "preflight.json", pre)
             gpus = [v for k, v in ((pre.get("reservation") or {}).get("env") or {}).items()
                     if k.startswith("RCB_POOL_GPU_")]
@@ -422,6 +465,8 @@ class Runner:
         self._record(rec, fixture, task, ents, plan, collected, delivered)
         if plan is not None and plan.video_wait_s and _provisioned(rec):
             self._series_video(rec)
+        if plan is not None and _provisioned(rec):
+            self._video_record(rec, plan)
         rec.to("sealing")
         ev = evidence.seal(run_dir, rec.run_id, fixture["fixture_id"], fixture["task"]["release"],
                            missing=collected.get("missing"), seats=list(ents), carry=persistent)
@@ -459,6 +504,27 @@ class Runner:
             self.log(f"{rec.run_id}: ERROR: SERIES VIDEO MISSING: {c['why']}. The series step is invalid: the line's "
                      "next match will not start until this match's complete video is in world/ (platform/"
                      "series_video.json)")
+
+    def _video_record(self, rec: RunRecord, plan) -> None:
+        """platform/video.json (framework/run/video.py, sealed with the Run): the match's video, or why it has none and
+        the render job that draws it (a fresh match: by design only the StateLog, no video on the match machine).
+        Never fails the Run."""
+        from . import video  # noqa: PLC0415
+        try:
+            v = video.record(rec.dir, persistent=plan.fixture.get("continuity") == "persistent",
+                             series_video=bool(plan.video_wait_s),
+                             statelog=plan.world_env.get("RCB_RENDER_VIDEO") == "live", task_dir=plan.task.path,
+                             sport=(plan.task.taskspec or {}).get("sport") or plan.task.sport,
+                             run=rec.data, fixture=plan.fixture)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"{rec.run_id}: video record failed: {type(e).__name__}: {e}")
+            return
+        if v.get("video") == "recorded" and v.get("complete"):
+            return
+        self.log(f"{rec.run_id}: video: none ({v.get('reason') or v.get('why')}), "
+                 + ("render job available (platform/video.json; python3 -m framework.run.video "
+                    f"{rec.dir} --command docker --out DIR)" if v.get("render_job") else "NO render job: "
+                    + str(v.get("why"))))
 
     def _post_match(self, rec: RunRecord, task, ents) -> None:
         """The post-match step's check (framework/ckpt/postmatch.py, decided 10-24), after the verdict: each model

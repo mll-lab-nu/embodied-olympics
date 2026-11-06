@@ -1,0 +1,278 @@
+{
+ "action": {
+  "batch": true,
+  "in_flight_per_robot": 1,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "safe_action": {
+   "on_exit": "hold",
+   "on_silence": "hold_last",
+   "text": "If your program sends nothing, the robot keeps what it was last told: when a plan's rows run out its last row is held (the joint targets on your gains), and at the high level the running policy keeps your last run command; before your first command the robot stands on the stand gains. If your side leaves, the same holds and the race ends for your robot by its rules (the time limit, down for 10 s, leaving the lane)."
+  }
+ },
+ "action_layer": "joint",
+ "continuity": "fresh",
+ "deliverables": {
+  "final_program": "post_match",
+  "post_match": {
+   "file": "/app/output/controller.toml",
+   "text": "The match is over and its result is final: nothing you do now changes it. One last short step, never scored (within 4 minutes and about 20k output tokens; skip it if you cannot): write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. Do not change or restart the program. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead. Then end your session.",
+   "token_budget": 20000,
+   "window_s": 240.0
+  }
+ },
+ "format": "solo",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 300,
+    "prep_giveback_max_s": 600
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
+  "min_world": {
+   "render": {
+    "procs": 1,
+    "threads": 2,
+    "workers": 3
+   },
+   "status": "measured",
+   "vcpu": 4
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 1,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 1,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 31,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "open",
+  "sandbox": {
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
+  },
+  "sidecar": {
+   "exposes": "public_and_practice_player",
+   "max_worlds": 3,
+   "opponents": [
+    "none",
+    "practice_player",
+    "self"
+   ],
+   "realtime_rehearsal": true
+  }
+ },
+ "protocol": "realtime",
+ "review": {
+  "after": "unit",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "wake": {
+   "after_window_s": 120.0,
+   "max_calls": 24,
+   "max_wakes": 16,
+   "max_wall_s": 600.0,
+   "on": [
+    "review",
+    "full_time"
+   ]
+  },
+  "why_max_chars": 2000,
+  "window_s": 300.0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "performance",
+   "range": [
+    0.0,
+    12.0
+   ]
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "score"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 16,
+  "disk": "40GiB",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
+  "memory": "32GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 8192,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "110mh",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 270,
+    "history": 1,
+    "id": "head",
+    "latency_steps": 2,
+    "rate_hz": 100.0,
+    "width": 480
+   }
+  ],
+  "delivery": "every_step",
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A"
+   ],
+   "meaning": "the only side: there is no choice of who starts"
+  },
+  "robots": [
+   {
+    "body": "unitree_g1",
+    "id": "r1"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1"
+      ]
+     }
+    ],
+    "team_channel": false
+   }
+  ]
+ },
+ "sport": "athletics",
+ "task_key": "athletics-110mh-engineer",
+ "termination": {
+  "max_sim_s": 462.9,
+  "max_unit_sim_s": 154.3,
+  "max_units": 3,
+  "rule": {
+   "ref": "athletics/110mh@athletics-10",
+   "text": "You play alone; your objective is to score as high as possible: maximize your total score; there is no target to stop at."
+  },
+  "wall_bound_s": 8563.1
+ },
+ "timing": {
+  "clock_s": null,
+  "control_dt_s": 0.01,
+  "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": 0.01,
+  "prepare_s": 7200.0,
+  "slowdown": 1.0,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 8992.0
+ },
+ "title": "Athletics: 100 m and 110 m hurdles (humanoid robots) · Solo · Engineer",
+ "tools": {
+  "list_ref": "toolkit",
+  "policies": [],
+  "tier": "toolkit"
+ },
+ "track": "engineer",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "110mh"
+  }
+ }
+}

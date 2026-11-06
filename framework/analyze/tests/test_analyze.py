@@ -189,6 +189,39 @@ class Analyze(unittest.TestCase):
         self.assertAlmostEqual(a["platform"]["harness_exits"]["A"]["vs_match_end_s"], exit_at - end, places=0)
         self.assertIn("after a wake 1", render.markdown(a))
 
+    def test_session_ends_in_the_preparation_and_provider_blocks(self):
+        """The adapter's exit notes (players/harnesses/seat_session.py): session ends in the preparation, before the
+        seat's start, the ones that woke it, and the provider's block notices with their time since t0."""
+        r = Run(self.tmp, "FX-B")
+        r.start(prep_s=1800)
+        r.point("you", "goal", [1, 0])
+        d = r.finish({"A": 1, "OPPONENT": 0}, winner="A")
+        ag = d / "seats" / "A" / "agent"
+        ag.mkdir(parents=True)
+        exits = [{"at": T0 + 1680, "status": "ok", "end": "abnormal", "reason": "antigravity provider block: ...",
+                  "woken": "prepare", "phase": "prepare", "started": False,
+                  "provider_blocks": [{"step": 169, "at": T0 + 1464.0}, {"step": 171, "at": T0 + 1650.0}]},
+                 {"at": T0 + 1790, "status": "ok", "end": "normal", "reason": None, "phase": "prepare",
+                  "started": True}]
+        (ag / "harness_exits.jsonl").write_text("".join(json.dumps(e) + "\n" for e in exits))
+        (ag / "harness_wakes.jsonl").write_text(json.dumps(
+            {"n": 1, "why": "prepare", "start": T0 + 1681, "end": T0 + 1790, "calls": 9, "stopped": None,
+             "reason": "antigravity provider block: ...", "review_sent": None}) + "\n")
+        a = single.analyze(load.load(d))
+        ses = a["platform"]["sessions"]["A"]
+        self.assertEqual({k: ses[k] for k in ("ended", "abnormal", "in_prepare", "before_start", "woken",
+                                              "provider_blocks")},
+                         {"ended": 2, "abnormal": 1, "in_prepare": 2, "before_start": 1, "woken": 1,
+                          "provider_blocks": 2})
+        self.assertEqual(ses["block_t_s"], [1464.0, 1650.0])
+        self.assertEqual(a["seats"]["A"]["reviews"]["wakes"]["prepare"], 1)
+        md = render.markdown(a)
+        self.assertIn("the provider blocked 2 model replies (content / safety filter, at 24.4 min, 27.5 min after t0)",
+                      md)
+        self.assertIn("Wakes 1 (review 0, full time 0, in the preparation 1)", md)
+        self.assertTrue(any(f["kind"] == "provider_block" and "minute 24, 28 after t0" in f["text"]
+                            for f in a["findings"]), a["findings"])
+
     def test_program_reviews_short_prep_own_faults(self):
         r = Run(self.tmp)
         r.fixture["continuity"] = "persistent"
@@ -483,6 +516,102 @@ class Analyze(unittest.TestCase):
         self.assertIn("lost units by own serve fault 3→1 (per Run), of them delay 1→1, technique 2→0",
                       [f["text"] for f in c["findings"]])
         self.assertIn("(technique 2→0, delay 1→1)", compare.markdown(c))
+
+    def test_a_team_seat_reads_its_sides_score(self):
+        """A team match (rehearsal 11-05, HSL Team): seats A1..B3, the World scores sides A / B. Every seat reads its
+        side's score: A won 7:0 (before, all six seats read 0:7 lost and the ranking said 'A (?)')."""
+        seats = ("A1", "A2", "A3", "B1", "B2", "B3")
+        r = Run(self.tmp, "FX-T", seats=seats)
+        r.rows[0]["cfg"]["sides"] = {s: s[0] for s in seats}
+        r.fixture["seats"] = {s: {"entry": "astra@v5" if s[0] == "A" else "glm@v1"} for s in seats}
+        r.start()
+        for i in range(7):
+            r.unit += 1
+            r.row("event", 10.0, events=[{"ev": "goal", "k": 100 * r.unit, "t": 2.0 * r.unit, "team": "A",
+                                          "robot": f"A{1 + i % 3}", "score": {"A": i + 1, "B": 0}}])
+            r.row("unit_over", 0, unit=r.unit, reason="goal")
+        r.verdict["sides"] = {"A": {"entries": {s: "astra@v5" for s in seats[:3]}, "rank": 1, "score": 7},
+                              "B": {"entries": {s: "glm@v1" for s in seats[3:]}, "rank": 2, "score": 0}}
+        r.verdict["ranking"] = ["A", "B"]
+        a = single.analyze(load.load(r.finish({"A": 7, "B": 0}, winner="A")))
+        for s in seats:
+            x = a["seats"][s]
+            want = (7, 0, "won") if s[0] == "A" else (0, 7, "lost")
+            self.assertEqual((x["score"]["for"], x["score"]["against"], x["result"]), want, s)
+            self.assertEqual(x["side"], s[0])
+        self.assertEqual(a["sides"]["A"]["seats"], ["A1", "A2", "A3"])
+        rk = next(f["text"] for f in a["findings"] if f["kind"] == "ranking")
+        self.assertEqual(rk, "ranking: A (astra@v5 ×3), B (glm@v1 ×3)")
+        md = render.markdown(a)
+        self.assertIn("### Seat A1 (astra@v5), side A", md)
+        self.assertIn("Final **7:0** (won), 7 scoring units, counted for side A.", md)
+        self.assertNotIn("0:7** (won)", md)
+
+    def test_a_no_show_is_a_forfeit_and_its_calls_are_preparation(self):
+        """A no-show (rehearsal 11-05, HSL duel): B never sent start, the World ended the match at the deadline with
+        0 steps. The result is 'no-show, A wins by forfeit' (never a 0:0), every model call before the end counts as
+        preparation (before: 300 of Opus's calls were 'in the match'), and an early exit is no 'the program played
+        on'."""
+        r = Run(self.tmp, "FX-N", seats=("A", "B"))
+        r.fixture["seats"] = {"A": {"entry": "opus@v5"}, "B": {"entry": "gemini@v2"}}
+        for i in range(30):
+            r.call("A", dt=10.0)
+            r.at(10.0)
+        r.row("ready", 1.0, seat="A", unit=0, why="", plan="", source="agent")
+        exit_at = r.at(30.0)
+        for i in range(5):
+            r.call("A", dt=10.0)
+            r.at(10.0)
+        r.row("prepare_expired", 600.0, seat="B", given_s=0.0)
+        r.row("start_timeout", 0.0, started={"A": True, "B": False}, absent=["B"])
+        r.row("forfeit", 0.0, k=0, seat="B", why="no_show")
+        r.row("end", 0.0, k=0, reason="no_show")
+        r.call("A", dt=5.0)                                         # after the end
+        r.verdict.update(termination="no_show", winner="A", ranking=["A", "B"],
+                         faults=[{"class": "agent", "code": "no_show", "side": "B", "seat": "B"}],
+                         sides={"A": {"entries": {"A": "opus@v5"}, "rank": 1, "score": 0, "exit": None},
+                                "B": {"entries": {"B": "gemini@v2"}, "rank": 2, "score": 0, "exit": "no_show",
+                                      "status": "retired"}})
+        r.verdict["diagnostics"]["world_end"] = {"scores": {"A": 0, "B": 0}}
+        r.write()
+        (r.dir / "world" / "final.json").write_text(json.dumps({"reason": "no_show", "forfeiting": "B", "steps": 0,
+                                                                "decided_by": "forfeit:no_show",
+                                                                "scores": {"A": 0, "B": 0}, "match_winner": "A"}))
+        run = json.loads((r.dir / "run.json").read_text())
+        run["sessions"] = {"B": {"harness_exits": [{"at": "2027-01-15T08:00:00Z", "code": 0}]}}
+        (r.dir / "run.json").write_text(json.dumps(run))
+        ag = r.dir / "seats" / "B" / "agent"
+        ag.mkdir(parents=True)
+        (ag / "harness_exits.jsonl").write_text(json.dumps({"at": exit_at}) + "\n")
+        a = single.analyze(load.load(r.dir))
+        self.assertIs(a["outcome"]["kicked_off"], False)
+        self.assertEqual(a["outcome_text"], "no-show: B (gemini@v2) did not send start by the preparation deadline; "
+                         "A (opus@v5) wins by forfeit; the match never kicked off (0 steps)")
+        self.assertEqual(a["findings"][0]["kind"], "forfeit")
+        cp = a["seats"]["A"]["prep"]["calls_by_phase"]
+        self.assertEqual((cp.get("prep"), cp.get("match", 0), cp.get("post")), (35, 0, 1))
+        self.assertAlmostEqual(a["seats"]["A"]["prep"]["prep_s"], 301.0, places=0)   # its own ready, not the end
+        self.assertEqual((a["seats"]["A"]["result"], a["seats"]["A"]["forfeit"]), ("won", "won"))
+        self.assertEqual(a["seats"]["B"]["forfeit"], "forfeited")
+        ex = next(f["text"] for f in a["findings"] if f["kind"] == "early_exit")
+        self.assertIn("exited in the preparation", ex)
+        self.assertNotIn("played on", ex)
+        md = render.markdown(a)
+        self.assertIn("no score (the match never kicked off)", md)
+        self.assertIn("**Result: no-show: B (gemini@v2)", md)
+        self.assertIn("Result: won by forfeit", md)
+        self.assertNotIn("score A 0 : B 0", md)
+
+    def test_the_video_record_is_shown(self):
+        r = Run(self.tmp, "FX-V")
+        r.start()
+        r.point("you", "goal", [1, 0])
+        d = r.finish({"A": 1, "OPPONENT": 0}, winner="A")
+        (d / "platform").mkdir()
+        (d / "platform" / "video.json").write_text(json.dumps({"schema": "eo-video/1", "video": "none",
+                                                               "reason": "fresh", "render_job": {"inputs": []}}))
+        md = render.markdown(single.analyze(load.load(d)))
+        self.assertIn("- Video: none (fresh), render job available (platform/video.json).", md)
 
     def test_loss_classes(self):
         for how, want in (("serve_fault:dropped: the toss fell", "own_serve_fault"),

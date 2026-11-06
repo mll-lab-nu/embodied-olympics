@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "130297d25fd926aa78c96b4fdd9e240c303668fc19ddf048ac29e61aea550475",
+  "scores": {
+   "A": 0,
+   "B": 0
+  },
+  "winner": "A",
+  "k": 679
+ },
+ "source": "core/local.py, players {'A': 'random', 'B': 'random'}, cfg {'sport': 'athletics', 'format': '110mh-duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None}"
+}

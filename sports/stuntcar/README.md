@@ -11,7 +11,8 @@ x (1 + tilt / 90 deg), at most 1.2 per jump; harder tricks worth much more: 0.8 
 internal design notes; a jump's second link earns +3.0 once, revision 20, and its third link +6.0 more once,
 revision 22, internal design notes), the difficulty measured from the attitude trajectory in
 the air, the execution from the landing (load, sink, attitude, the heading to the course axis: 0.02 per deg up to
-10 deg, 0.1 beyond, 0 beyond 45 deg). A vehicle of the row is cleared only when the car lifted off before the row and
+10 deg, 0.1 beyond, 0 beyond 45 deg); a hard landing (sink at touchdown above 5.0 m/s or a landing load
+above 10 g) is a crash that scores 0 and ends the run (revision 23). A vehicle of the row is cleared only when the car lifted off before the row and
 flew over it (revision 12, internal design notes). A rotation's turns are the attitude's net turn about its
 axis, so a wobble inside a spin adds none (revision 14). The distance flight (`distanceflight`), `trick` and the ramp formats (bigair, precision,
 slopestyle, standard) stay playable as previews without a task. Design, sources and estimates: reader doc `stuntcar`
