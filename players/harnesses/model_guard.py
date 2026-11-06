@@ -49,6 +49,24 @@ READ_TIMEOUT_S = 900.0           # once an attempt answers: per read (the meteri
 RECONNECT_WAIT_S = 1.0           # before replacing an attempt that failed to connect
 
 
+def read_body(rfile, headers) -> bytes:
+    """A request body by Content-Length or by chunked transfer coding. Antigravity CLI 1.4.12 sends its
+    streamGenerateContent bodies chunked: read by Content-Length alone they were forwarded empty and every model call
+    came back 400 INVALID_ARGUMENT (GEMSUB 11-05). The body is forwarded with a Content-Length."""
+    if "chunked" in (headers.get("Transfer-Encoding") or "").lower():
+        parts = []
+        while True:
+            size = int(rfile.readline().split(b";", 1)[0].strip() or b"0", 16)
+            if size == 0:
+                while rfile.readline() not in (b"\r\n", b"\n", b""):     # trailers
+                    pass
+                return b"".join(parts)
+            parts.append(rfile.read(size))
+            rfile.readline()                                            # the chunk's CRLF
+    length = int(headers.get("Content-Length") or 0)
+    return rfile.read(length) if length else b""
+
+
 class Attempt:
     """One upstream request: run() in its own thread puts (attempt, response, first bytes, error) on `results`."""
 
@@ -187,8 +205,7 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
 
     def do_POST(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        self._forward(self.rfile.read(length) if length else b"")
+        self._forward(read_body(self.rfile, self.headers))
 
     def do_GET(self):
         self._forward(None)

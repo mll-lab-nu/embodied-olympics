@@ -4,7 +4,14 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.36"  # 0.5.36 (FULLSAVE, "save everything"; numbered after #713's 0.5.32, #718's 0.5.33, #720's 0.5.34
+VERSION = "0.5.37"  # 0.5.37 (X1 11-05; numbered after #736's 0.5.35 and #723's 0.5.36 at the merge): the
+# every-step camera may take a frame every N control steps, N = TaskSpec
+# sensors.cameras[].period_steps (gen-1: sport.toml [observation] frame_every_steps; default 1 = unchanged): frames
+# only at the unit's first step + a multiple of N (core/realtime.py take_frames, cam_base), an observation at step k
+# returns the newest frame taken at or before k - L (frame_target; late only if older than that), the practice world
+# keeps the same frames (core/practice.py keep_frames / kept), rate_hz = 1 / (N dt) and the instruction's camera line
+# say so (framework/task/spec.py cameras_of, instruction.py, prompt_lint.py). No sport, replay or hash changes.
+# 0.5.36 (FULLSAVE, "save everything"; numbered after #713's 0.5.32, #718's 0.5.33, #720's 0.5.34
 # and #736's 0.5.35 at the merge): records only, no match, replay or score changes. (1) RO_THINK_RAW=1 (the Runner sets
 # it for evaluation matches): each seat's metering proxy also logs its raw traffic, request bodies and whole responses
 # (streams reassembled, thinking / reasoning blocks as given), credentials redacted, to think_raw_<seat>.jsonl.zst

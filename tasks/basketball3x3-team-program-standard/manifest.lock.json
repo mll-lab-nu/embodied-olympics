@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7b5d5b43d6304ba7e54b829d901cc12ef187e6f0e51fa833fa931b20f788a305",
+   "digest": "sha256:8600e80fd2fb87d813705785f4abc66b263152288df7b84f6694abb3acf6504b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.36"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:0b46c4e53bee3846ca5d680ef067d1431fc749526d69131e9376b664d38a9f4e",
+   "digest": "sha256:79bce95db5965f43ae1ef4f0536b9e92cd900bfd8ba8e569557b85bb567c7af1",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.36"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
    "digest": "sha256:bad7f7c27478a18c40338f164720073dfcb487e58254e95b6aee04bda0c2ecf9",
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.36",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

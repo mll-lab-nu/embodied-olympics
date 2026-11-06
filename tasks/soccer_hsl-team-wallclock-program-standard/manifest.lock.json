@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:06550ceb1f54d4a3f88b126a946f3f9bf53812d109483c39d24ccd37830a5076",
+   "digest": "sha256:b52d12e387d07df8cdf59bdeb04b9ebca167d765bed55ff49497dc505c037a74",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.36"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:9525599a22bb61aec09b634123623b9ec56126144d8dd760ded44d10364455af",
+   "digest": "sha256:f00c674cf5ceeb2a94958f443b5f4e239c27e744ebae8ec5baa2e27e35172b8a",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.36"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
    "digest": "sha256:9499c84d6cb34ddc8c1e7c06a054d741eb501c433128e81e55cca38c12e7916c",
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:1933e412ebedcb81dc9fdf7548fbc95d6ec227b4d620951cbaa11c77143b32f5",
+   "digest": "sha256:ede2db2e1472f2592e5660f112efa1f64fc7a8adc4b75a914b14d05745c76f73",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:635fd9c48cc6cbab0fb1db1deec1c4ab05439f7938063b7098f3844ed74e9a02",
+   "digest": "sha256:b2e9b8924c528c76133339fedbe9f554d1d537e4fe41b001be82791dc2561ba4",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -62,15 +62,15 @@
    "commitment": {
     "cell": "team",
     "count": 20,
-    "published": "sha256:eb1d77d1b3c331d32c8d6af1442427c509734cace6ef14f8b8ec6780803abed5",
+    "published": "sha256:f9a454fa410302ed2382d349080e7c1918a609efdfd261a44b3170fc4005275c",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:96c408655c7a9c407e954319cc454065b552d5f678205537bd75ee0eb0303cac",
+   "digest": "sha256:3187038d725984052c979dbee2e4add9b5957fad83f05d0abc7774d44177f5fc",
    "ref": "private://soccer_hsl/hidden-seeds"
   }
  },
  "provenance": {
-  "core": "0.5.36",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

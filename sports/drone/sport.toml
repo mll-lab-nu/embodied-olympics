@@ -536,7 +536,7 @@ seeds = [1, 2, 3]
 levels = [1, 2, 3]
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "280ae56b10b8fab70575ef2cd13aaa7189d6da0fb5f88123b3a08bcd2ac657c2"
+sha256 = "4c1b644ab4f011a171fa5dc61c4b3da49fd5ca79deb3e9d37ad2bee0d1c2fe9d"
 counts = { "duel" = 20, "heat" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "race" = 20, "racing/L1" = 20, "racing/L2" = 20, "racing/L3" = 20 }
 
 [golden]

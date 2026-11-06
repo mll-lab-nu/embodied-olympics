@@ -298,7 +298,7 @@ slowdowns = { program = [1, 20] }   # 1: the Engineer tasks at x1 (BMX1 2026-10-
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "3924b33cba12e4f8537fa88d68ad2f35a59f35763ed00bbdcb83e80491befcdd"
+sha256 = "7cc004db8fc4088d66358c88ba78e2cea424a12509efe99fc8cbdfccb9881b9c"
 counts = { "duel" = 20, "match/L1" = 20 }
 
 [golden]

@@ -1,0 +1,59 @@
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04), as flagfootball.
+# Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
+# Pass lines are first values (WS5 11-05, from the design measurements and flagfootball's tree); re-set them once the
+# ladder and the first model matches give amfootball-1 numbers.
+schema = "eo-retest/1"
+sport = "amfootball"
+card = "amfootball"
+en = "American football 8v8"
+kind = "duel"
+status = "filled"
+
+# the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
+node = [
+  { id = "stays_up", layer = 1, en = "stays up", card = ["C1"], source = "record", metric = "falls_per_robot", op = "<=", value = 3, games = 0.667, crit_en = "<= 3 falls per robot per match, in >= 2/3 of the matches" },
+  { id = "moves", layer = 1, en = "runs", card = ["C1"], source = "record", metric = "robots_moved_50m", op = ">=", value = 4, games = 0.667, crit_en = "at least 4 robots run >= 50 m each, in >= 2/3 of the matches" },
+  { id = "tackles", layer = 2, en = "tackles", card = ["C2", "C1"], source = "record", metric = "tackles", op = ">=", value = 3, games = 0.667, crit_en = ">= 3 tackles (the runner downed or stopped), in >= 2/3 of the matches" },
+  { id = "ball_security", layer = 2, en = "keeps the ball", card = ["C2"], source = "record", metric = "fumbles", op = "<=", value = 2, games = 0.667, crit_en = "<= 2 fumbles, in >= 2/3 of the matches" },
+  { id = "first_down", layer = 3, en = "gains a first down (vs middle)", card = ["C1", "C4"], source = "record", tier = "middle", metric = "first_downs", op = ">=", value = 1, games = 0.667, crit_en = "vs the middle tier: >= 1 first down, in >= 2/3 of the matches" },
+  { id = "touchdown", layer = 3, en = "scores a touchdown (vs middle)", card = ["C1", "C3"], source = "record", tier = "middle", metric = "touchdowns", op = ">=", value = 1, games = 0.5, crit_en = "vs the middle tier: >= 1 touchdown, in >= 1/2 of the matches" },
+  { id = "even_middle", layer = 4, en = "holds the middle tier", card = ["C1", "C2", "C3"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_en = "mean score share vs the middle tier >= 0.5" },
+  { id = "even_strongest", layer = 4, en = "holds the strongest tier", card = ["C1", "C2", "C3"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_en = "mean score share vs the strongest tier (the practice player) >= 0.5" },
+]
+
+[retest]
+task = "amfootball-match-wallclock-program-lowlevel-standard"   # the frozen program = team A (8 T1) vs the platform team
+plays_as = "A"
+score = "points"                    # score share = own points / all points
+seeds = [9101, 9102, 9103, 9104]
+checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
+seat = { cpus = 8, gpus = 0, memory_gb = 16 }
+world_cpus = 12
+platform_cpus = 2                   # as flagfootball's coach (one process); re-measured with [platform_seat] (WS4)
+wall_min = 40                       # ESTIMATE: 2 x 600 s of clock with the stops (flagfootball 28-31 min); measure on the first runs
+
+[[retest.opponent]]
+tier = "middle"
+id = "L2"
+level = 2
+en = "scripted team L2 (official)"
+
+[[retest.opponent]]
+tier = "strong"
+id = "L3"
+level = 3
+en = "scripted team L3 (the strongest official level)"
+
+[[retest.opponent]]
+tier = "strongest"
+id = "PP"
+level = 21
+retest_only = true
+note = "platform level 21 (sport.toml [devworld.practice_player] platform_levels): the platform seat runs practice_player/team.py Practice on the true state, as in a practice world"
+en = "the practice player team.Practice (retest-only level 21)"
+
+[capabilities]
+primary = ["C1", "C2", "C3"]
+secondary = ["C4"]
+excluded = []
+uncovered = {}

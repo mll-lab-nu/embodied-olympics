@@ -38,6 +38,40 @@ DEFAULT_ALLOW = {"anthropic": ["api.anthropic.com:443"], "chatgpt": ["chatgpt.co
                  # file's [egress.allow]
                  "selfhost_glm": [], "selfhost_deepseek": []}
 SELFHOST_ENV = "EO_SELFHOST_ROUTES"
+PROXY_SOURCE = Path(__file__).resolve().parents[2] / "players" / "metering" / "think_proxy.py"
+_VENDOR_ALLOW: dict[str, list[str]] = {}
+
+
+def vendor_allow(source: Path = PROXY_SOURCE) -> dict[str, list[str]]:
+    """The egress allowlists of the metering proxy's native-harness vendor routes (VENDOR_ROUTES in
+    players/metering/think_proxy.py, the one table): each route's upstream host:port and, for a subscription route, the
+    auth hosts its harness's OAuth refresh tunnels to (`tunnel_hosts`). Read from the proxy's source, never imported
+    (the proxy reads its seat's environment at import). A route without a fixed upstream (self-hosted: the operator's,
+    selfhost_routes) is left out. {} when the source is missing or holds no such table."""
+    if source == PROXY_SOURCE and _VENDOR_ALLOW:
+        return dict(_VENDOR_ALLOW)
+    import ast  # noqa: PLC0415
+    try:
+        tree = ast.parse(Path(source).read_text())
+    except (OSError, SyntaxError):
+        return {}
+    table = next((n.value for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Dict)
+                  and any(isinstance(t, ast.Name) and t.id == "VENDOR_ROUTES" for t in n.targets)), None)
+    out: dict[str, list[str]] = {}
+    for k, v in zip(getattr(table, "keys", []), getattr(table, "values", [])):
+        if not (isinstance(k, ast.Constant) and isinstance(k.value, str) and isinstance(v, ast.Dict)):
+            continue
+        fields = {f.value: x for f, x in zip(v.keys, v.values) if isinstance(f, ast.Constant)}
+        up = fields.get("upstream")
+        if not (isinstance(up, ast.Constant) and isinstance(up.value, str) and up.value):
+            continue
+        tunnels = fields.get("tunnel_hosts")
+        extra = [e.value for e in getattr(tunnels, "elts", [])
+                 if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+        out[k.value] = [host_port(up.value), *extra]
+    if source == PROXY_SOURCE:
+        _VENDOR_ALLOW.update(out)
+    return out
 
 
 def selfhost_routes(env: str | None = None) -> dict[str, str]:
@@ -200,7 +234,7 @@ class Site:
         return str(self.local.get("limits") or "systemd")
 
     def allow(self, route: str) -> list[str]:
-        table = {**DEFAULT_ALLOW, **{k: [host_port(u)] for k, u in selfhost_routes().items()},
+        table = {**DEFAULT_ALLOW, **vendor_allow(), **{k: [host_port(u)] for k, u in selfhost_routes().items()},
                  **{k: list(v) for k, v in (self.egress.get("allow") or {}).items()}}
         return list(table.get(route) or [])
 

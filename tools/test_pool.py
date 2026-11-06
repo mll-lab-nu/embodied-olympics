@@ -176,7 +176,7 @@ class Pool(unittest.TestCase):
         """a format of more than 2 player seats may declare its own seat and world size
         ([machine.format_size.<format>]): the seats, the world container, its split, the sim cpuset and the 96-vCPU
         machine follow it; every other format is unchanged; a size outside the floors, of a duel, or without who decided
-        it is refused."""
+        it is refused (a duel's own size: test_format_size_duel)."""
         from core import machine as cm
         d = sportlib.decl("drone")
         multi = [(tid, t) for tid, t in g.tasks_of("drone") if len(d["formats"][t["format"]]["seats"]) > 2]
@@ -206,9 +206,44 @@ class Pool(unittest.TestCase):
         for b in bad:
             with self.assertRaises(ValueError, msg=b):
                 g.machine({**d, "machine": {**(d.get("machine") or {}), "format_size": {t["format"]: b}}}, t)
-        for xid, x in duel:
-            with self.assertRaises(ValueError, msg=xid):
-                g.seat_cpus({**d, "machine": {**(d.get("machine") or {}), "format_size": {x["format"]: size}}}, x)
+
+    def test_format_size_duel(self):
+        """X1 11-05 (amfootball): a duel may declare its own size on the 48-vCPU machine: 12-vCPU seats and a 20-vCPU
+        world fit (12 + 12 + 20 + 2 system + the practice players); a world beyond the machine does not fit; a world
+        above the machine less the system's vCPUs, below WORLD_VCPU or odd is refused; on the 48-vCPU machine's three
+        domains the allocator places the 20-vCPU world and both 12-vCPU seats on whole cores."""
+        from core import machine as cm
+        d = sportlib.decl("soccer_hsl")
+        tid, t = next((tid, t) for tid, t in g.tasks_of("soccer_hsl") if t["format"] == "duel")
+        size = {"seat_vcpu": 12, "world_vcpu": 20, "decided": "X1 11-05 (test)"}
+        dd = {**d, "machine": {**(d.get("machine") or {}), "format_size": {"duel": size}}}
+        m = g.machine(dd, t)
+        pp = m["practice_players"]["count"] * m["practice_players"]["vcpu_each"]
+        self.assertEqual((m["seats"]["vcpu_each"], m["world"]["vcpu"], m["machine_vcpu"]), (12, 20, cm.MACHINE_VCPU))
+        self.assertEqual(m["world"]["physics_referee"] + m["world"]["render"] + m["world"]["plan"], 20)
+        self.assertEqual((m["total_vcpu"], m["fits"]), (12 + 12 + 20 + cm.SYSTEM_VCPU + pp, True))
+        self.assertEqual((g.seat_cpus(dd, t), g.sim_cpus(dd, t)), (12, 20 + m["platform_seat"]["vcpu"]))
+        self.assertIsNone(g.cpu_layout(dd, t))
+        big = {**size, "seat_vcpu": 16, "world_vcpu": 24}                 # 16 + 16 + 24 + 2 > 48
+        self.assertFalse(g.machine({**d, "machine": {**(d.get("machine") or {}), "format_size": {"duel": big}}}, t)["fits"])
+        for b in ({**size, "world_vcpu": cm.MACHINE_VCPU}, {**size, "world_vcpu": 10}, {**size, "world_vcpu": 21}):
+            with self.assertRaises(ValueError, msg=b):
+                g.machine({**d, "machine": {**(d.get("machine") or {}), "format_size": {"duel": b}}}, t)
+        for xid, x in g.tasks_of("soccer_hsl"):                          # a format without a size: unchanged
+            if x["format"] != "duel":
+                self.assertEqual(g.machine(dd, x), g.machine(d, x), xid)
+        cores = [{"threads": [c, c + 24], "l3": f"{8 * (c // 8)}-{8 * (c // 8) + 7},{8 * (c // 8) + 24}-"
+                  f"{8 * (c // 8) + 31}"} for c in range(24)]
+        free = {x for c in cores for x in c["threads"]} - {0, 24}          # the system's core
+        got = []
+        for n in (20, 12, 12):                                              # the world first, then the seats
+            x = pool_alloc.take(cores, free, n, False)
+            self.assertIsNotNone(x, n)
+            self.assertEqual(len(x), n)
+            self.assertEqual(sorted(c for c in x if c < 24), sorted(c - 24 for c in x if c >= 24))   # whole cores
+            free -= set(x)
+            got.append(x)
+        self.assertEqual(len(free), 48 - 2 - 44)
 
     def test_eight_vcpu_seats_on_the_96_machine(self):
         """on the c4d-highcpu-96 (6 L3 domains of 8 cores, threads c and c + 48) the allocator gives a

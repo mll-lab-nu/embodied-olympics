@@ -122,7 +122,16 @@ def _expected(ts, f) -> dict:
             out["review"] = f"freezes for up to {ts['review']['window_s']:g} s"
         for r, w in sorted(((ts.get("review") or {}).get("windows_s") or {}).items()):
             out[f"review_{r}"] = f"at {str(r).replace('_', ' ')}, up to {float(w):g} s"
-        if f["camera_latency_steps"] and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
+        if f["camera_latency_steps"] and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step" \
+                and int(f.get("camera_period_steps") or 1) > 1:          # core 0.5.37: a frame every N steps
+            N = int(f["camera_period_steps"])
+            out["camera_rate"] = (f"every camera takes a frame every {ins.plural(N, 'control step')} "
+                                  f"({ins.ms(N * tm['control_dt_s'])} of game time, {1 / (N * tm['control_dt_s']):g} "
+                                  "frames per second)")
+            out["camera"] = (f"returns at once the newest frame taken at least "
+                             f"{ins.plural(f['camera_latency_steps'], 'control step')} "
+                             f"({ins.ms(f['camera_latency_steps'] * tm['control_dt_s'])} of game time) before")
+        elif f["camera_latency_steps"] and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
             out["camera"] = (f"returns at once the frame taken {ins.plural(f['camera_latency_steps'], 'control step')} "
                              f"({ins.ms(f['camera_latency_steps'] * tm['control_dt_s'])} of game time) before")
         elif f["camera_latency_steps"] and tm.get("control_dt_s"):

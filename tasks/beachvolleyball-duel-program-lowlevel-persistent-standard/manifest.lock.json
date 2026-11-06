@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7d230ccd6f55a0248516b8d31d84145a34a40efe0b8f8a743d3bc4fc4e4d6937",
+   "digest": "sha256:12c17e9a3ca8d962bc1173de3b4042d14511921b2e6f897822fa603ab08f462f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.36"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:0f349da2ad80bfc9e4d6df28dc82575d85fb3a9e4bd900db78917c0b4cf4245b",
+   "digest": "sha256:1a753ac1fe36eb7464f159ad8a1c942ae918e9f3f57b5438b0e99dcc965c74c8",
    "ref": "beachvolleyball-judge@beachvolleyball-34"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8a7171ed79a9e8e2d745f7ccbc211284735a98408515b1686d1066007e31d7fc",
+   "digest": "sha256:e38d843fcb8f7bc2ad06610a9070f1af76c42f837e398628d697f26484dfdd52",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-34"
   },
@@ -24,14 +24,14 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-34"
   },
   "practice_world": {
-   "digest": "sha256:6a0aed012e2153004faaa0a89208ebb1b25f525fc8f24580963e0984246f96ca",
+   "digest": "sha256:3655eeec26ab0f0625622ae1ca128f8a13ff7f49021e5364cc03899d4bb431b2",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-34"
   },
   "renderer": {
    "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.36"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
    "digest": "sha256:36ca12eb9c9afca10e64748cc2f544978fb95b5fa7ff91af9a3bfe82014e9446",
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6c48ebde810a0a062424c9d0eec88f6ccd409f9e7c4a9dab60d2bc352c5e2eae",
+   "digest": "sha256:ea58c9bc8598172885f02a98db88f43c877385d5168b6aefc9156958501dee3b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.36",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
