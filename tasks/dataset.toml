@@ -287,7 +287,7 @@ digest = "sha256:f7b2c90048c85e4387876a4375386a1160cf3642b11a4cd93c475f35199553b
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-engineer-persistent-standard"
-digest = "sha256:8b406483fdd6cb1ff6d192dc1bc3aebe54ca47cf1be083e68927d39e0d197a65"
+digest = "sha256:a01dcb008c9b915ccd3d022a705f784e1f85b6d80ff76764f34960c937f6f83d"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-engineer-standard"
