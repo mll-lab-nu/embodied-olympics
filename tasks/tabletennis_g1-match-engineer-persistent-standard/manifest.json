@@ -1,0 +1,169 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/olympiad/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client",
+    "toolkit"
+   ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "opponent": {
+   "kind": "opponent",
+   "ref": "private://tabletennis_g1/opponent"
+  },
+  "seed_pool": {
+   "cell": "match",
+   "kind": "seed_pool",
+   "ref": "private://tabletennis_g1/hidden-seeds"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "bodies/__init__.py",
+   "bodies/assembly.py",
+   "bodies/control/__init__.py",
+   "bodies/control/arbiter.py",
+   "bodies/control/opencontrol.py",
+   "bodies/hands",
+   "bodies/limits.py",
+   "bodies/realism.py",
+   "bodies/selfcollision.py",
+   "bodies/sensing.py",
+   "bodies/servo.py",
+   "bodies/sources.py",
+   "bodies/unitree_g1/LICENSE",
+   "bodies/unitree_g1/__init__.py",
+   "bodies/unitree_g1/body.py",
+   "bodies/unitree_g1/body.toml",
+   "bodies/unitree_g1/meshes",
+   "bodies/unitree_g1/model.xml",
+   "core/",
+   "renderers/",
+   "sports/tabletennis_g1/camera_lod/NOTICE.md",
+   "sports/tabletennis_g1/camera_lod/head_link.stl",
+   "sports/tabletennis_g1/camera_lod/left_ankle_roll_link.stl",
+   "sports/tabletennis_g1/camera_lod/left_hip_pitch_link.stl",
+   "sports/tabletennis_g1/camera_lod/left_hip_roll_link.stl",
+   "sports/tabletennis_g1/camera_lod/left_hip_yaw_link.stl",
+   "sports/tabletennis_g1/camera_lod/left_knee_link.stl",
+   "sports/tabletennis_g1/camera_lod/left_rubber_hand.stl",
+   "sports/tabletennis_g1/camera_lod/left_shoulder_pitch_link.stl",
+   "sports/tabletennis_g1/camera_lod/left_shoulder_roll_link.stl",
+   "sports/tabletennis_g1/camera_lod/left_shoulder_yaw_link.stl",
+   "sports/tabletennis_g1/camera_lod/left_wrist_roll_link.stl",
+   "sports/tabletennis_g1/camera_lod/left_wrist_yaw_link.stl",
+   "sports/tabletennis_g1/camera_lod/pelvis.stl",
+   "sports/tabletennis_g1/camera_lod/pelvis_contour_link.stl",
+   "sports/tabletennis_g1/camera_lod/right_ankle_roll_link.stl",
+   "sports/tabletennis_g1/camera_lod/right_hip_pitch_link.stl",
+   "sports/tabletennis_g1/camera_lod/right_hip_roll_link.stl",
+   "sports/tabletennis_g1/camera_lod/right_hip_yaw_link.stl",
+   "sports/tabletennis_g1/camera_lod/right_knee_link.stl",
+   "sports/tabletennis_g1/camera_lod/right_rubber_hand.stl",
+   "sports/tabletennis_g1/camera_lod/right_shoulder_pitch_link.stl",
+   "sports/tabletennis_g1/camera_lod/right_shoulder_roll_link.stl",
+   "sports/tabletennis_g1/camera_lod/right_shoulder_yaw_link.stl",
+   "sports/tabletennis_g1/camera_lod/right_wrist_roll_link.stl",
+   "sports/tabletennis_g1/camera_lod/right_wrist_yaw_link.stl",
+   "sports/tabletennis_g1/camera_lod/torso_link_rev_1_0.stl",
+   "sports/tabletennis_g1/camera_lod/waist_yaw_link_rev_1_0.stl",
+   "sports/tabletennis_g1/plugin.py",
+   "sports/tabletennis_g1/seat/g1_robot_only.xml",
+   "sports/tabletennis_g1/seat/g1_tt_chain.json",
+   "sports/tabletennis_g1/seat/g1_tt_match_twin.xml",
+   "sports/tabletennis_g1/seat/g1_tt_twin.xml",
+   "sports/tabletennis_g1/seat/lib/g1_hold.py",
+   "sports/tabletennis_g1/seat/lib/g1_robot_sim.py",
+   "sports/tabletennis_g1/seat/lib/table_twin.py",
+   "sports/tabletennis_g1/seat/make_twin.py",
+   "sports/tabletennis_g1/seat/table_parity.py",
+   "sports/tabletennis_g1/seat/toolkit.toml",
+   "sports/tabletennis_g1/sim/ballmodel.py",
+   "sports/tabletennis_g1/sim/devworld.py",
+   "sports/tabletennis_g1/sim/g1duel.py",
+   "sports/tabletennis_g1/sim/g1world.py",
+   "sports/tabletennis_g1/sim/scene",
+   "sports/tabletennis_g1/sim/scene/tt_venue.xml",
+   "sports/tabletennis_g1/sim/serve.py",
+   "sports/tabletennis_g1/sport.toml"
+  ],
+  "deny": [
+   "sports/tabletennis_g1/builtin_players.py",
+   "sports/tabletennis_g1/grade.py",
+   "sports/tabletennis_g1/lowlevel/boundary/stand.py",
+   "sports/tabletennis_g1/lowlevel/reference/capability.py",
+   "sports/tabletennis_g1/lowlevel/reference/control_loop.py",
+   "sports/tabletennis_g1/lowlevel/reference/g1tt_capnet.npz",
+   "sports/tabletennis_g1/lowlevel/reference/g1tt_striker.npz",
+   "sports/tabletennis_g1/lowlevel/reference/rallyplan.py",
+   "sports/tabletennis_g1/lowlevel/reference/striker.py",
+   "sports/tabletennis_g1/lowlevel/reference/ttplan.py",
+   "sports/tabletennis_g1/sim/opp_worker.py",
+   "sports/tabletennis_g1/sim/opponent.py"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/unitree_g1/body.toml",
+    "name": "unitree_g1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "policies": [],
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/tabletennis_g1/sport.toml",
+   "name": "tabletennis_g1"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "tabletennis-g1-match-engineer-persistent"
+}
