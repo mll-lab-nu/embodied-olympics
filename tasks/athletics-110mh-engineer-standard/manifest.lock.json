@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:29938076bbb20e7ddda59a816b37a3f535aab7b854b5b9dd99f747febd7e0c99",
+   "digest": "sha256:d2f5cadf401cd90f4783ff4c7a3126fd0ef753f634057b0b8c038c9edcf1076a",
    "ref": "athletics-judge@athletics-12"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:85c91ff7323e9b7e203a49fa27527277326c4ec20dd3f107cbe865437a0a0708",
+   "digest": "sha256:49068e31628f105ebd985b737197eac761932ed4643ea77aecfa7da3f571269d",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-12"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-12"
   },
   "practice_world": {
-   "digest": "sha256:2d53ced241984ded7c5d2efddc6def7f8302d30bfa5281a257e2627b326abc14",
+   "digest": "sha256:e36c123a3174bb8ea234204a6878d28b59120c8b346418dd64d5ba97e76b6967",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-12"
   },
@@ -44,7 +44,7 @@
    "ref": "athletics-110mh-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0880c2ba107b68aa4ba37f265d7a9e24bc7fc68fff6eb13191a59575fe271df8",
+   "digest": "sha256:16de8001af019adc93e198f82849e5c2d6794f60514a7032dc2c50c7816fbc02",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-12"
   },
   "world_decl": {
-   "digest": "sha256:72edfd8399dbfcbd4af32f4c204b334bdc12dc1a112ea33c5cacae02e4333948",
+   "digest": "sha256:890c94a2c550bcce0e0cab50f713f1b98447aedb6169f80a003dfd31d7c71284",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-12"
   },
   "world_plugin": {
-   "digest": "sha256:7ec5d0cef67a438fe2ef62664ff390c35973bbcfa3ea2a1372b07e3297f4d3dc",
+   "digest": "sha256:f5366548c69c60f34b28a0bb30d4d26c36c5c67a3b8a19f37f9e17aa193f5afb",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-12"
   }
@@ -77,10 +77,10 @@
    "commitment": {
     "cell": "110mh",
     "count": 20,
-    "published": "sha256:bf03f7230f09c3fd97697ff804aa0b0a435534f7106fb5eb877926b41b5a4b04",
+    "published": "sha256:e08e3b19e2f839f6ad0d35b59c6fda515963991c4e035cba0c12e92b4deed620",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:cb063fdc44b9db976a56261a75c045cbbdd4745887d64932a8b43473330cfa26",
+   "digest": "sha256:0ec27268a65c6c9b84d9759428a4722fdc3ef563dcf8942c05d0fe863cad5df3",
    "ref": "private://athletics/hidden-seeds"
   }
  },
@@ -117,7 +117,7 @@
   "legacy_task_id": "athletics-110mh-engineer-standard",
   "plugin_facts": {
    "source": "sha256:33fec32e7b8e2375ca20a8675a6ebdc31b8174f3cb4a3a67c540e68093e16b2e",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-12"

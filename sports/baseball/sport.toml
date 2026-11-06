@@ -482,6 +482,10 @@ seeds = [1, 2, 3]                     # public development seeds (official only 
 first_any = true
 levels = [1, 2, 3, 4]                 # 4: the BOSS (D14), the strongest official level
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "71bec810a9ec1ec4f919194f5269851faaa31385d84934ea2d0c30c950b71f41"
+counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "match/L4" = 20 }
+
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
 name = "run_margin"
 text = "the side's runs less the other side's (at most 5 a half-inning, two innings; an extra inning only from a tie)"

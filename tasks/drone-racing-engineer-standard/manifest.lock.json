@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:0b3a87a1fe31c513663dc8a7ad513d11048aaf75ea29cbdf599efa588cb19fb3",
+   "digest": "sha256:aa1155a2000006b4f77a3ab66bbf735f0f72afec54f5b89bf36b4530f3584641",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f29c2ac153d02db7b1ecc2a96b024592df3d79879c6b202e9d5733eeb732b784",
+   "digest": "sha256:0afc4bb15c3d5e9d1aed92ebabd4cbf4093f1ebd95608f7544fe3e6b6d50cf43",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:ba17861ee7655d830769458ef7cc467ec90aaf9ce22a0f2b913fc6929f13cf62",
+   "digest": "sha256:31775da174d8af49fdf32a57c37748b751fe2c46cbb6ceb459203b300ea5d483",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:25ca9de087d2778424ffab0d1a7e7f4db76518cfa05269bce7eb016b263579f1",
+   "digest": "sha256:0c29a660d017491af7812770dde7eb53fec0fc9f8381f79013992106916b00a5",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "drone-toolkit@drone-race-22+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:cfd13d083e58459cc840fa3e83ebdd82eb3496baa8f29cf8b657eac390765048",
+   "digest": "sha256:0cf278c67aac850d82f4b85f70c928e4c5a18002bc56b34d131a307e1f66bbef",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:540f9671b204001fca88de006fa48ae74c86961a5796ac6ba42c90cfe81a9eaa",
+   "digest": "sha256:ffb893913455392361431291a068a128330f518da087b32bfd5a7c97e849680a",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }
@@ -72,10 +72,10 @@
    "commitment": {
     "cell": "racing/L2",
     "count": 20,
-    "published": "sha256:f0d2173bd396d8619db4143a20e049240085f20128e70e172a071ca540f5b9e0",
+    "published": "sha256:5164e679eb1179e30a4ecf792f78db00fd9f6ac9b893c58681f5e71d33f5767a",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:4c1b644ab4f011a171fa5dc61c4b3da49fd5ca79deb3e9d37ad2bee0d1c2fe9d",
+   "digest": "sha256:8fb2c40d29b73404f19637eb6e9e2c1508076f03dbafd8f9939ca924a0b9ee01",
    "ref": "private://drone/hidden-seeds"
   }
  },
@@ -112,7 +112,7 @@
   "legacy_task_id": "drone-racing-engineer-standard",
   "plugin_facts": {
    "source": "sha256:85fd73977cbaf74eb5a484818522be79853a0efca7983dd5365ed78f72765bea",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-22+core-0.2"

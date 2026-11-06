@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:9d808ac4958fa4ac7975e2d4e635d7fa25e99c58393e6521f9fc1b895d458a54",
+   "digest": "sha256:e24f7a25f10428b41ee6b6da3bc921132df9664bd66b460cf43bbc4b9bdd46cd",
    "ref": "amfootball-judge@amfootball-2+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:6f844f82a5cf0cea526849eb3111894e528ccf7ce8b03ae57249ff80ac1ef9b4",
+   "digest": "sha256:5594057ef5e97369957bc4c5916a3376881c3235208fd9dd361557d8880829a6",
    "in": "seat_runtime",
    "ref": "amfootball-practice@amfootball-2+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "amfootball-practice-player@amfootball-2+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:6183b87da7315db3b1d53ccc88a1ac75ed56a2f956c21694fe8753e82022a767",
+   "digest": "sha256:d7651258469cb2084fdc1c57b42daf815e11103ac576af66cbb4ffd0acd2ed0f",
    "in": "official_runtime",
    "ref": "amfootball-practice-world@amfootball-2+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "amfootball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4694e077407bdf1cb121fcae134c30924fbf01e3a6827b85fa3738b00c88c775",
+   "digest": "sha256:f8d53906e837c93d9addfbbc1e737c5517fca7d730fe8d3cf8537783daa0aba6",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "amfootball-toolkit@amfootball-2+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:3a922cf1cf2981c988796fc601cc2e4d5da1e7b762cb71aec0404e38ce76b772",
+   "digest": "sha256:d5bbe7339c7019f80995010d45575bba12c106a2cc03b0dcdae08f8f6310931f",
    "in": "official_runtime",
    "ref": "amfootball-world-decl@amfootball-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:eb3aa9113013d3945ba36bc4130aebaf8df51b13402c14e94270ddc428a17530",
+   "digest": "sha256:6b2dbd5a600057f9870aa871f3bf508527f76fcf01249c940101ada533846596",
    "in": "official_runtime",
    "ref": "amfootball-world@amfootball-2+core-0.2"
   }
@@ -72,7 +72,18 @@
   "digest": "sha256:52a3249fe41cb8f9d73d58f5feaf10e1c1d190d8ebf067698fcb165a68620761",
   "path": "instruction.md"
  },
- "private": {},
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:330c7ffe687d70e2bbde50a96315dd649a29c68f2bd6ad248c41a4bbb46c70b5",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:bf61a1e9f14a566fdabd706d978cf9206ac290876a6017ada38b6f8cda5a9fe8",
+   "ref": "private://amfootball/hidden-seeds"
+  }
+ },
  "provenance": {
   "core": "0.5.39",
   "declared": [
@@ -92,12 +103,7 @@
     "source": "sport.toml [pool] memory_mib; release rule 11-03"
    }
   ],
-  "gaps": [
-   {
-    "path": "private.seed_pool",
-    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
-   }
-  ],
+  "gaps": [],
   "generator": "gen-2",
   "images": {
    "official_runtime": {
@@ -110,7 +116,7 @@
   "legacy_task_id": "amfootball-duel-engineer-persistent-standard",
   "plugin_facts": {
    "source": "sha256:0a7abdff69729e9a86689327eebab3415d20aa892d61e38edd1711e53b1f8893",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "amfootball-2+core-0.2"

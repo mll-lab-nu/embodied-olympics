@@ -443,7 +443,7 @@ seeds = [1, 2, 3]
 levels = [1, 2, 3]
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "4062c0c1ecdadd848d2c3ee741e34aafb17063ad1e27b258eea3418846bc19c1"
+sha256 = "967b1a45a798f157f8489f06226410c4e9f5551df0c1f3e166eeb607b47e3606"
 counts = { "trickopen/L1" = 20, "trickopen/L2" = 20, "trickopen/L3" = 20 }
 
 [devworld]                            # the practice world (core/practice.py): copies of the match world, stepped by the seat

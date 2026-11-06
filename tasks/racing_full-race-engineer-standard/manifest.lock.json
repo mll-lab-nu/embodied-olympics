@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:b3fac3501846de6054e76a457a7f170020abd3cfdb8ac423d84e24215e32829e",
+   "digest": "sha256:3af379f915c78605632a5ca910282f1c97cd4c23d1694d810f352d4a33ccb231",
    "ref": "racing_full-judge@racing-full-5.2+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7d46dec845392bab2aa539b64eac623a8dcbad2c51606cdf0b96ab83d75eb87a",
+   "digest": "sha256:e074c009563b088cdf84ff619a0c23b19f7bf5483de52fec7e7540b188e11d56",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.2+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "racing_full-practice-player@racing-full-5.2+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:e6f8ffa4412b38e14988b4ff058a3aa84a792fa47373e66f40366cbdf2c7bc37",
+   "digest": "sha256:ad57455e675385871cbaf290d98e7cbf78010320cb87c616cc230ffa9a32c3b7",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5.2+core-0.5"
   },
@@ -44,16 +44,16 @@
    "ref": "racing-full-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e8a7b19bdaab1678f5c15fc80d4af276c60611cdb11291da2624babeabf92788",
+   "digest": "sha256:6fe977977d7a3c5ef4a3e8d5d22c3681dde84952a6d9d7cf5a8fab75d1e68dcf",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:060f130a99f3181e6a14669c6cfb010dd9fd129c4c675f2eb4ba00fb3cc72697",
+   "digest": "sha256:5ef1ffca765c86a276365bbbc0c0dda1e87a3d0b2b3434d2fe878391f5359b84",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-5.2+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:05bd0a21188aba72a994570e33c2e50c22537c18a3411e2c4e9c953184fe927f",
+   "digest": "sha256:11d2a37b0f7707934c86aeb34eb3a809ad5002a96c388338e6e1f53083e95073",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-5.2+core-0.5"
   }
@@ -71,11 +71,11 @@
   "seed_pool": {
    "commitment": {
     "cell": "race",
-    "count": 1,
-    "published": "sha256:a029151b8532aa9a3c43c8f548a52a8ef91f8c736af5617b0c651caddc5e5e28",
+    "count": 20,
+    "published": "sha256:0d08ba19b8a90655e447ac927dcdd37f90e6a568441ff1f178f40703fac45049",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:d157b7860a3ba6fa7778f7e845847db18df4c80c7fc8e59acd6b4101380ee605",
+   "digest": "sha256:fc6772fbb3b1e78b250c35a10bace56729291d3b4b76991a57f447bb069bd7a6",
    "ref": "private://racing_full/hidden-seeds"
   }
  },
@@ -112,7 +112,7 @@
   "legacy_task_id": "racing_full-race-engineer-standard",
   "plugin_facts": {
    "source": "sha256:5ea8178ffc696a2a6a3ff186bfa78d3d140023a78361ce1f1cae8c63e2d1f87f",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "racing-full-5.2+core-0.5"

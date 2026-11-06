@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:ae3373fdd713c150afb8c01b6b66ec17889d94eba023669ce792d80fda33cc4f",
+   "digest": "sha256:9c682c56b88285d611422d3ee5f384ed34290c149aec7874ac2344e209868d85",
    "ref": "billiards_g1-judge@billiards_g1-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:745ae2d01b7884274e7dcc59893f37df1c16e37f5e245dc7f52cd88ad65a06cd",
+   "digest": "sha256:59ff42d95d20ac6cd218119b4d411894629090b60b5f0f9dd3649af281387e5a",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-11"
   },
@@ -24,7 +24,7 @@
    "ref": "billiards_g1-practice-player@billiards_g1-11"
   },
   "practice_world": {
-   "digest": "sha256:4e71d0c616e0789a938e96be0f1b81cc12a7a9b10258591003440aacb7805460",
+   "digest": "sha256:7983c022e5d862885bb3567891a70fa2b3d378e063d74fa34f8c2e611b2840e1",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-world@billiards_g1-11"
   },
@@ -44,7 +44,7 @@
    "ref": "billiards-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0a475e7a6412f2f017a9e3c8b4bf5dbe47136fae56996b2b013dade63ebe5ff1",
+   "digest": "sha256:b304cbed04a2b9e807111b8d1c32a46a8ab2bf08a903d26199f4c16784dd04bb",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-11"
   },
   "world_decl": {
-   "digest": "sha256:9af9dc9662d796cf463ab6b3ce5cf14f275d4d74a168062b128b279f0fbbc5dc",
+   "digest": "sha256:9165826a128eff9a7bd33ecc52930060830d41962b4f60c143efcc45c4960f1a",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-11"
   },
   "world_plugin": {
-   "digest": "sha256:a55099789f32ca97fd3b1f0b82f59f745a103380164c94f3a05cbeae0868f858",
+   "digest": "sha256:597059c671aba53c9dbfa8fdc65d914304e64ed46bd9e60389268ba8009576dc",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-11"
   }
@@ -77,10 +77,10 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:6f757411e9f0b5b05b88ce60b044cce7e1882ac8aa3d231fbd91ed9297676ccd",
+    "published": "sha256:6434b5d5e769fded5f9385846ab5326d2bec069f6248761740fc8d8d92251f1a",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:ca4388f56dc91fe521e93837709a0b5a466a64b8fc530691d9280cb6773f435c",
+   "digest": "sha256:7576f56ac838416ba873b7c6ca336f26f4f660a8285b79dced4f60595ea8e500",
    "ref": "private://billiards_g1/hidden-seeds"
   }
  },
@@ -121,7 +121,7 @@
   "legacy_task_id": "billiards_g1-duel-engineer-standard",
   "plugin_facts": {
    "source": "sha256:f682e3acb63bdc0440e9695b01e41a35aaf436a10817ff875fb2bf16390a87ce",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-11"

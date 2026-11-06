@@ -395,6 +395,10 @@ levels = [1, 2, 3, 4]
 slowdowns = { program = [1] }
 first_any = true
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "e6f1c16255d1dba743878ee06b02c987968b2fd09f839eb12f181868a363e737"
+counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "match/L4" = 20 }
+
 [reference]                           # tools/check stage 5: the reference against each level (screen/reference.py)
 match = "screen.reference:match"
 seeds = 20

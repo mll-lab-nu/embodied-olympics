@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:d2f9e3f6d661eecb675cef365bb8a6bd367affe4969737d2c60de9dab61e0f9b",
+   "digest": "sha256:d522879b3c79eddfea9d660ec79a85b756e9094f0a849c13636b4496425da72d",
    "ref": "athletics-judge@athletics-12"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ec487bde711229c96248713d912858b632154fc4e76575d0217f70a739337a40",
+   "digest": "sha256:fdbc32cf5a2a0d80fae3c7d9b32a08c71f77bdda37497122d254f2bab33b6d6b",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-12"
   },
@@ -39,16 +39,16 @@
    "ref": "athletics-100m-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b375b16a1ea8cb37c911fe6c7d7073edd3bad49594682b1b86092ba7c6df7325",
+   "digest": "sha256:04615bc853def66fa79924370440109b54edbbb2c504a6af072e52ba1283e050",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:7cf92d6a7f16240164d06e9062d2ac28390b156b8336a634cfa0e683a0127a5b",
+   "digest": "sha256:d8a0058e0bb24f730942bf7b1be30938f1d9e57948fb00f53a900f262fc0ca9d",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-12"
   },
   "world_plugin": {
-   "digest": "sha256:7ec5d0cef67a438fe2ef62664ff390c35973bbcfa3ea2a1372b07e3297f4d3dc",
+   "digest": "sha256:f5366548c69c60f34b28a0bb30d4d26c36c5c67a3b8a19f37f9e17aa193f5afb",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-12"
   }
@@ -67,10 +67,10 @@
    "commitment": {
     "cell": "100m-practice",
     "count": 1,
-    "published": "sha256:bf03f7230f09c3fd97697ff804aa0b0a435534f7106fb5eb877926b41b5a4b04",
+    "published": "sha256:e08e3b19e2f839f6ad0d35b59c6fda515963991c4e035cba0c12e92b4deed620",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:cb063fdc44b9db976a56261a75c045cbbdd4745887d64932a8b43473330cfa26",
+   "digest": "sha256:0ec27268a65c6c9b84d9759428a4722fdc3ef563dcf8942c05d0fe863cad5df3",
    "ref": "private://athletics/hidden-seeds"
   }
  },
@@ -110,7 +110,7 @@
   "legacy_task_id": "athletics-100m-practice-athlete-standard",
   "plugin_facts": {
    "source": "sha256:33fec32e7b8e2375ca20a8675a6ebdc31b8174f3cb4a3a67c540e68093e16b2e",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-12"

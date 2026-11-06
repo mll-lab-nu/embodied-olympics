@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:c98ae08d2a2c9983751d29b1340cf5872b992807594879cab5748f462e73cef2",
+   "digest": "sha256:b843ed5f6273d681d79240d57061330699ce0ce29bccac2c3597db747690fb48",
    "ref": "baseball-judge@baseball-g1-14+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3bdcac66ddb4b9eaca24e19cf9b150f0d448653a9d30aa725b42560c6ce03770",
+   "digest": "sha256:ed3a7bbe93aa501f8091cc41f9e2616f672d4ee742d8f8bc7986d96eeaefe8d5",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-14+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-14+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:f06bb2429cde3250a65b47f002d266f50169205e5bbb6dd48f750f2de088364a",
+   "digest": "sha256:572b781e1209cf8d308f30d7791ad0b0666dca59b2f9ac20287bbc8f56cb2248",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-14+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4dcdafb95be698f4cd6404982949d62d3cde7e2a8ee9a9d88a08b33fd51328d1",
+   "digest": "sha256:d5d055e9281ac1a3d9d4d6ddebb8fd4f62c71bf154210d5d7e845b62a069b099",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "baseball-toolkit@baseball-g1-14+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:3ec7e71829eca9788f036b0d57193fc68eaf519e0e0ab944344047807af03887",
+   "digest": "sha256:168ab718b938c766bfc8b5aa576ee42263db68a50f65cb478c7e5489af1e70ca",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-14+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:d100ed8c907d8ec342a36d6d4336a12d955f0ab09adbd6c85d013690fa810806",
+   "digest": "sha256:735c516321e2203e0f8d82325dcad441975426be34e864603018bbfcc9af117f",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-14+core-0.5"
   }
@@ -72,7 +72,18 @@
   "digest": "sha256:9d02e590f4a9202d815441bd36006bb60033aab1850fab87777c82c461e5f5ae",
   "path": "instruction.md"
  },
- "private": {},
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:f1c523b924867d2a261a9a0fa92cd738a806823936729940ad0db744ae7a2bb7",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:71bec810a9ec1ec4f919194f5269851faaa31385d84934ea2d0c30c950b71f41",
+   "ref": "private://baseball/hidden-seeds"
+  }
+ },
  "provenance": {
   "core": "0.5.39",
   "declared": [
@@ -92,12 +103,7 @@
     "source": "sport.toml [pool] memory_mib; release rule 11-03"
    }
   ],
-  "gaps": [
-   {
-    "path": "private.seed_pool",
-    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
-   }
-  ],
+  "gaps": [],
   "generator": "gen-2",
   "images": {
    "official_runtime": {
@@ -111,7 +117,7 @@
   "legacy_task_id": "baseball-duel-engineer-persistent-standard",
   "plugin_facts": {
    "source": "sha256:8967920b6d2eb56a2d2627c8d86309bf70ccf50a656cdb41b2ab8f09555f94b1",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-g1-14+core-0.5"

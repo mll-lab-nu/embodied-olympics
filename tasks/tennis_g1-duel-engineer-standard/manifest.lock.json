@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:28b93e3131ba85860864e2f534fb3f73643bb95aaa025fb7b32c9317a5a4c1f4",
+   "digest": "sha256:7402e24e7da3cb6f5a902fc7b7e9f9de17af98c2161a51d5075ba0b5d26b8f15",
    "ref": "tennis_g1-judge@tennis_g1-10+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:07869ecbb8503f7e3a65bff3507a21c0dc97b7cc8b54bc4e6258fa83ed926f63",
+   "digest": "sha256:fa290aa18c7993baec7f9b3e079869a24eec4a607b45443a4c19eb03dc654b18",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-10+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:1105bed6f9ff6beb9725185077ace249dad134e9323f1de07966b5143da80888",
+   "digest": "sha256:ab651bfeeddc12d07d473f280e3e5b888acc54d11f44d0a8d897e738df8e111f",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "tennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:80af00ce31ab63ef28ca793b3c6f57196aac82ce6600b446dd1f422037dcafb7",
+   "digest": "sha256:068229b6327ad3f9647ab6806990e612231808f7941a1bf705b91579c7b165c6",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:19a8c7c65e8e01106db10ca595797e8ad261ff3d73d6e4b4d42bf6b08932f60a",
+   "digest": "sha256:3e6d8fe20efadd321c38805e49d2ea20b8bfcbb9a92cda582121b03a353e271b",
    "in": "official_runtime",
    "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:ab7da31494b80495a74d47d8286f4804c4a0c1c90b88bf07857ed22ba1b0bc5b",
+   "digest": "sha256:20f33b34b2612d30adacd629babad112238599fb45676c7340e179608b52dd8f",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-10+core-0.5"
   }
@@ -72,7 +72,18 @@
   "digest": "sha256:5ef85cf7649abc6862af64ce8dd5df55e21edc9321c927b8918e78591a2bb167",
   "path": "instruction.md"
  },
- "private": {},
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:8ab6b397c93c4e3ef6ebf40f59341cae68d83bbb338091f8a7f81a5d64dab4cd",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:e6f1c16255d1dba743878ee06b02c987968b2fd09f839eb12f181868a363e737",
+   "ref": "private://tennis_g1/hidden-seeds"
+  }
+ },
  "provenance": {
   "core": "0.5.39",
   "declared": [
@@ -91,10 +102,6 @@
    {
     "path": "integrity.tolerance",
     "why": "the default tolerances (framework/task/defaults.toml [integrity]: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/tennis_g1/fullload.json)"
-   },
-   {
-    "path": "private.seed_pool",
-    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
    }
   ],
   "generator": "gen-2",
@@ -110,7 +117,7 @@
   "legacy_task_id": "tennis_g1-duel-engineer-standard",
   "plugin_facts": {
    "source": "sha256:e1cd681b862e50a3442004fe657b8a4457a3166629338d8ce36fa33fcc8c5d2d",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "tennis_g1-10+core-0.5"

@@ -367,6 +367,10 @@ seeds = [1, 2, 3, 202, 212, 222, 303, 313, 323]
 levels = [2, 3]
 first_any = true
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "bf61a1e9f14a566fdabd706d978cf9206ac290876a6017ada38b6f8cda5a9fe8"
+counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20 }
+
 [check]
 stage_timeout_s = 129600
 live_player_timeout_s = 21600

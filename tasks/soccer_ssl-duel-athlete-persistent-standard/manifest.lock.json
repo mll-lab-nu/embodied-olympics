@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:df21e0a0cbf4021bdf60d5ceb3dc3ff008bd80a29e0cdccf964133ba51ba874a",
+   "digest": "sha256:2961fe3b7baf1212a0579ff7085fdcfefbe4291d30f5f2856eeba0c6ea5e9bf8",
    "ref": "soccer_ssl-judge@soccer_ssl-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:93abe32c6eb7402e3d773a7c7ca1152ab7f97ece48c4b71d7717af916c636889",
+   "digest": "sha256:2dea2ee96e2b50c3989d48aaf0a58a23b296afd34364b5f64bcc037a1a8c5ff2",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-13"
   },
@@ -43,16 +43,16 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1e5e2d1a2f8cbaebfcdf82ccbad93bef8948b575cf0a3f4ef00ce6b7ad7a165a",
+   "digest": "sha256:a92810133d3bdad7e018a0fb33db45845eee9c5048eaad6c15f6639614ac8e60",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:1946e83bd0c6c0b105b21c506ad6dd611dcddce6fadfd030c19d7dbdf6eb618e",
+   "digest": "sha256:3856db38098369d6fa97c2490cbb0532ab72bcfabb4291e9e49b2d342e98b8ad",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-13"
   },
   "world_plugin": {
-   "digest": "sha256:ac831bf263abdd0d7b5ed671ad75c6f0a27d159aa23a3d6b9833e7fbc8d91fb2",
+   "digest": "sha256:573f73399e06c9bb489250968623d428f434e7871a59a3b6bdd34f1ed06e273b",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-13"
   }
@@ -71,10 +71,10 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:a350c0f3c8925ea18c16428d5e4349e33171292cb0e62722af1be232ac792883",
+    "published": "sha256:1bd01559e28e464a90ee4acd6032e807bd98eef7cea44ecaa4603e867921c8d7",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:f640c6456f6752083813db175ecfd8ee909ed169429cca74e3558cff52119471",
+   "digest": "sha256:fb10364fe7c3fa4561388850568a2f057b6c23963a1cdccfdc0eddd511c76b2d",
    "ref": "private://soccer_ssl/hidden-seeds"
   }
  },
@@ -123,7 +123,7 @@
   "legacy_task_id": "soccer_ssl-duel-athlete-persistent-standard",
   "plugin_facts": {
    "source": "sha256:19f7b5da2386152d1c6a9e14f9ffa6792757d5718063cde7fa305c0616684133",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-13"

@@ -451,7 +451,7 @@ levels = [2, 3]
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "f640c6456f6752083813db175ecfd8ee909ed169429cca74e3558cff52119471"
+sha256 = "fb10364fe7c3fa4561388850568a2f057b6c23963a1cdccfdc0eddd511c76b2d"
 counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20 }
 
 [check]                               # an in-process match: about 4 CPU minutes of world and 14000 observations per seat

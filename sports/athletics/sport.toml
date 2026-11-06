@@ -323,8 +323,8 @@ seeds = [1, 2, 3]
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "cb063fdc44b9db976a56261a75c045cbbdd4745887d64932a8b43473330cfa26"
-counts = { "100m" = 20, "100m-duel" = 20, "110mh" = 20, "110mh-duel" = 20 }
+sha256 = "0ec27268a65c6c9b84d9759428a4722fdc3ef563dcf8942c05d0fe863cad5df3"
+counts = { "100m" = 20, "110mh" = 20 }
 
 [check]
 stage_timeout_s = 43200

@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:4c37d702eb5e0bfe152e2db98d73c28afa532256f0c782ed2c8611081a4043bd",
+   "digest": "sha256:1ecd346784608f7aa36b0538ef20df02c42833703eaffa0139c781ac09f2632d",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:16815934f0d03d4e372f89f5e5cf481da1abfab804c2a70acab76d46aafd9d59",
+   "digest": "sha256:ada3d071d3fd8aa1d54163d78c67242c8fdd9bbd4be88e6f20753762bab8e77d",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:b7458a939be2a5593e826f4906695a5dbc375bc25cf4914646fbe8c2bfc81832",
+   "digest": "sha256:db16c743c87ab90516c3ba3844916f81f1105d61a76197b94252d6efcae8aabf",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -66,10 +66,10 @@
    "commitment": {
     "cell": "team_match",
     "count": 1,
-    "published": "sha256:f9a454fa410302ed2382d349080e7c1918a609efdfd261a44b3170fc4005275c",
+    "published": "sha256:56b1d445c2bf41d25952d8520be4ed68611b199668bb13fc868347223f704542",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:3187038d725984052c979dbee2e4add9b5957fad83f05d0abc7774d44177f5fc",
+   "digest": "sha256:d561ff6222967e8267dbdf625c465e66f90d1c69f38053a3874c04a351c433bb",
    "ref": "private://soccer_hsl/hidden-seeds"
   }
  },
@@ -116,7 +116,7 @@
   "legacy_task_id": "soccer_hsl-team_match-athlete-standard",
   "plugin_facts": {
    "source": "sha256:d223107e0e8d94e89134aa6ca9553c90c46eb23ca751333ee562410491016916",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-29+core-0.2"

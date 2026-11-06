@@ -47,6 +47,11 @@
   "opponent": {
    "kind": "opponent",
    "ref": "private://tennis_g1/opponent"
+  },
+  "seed_pool": {
+   "cell": "match",
+   "kind": "seed_pool",
+   "ref": "private://tennis_g1/hidden-seeds"
   }
  },
  "public_closure": {

@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:acbf4db4ad0852de521cc2dfc955e9892be550a6219a6ebfe37ad5a5794635bc",
+   "digest": "sha256:2872d15015e2572abc2173c3c2b1eafad48b61746c4406c86827929e695e4e8f",
    "ref": "baseball-judge@baseball-g1-14+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:132d5561896fc7db9d56577fbfa83af35fe44b23899c4d334c783575955189f9",
+   "digest": "sha256:37db430f2a745e1ec7679e1e5f69d12adf2618c2a2737f4981130f6077f30586",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-14+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-14+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:7bbb5a2fce913c4c9553d9d3298b4d7807990875eff7e04d94ce450cd34b5368",
+   "digest": "sha256:d896a542677b6e86106ae262b3d44a4e5b749a717af2258735ade71c7c2ade02",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-14+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5464ee52439131278f3e61ad646689ab629139e4f4833cdd1c9706898cfe4ee2",
+   "digest": "sha256:e8aad5faa0df2b63cc8342733aa829b96383d9e9c62b001bc85905aa82dfab37",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "baseball-toolkit@baseball-g1-14+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:b28395e475d7e31ec5dc87f9621bf73f42be25ae4c9414255249f46a3ef2e5a2",
+   "digest": "sha256:cc07c84377ec03cd7deb84692246a39140b776cc9f760c12cc23a4425a672d4a",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-14+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:d100ed8c907d8ec342a36d6d4336a12d955f0ab09adbd6c85d013690fa810806",
+   "digest": "sha256:735c516321e2203e0f8d82325dcad441975426be34e864603018bbfcc9af117f",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-14+core-0.5"
   }
@@ -76,6 +76,16 @@
   "opponent": {
    "digest": "sha256:d01d99af79b11fb892d42e379e5e5dfcf9b4be52f7334266e9dc831e6d2a58df",
    "ref": "private://baseball/opponent"
+  },
+  "seed_pool": {
+   "commitment": {
+    "cell": "match",
+    "count": 80,
+    "published": "sha256:f1c523b924867d2a261a9a0fa92cd738a806823936729940ad0db744ae7a2bb7",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:71bec810a9ec1ec4f919194f5269851faaa31385d84934ea2d0c30c950b71f41",
+   "ref": "private://baseball/hidden-seeds"
   }
  },
  "provenance": {
@@ -101,10 +111,6 @@
    {
     "path": "slots.sides[B].controller.level",
     "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
-   },
-   {
-    "path": "private.seed_pool",
-    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
    }
   ],
   "generator": "gen-2",
@@ -120,7 +126,7 @@
   "legacy_task_id": "baseball-match-engineer-standard",
   "plugin_facts": {
    "source": "sha256:8967920b6d2eb56a2d2627c8d86309bf70ccf50a656cdb41b2ab8f09555f94b1",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-g1-14+core-0.5"

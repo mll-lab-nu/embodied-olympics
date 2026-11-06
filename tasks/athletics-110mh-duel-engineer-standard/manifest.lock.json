@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:b7ee9769ac282a06632c9c1a675a04f14dfb4af73c2517399f6f33f302aa1221",
+   "digest": "sha256:161036e8a9467138e1d839e7899c802f42e81d7acc008dc43fcfd808f93d9261",
    "ref": "athletics-judge@athletics-12"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1fcb25ad60a6d6f4e8f41f412dd5d55586b42d8073dfaedeeb53a5b987cd63fd",
+   "digest": "sha256:6ef0a07d9d7bea47328f6254b26d3fd35f24d410ed7b91fb0d04215645f0018c",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-12"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-12"
   },
   "practice_world": {
-   "digest": "sha256:20539273451ece656b978205e0570ad0eae7e3317b15fe0d9d3f12695ebd19a2",
+   "digest": "sha256:d21f9873f547b76516f96b48b0bfd310de02895f4d1bcf78fd747b046a685a26",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-12"
   },
@@ -44,7 +44,7 @@
    "ref": "athletics-110mh-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:94bb6718ee583e0eb22036ea65eaa7fa813309df0ea404a08bf803ba08ee8720",
+   "digest": "sha256:b1b26d06b1d0be2d41f211bedc2816de08c1bc226d024499e6101d1bea9681c9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-12"
   },
   "world_decl": {
-   "digest": "sha256:a24097ea2ce947bfcd28c423661cc4986b4085ec45d9dbcdf7cb64aa982a305c",
+   "digest": "sha256:32d3920fe3032217a2bd4ed36aedf348b05a8c943500c7ffaed1d888a9d1c8e2",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-12"
   },
   "world_plugin": {
-   "digest": "sha256:7ec5d0cef67a438fe2ef62664ff390c35973bbcfa3ea2a1372b07e3297f4d3dc",
+   "digest": "sha256:f5366548c69c60f34b28a0bb30d4d26c36c5c67a3b8a19f37f9e17aa193f5afb",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-12"
   }
@@ -76,11 +76,11 @@
   "seed_pool": {
    "commitment": {
     "cell": "110mh-duel",
-    "count": 20,
-    "published": "sha256:bf03f7230f09c3fd97697ff804aa0b0a435534f7106fb5eb877926b41b5a4b04",
+    "count": 1,
+    "published": "sha256:e08e3b19e2f839f6ad0d35b59c6fda515963991c4e035cba0c12e92b4deed620",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:cb063fdc44b9db976a56261a75c045cbbdd4745887d64932a8b43473330cfa26",
+   "digest": "sha256:0ec27268a65c6c9b84d9759428a4722fdc3ef563dcf8942c05d0fe863cad5df3",
    "ref": "private://athletics/hidden-seeds"
   }
  },
@@ -117,7 +117,7 @@
   "legacy_task_id": "athletics-110mh-duel-engineer-standard",
   "plugin_facts": {
    "source": "sha256:33fec32e7b8e2375ca20a8675a6ebdc31b8174f3cb4a3a67c540e68093e16b2e",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-12"

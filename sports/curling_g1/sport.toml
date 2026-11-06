@@ -524,7 +524,7 @@ levels = [2, 3, 4]                    # level 1 is a warm-up level (curling-4): 
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "62615d7e9d1e9aebaa6572137f03e966e855fcbbb8237f9667998b00b18fcf83"
+sha256 = "5404dfa69584ee04d578e4751b98427b4a9b1a0c993a7947217d700d61ae10a6"
 counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "match/L4" = 20 }
 
 [check]

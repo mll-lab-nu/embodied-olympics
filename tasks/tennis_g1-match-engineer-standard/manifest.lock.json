@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:299ba1afb402c221095ac55db9327bb69a97d2c22f1b06159f3afcf19dccddef",
+   "digest": "sha256:01c125a5340916140bed9b2c2e204a9d38ca958363abb5a5d55682547b8fe8e6",
    "ref": "tennis_g1-judge@tennis_g1-10+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7f7c621fa29c2d09826fb02522e9c5fd30a8a9b95657627ea1eab6bfe062940a",
+   "digest": "sha256:822a9778068b23b1fb0bd09cb24daaa54b878d74e7858dca7fc36c0cf854debd",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-10+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:1c55dee1acfdbdd775ee06b576c1f0d454076506c01d94209e7af26cf3b40399",
+   "digest": "sha256:d6f3be8103c9175fc85db6d78484fe10cc5adc8cbeed7650a1be91bdb85cce8e",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "tennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a86cd2e72f3c5fdff858c47cbe49d514b5bbfc13e2709577fd1646947f36c44c",
+   "digest": "sha256:9411f6357017797d301bc6d069cd2a11c697d6c04dd0881ce026a2200c0e05fd",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:90e12ed9ab4aa4b77376789256bfb09f6a18462171e516d284f1287ceb120b9e",
+   "digest": "sha256:ef41fc54c825874d46afdc1fa19dab2a0bfbd391225f178671aa6194bd6043d5",
    "in": "official_runtime",
    "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:ab7da31494b80495a74d47d8286f4804c4a0c1c90b88bf07857ed22ba1b0bc5b",
+   "digest": "sha256:20f33b34b2612d30adacd629babad112238599fb45676c7340e179608b52dd8f",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-10+core-0.5"
   }
@@ -76,6 +76,16 @@
   "opponent": {
    "digest": "sha256:bcc33db37476dc38183cc613bdde463a548683cb7f88b3d6f29cedf182a2e5ef",
    "ref": "private://tennis_g1/opponent"
+  },
+  "seed_pool": {
+   "commitment": {
+    "cell": "match",
+    "count": 80,
+    "published": "sha256:8ab6b397c93c4e3ef6ebf40f59341cae68d83bbb338091f8a7f81a5d64dab4cd",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:e6f1c16255d1dba743878ee06b02c987968b2fd09f839eb12f181868a363e737",
+   "ref": "private://tennis_g1/hidden-seeds"
   }
  },
  "provenance": {
@@ -100,10 +110,6 @@
    {
     "path": "integrity.tolerance",
     "why": "the default tolerances (framework/task/defaults.toml [integrity]: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/tennis_g1/fullload.json)"
-   },
-   {
-    "path": "private.seed_pool",
-    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
    }
   ],
   "generator": "gen-2",
@@ -119,7 +125,7 @@
   "legacy_task_id": "tennis_g1-match-engineer-standard",
   "plugin_facts": {
    "source": "sha256:e1cd681b862e50a3442004fe657b8a4457a3166629338d8ce36fa33fcc8c5d2d",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "tennis_g1-10+core-0.5"

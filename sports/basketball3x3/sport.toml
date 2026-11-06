@@ -538,8 +538,8 @@ slowdowns = { program = [1] }         # the official slowdown (low-17: x1; x5 lo
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "51a0d3d8fab46e552747319cd8000b7aa93ec94c5e390f39cf6f52da5e263fe3"
-counts = { "team" = 20 }
+sha256 = "e50bded241a693ed4ad9aaa982a3cb0a922e2df5701f3afeb7b10c58fe1256e4"
+counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20 }
 
 [devworld]                            # the practice service (core/practice.py; plugin.py practice_* -> devworld.py, public): copies of
                                       # the match's world (decided 10-21: public content + a declared non-official practice player);

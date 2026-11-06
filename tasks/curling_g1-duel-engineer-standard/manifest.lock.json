@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:28636044cd5cefacd488e971c45b2395505e3e1da223dc183ed745419110dfd3",
+   "digest": "sha256:fd8d03147ba07074293a2f0630ab4afccdcfcd3ca5432684dbfe3f33c7625e5e",
    "ref": "curling_g1-judge@curling_g1-15"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6524acd4ea39c54c15de9a993e53d564397f802a0b120683c6dc46f92e7cefb2",
+   "digest": "sha256:08bbfe5fc4c9724ddf4ed471bb388b94885c1b71c2ff1463d13501690b0cf561",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-15"
   },
@@ -24,7 +24,7 @@
    "ref": "curling_g1-practice-player@curling_g1-15"
   },
   "practice_world": {
-   "digest": "sha256:e6addb0f6e73627b2982b64496a42cbcea49f458bd15d217488e222601d8547a",
+   "digest": "sha256:89d2c3fb38b59eee11c5f45e6677ff6b00022a8f146c1f29a3c80cd65f1d2cc4",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-15"
   },
@@ -44,7 +44,7 @@
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f20e5a73f7a8f0f861b0fb82e25f2b86852bcebd890b7bbe122abef90fe6cc3d",
+   "digest": "sha256:3fb5dca6e53d30dbaa949641472fe1135d5acf825f2ee1a0a117824eaa7071da",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "curling_g1-toolkit@curling_g1-15"
   },
   "world_decl": {
-   "digest": "sha256:cf2316dc81d4b9d8e5a7903e5ad30fb5c4cd8c8e1fc13379ce783bd75ca0deac",
+   "digest": "sha256:26cf68ec80e425c5297270bd8012e5e1f9f2e91f3d4552b974e5c7b49f10e74f",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-15"
   },
   "world_plugin": {
-   "digest": "sha256:8ba07db00f6cb606167372a766fc9e4d948d1da5e7983dff6962d9dbceb28713",
+   "digest": "sha256:61642064360648091d9d39ad867f72cc7f7050651e077176e756fc4423d5de76",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-15"
   }
@@ -77,10 +77,10 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:168d45315578123656d300301c314004c92ce3b839fc83bfa0a65799042978f9",
+    "published": "sha256:e3a6e1d20beae35e7dbbe000cc9a9fc3770c63f6aebcd6be5cf2569350bccb2c",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:62615d7e9d1e9aebaa6572137f03e966e855fcbbb8237f9667998b00b18fcf83",
+   "digest": "sha256:5404dfa69584ee04d578e4751b98427b4a9b1a0c993a7947217d700d61ae10a6",
    "ref": "private://curling_g1/hidden-seeds"
   }
  },
@@ -127,7 +127,7 @@
   "legacy_task_id": "curling_g1-duel-engineer-standard",
   "plugin_facts": {
    "source": "sha256:333adf427ca576f63827c8f85b869dd591819879f5ce21783a474289aa22aaaf",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "curling_g1-15"

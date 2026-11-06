@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:54129d846abdcebb822287df8bf835e728d82313c41257b14085b6b3993466c8",
+   "digest": "sha256:78055df298a9e64a4da17ab9ca029c8298bb3925f9cc7da12c51d8b05cf58d15",
    "ref": "basketball3x3-judge@basketball3x3-low-18+core-0.5.37"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c2190f11f469e8ff0b3417fdd7a73c41b3ca6f19f4f7169d95b7e6ceb49e1662",
+   "digest": "sha256:18a9170594d2ae8dc48a92fd426deed7127e16103819cc2c8b6ed191b53eda9c",
    "in": "seat_runtime",
    "ref": "basketball3x3-practice@basketball3x3-low-18+core-0.5.37"
   },
@@ -48,12 +48,12 @@
    "ref": "basketball3x3-toolkit@basketball3x3-low-18+core-0.5.37"
   },
   "world_decl": {
-   "digest": "sha256:ffcfcf9c9a184420b5dac4d87968093db5bf64bff635016edf85473a3219bd99",
+   "digest": "sha256:161866101a9b6c803c3a8f2a37ad69e8080e9b0560eac50615b4ded080992d1a",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-18+core-0.5.37"
   },
   "world_plugin": {
-   "digest": "sha256:5da6788cc0d7063328e0a6ed45aa27b2d481b51058ecf898143ae7923c5277f0",
+   "digest": "sha256:3a00ff5fa3611adad1f7e47a5f1b4de2d94b1ba219b612b046074e3c65ef43bb",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-18+core-0.5.37"
   }
@@ -71,11 +71,11 @@
   "seed_pool": {
    "commitment": {
     "cell": "duel",
-    "count": 1,
-    "published": "sha256:7c073b3191272189cad86112cd3024bff61819fdfdb59ad86eb686a6c23c254e",
+    "count": 20,
+    "published": "sha256:2b4cada9f7824b8d681c7f87e7466498a4a59cf1dd68a4d68f93d1492aae3f83",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:51a0d3d8fab46e552747319cd8000b7aa93ec94c5e390f39cf6f52da5e263fe3",
+   "digest": "sha256:e50bded241a693ed4ad9aaa982a3cb0a922e2df5701f3afeb7b10c58fe1256e4",
    "ref": "private://basketball3x3/hidden-seeds"
   }
  },
@@ -116,7 +116,7 @@
   "legacy_task_id": "basketball3x3-duel-engineer-persistent-standard",
   "plugin_facts": {
    "source": "sha256:d1991116506189b4715273b4d07b95e0aeb8684eb8cb52bddd77cb21e57b5dc1",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "basketball3x3-low-18+core-0.5.37"

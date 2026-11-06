@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:80d84b0f86bb3ff84ef2aaa11732b034be408fbbb99a39bceac2b27ab92de13c",
+   "digest": "sha256:fd6bb82de63e35ffcc673e04e4d1d7e3a4273d43a9372fa03667cc0f1d167868",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c6937fad3077292a7623e822bad7d377b7ec2a22a80e8b2f550508a46dcc0f2b",
+   "digest": "sha256:30f49fd3f89602665aafa987d93539c119bf6e56a3b1305834396d4d85a18918",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -39,16 +39,16 @@
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f4f1fcacecc1ffdb8816c058cff462fa1b3653252e8fae3d2543c507537b52c5",
+   "digest": "sha256:783751bf8d56b7d199caa8ea9ea0370f99a06fcf73c68040b02183e9e6dc72ec",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:cab2dc1215338f04c58407dfd16a2e52eafd88dac2bafbc033442caecf547ce7",
+   "digest": "sha256:060bfab989a5b927a1b89dc40eae3a57ac64ff492ad4c99ace815a82a902c49a",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:540f9671b204001fca88de006fa48ae74c86961a5796ac6ba42c90cfe81a9eaa",
+   "digest": "sha256:ffb893913455392361431291a068a128330f518da087b32bfd5a7c97e849680a",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }
@@ -71,10 +71,10 @@
    "commitment": {
     "cell": "match",
     "count": 60,
-    "published": "sha256:f0d2173bd396d8619db4143a20e049240085f20128e70e172a071ca540f5b9e0",
+    "published": "sha256:5164e679eb1179e30a4ecf792f78db00fd9f6ac9b893c58681f5e71d33f5767a",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:4c1b644ab4f011a171fa5dc61c4b3da49fd5ca79deb3e9d37ad2bee0d1c2fe9d",
+   "digest": "sha256:8fb2c40d29b73404f19637eb6e9e2c1508076f03dbafd8f9939ca924a0b9ee01",
    "ref": "private://drone/hidden-seeds"
   }
  },
@@ -119,7 +119,7 @@
   "legacy_task_id": "drone-match-athlete-standard",
   "plugin_facts": {
    "source": "sha256:85fd73977cbaf74eb5a484818522be79853a0efca7983dd5365ed78f72765bea",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-22+core-0.2"
