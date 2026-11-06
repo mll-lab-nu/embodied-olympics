@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:cf86ffa4bf2a56d21dea30b6e1f6d004afca5eed80d7fa6bbae6d84039434d79",
+   "digest": "sha256:70092ced2f8ac453e15dcc0cce3d3b0f8569130d389e6b9f723b8f7c2e1aaa26",
    "in": "seat_runtime",
    "ref": "basketball3x3-practice@basketball3x3-low-19+core-0.5.37"
   },
@@ -34,12 +34,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:c673ce40682458b6127046c31c504d8bae1877343f91d16bd2cbb494cfe03e0b",
+   "digest": "sha256:92ed5afe46b472d6f82df363c4394f6c09ee79ba876d8be8b19a2821300d1e43",
    "in": "seat_runtime",
    "ref": "basketball3x3-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aaab6e4a963df8c697370b1689a71aa9b71437168208e3b0a42a29bc33288589",
+   "digest": "sha256:242bc8898c298e77d1eef8d0162a999c8dd4ffdc949745965d402a0b2e042555",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "basketball3x3-toolkit@basketball3x3-low-19+core-0.5.37"
   },
   "world_decl": {
-   "digest": "sha256:11caf5e066531e4522e882d23ba8db7d87331bd67f9365f796870a57581bd1c4",
+   "digest": "sha256:b3a469ed70f12cd5a1336f50a62f8bd586801b5c3d6ae2995bf3d0fabadfdc9f",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-19+core-0.5.37"
   },
   "world_plugin": {
-   "digest": "sha256:46cb075b737d24f8553561eca442c9f597125777c020a8013d85415373dc180a",
+   "digest": "sha256:4989c645c49dd752990895d5abe54b58ab6020accb8b6e1e1c8de17c92e771e0",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-19+core-0.5.37"
   }
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "basketball3x3-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:d559c78383700ec1350aa49ff75c7d6c011c007522307672defa5af1680cf871",
+   "source": "sha256:185fbead4d96d3da8e83114f22c88b8f04f1ea69e46610d35613d7f5a7d7658c",
    "stale": null
   },
   "resolver": "framework.task.lock",
