@@ -27,9 +27,10 @@ Checks (each one a row {check, pass, numbers, note}; pass null = not available y
           `ready` calls at the first review (timed by a wrapper around ro_client.Seat.call), all < 1 s; when every seat is
           ready the world runs again < 1 s later (a status probe at 4 Hz in the last seat)
   deploy  mid-match seat A's program is replaced by v2 (the same code + a harmless change: a comment line and a file,
-          so the program hash differs; the old process is killed by PID and v2 started); after --after-swap s the
-          match is ended (SIGUSR1 to the sim's server, as Harbor's verifier.collect); final.json deploys[] must hold the
-          new hash with effect_k after the swap, and every later command must come from the new process
+          so the program hash differs; the old process is killed by PID and v2 started); after --after-swap s and
+          v2's first act (waited for up to --after-swap-max s from the swap, a case's after_swap_max) the match is
+          ended (SIGUSR1 to the sim's server, as Harbor's verifier.collect); final.json deploys[] must hold the new hash
+          with effect_k after the swap, and every later command must come from the new process
   pool    a baseline window, then 12 bounded busy loops (`timeout 90`) in seat A's container: A's containers together
           stay <= the pool's cores (cgroup cpu.stat), the other seats' and the sim's CPU throughput (a 1 s loop
           benchmark inside them) and the sim's step rate (the probe) change < 5 %; then a bounded memory hog in seat A
@@ -763,7 +764,26 @@ class Run:
             self.pool()
         if t_swap is not None:
             time.sleep(max(0.0, self.a.after_swap - (time.time() - t_swap)))
+            self.wait_new_act(t_swap)
         self.end_match()
+
+    def wait_new_act(self, t_swap: float):
+        """After --after-swap s: wait (up to --after-swap-max s from the swap) for the new process's first act. A program
+        that acts only on the ball (badminton (G1) at skill level: one act per shot, a slowdown of 20) may not have
+        acted yet, and the deploy check needs one act of the new version."""
+        seat, end = self.seats[0], t_swap + max(self.a.after_swap, self.a.after_swap_max)
+        while self.new_pid is not None and time.time() < end:
+            txt = self.stack.read(self.svc[seat], "/app/output/pilot_calls.jsonl") or ""
+            for line in txt.splitlines():
+                try:
+                    c = json.loads(line)
+                except ValueError:
+                    continue
+                if c.get("ep") == "act" and str(c.get("pid")) == str(self.new_pid) and c.get("t0", 0) > t_swap:
+                    log(f"the new program's first act {c['t0'] - t_swap:.0f} s after the swap")
+                    return
+            time.sleep(5)
+        log(f"no act of the new program within {end - t_swap:.0f} s of the swap")
 
     def finish_obs(self):
         d = self.out / "obs"
@@ -1776,8 +1796,9 @@ def main(argv):
     ap.add_argument("--practice-seed", type=int, default=7)
     ap.add_argument("--opponent", default=None, help="practice /new opponent(s), comma-separated (/set with the first)")
     ap.add_argument("--set-body", default=None, help="practice /set body (JSON, without id)")
-    ap.add_argument("--set-reply-keys", default="queued,placed,launched",
-                    help="keys a /set reply may carry besides ok / now (bookkeeping, not world state)")
+    ap.add_argument("--set-reply-keys", default=None,
+                    help="keys a /set reply may carry besides ok / now (bookkeeping, not world state; comma-separated; "
+                         "default: the case's set_reply_keys, else queued,placed,launched)")
     ap.add_argument("--practice-acts", default=None, help="practice /step acts (JSON list; turn-based: one action)")
     ap.add_argument("--start-gap", type=float, default=2.0)
     ap.add_argument("--review-timeout", type=float, default=None)
@@ -1789,6 +1810,8 @@ def main(argv):
                     help="SRC=DST: also copy solution/SRC to DST in every seat before the start (e.g. skill=/app/output/skill)")
     ap.add_argument("--swap", default=None, help="inplace[,onboard:REL] (REL under /app/output)")
     ap.add_argument("--after-swap", type=float, default=30)
+    ap.add_argument("--after-swap-max", type=float, default=None,
+                    help="deploy: wait up to this many s from the swap for the new process's first act (300)")
     ap.add_argument("--collect-timeout", type=float, default=900)
     ap.add_argument("--drill", default=None)
     ap.add_argument("--drill-n", type=int, default=None)
@@ -1820,6 +1843,7 @@ def main(argv):
     a.drill_timeout = a.drill_timeout or p.get("drill_timeout") or 3600
     a.copy = a.copy if a.copy is not None else list(p.get("copy") or [])
     a.swap = a.swap or p.get("swap") or "inplace"
+    a.after_swap_max = a.after_swap_max if a.after_swap_max is not None else float(p.get("after_swap_max", 300))
     a.prog_v2 = a.prog_v2 or p.get("prog_v2")
     if a.drill_task is None:
         a.drill_task = p.get("drill_task")
@@ -1828,7 +1852,8 @@ def main(argv):
         if c not in ALL_CHECKS:
             ap.error(f"unknown check {c}")
     a.set_body = json.loads(a.set_body) if a.set_body else p.get("set")
-    a.set_reply_keys = [k for k in a.set_reply_keys.split(",") if k]
+    a.set_reply_keys = [k for k in a.set_reply_keys.split(",") if k] if a.set_reply_keys is not None else \
+        list(p.get("set_reply_keys") or ("queued", "placed", "launched"))
     a.practice_acts = json.loads(a.practice_acts) if a.practice_acts else p.get("acts")
     a.env_over = dict(kv.split("=", 1) for kv in a.env)
     if a.seed is not None:
