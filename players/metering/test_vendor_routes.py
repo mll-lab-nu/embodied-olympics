@@ -278,6 +278,28 @@ def test_selfhost_glm_claude_code():
     with_proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", run)
 
 
+def test_selfhost_glm_zcode():
+    """ZCode 3.17.2 on the self-hosted GLM front: its thinking {"type": "enabled"} without budget_tokens (SGLang: 400)
+    goes as adaptive, its effort kept (capped); a budgeted one is left alone; x-api-key + Bearer become our Bearer."""
+    def run(px):
+        h = {"anthropic-version": "2023-06-01", "x-api-key": "placeholder", "authorization": "Bearer placeholder"}
+        st, _ = px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "stream": True, "max_tokens": 128000,
+                                                "thinking": {"type": "enabled"}, "output_config": {"effort": "max"}},
+                        headers=h)
+        assert st == 200
+        sent = SEEN[-1]
+        assert sent["body"]["thinking"] == {"type": "adaptive"}, sent["body"]
+        assert sent["body"]["output_config"] == {"effort": "high"}, sent["body"]                 # capped
+        assert sent["headers"]["authorization"] == f"Bearer {KEY}", sent["headers"]
+        assert "placeholder" not in str(sent["headers"].get("x-api-key", "")), sent["headers"]
+        rec = [c for c in px.calls() if c.get("thinking_repair")][-1]
+        assert rec["thinking_repair"] == "enabled_no_budget->adaptive" and rec["route"] == "selfhost_glm", rec
+        px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "thinking": {"type": "enabled",
+                                                                              "budget_tokens": 4096}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "enabled", "budget_tokens": 4096}, SEEN[-1]["body"]
+    with_proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", run)
+
+
 def test_selfhost_plain_http_through_connect_egress():
     """A plain-HTTP upstream behind an allow-listed CONNECT egress (HTTPS_PROXY, the apptainer backend): the gateway
     tunnels to the upstream's host:port (CONNECT), never sends it direct or as an absolute-URI request."""

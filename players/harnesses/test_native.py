@@ -177,6 +177,72 @@ def test_deepseek_harness_keeps_installed():
         assert ("npm install --global" in t) == net, (out, t[:300])
 
 
+def test_zcode():
+    """ZCode on the self-hosted GLM: the seat's proxy as an anthropic-messages provider with the placeholder key, the
+    player's effort, the window that makes it compact at 700k, the banned tools off, and its own session on a resume."""
+    import json as _json
+    from players.harnesses.zcode_think import REQUIRED_OFF, ZCodeThink
+    a = make(ZCodeThink, "selfhost/glm-5.3-flash", version="3.17.2", reasoning_effort="high",
+             context_window="1048576", auto_compact_window="700000")
+    env = FakeEnv()
+    t = run(a, env)
+    no_secret(t)
+    cfg = next(c for c, _ in env.cmds if "provider_config.json" in c)
+    body = _json.loads(cfg.split("printf %s '", 1)[1].split("' >", 1)[0])
+    rule = body["config"]["providerConfigRules"]["providerRules"][0]["config"]
+    assert rule["api"] == {"type": "anthropic-messages", "baseUrl": PROXY}, rule
+    assert rule["access"]["apiKey"] == native_think.PLACEHOLDER and rule["personalModelIds"] == ["glm-5.3-flash"]
+    sel = body["config"]["defaultModelSelection"]
+    assert sel["modelId"] == "glm-5.3-flash" and sel["options"] == {"reasoningLevel": "high"}, sel
+    win = body["config"]["modelConfigRules"]["providerModelRules"][0]["config"]["properties"]["contextWindow"]
+    assert win == 734000 and win - 21000 - 13000 == 700000
+    assert '"mcp": false' in t and '"plugins": {\n  "enabled": false' in t
+    line = next(c for c, _ in env.cmds if "zcode --prompt" in c)
+    assert "--mode yolo" in line and "--output-format=stream-json" in line and "sid=; " in line, line
+    for name in REQUIRED_OFF + ("AskUserQuestion", "ExitPlanMode"):
+        assert name in line.split("--disallowed-tools", 1)[1].split("--output-format", 1)[0], name
+    a._resume = True
+    assert "sid=$(cat $HOME/.zcode-seat-session" in run(a, FakeEnv())
+    try:                                                     # 1,040,000 + 34,000 > the server's window
+        make(ZCodeThink, "selfhost/glm-5.3-flash", version="3.17.2", context_window="1048576",
+             auto_compact_window="1040000")
+        raise AssertionError("a compaction point beyond the window accepted")
+    except ValueError:
+        pass
+
+
+def test_zcode_keeps_installed():
+    """An installed seat image (no network) keeps its ZCode; a seat without the pinned app runs the network install:
+    the official AppImage, its sha256 checked, Node 24 (nvm)."""
+    from players.harnesses.zcode_think import APPIMAGE_SHA256, ZCodeThink
+
+    class VersionEnv(FakeEnv):
+        def __init__(self, out):
+            super().__init__()
+            self.out = out
+
+        async def exec(self, command, user=None, env=None, cwd=None, timeout_sec=None):
+            if "/.installed 2>/dev/null && zcode --version" in command:
+                self.cmds.append((command, dict(env or {})))
+                return R(self.out)
+            return await super().exec(command, user=user, env=env, cwd=cwd, timeout_sec=timeout_sec)
+
+    for out, net in (("3.17.2\n0.17.1\n", False), ("3.17.2\n", True), ("3.17.1\n0.17.0\n", True), ("", True)):
+        a = make(ZCodeThink, "selfhost/glm-5.3-flash", version="3.17.2", reasoning_effort="high")
+        env = VersionEnv(out)
+        asyncio.run(a.install(env))
+        t = env.text()
+        assert ("--appimage-extract" in t) == net, (out, t[:300])
+        if net:
+            assert APPIMAGE_SHA256["3.17.2"] in t and "sha256sum -c" in t and "nvm install 24.14.0" in t
+            assert "cdn-zcode.z.ai/zcode/electron/releases/3.17.2/linux-x64/ZCode-3.17.2-linux-x64.AppImage" in t
+    try:
+        asyncio.run(make(ZCodeThink, "selfhost/glm-5.3-flash", version="9.9.9").install(VersionEnv("")))
+        raise AssertionError("an unpinned version installed")
+    except ValueError:
+        pass
+
+
 def test_antigravity_api_key():
     from players.harnesses.antigravity_think import AntigravityThink
     a = make(AntigravityThink, "google/gemini-4-argon", reasoning_effort="medium")
@@ -290,12 +356,19 @@ def test_every_player_asks_for_high_effort():
 
 
 def test_selfhost_context_and_compaction():
-    """Both self-hosted entrants know the real 1,048,576-token window and compact by 700k."""
+    """The self-hosted entrants (and GLM's Claude Code fallback row) know the real 1,048,576-token window and compact
+    by 700k."""
     from players import players as pl
     from players.harnesses.claude_think import ClaudeThink
     from players.harnesses.dsh_think import overlay_yaml
+    from players.harnesses.zcode_think import ZCodeThink
     rows = {p["id"]: p for p in pl.load()}
-    glm, ds = rows["glm-flash-sh"], rows["deepseek-flash-sh"]
+    z = rows["glm-flash-sh"]
+    assert z["harness"] == "zcode" and z["route"] == "selfhost_glm", z
+    zc = make(ZCodeThink, z["model"], **z["agent_kwargs"])
+    assert zc._window == 734000 and zc._effort == "high", zc._window
+    glm, ds = rows["glm-flash-sh-cc"], rows["deepseek-flash-sh"]
+    assert glm["harness"] == "claude-code" and glm["route"] == "selfhost_glm", glm
     a = ClaudeThink(logs_dir=Path(tempfile.mkdtemp()), model_name=glm["model"], think_proxy_url=f"{PROXY}/v1",
                     **glm["agent_kwargs"])
     env = a._resolve_auth_env()

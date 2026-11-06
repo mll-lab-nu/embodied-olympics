@@ -131,3 +131,15 @@ resume_args = ["exec", "--session-id", "<the seat's session>"]
 snapshot_include = ["/app/output", "$HOME", "/logs/agent/sessions"]
 snapshot_exclude = ["$HOME/.config/muse/credentials.json", "$HOME/.local/share/muse/credentials"]
 snapshot_skip = ["$HOME/.local/bin/muse", "$HOME/.local/share/muse/model-catalog", "$HOME/.cache/pip"]
+
+[zcode]
+shell_markers = ["zcode", "node"]       # the Agent CLI runs on node and sets its process title to zcode-cli
+adapters = ["players.harnesses.zcode_think:ZCodeThink"]
+persistent_start = "resume_session"
+resume_args = ["--resume", "<the seat's session>"]
+# ZCode keeps its sessions (cli/db), rollouts and settings under $HOME/.zcode: carried with $HOME
+snapshot_include = ["/app/output", "$HOME"]
+# the provider file holds the placeholder only, but it is the seat's account record: rewritten every match
+snapshot_exclude = ["$HOME/.zcode/v2/provider_config.json", "$HOME/.zcode/v2/credentials", "$HOME/.env"]
+snapshot_skip = ["$HOME/.zcode-app", "$HOME/.local/bin/zcode", "$HOME/.nvm", "$HOME/.npm", "$HOME/.zcode/cli/log",
+                 "$HOME/.cache/pip"]
