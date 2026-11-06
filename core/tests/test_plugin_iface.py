@@ -1,4 +1,4 @@
-"""The plugin interface (IMPL-CORE item 5, eo-world/1; core 0.4.0): MatchConfig carries the Task's slots (robots per
+"""The plugin interface (eo-world/1; core 0.4.0): MatchConfig carries the Task's slots (robots per
 seat, platform sides, the track) with the plugin's entity names as the fallback; Match.result() (the compatibility
 default from the older hooks) with the Host's decisions over it in final.json `result`; the referee events (unit_over,
 match_over, side_retired; everything else is information); Match.failsafe on a side's exit; skill / joint read as the

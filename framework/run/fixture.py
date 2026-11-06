@@ -203,7 +203,7 @@ def seating_problems(fx: dict, task) -> list[str]:
     sides are never the same Entry and a side never mixes Entries (self-play and mixed sides: ad-hoc fixtures only,
     unofficial); a persistent fixture needs one seat per side (persistent v1; a coach match, one seat commanding all
     of its side's robots, is one seat), unless the Task's side carries one line per seat position (TaskSpec slots
-    side persistent_lines per_entrant_seat; TEAMDUEL 11-04): then every seat names its own line."""
+    side persistent_lines per_entrant_seat): then every seat names its own line."""
     bad = []
     seats = fx.get("seats") or {}
     side_of = dict(task.sides or {})
@@ -217,7 +217,7 @@ def seating_problems(fx: dict, task) -> list[str]:
         multi = {side: ss for side, ss in by_side.items() if len(ss) > 1}
         per_seat = {sd.get("id") for sd in (((getattr(task, "taskspec", None) or {}).get("slots") or {}).get("sides")
                                             or []) if sd.get("persistent_lines") == "per_entrant_seat"}
-        if multi and set(multi) <= per_seat:     # TEAMDUEL 11-04: a team format, one line per seat position
+        if multi and set(multi) <= per_seat:     # a team format: one line per seat position
             ci = fx.get("carry_in") or {}
             lines = [(ci.get(s) or {}).get("line") if isinstance(ci.get(s), dict) else None for s in seats]
             if None in lines or len(set(lines)) != len(lines):

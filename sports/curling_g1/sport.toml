@@ -465,7 +465,7 @@ files = ["curling.py"]                # the sport's public ice and rules (shared
 looks = 1                             # it asks for no extra view (the house camera is in every observation)
 timeout_s = 40                        # its act on an HPC cluster core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s
 resources = { cpus = 1, memory = "1g", pids = 64 }
-platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels; GROWTH, as
+platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels; as
                                       # badminton_g1 #665): never offered to a seat (not in [formats.match] or
                                       # [official] levels); the platform's growth re-test sets it (RCB_LEVEL); the red
                                       # team is then this practice player in mode strong (plugin.RetestMatch)
@@ -548,7 +548,7 @@ seeds = 120                           # per official level (truth): 40 seeds put
                                       # L2 78.0 %, L3 66.0 % (seeds 1-400), 85 vs 78 wins on seeds 1-120
 camera_seeds = 40                     # the camera reference at the lowest official level
 
-[[tasks]]                             # curling-g1-match-engineer (directory curling_g1-match-program-lowlevel-standard)
+[[tasks]]                             # curling-g1-match-engineer (directory curling_g1-match-engineer-standard)
 track = "engineer"                    # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "match"
 action_level = "low"
@@ -556,13 +556,12 @@ timing = { start_timeout_s = 7200 }   # the Engineer standard (the user 10-31): 
 agent_timeout_s = 12811               # 7200 s preparation + 3600 s chess clock + 1400 s max_platform_s = 12200 s, x 1.05
 [[tasks]]                             # the match, persistent (STANDARDS A4-persist, 11-04): a series of matches carrying
 track = "engineer"                    # the seat over (series_stats.py: each end, the faults; feed_fields: public fields)
-id = "curling_g1-match-program-lowlevel-persistent-standard"
 format = "match"
 action_level = "low"
 continuity = "persistent"
 timing = { start_timeout_s = 7200 }   # as the match: 2 h of preparation
 agent_timeout_s = 12811
-[[tasks]]                             # curling-g1-duel-engineer (directory curling_g1-duel-program-lowlevel-standard)
+[[tasks]]                             # curling-g1-duel-engineer (directory curling_g1-duel-engineer-standard)
 track = "engineer"
 format = "duel"
 action_level = "low"
@@ -571,7 +570,6 @@ agent_timeout_s = 16276               # 7200 s preparation + 2 x 3600 s chess cl
 [[tasks]]                             # the duel, persistent (the pre-release review of 11-05: the Championship plays it;
                                       # the duel's seed set: hidden seeds are keyed by format)
 track = "engineer"
-id = "curling_g1-duel-program-lowlevel-persistent-standard"
 format = "duel"
 action_level = "low"
 continuity = "persistent"

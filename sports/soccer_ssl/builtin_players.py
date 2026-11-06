@@ -3115,7 +3115,7 @@ class VisionTrack:
         return b, bv, opp
 
 
-# ------------------------------------------------------------------------------------------------ own robots (SSLS14)
+# ------------------------------------------------------------------------------------------------ own robots (vision)
 OWN_BRAKE = 5.9             # the robot's braking (body.toml [limits.base] brake_m_s2)
 OWN_KV = 50.0               # the firmware's velocity loop (bodies/ssl_robot RatePlanarBase.KV, 1/s)
 OWN_PLAN_A = 0.8 * A_MAX    # the move skill plans at this share of the acceleration (bodies/ssl_robot Rig.PLAN_ACCEL)
@@ -3123,14 +3123,14 @@ OWN_CMD_TIMEOUT = 0.1       # a RobotCommand lapses after this (lowlevel_api.COM
 
 
 def needs_own_tracking(robots) -> bool:
-    """the observation's own robots carry no pose (own_state = "vision", SSLS14): the team tracks them itself."""
+    """the observation's own robots carry no pose (own_state = "vision"): the team tracks them itself."""
     items = robots.values() if isinstance(robots, dict) else (robots or [])
     return any(isinstance(r, dict) and r.get("on_field", True) and "pose" not in r for r in items)
 
 
 class OwnTracker:
-    """A team's own robots from SSL-Vision when the observation gives no pose and no velocity (own_state = "vision",
-    SSLS14): the standard SSL team filter, a Kalman filter per robot with latency compensation from the team's own
+    """A team's own robots from SSL-Vision when the observation gives no pose and no velocity (own_state = "vision"):
+    the standard SSL team filter, a Kalman filter per robot with latency compensation from the team's own
     command history (as TIGERs' and ER-Force's trackers do).
 
     Per robot and axis (x, y, heading) a position-velocity Kalman filter on the capture times of the detections
@@ -3149,7 +3149,7 @@ class OwnTracker:
     DT = 0.01
     R_P, R_TH = 0.0015, 0.012         # measurement sigma (m, rad): RC2021's 1.3 mm / 0.01 rad, a little inflated
     SIG_A, SIG_AW = 8.0, 30.0          # process noise: white acceleration (m/s^2, rad/s^2); tuned offline on a
-    # recorded 120 s of the Engineer reference against L3 (SSLS14: SIG_A 1-25, R_P 1.3-3 mm, KV 25 / 50)
+    # recorded 120 s of the Engineer reference against L3 (swept: SIG_A 1-25, R_P 1.3-3 mm, KV 25 / 50)
     GATE_P, GATE_TH = 0.3, 1.0
     KEEP = 48                          # commands kept per robot
 
@@ -3448,7 +3448,7 @@ class TeamPlayer:
 
     def set_latency(self, lat):
         set_team_latency(self.team, lat)
-        # own_state = "vision" (SSLS14): when a command takes effect after the observation it answers (OwnTracker)
+        # own_state = "vision": when a command takes effect after the observation it answers (OwnTracker)
         d = (lat or {}).get("command_delay_steps") if isinstance(lat, dict) else None
         dt = float((lat or {}).get("control_dt_s") or 0.01) if isinstance(lat, dict) else 0.01
         self.effect_s = round((int(d) + 1) * dt, 4) if d is not None else 0.02
@@ -3481,7 +3481,7 @@ class TeamPlayer:
             frames = vision_frames(st["vision"]["packets"], getattr(self, "vis_last_t", -1.0))
             rob_st = st.get("robots") or st.get("us") or {}
             if needs_own_tracking(rob_st):
-                # own_state = "vision" (SSLS14): no own pose in the observation; our robots from the detections
+                # own_state = "vision": no own pose in the observation; our robots from the detections
                 if getattr(self, "own_trk", None) is None:
                     self.own_trk = OwnTracker(effect_s=self.effect_s)
                 self.own_trk.observe(frames, sign, color)
@@ -3549,7 +3549,7 @@ class TeamPlayer:
         if not cmds:
             return None
         trk = getattr(self, "own_trk", None)
-        if trk is not None:                              # SSLS14: the commands the own tracker rolls forward on
+        if trk is not None:                              # the commands the own tracker rolls forward on
             for n, sk, a in cmds:
                 if sk == "move":
                     trk.command(n, tv.t, "pose", (a["x"], a["y"], a.get("theta", 0.0)))
@@ -3573,7 +3573,7 @@ class TeamPlayer:
             return self.subs_low.pop(0)
         robots = [a for _, sk, a in cmds if sk == "robot"]
         trk = getattr(self, "own_trk", None)
-        if trk is not None:                              # SSLS14: the commands the own tracker rolls forward on
+        if trk is not None:                              # the commands the own tracker rolls forward on
             for c in robots:
                 lv = (c.get("move_command") or {}).get("local_velocity")
                 trk.command(c["id"], tv.t, "vel", (lv["forward"], lv["left"], lv["angular"]) if lv else (0.0, 0.0, 0.0))

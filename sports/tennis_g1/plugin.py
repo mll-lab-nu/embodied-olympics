@@ -45,7 +45,7 @@ _PP = (DECL.get("devworld") or {}).get("practice_player") or {}
 PP_NAMES = ("practice_player", *[str(v) for v in (_PP.get("variants") or {})])   # the practice player and its variants
 #                                            (core 0.5.17): practice opponents served by its own container
 PP_TRUTH = {n for n in PP_NAMES if ({**_PP, **((_PP.get("variants") or {}).get(n) or {})}).get("truth_state")}
-RETEST_LEVELS = tuple(int(x) for x in _PP.get("platform_levels") or ())   # tennis_g1-9 (GROWTH2): format match's
+RETEST_LEVELS = tuple(int(x) for x in _PP.get("platform_levels") or ())   # tennis_g1-9: format match's
 #                                            retest-only levels (tools/sportlib.retest_levels), never offered to a seat:
 #                                            robot B is the practice player (sim/platform_side.py RETEST)
 #                                            tennis_g1-9: the practice opponents that read their own seat's truth

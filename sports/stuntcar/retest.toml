@@ -1,4 +1,4 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04).
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...).
 # Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 schema = "eo-retest/1"
 sport = "stuntcar"
@@ -20,7 +20,7 @@ node = [
 ]
 
 [retest]
-task = "stuntcar-trickopen-wallclock-program-lowlevel-standard"   # the whole event: 2 practice + 3 scored runs
+task = "stuntcar-trickopen-engineer-standard"   # the whole event: 2 practice + 3 scored runs
 plays_as = "A"
 score = "event points"
 direction = "higher"
@@ -31,7 +31,7 @@ seeds = [9101, 9102, 9103, 9104, 9105, 9106]
 checkpoints = ["kickoff:1", "final:*"]
 seat = { cpus = 8, gpus = 0, memory_gb = 16 }
 world_cpus = 12
-wall_min = 8                        # CPUTEST SO M1: 6.4 min play
+wall_min = 8                        # measured: 6.4 min play
 units = [{ id = "event" }]
 
 [capabilities]

@@ -66,7 +66,7 @@ seat_account() {
   export "CLAUDE_ACCOUNT_$1=$2"
   if [ "$2" = 2 ]; then export "RO_SEAT_SELECT_$1=CLAUDE_CODE_OAUTH_TOKEN=CLAUDE_CODE_OAUTH_TOKEN_2"; else export "RO_SEAT_SELECT_$1="; fi
 }
-# seat_opus_token SEAT: the seat's own Claude account (FWTEST c0ab60a4, FWTEST2 cfb8b615): the token is the variable
+# seat_opus_token SEAT: the seat's own Claude account: the token is the variable
 # named by OPUS_TOKEN_VAR_<SEAT> (seat A also OPUS_TOKEN_VAR) in the file OPUS_TOKEN_FILE, exported as
 # CLAUDE_CODE_OAUTH_TOKEN_<SEAT>, which the compose hands to that seat's metering proxy only
 # (RO_SEAT_ENV_CLAUDE_CODE_OAUTH_TOKEN_<SEAT>). Nothing set: nothing changes. The token is never printed.

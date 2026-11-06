@@ -2,8 +2,8 @@
 
 Status: **proposal** (2026-10-02), to be accepted through a protocol-change PR (the repository task protocol v1.0, D1; its rules are checked by
 `tools/ci/check-protocol-v1.py`).
-Reference implementation: badminton (Unitree G1), `tasks/badminton_g1-match-program-standard` (single player) and
-`tasks/badminton_g1-duel-program-standard` (two players).
+Reference implementation: badminton (Unitree G1), `tasks/badminton_g1-match-athlete-standard` (single player) and
+`tasks/badminton_g1-duel-athlete-standard` (two players).
 
 ## Why a separate protocol
 

@@ -63,7 +63,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "plugin.py")
 RETEST_LEVELS = tuple(int(x) for x in ((spec_mod.load(HERE).get("devworld") or {}).get("practice_player") or {})
                       .get("platform_levels") or ())   # format match's retest-only levels (tools/sportlib.retest_levels;
-                                        # GROWTH, PR #665's way): never offered to a seat; the red team is then the
+                                        # as PR #665 does): never offered to a seat; the red team is then the
                                         # practice player (RetestMatch)
 REVISION = "curling_g1-13"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks

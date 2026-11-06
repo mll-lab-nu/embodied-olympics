@@ -272,7 +272,7 @@ def test_exploit_trick_measured_and_diverse():
     assert big["dd"] < one["dd"] - 0.6
     hard = run.judge_jump(_flat_jump(ev, [-360.0, 0.0, 0.0], g=8.0))
     assert not hard["fail"] and hard["deductions"]["peak_load"] == 9.0
-    # a reversal and an axis change link two full turns (STUNTGAME 11-01)
+    # a reversal and an axis change link two full turns (11-01)
     rv = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((0.0, 0, 0), 0.05), ((-10.0, 0, 0), 2 * math.pi / 10.0)])   # a stop between (stuntcar-17)
     assert rv["reversals"] == 1 and rv["axis_changes"] == 0 and len(rv["segments"]) == 2
     ax = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((0.0, 0, 0), 0.05), ((0, 6.0, 0), 2 * math.pi / 6.0)])
@@ -293,7 +293,7 @@ def test_exploit_trick_measured_and_diverse():
 
 def test_exploit_wobble_and_unstable_holds_score_nothing():
     """E10 (anti-gaming): shaking the car (+-10 deg at 2 Hz) is no rotation and no reversal; a held tilt counts only when
-    the attitude stays within 3 deg for at least 0.5 s while tilted at least 60 deg (STUNTGAME 11-01: was 20); a hold is
+    the attitude stays within 3 deg for at least 0.5 s while tilted at least 60 deg (11-01: was 20); a hold is
     worth 0.3 per s up to 2 s x (1 + tilt / 90 deg), at most 1.2 per jump however it is split (stuntcar-17, 11-03);
     a short or shallow hold does not make a jump a different trick (stuntcar-12, 11-02)."""
     dt, ws = 0.01, []
@@ -329,7 +329,7 @@ def test_exploit_wobble_and_unstable_holds_score_nothing():
 
 
 def test_substantial_hold_is_part_of_the_trick():
-    """E16 (stuntcar-17, STUNTHOLD, 11-03, card D-hold C): a substantial hold (>= 1.0 s at >= 75 deg) adds its held
+    """E16 (stuntcar-17, 11-03): a substantial hold (>= 1.0 s at >= 75 deg) adds its held
     attitude to the trick's signature with the hold's share of the content, w = Hm / (Hm + Rm): a straight hop and the
     same hop with a substantial hold are different tricks; a quadruple roll with and without one differ by that share;
     holds at the same attitude (or its left-right mirror) are the same; a hold just short of 1.0 s or 75 deg adds
@@ -349,7 +349,7 @@ def test_substantial_hold_is_part_of_the_trick():
     assert held(75.0, 101)["sig_hold"]["v"] > 0                                        # 1.0 s at 75 deg: substantial
     assert held(74.0, 151)["sig_hold"]["v"] == 0 and held(80.0, 99)["sig_hold"]["v"] == 0   # shallower or shorter: not
     near = held(70.0, 160, (0.0, 1.0, 0.0))                       # a 70 deg hold (not substantial) at nearly the pose of
-    nose80 = held(80.0, 160, (0.0, 1.0, 0.0))                     # an 80 deg one: the same pose (STUNTHOLD: it counted 1.0)
+    nose80 = held(80.0, 160, (0.0, 1.0, 0.0))                     # an 80 deg one: the same pose (it counted 1.0)
     assert S.trajectory_distance(near, nose80) < 0.1 and S.trajectory_distance(near, held(70.0, 160)) == 0.0
     roll4 = _content([((10.0, 0, 0), 4 * 2 * math.pi / 10.0)])
     roll4_h = dict(roll4, holds=side["holds"], hold_g=side["hold_g"], sig_hold=side["sig_hold"])
@@ -365,7 +365,7 @@ def test_substantial_hold_is_part_of_the_trick():
 
 
 def test_exploit_rocking_and_slight_tilts_score_nothing():
-    """E11 (STUNTGAME 11-01, internal design notes): rocking the car back and forth (+-50 deg, 100 deg per
+    """E11 (11-01): rocking the car back and forth (+-50 deg, 100 deg per
     swing) earns no rotation and no reversal (it paid more than a full roll before); a half turn whose axis wobbles still
     counts; tilting round in a circle (coning) earns nothing; a half turn and back is rotation (as much as one full
     roll) with no reversal; two full turns in opposite directions are a reversal; coasting tilted 25 deg is no held
@@ -709,7 +709,7 @@ def test_exploit_start_bounce_is_no_jump():
 
 
 def test_exploit_tumble_and_repeated_turns():
-    """E17 (stuntcar-17, STUNTHOLD, 11-03 option C): a reversal or an axis change counts only when the rotation stops
+    """E17 (stuntcar-17, 11-03): a reversal or an axis change counts only when the rotation stops
     between its two segments (a free tumble whose axis drifts 90 deg at full rate is one rotation, not an axis change:
     the ceiling probe's commanded diagonal 720 tumbled and was paid as one); turns past the third are worth half
     (0.4 each: repeating a roll pays less than linking different rotations)."""
@@ -802,7 +802,7 @@ def test_exploit_second_link_bonus_once():
 
 
 def test_exploit_third_link_bonus_once():
-    """E20 (stuntcar-22, STUNTCEIL2, 11-05): +6.0 once more for a jump with three counted links (reversals as
+    """E20 (stuntcar-22, 11-05): +6.0 once more for a jump with three counted links (reversals as
     counted, at most 1, + axis changes), on top of the second link's +3.0: roll-flip-roll-roll back, roll-roll back-
     flip-roll and flip-roll-flip-roll get it; a fourth link adds nothing; stacked reversals (counted once), a free tumble,
     single- and two-link jumps get none, and their judged jumps are unchanged in every field."""

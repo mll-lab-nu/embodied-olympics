@@ -290,7 +290,7 @@ def test_every_player_asks_for_high_effort():
 
 
 def test_selfhost_context_and_compaction():
-    """SELFHOST 11-05: both self-hosted entrants know the real 1,048,576-token window and compact by 700k."""
+    """Both self-hosted entrants know the real 1,048,576-token window and compact by 700k."""
     from players import players as pl
     from players.harnesses.claude_think import ClaudeThink
     from players.harnesses.dsh_think import overlay_yaml

@@ -349,7 +349,7 @@ def test_client_resends_with_the_same_id_after_a_dropped_reply():
 
 
 def test_a_plain_status_act_loop_keeps_up_with_a_50_hz_world():
-    """core 0.5.4 (SPEEDTEST / REALTIME1, 10-30): ro_client paces at the seat's /spec request_limits (a sliding second),
+    """core 0.5.4: ro_client paces at the seat's /spec request_limits (a sliding second),
     so a plain synchronous loop - status, then a batch act that waits for its reply - acts at about every control step
     of a 50 Hz world (period 20 ms). Up to core 0.4.9 the client spaced any two calls 60 ms apart: one act per ~6
     steps. The limit itself allows it: rate_per_s >= 2 calls per step + spare."""
@@ -415,7 +415,7 @@ def test_batch_same_boundary_duplicate_entity_and_busy_entity():
                 raise AssertionError(f"accepted {bad}")
             except Refused as exc:
                 assert exc.code == 400
-        # core 0.5.18 (HSLFIX): one act out of the schema's range is refused alone, the other takes effect
+        # core 0.5.18: one act out of the schema's range is refused alone, the other takes effect
         code, out = post["act"]("A", {"acts": [{"type": "move", "v": 0.3, "entity": "e0"},
                                                {"type": "move", "v": 5.0, "entity": "e1"}]})
         assert code == 200, (code, out)
@@ -621,7 +621,7 @@ def test_sending_at_the_derived_rate_meets_no_429():
 
 
 def test_refusals_are_counted_in_the_seat_stats():
-    """FWTEST 10-19: every 429 is counted in the seat's stats (final.json seats.<seat>): the HTTP budget's rate refusals
+    """Every 429 is counted in the seat's stats (final.json seats.<seat>): the HTTP budget's rate refusals
     (http_429_rate), an act sent while one is in flight for the entity (act_busy), an observation while one is in
     flight (observe_busy). Before, none of them left a record."""
     svc, post = realtime(["A", "B"], fmt="duel", slowdown=20.0)
@@ -674,7 +674,7 @@ def test_refusals_are_counted_in_the_seat_stats():
 
 
 def test_prepare_left_is_in_spec_start_wait_and_realtime_status():
-    """FWTEST 10-19: where a real-time seat finds prepare_left_s: /spec phases.left and the deadlines of the start /
+    """Where a real-time seat finds prepare_left_s: /spec phases.left and the deadlines of the start /
     wait replies; core 0.5.14: /status too (the instruction says `game status` shows the time left in the phase; its
     `now` keys stay the practice world's, core/practice.compare_shapes sets the deadlines aside)."""
     svc, post = realtime(["A", "B"], fmt="duel", slowdown=20.0)
@@ -695,7 +695,7 @@ def test_prepare_left_is_in_spec_start_wait_and_realtime_status():
 
 
 def test_start_row_records_its_source_over_http():
-    """FWTEST 10-19: `start` over HTTP records who sent it (the ready row of the preparation, unit 0): before, the HTTP
+    """`start` over HTTP records who sent it (the ready row of the preparation, unit 0): before, the HTTP
     layer bound the caller's identity for act and ready only, so every start row said program_raw."""
     svc, post = realtime(["A", "B"], fmt="duel", slowdown=20.0)
     srv, base = http_server(svc, ["A", "B"])
@@ -716,7 +716,7 @@ def test_start_row_records_its_source_over_http():
 
 
 def test_client_start_sends_the_identity():
-    """FWRACE 10-20: fwtest fix (4) bound the caller's identity for `start` in the HTTP layer, but the client (`game
+    """An earlier fix bound the caller's identity for `start` in the HTTP layer, but the client (`game
     start`, ro_client.Seat.call) sent the identity headers only with act and ready, so in real matches every start row
     still said program_raw (four models' `game start` from their shell, a four-car race, seed 4). The client sends
     them with start too."""
@@ -886,7 +886,7 @@ def test_no_show_without_a_session_is_infrastructure():
 
 
 def test_team_seat_without_a_session_voids_the_trial_and_teammate_cannot_take_over():
-    """FWTEAM 10-20 (a team match, A1 A2 vs B1 B2; A2's harness never comes up): the barrier opens on its timeout
+    """A team match (A1 A2 vs B1 B2; A2's harness never comes up): the barrier opens on its timeout
     without A2, A2's side is absent when the preparation closes. final.json agrees with the verifier (void /
     infrastructure / no_session): no winner, A2 infra_failure (no_session), every side void, never a forfeit of A.
     A teammate commands only its own robots (no taking over A2's)."""
@@ -922,7 +922,7 @@ def test_team_seat_without_a_session_voids_the_trial_and_teammate_cannot_take_ov
 
 
 def test_seat_hosts_are_looked_up_once_not_per_connection():
-    """FWTEAM 10-20: the accept thread checks every connection's address against every seat's host; it looked each
+    """The accept thread checks every connection's address against every seat's host; it looked each
     host up through DNS every time (one flooding seat slowed the others' requests). Now a host is looked up once per
     RESOLVE_TTL_S, a miss again at most once a second, a failed lookup again after 1 s."""
     from core import http as h
@@ -951,7 +951,7 @@ def test_seat_hosts_are_looked_up_once_not_per_connection():
 
 
 def test_race_one_car_drops_out_the_others_finish_with_their_own_class():
-    """FWRACE 10-20: a race (more than two sides) where one car drops out. (1) Its seat never opens a session (the
+    """A race (more than two sides) where one car drops out. (1) Its seat never opens a session (the
     harness never came up): the barrier opens on its timeout, the car retires as no_show when the start window
     closes, the others race to the end with places 1-2; the verdict stays decided for the race and its `sides` give
     that car void / infrastructure (no_session), the others decided / none. (2) Its seat opened the session and

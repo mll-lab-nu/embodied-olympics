@@ -1,0 +1,230 @@
+# Changelog
+
+This file covers the match core (`core/`), the Host that runs every match: the seat protocol, the real-time and
+turn-based services, the episode log and replay. Its version is `VERSION` in `core/__init__.py`. Each sport is
+versioned separately by the `revision` in its `sport.toml`; match results record both. Newest first. "No match, replay
+or score changes" means a match plays, replays and scores exactly as before. Some version numbers were never released
+and are missing.
+
+## 0.5.37
+- An every-step camera may take a frame every N control steps (TaskSpec `sensors.cameras[].period_steps`; sport.toml
+  `[observation] frame_every_steps`, default 1): frames only at the unit's first step plus a multiple of N; an
+  observation returns the newest frame taken at or before its delay; the practice world keeps the same frames; the
+  instruction's camera line states the rate.
+- No sport, replay or hash changes.
+
+## 0.5.36
+- Evaluation matches can log each seat's raw model traffic (request bodies and whole responses, reasoning blocks as
+  returned, credentials redacted) to `think_raw_<seat>.jsonl.zst`.
+- The practice service keeps a hash-chained operation journal, saved with the match as `world/practice_<seat>.jsonl`;
+  the in-seat sandbox's usage log also records scenes, resets and a short result for each step.
+- Records only; no match, replay or score changes.
+
+## 0.5.35
+- Match videos, and the state log recorded for them and for the live channel, default to 25 frames per second (was
+  10; `sport.toml [broadcast] fps` still overrides).
+- Faster post-match drawing: more render processes, bounded by the world container's CPUs, memory and process limits;
+  `[broadcast] render` options draw faster without changing the picture.
+- No match, replay or score changes.
+
+## 0.5.34
+- Model-access outages during preparation are given back: a seat's own preparation deadline moves later by the access
+  time it lost to service-side causes, up to the task's cap (`prep_giveback_max_s`; off when absent).
+- `deadlines` and `game time` show each seat's `prepare_left_s` and `prepare_given_back_s`; `final.json` records
+  `prep_giveback`. No match, replay or score changes.
+
+## 0.5.33
+- The team workspace is shared between teammates again in every review window (writable, synced) and read-only again
+  when play resumes; `final.json team_space` records the windows. No match, replay or score changes.
+
+## 0.5.32
+- `game ready --unit N`: a review names its unit and is accepted only while that unit's review window is open (else
+  409 `review_wrong_unit`). Before, a late review could be filed under the next window. `now` carries `review_unit`
+  while a window is open. No match, replay or score changes.
+
+## 0.5.31
+- A format may declare its own tiebreak order (`[formats.<f>] tiebreaks_order`).
+- Grid race formats are checked for fairness over series of races (`[fairness.grid]`: first grid by seeded lot, later
+  grids by the previous finish).
+- Camera speed-ups: geometry outside the view is not drawn (pixel-identical) and distant bodies may use a simplified
+  look (`[observation.camera_lod]`). No changes for a sport that declares none of these.
+
+## 0.5.30
+- Team channel reads are indexed, so large team matches at real-time speed no longer fall behind.
+- Messages while the world is frozen follow the sport's wall-clock limits; a per-side message budget shared by
+  teammates (`[team_channel] side_max_messages`).
+- Team workspace: each seat's copy is synced with its teammates' during preparation and frozen read-only at kick-off.
+  No match, replay or score changes.
+
+## 0.5.29
+- Review windows by unit end reason (e.g. 600 s at half time) now reach the running world; before, the world held
+  every review to the default window.
+
+## 0.5.28
+- The live channel's state log carries the spectator scene, camera and renderer, so another host can draw live frames
+  without the match seed or a replay; the state log can be recorded without a post-match video.
+  No match, replay, score or video changes.
+
+## 0.5.27
+- In-process play takes batch acts (`{"acts": [...]}`, one act per entity, all at one boundary) and an optional
+  per-player cadence `local_every_s`. Opt-in.
+- Real-time timing at full speed: a stream frame is taken with its state in one step, no automatic full garbage
+  collection in the world during a match, mid-match percentiles over recent samples.
+- Turn sports gain platform seats and practice players; world CPUs can be lent to practice services during
+  preparation and are taken back, and checked, before the match.
+
+## 0.5.26
+- Post-match video rendering stays within the world's process limit (it could fail before); a match the platform ends
+  between two frames is drawn to its last step.
+- The post-match window opens at the whistle again while the video draws; `final.json video_ready` says when it is
+  ready. No match, replay or score changes.
+
+## 0.5.25
+- The broadcast video is always complete: every frame of the whole match at the set rate, checked against the match
+  (`video.json complete`, `sha256`), or no video at all. Partial and reduced-rate videos are gone.
+  No match, replay or score changes.
+
+## 0.5.24
+- In a persistent series each seat sees a broadcast video of its previous match, never the opponent's commands.
+  Frames are recorded live and drawn after the match in parallel, without a second replay.
+- The seats' replay worlds (0.5.19) are removed: they could bypass a task's ground-truth switch. A sport without a
+  broadcast camera has no video. No match, replay or score changes.
+
+## 0.5.23
+- Real-time practice worlds accept every practice opponent, including a practice player at another action level, and
+  "self" (you drive every seat). A practice player that reads no images can get state only.
+  No match, replay or score changes.
+
+## 0.5.21
+- Synchronous practice worlds deliver the every-step camera as the match does: at step k the frame of step k - L, at
+  the match's image size.
+
+## 0.5.20
+- Per-sport request size limit (`[limits] request_max_kib`, 64-1024 KiB; default 64), applied by the match and
+  practice services and stated in `/spec`. No match, replay or score changes.
+
+## 0.5.19
+- Replay worlds of the previous match in the practice service and sandbox (removed in 0.5.24).
+  No match, replay or score changes.
+
+## 0.5.18
+- One refused act no longer refuses its whole batch: the other acts take effect and the refused one carries its error.
+  Only a batch whose every act is refused is refused whole.
+
+## 0.5.17
+- A sport may serve several practice-player variants, each its own practice opponent, named at `/begin`.
+  No match, replay or score changes.
+
+## 0.5.16
+- Replay streams the episode file instead of loading it whole, so multi-GB episodes replay within the world's memory.
+  Every replay, digest and report is unchanged.
+
+## 0.5.15
+- `/spec cameras` no longer reveals the live pose of a robot-mounted camera. No match, replay or score changes.
+
+## 0.5.14
+- Real-time `status` carries `deadlines` (time left in preparation, review, match and wall cap), as the turn protocol
+  did; `game time` prints the phase and the time left in one line. No match, replay or score changes.
+
+## 0.5.13
+- Platform seats can be sized per action level (`[platform_seat] level_cpus`); an undersized real-time platform seat
+  refuses to start. No changes for a sport without `level_cpus`.
+
+## 0.5.12
+- The privileged-information parity check stays a warning; an action-timing advantage still fails.
+  No match, replay or score changes.
+
+## 0.5.11
+- Faster checking of numeric act bodies; every body is accepted or refused exactly as before. World, records and
+  replays unchanged.
+
+## 0.5.10
+- The world thread can run on a CPU of its own (`[observation] world_cpu`; `final.json integrity.world_cpu`); a task
+  spec may carry its own sensors. World, records and replays unchanged.
+
+## 0.5.9
+- Every player seat and the platform seat get 16 vCPUs (one L3 cache domain); declared minimum seats: Athlete 4,
+  Engineer 8. No replay differs.
+
+## 0.5.8
+- Test-kit time limits per test and a bounded seed spread, so a sport's checks always finish.
+  No match, replay or score changes.
+
+## 0.5.7
+- One official match machine for every sport: 48 vCPUs = the player seats + a 12-vCPU world + the platform seat + 2
+  for the system. The world's behaviour is unchanged.
+
+## 0.5.6
+- Platform opponents (the official scripted levels) play as seats: their own process and CPUs, the seat's observation
+  latency and act timing, recorded and replayed (the replay never runs the program).
+- Athlete-track skill planning runs in dedicated plan workers on each seat's own CPUs; a late plan is a late act.
+
+## 0.5.5
+- A sport that draws its own images can use the every-step camera too.
+
+## 0.5.4
+- Every-step camera: a task may deliver frames at every control step, drawn in background workers; an observation
+  returns the frame of step k - L. `final.json integrity.camera_stream` reports frames and misses.
+  World, records and replay unchanged.
+
+## 0.5.3
+- The seat's `game` command is much faster (about 13 ms median, was about 100 ms), with the same commands, output and
+  exit status.
+
+## 0.5.2
+- Draws by fixture: a fixture may allow draws (e.g. a football round robin), so no shoot-out is played and both sides
+  rank 1; other fixtures of the same task are decided as before.
+- Review windows by unit end reason (e.g. a longer half-time review).
+
+## 0.5.1
+- The episode records the world's float mode; replay refuses another one and the offline replay tools restart under
+  the recorded settings (a match replayed with other CPU features could diverge).
+
+## 0.5.0
+- No reaction delay: an act takes effect at e = r + L (r: the control step at which the service admits it; L: the
+  action layer's planning budget, 0 on the joint layer). The declared delay D is removed and refused; a program's own
+  compute and transport time is its own business. Platform sides follow the same rule.
+- `/spec` and act replies drop the reaction-delay fields; `final.json reaction` reports `on_time` and
+  `program_latency_steps`.
+
+## 0.4.x
+- 0.4.0: one reader of the task spec and environment; one action queue (e = r + D + L from the server's receipt, a
+  fixed number in flight per robot, 409 on the same effect step); reviews auto-resume, resign, no-show at the deadline,
+  the wall cap voids; plugin interface `eo-world/1`; `final.json integrity` (world lag, late steps, plan and render
+  misses, observation age); observations at the declared camera latency.
+- 0.4.1: planning never runs on the world thread; a platform side's commands come from its own planner and are recorded
+  and replayed.
+- 0.4.2: practice shows public content only; the official opponents are no longer practice black boxes.
+- 0.4.3: soft cap on the persistent disk, shown in `/spec` and `game status`.
+- 0.4.4: a hidden-seed match plays a keyed world seed that cannot be recovered from what a seat sees.
+- 0.4.5: asynchronous acts in the client (`act(cmd, wait=False)`), so a program can act at every control step.
+- 0.4.6: an unreadable model meter counts only if it stays so for 1 s (no spurious technical errors).
+- 0.4.7: platform parity: a platform opponent gets the seat's latency and information; exceptions declared in
+  `[[asymmetry]]`; `final.json integrity.platform_parity`.
+- 0.4.8: `game program start | restart | stop | status`, safe restarts; acts name the program launch that sent them.
+- 0.4.9: after the final whistle replies carry a `post_match` request (deliverable, window, budget); it never affects
+  the result.
+
+## 0.3.x
+- One place for a task's options (`taskspec.json`) and one action pipeline: request ids (a resent act takes effect at
+  most once), batches at one boundary, admission per seat and entity, HTTP limits derived from the robots and control
+  period and shown in `/spec`.
+- A start barrier `t0`; `final.json` schema `ro-final/1` (seat status, side outcome, failure hint).
+- Every episode row records its source and trust; the verifier writes `verdict.json` with failure attribution (agent,
+  infrastructure, external) and void flags.
+- The core names no agent harness.
+
+## 0.2.x
+- A declared reaction delay (removed in 0.5.0); once a sport is frozen only registered hidden seeds are official.
+- Team channel read with a read mark, never consumed; built-in players may talk on it; preview formats are never
+  official.
+- A seat's metering proxy holds no other seat's credentials.
+- Reaction report in `final.json`; diagnostic records (never replayed, in no hash) and a post-match diagnosis tool.
+- After the end, observe and act answer 409 with the final state.
+- Replay video: a sport's own spectator scene, frame rate from `[broadcast] fps`, event frames.
+- Model-API validity: recovered transient errors are only recorded; a seat fails the trial on an unrecovered error or
+  above a sanity cap.
+- The client retries a dropped connection, but never resends an act or a message.
+- The practice service; two-phase preparation and match timing; a record of what each seat deployed.
+- Ready barriers counted from the service start and the freeze; acts name their actor (agent, program, on-board);
+  a model seat's review only from the agent's own shell.

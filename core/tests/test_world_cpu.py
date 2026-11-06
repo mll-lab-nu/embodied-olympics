@@ -1,4 +1,4 @@
-"""core 0.5.5 (BMX1 10-30): the world thread on its own CPU (RO_WORLD_CPU) and the workers leaving it free."""
+"""core 0.5.5: the world thread on its own CPU (RO_WORLD_CPU) and the workers leaving it free."""
 import os
 import sys
 import threading

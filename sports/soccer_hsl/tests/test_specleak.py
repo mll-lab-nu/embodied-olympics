@@ -1,4 +1,4 @@
-"""SPECLEAK (11-02, soccer-rc-12, core 0.5.15): nothing a seat reads during play tells it a robot's true pose beyond
+"""Spec leak check (soccer-rc-12, core 0.5.15): nothing a seat reads during play tells it a robot's true pose beyond
 what the observation grants (its own robots' pose: exact in the coach formats, leg odometry in team / team_match) or
 the ball's. GET /spec read Match.cameras() at every request and returned each own head camera's true world pose, i.e.
 the robot's exact pose, also in the formats without exact self-localization. Now every head camera carries its

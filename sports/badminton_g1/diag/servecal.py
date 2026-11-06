@@ -1,4 +1,4 @@
-"""G1ENG round 2: the serve repertoire, measured. In the match world (in process, the duel, joint layer) seat A serves
+"""The serve repertoire, measured. In the match world (in process, the duel, joint layer) seat A serves
 every stroke option of rl/g1_serves.json from both service courts (the reference's own serve: the stiff stance, the
 toss above the option's head position, the stroke timed to the toss); seat B does nothing. Each serve's landing (or
 fault) is recorded; engref.serve_option then picks from measured landings instead of the impact model.
@@ -15,7 +15,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference (G1FIX 11-02)
+sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference
 ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
 for p in (SPORT, ROOT, os.path.join(ROOT, "framework")):
     if p not in sys.path:

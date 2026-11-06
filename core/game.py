@@ -65,7 +65,7 @@ Sport shortcuts (generated from the sport's declaration):
 import os
 import sys
 
-# core 0.5.3 (CLIFAST, 10-30): one `game` call is one short process, so it imports only os and sys at the start (the
+# core 0.5.3: one `game` call is one short process, so it imports only os and sys at the start (the
 # interpreter's own ~15 ms is the floor). The match calls (spec, status, start, wait, observe, act, ready, resign, say,
 # team, the shortcuts) go over a plain socket with the C parts of json; the client module (ro_client, whose imports
 # and the TaskSpec reader cost ~0.1-0.3 s) is imported only for what needs it: `game program`, `game practice`, a

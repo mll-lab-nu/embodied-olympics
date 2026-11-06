@@ -1,4 +1,4 @@
-"""SPECLEAK (D1.2, core 0.5.15, racing-full-4): nothing a seat reads in play (GET /spec, the whitelisted observation)
+"""Spec leak check (core 0.5.15, racing-full-4): nothing a seat reads in play (GET /spec, the whitelisted observation)
 follows a true pose the observation contract withholds. The front camera sits on the car, so its world pose is the car's
 true pose; the observation gives that pose only as a noisy GNSS/INS fix (`own.ins`). Before core 0.5.15 every /spec read
 called Match.cameras() and gave that pose (the car's true position and heading). The camera now declares its `mount`

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""minish: a minimal shell agent (FWTEST2 test harness; generality acceptance 2).
+"""minish: a minimal shell agent (a test harness; generality acceptance 2).
 
 The whole harness is one loop: send the conversation to the model -> run each `bash` call the model makes, one shell
 command at a time, in the seat -> append the command's output -> ask again. It stops when the model answers without a

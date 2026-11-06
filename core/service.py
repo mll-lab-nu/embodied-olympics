@@ -84,7 +84,7 @@ def _pose(c: dict):
 
 
 def spec_cameras(m, seat) -> list[dict]:
-    """/spec `cameras` (core 0.5.15, SPECLEAK 11-02): each of the seat's cameras with its intrinsics, and its world
+    """/spec `cameras` (core 0.5.15): each of the seat's cameras with its intrinsics, and its world
     pose (pos, lookat, up) only for a camera that stays where it was first seen. /spec never carries live world state:
     the pose of a camera that moves with a robot is the robot's true pose, which an observation contract may withhold
     (core <= 0.5.14 read Match.cameras() at every request and gave it). A camera the sport declares with a `mount` (it
@@ -432,7 +432,7 @@ class Service(Views, PhaseRules):
         self.acts = Acts(cfg.seats)
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
         self.gate_path = self.ts.runtime.get("devgate") or None     # the development-world gate (Service.devgate)
-        # core 0.5.30 (TEAMHSL): the team workspace, synced between teammates' copies until the kick-off (core 0.5.33:
+        # core 0.5.30: the team workspace, synced between teammates' copies until the kick-off (core 0.5.33:
         # and again in every review window)
         self.teamspace = teamspace_mod.from_env(cfg, self.data, self.ts.runtime.get("teamspace"),
                                                 self.ts.runtime.get("teamspace_uid"), log=self.diag)
@@ -872,7 +872,7 @@ class Service(Views, PhaseRules):
         valid = bool(graded and complete and replay_ok and not self.errors
                      and not any(v["meter_error"].values()) and not any(v["proxy_error"].values()))
         cont = self.continuous()
-        valid = valid and not self.errors and not self.no_session_seats()   # FWTEAM 10-20: no_session is void
+        valid = valid and not self.errors and not self.no_session_seats()   # no_session is void
         self.final_facts = {"valid": valid, "replay_ok": replay_ok, "meter_error": any(v["meter_error"].values()),
                             "proxy_error": any(v["proxy_error"].values())}
         sport = self.m.final_fields()
@@ -1120,7 +1120,7 @@ class Service(Views, PhaseRules):
         return out
 
     def slots_view(self, seat) -> dict:
-        """/spec `slots` (eo-seat/1 9.8; core 0.4.0, IMPL-CORE item 7): your seat, side and robots; your teammates
+        """/spec `slots` (eo-seat/1 9.8; core 0.4.0): your seat, side and robots; your teammates
         and the opposing sides by their pseudonyms only (the fixture's codes: RO_FIXTURE / RO_SEAT_CODES; empty when
         the Run gives none), never a model or harness name; a platform opponent by its category."""
         codes = self.fx.get("codes") or {}

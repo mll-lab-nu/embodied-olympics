@@ -449,7 +449,7 @@ def _worker_init():
         os.nice(PLANNER_NICE)
     except OSError:
         pass
-    # PLATSEAT (11-02): on the platform seat's CPUs (sport.toml [platform_seat] cpus, RO_PLATFORM_CPUS; the world's
+    # on the platform seat's CPUs (sport.toml [platform_seat] cpus, RO_PLATFORM_CPUS; the world's
     # other threads and processes leave them); without them (a test, a tool), the CPUs it inherited
     from core import workers
     cpus = workers.platform_cpus()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""amfootball's series_stats hook (the previous-match feed of a persistent series, PERSIST4 11-03): per robot and per
+"""amfootball's series_stats hook (the previous-match feed of a persistent series): per robot and per
 team from the world's summary, seen from the seat's side; scoring plays with their match time; stoppages by kind.
 Standard library only: python3 sports/amfootball/tests/test_series_stats.py"""
 from __future__ import annotations
@@ -42,7 +42,7 @@ class Hook(unittest.TestCase):
 
 
 class Feed(unittest.TestCase):
-    """LEAKAUDIT / SERIESFEED (11-04): the public events and the allow-list of final.json sport_fields."""
+    """The public events and the allow-list of final.json sport_fields."""
 
     def test_public_events_cover_the_world_and_hide_commands(self):
         import re

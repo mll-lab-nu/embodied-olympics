@@ -446,7 +446,7 @@ def body_problems(bd: dict, d: dict) -> tuple[bool, str]:
 # ------------------------------------------------------------------------------------------------ docker helpers
 _RUNS = itertools.count()               # unique container names when stage 5 runs several at once (--jobs)
 _LIVE: set = set()                      # this process's containers still running (removed on SIGTERM / an exception)
-IN_CONTAINER_GRACE_S = 300              # the container's own `timeout` = the stage's limit + this (TKHANG 11-01)
+IN_CONTAINER_GRACE_S = 300              # the container's own `timeout` = the stage's limit + this
 CLIENT_GRACE_S = 600                    # the docker client's limit here = the stage's limit + this
 
 
@@ -464,7 +464,7 @@ def in_image(sport: str, args: list[str], timeout=None, module: str = "core.test
     /srv (read-only, the working directory), /out writable; r.rows = /out/res.json. files: copied to /out (next to
     run.py, importable by it); screen: also the sport's screening directory, at /srv/sport/screen (never a task's).
 
-    Time limits (TKHANG 11-01), `timeout` the stage's (sportlib.stage_timeout): core.testkit gets it as its budget
+    Time limits: `timeout` the stage's (sportlib.stage_timeout): core.testkit gets it as its budget
     ($RO_TESTKIT_BUDGET_S: each test within it, a test past its limit fails with its traceback); the program runs
     under the container's own `timeout` (+ IN_CONTAINER_GRACE_S), so the container ends even when this process is
     killed; at + CLIENT_GRACE_S, on an exception or on SIGTERM the container is stopped and removed here (killing the

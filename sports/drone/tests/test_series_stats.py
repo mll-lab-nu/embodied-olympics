@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""drone's series_stats hook (the previous-match feed of a persistent series, PERSIST4 11-03): the seat's flights,
+"""drone's series_stats hook (the previous-match feed of a persistent series): the seat's flights,
 standing and gate split times from the world's event summary. Standard library only:
 python3 sports/drone/tests/test_series_stats.py"""
 from __future__ import annotations

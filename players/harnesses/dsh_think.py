@@ -72,7 +72,7 @@ class DshThink(SeatThink, BaseInstalledAgent):
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         kwargs = self._seat_init(kwargs, think_proxy_url)
         self._default_model_row = bool(kwargs.pop("pin_default_model", False))
-        # the model's real context window and the automatic-compaction point (overlay_yaml; SELFHOST 11-05)
+        # the model's real context window and the automatic-compaction point (overlay_yaml; self-hosted models)
         self._context_window = int(kwargs.pop("context_window", 0) or 0) or None
         self._compact_at = int(kwargs.pop("auto_compact_window", 0) or 0) or None
         super().__init__(*args, **kwargs)

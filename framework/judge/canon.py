@@ -6,7 +6,7 @@ JSON with only the mandatory escapes, numbers in the ECMAScript shortest form (i
 exponent only below 1e-6 or from 1e21 on). Non-finite numbers are refused. Standard library only (the verifier image
 has nothing else).
 
-The platform's one canonical form (FWINT2 10-20): framework/canon.py re-exports it, and the Runner, the Task package
+The platform's one canonical form: framework/canon.py re-exports it, and the Runner, the Task package
 and the Competition compute every digest with it, so a digest written by one is the digest another recomputes.
 """
 from __future__ import annotations

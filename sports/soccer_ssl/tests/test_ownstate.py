@@ -1,4 +1,4 @@
-"""SSLS14 (11-04): the own robots' state (sport.toml [own_state]; plugin.own_state_mode; S14).
+"""The own robots' state (sport.toml [own_state]; plugin.own_state_mode).
 
   exact   (soccer_ssl-11d and before; since soccer_ssl-12 a match option for experiments): the observation's robots
           carry pose and velocity, exact and without delay; /spec serves [own_state.exact]'s texts
@@ -133,7 +133,7 @@ def own_truth(m):
 
 
 def test_vision_no_own_pose_beyond_vision():
-    """SPECLEAK for the own robots under the option: nothing seat A reads (its /spec, its observation) outside
+    """No true-state leak for the own robots under the option: nothing seat A reads (its /spec, its observation) outside
     SSL-Vision's detections and the tracker follows its own robots' true positions (the reference plays the duel on the
     low level, so the robots move)."""
     f = DECL["formats"]["duel"]

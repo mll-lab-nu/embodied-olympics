@@ -72,7 +72,7 @@ class Define(unittest.TestCase):
                           comp_id="x", seeds="indices:1", matches=3)
 
     def test_persistent_solo_series(self):
-        """PERSIST4 (11-03): a persistent Task with one entrant side gets open_board_serial@1, N runs per line on
+        """A persistent Task with one entrant side gets open_board_serial@1, N runs per line on
         the first N seeds, every line playable at once."""
         t = self.task("trial-demo-engineer-persistent")
         rec = define.define(board="persistent", task=t, entrants=self.ents, comp_id="pers-solo", season="s",

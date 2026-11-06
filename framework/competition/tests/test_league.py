@@ -303,10 +303,10 @@ class DriverAndTasks(unittest.TestCase):
     def test_which_tasks_take_the_gait_tiebreak(self):
         def ts(key):
             return json.loads((REPO / "tasks" / key / "taskspec.json").read_text())
-        eng = ts("soccer_hsl-duel-wallclock-program-lowlevel-standard")
-        ath = ts("soccer_hsl-duel-wallclock-program-standard")
-        ssl = ts("soccer_ssl-duel-wallclock-program-lowlevel-standard")
-        fixed = ts("soccer_hsl-match-wallclock-program-lowlevel-standard")
+        eng = ts("soccer_hsl-duel-engineer-standard")
+        ath = ts("soccer_hsl-duel-athlete-standard")
+        ssl = ts("soccer_ssl-duel-engineer-standard")
+        fixed = ts("soccer_hsl-match-engineer-standard")
         self.assertTrue(season.gait_tiebreak(eng))
         self.assertFalse(season.gait_tiebreak(ath))            # Athlete: the vendor's walking interface
         self.assertFalse(season.gait_tiebreak(ssl))            # wheeled robots: no gait
@@ -332,14 +332,14 @@ class DriverAndTasks(unittest.TestCase):
                 b = " ".join(brief.brief(comp, tsx)["rules"])
                 self.assertEqual("gait score" in b, season.gait_tiebreak(tsx), key)
                 self.assertIn("it never changes the result of any match" in b, (season.gait_tiebreak(tsx),), key)
-        eng = json.loads((REPO / "tasks" / "soccer_hsl-duel-wallclock-program-lowlevel-standard" / "taskspec.json")
+        eng = json.loads((REPO / "tasks" / "soccer_hsl-duel-engineer-standard" / "taskspec.json")
                          .read_text())
         lines = brief.part_b(comp, eng)
         self.assertIn("6. the gait score", lines)
         self.assertIn("7. lots", lines)
         self.assertIn("fouls: every penalty the referee calls", lines)
         lines = brief.part_b(comp, json.loads(
-            (REPO / "tasks" / "soccer_hsl-duel-wallclock-program-standard" / "taskspec.json").read_text()))
+            (REPO / "tasks" / "soccer_hsl-duel-athlete-standard" / "taskspec.json").read_text()))
         self.assertNotIn("gait", lines)
         self.assertIn("6. lots", lines)
 

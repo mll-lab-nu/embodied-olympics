@@ -1,4 +1,4 @@
-"""SPECLEAK (11-02, core 0.5.15): nothing a seat reads during play (/spec, its whitelisted observation) gives the ball's
+"""Spec leak check (core 0.5.15): nothing a seat reads during play (/spec, its whitelisted observation) gives the ball's
 true position or the other side's robots' beyond what the observation grants (its own robots' state). A few hundred
 steps of the check player against the official opponent (single) and against itself (duel); every number of the
 seat's /spec and observation is compared with the ball and the other side's robots (both frames: mirrored too). The

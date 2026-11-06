@@ -283,7 +283,7 @@ class TaskSide(unittest.TestCase):
             self.assertIn("you need not package anything", md, d)
             self.assertIn("`game status` gives two post-match steps" if ts["continuity"] == "persistent" else
                           "`game status` gives one short post-match step", md, d)
-            # mechanism B (PERSISTIMPL 11-02): a persistent Task's request also asks for the match diagnosis
+            # mechanism B: a persistent Task's request also asks for the match diagnosis
             self.assertEqual("diagnosis_file" in ts["deliverables"]["post_match"], ts["continuity"] == "persistent", d)
         self.assertGreater(n, 0)
 
@@ -369,13 +369,13 @@ class Diagnosis(Shape):
         `task ... is persistent only` refused it, so every persistent seat was recorded not playable)."""
         from types import SimpleNamespace
         from framework.run import fixture as fxm, tasks
-        tv = tasks.resolve("soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard")
+        tv = tasks.resolve("soccer_hsl-duel-engineer-persistent-standard")
         self.assertEqual(list(tv.continuity), ["persistent"])
         ents = {s: SimpleNamespace(entrant="oracle") for s in tv.seats}
         kw = replay.check_continuity(tv, ents)
         self.assertEqual(kw["continuity"], "persistent")
         self.assertEqual({c["snapshot"] for c in kw["carry_in"].values()}, {"empty"})
-        fresh = tasks.resolve("soccer_hsl-duel-wallclock-program-lowlevel-standard")
+        fresh = tasks.resolve("soccer_hsl-duel-engineer-standard")
         self.assertEqual(replay.check_continuity(fresh, ents), {})
         fx = {"continuity": kw["continuity"], "seats": {}, "seed": {}}
         self.assertNotIn("persistent only", " ".join(fxm.validate(dict(fx), tv)))

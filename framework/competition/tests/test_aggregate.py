@@ -156,7 +156,7 @@ class FromVerdicts(unittest.TestCase):
         self.assertTrue(all("gamma" not in (a, b) for a, b, _ in pairs))
 
     def test_solo_score_without_a_rank_counts(self):
-        """A solo score Task (a time trial): the Judge ranks nobody; a valid side's score is its result (EVALPREP 11-03:
+        """A solo score Task (a time trial): the Judge ranks nobody; a valid side's score is its result (before,
         the drone time trial's scores were dropped for want of a rank, and its board stayed empty)."""
         solo = SimpleNamespace(seat_side={"A": "A"}, platform_sides=[])
         row = Row("DDA-F01", "drone-racing", {"A": "alpha"}, {}, "A")

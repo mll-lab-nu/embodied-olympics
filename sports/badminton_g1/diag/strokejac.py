@@ -1,4 +1,4 @@
-"""G1ENG: the forehand's racket-head Jacobian at contact, measured in the CPU match world on a G1 standing on the
+"""The forehand's racket-head Jacobian at contact, measured in the CPU match world on a G1 standing on the
 walking policy (as diag/strokecal.py): for each time scale, each of the right arm's 7 joints gets an offset that
 ramps in over RAMP rows from LEAD rows before the contact row and stays; the head's move at the contact row
 (robot frame) per radian is that joint's column. engref.py's late reach correction (round 3) uses it to move the
@@ -15,7 +15,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference (G1FIX 11-02)
+sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference
 ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
 for p in (SPORT, ROOT, os.path.join(ROOT, "framework"), HERE):
     if p not in sys.path:

@@ -469,11 +469,11 @@ bodies.policies table`):
 | `agile` | AGILE (G1 velocity-height walking) | unitree_g1 | `walk` | nvidia-isaac/WBC-AGILE @ `6830cf995`, Apache-2.0 | LICENSE.agile, agile.py, agile.toml, agile_g1_velocity_height.npz |
 | `unitree_walk` | Unitree RL walking (unitree_rl_gym) | unitree_g1, unitree_h1 | `walk` | unitreerobotics/unitree_rl_gym @ `276801e46`, BSD-3-Clause | LICENSE.unitree_rl_gym, g1_deploy_mujoco.yaml, h1_2_deploy_mujoco.yaml, motion.npz, unitree_walk.py, unitree_walk.toml |
 | `g1_kick` | G1 model-based kick | unitree_g1 | `kick` | platform code: model-based | kick.py |
-| `hsl_loco` | T1 / T2 learned walking (RLSKILL loco) | booster_t1_23dof, booster_t2 | `walk`, `stand` | platform-trained: RLSKILL (handoff rlskill_1027.md) | loco.npz, skills.py |
-| `hsl_getup` | T1 / T2 learned get-up (RLSKILL getup) | booster_t1_23dof, booster_t2 | none | platform-trained: RLSKILL (handoff rlskill_1027.md) | getup.npz, skills.py |
-| `hsl_kick` | T1 / T2 learned kick (RLSKILL kick) | booster_t1_23dof, booster_t2 | `kick` | platform-trained: RLSKILL (handoff rlskill_1027.md) | kick.npz, skills.py |
-| `hsl_receive` | T1 / T2 learned receive (RLSKILL receive) | booster_t1_23dof, booster_t2 | `receive` | platform-trained: RLSKILL (handoff rlskill_1027.md) | receive.npz, skills.py |
-| `hsl_dribble` | T1 / T2 learned dribble (RLSKILL dribble) | booster_t1_23dof, booster_t2 | `dribble` | platform-trained: RLSKILL (handoff rlskill_1027.md) | dribble.npz, skills.py |
+| `hsl_loco` | T1 / T2 learned walking | booster_t1_23dof, booster_t2 | `walk`, `stand` | platform-trained: soccer_hsl skill training | loco.npz, skills.py |
+| `hsl_getup` | T1 / T2 learned get-up | booster_t1_23dof, booster_t2 | none | platform-trained: soccer_hsl skill training | getup.npz, skills.py |
+| `hsl_kick` | T1 / T2 learned kick | booster_t1_23dof, booster_t2 | `kick` | platform-trained: soccer_hsl skill training | kick.npz, skills.py |
+| `hsl_receive` | T1 / T2 learned receive | booster_t1_23dof, booster_t2 | `receive` | platform-trained: soccer_hsl skill training | receive.npz, skills.py |
+| `hsl_dribble` | T1 / T2 learned dribble | booster_t1_23dof, booster_t2 | `dribble` | platform-trained: soccer_hsl skill training | dribble.npz, skills.py |
 <!-- /policies table -->
 
 ## 6. How to add a robot (admission)

@@ -74,7 +74,7 @@ class TeamChannel:
         self.last_k: dict[str, int] = {}
         self.seq: dict[str, int] = {}             # side -> the newest seq
         self.delivered: dict[str, set] = {}       # seat -> seqs already returned to it (core 0.2.25, diagnostics)
-        # core 0.5.20 (TEAMFIX): indexes so that a read costs O(log n + the messages returned), never a scan of the
+        # core 0.5.20: indexes so that a read costs O(log n + the messages returned), never a scan of the
         # whole log (a 3v3 at x1 whose seats each sent 4000 messages fell 230 s behind the clock): per side its
         # messages and their steps; per reader its teammates' messages (every seat of the side but itself), their
         # seqs and steps; per seat the count of its messages. A seq is the message's place in its side's list.

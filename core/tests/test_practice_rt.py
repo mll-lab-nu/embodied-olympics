@@ -1,4 +1,4 @@
-"""Tests of the realtime practice worlds against the practice player and `self` (core 0.5.23, RTCORE 11-04): the realtime
+"""Tests of the realtime practice worlds against the practice player and `self` (core 0.5.23): the realtime
 service's per-seat action levels (lanes: each seat parses, plans, lowers and ticks at its own level, with its own L and
 K; none given = the match's path), the practice player in a realtime world (its container's acts through the world's
 seat routes on the wall clock: its cadence `every`, its own latency, its level's timing, its seat closed to you), and

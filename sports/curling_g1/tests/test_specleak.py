@@ -1,4 +1,4 @@
-"""SPECLEAK (11-02, core 0.5.15): nothing seat A reads during play gives the stones' true positions, which the
+"""Spec leak check (core 0.5.15): nothing seat A reads during play gives the stones' true positions, which the
 observation contract withholds (the player finds them in its images: capability C5). /spec gives two cameras, both
 fixed: the house camera (straight down on the far house) and the head camera where the robot stands ready in the
 hack (render.head_camera; every observation is taken there), so core's spec_cameras keeps their poses and they never

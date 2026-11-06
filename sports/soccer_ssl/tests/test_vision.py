@@ -300,7 +300,7 @@ def test_scripted_levels_see_ssl_vision_as_peers():
 
 
 def test_vision_process_draws_the_same_packets():
-    """SSLX1 (10-31): SSL-Vision drawn in a process of its own (sim/vision.py VisionProc, the real-time worlds) gives
+    """SSL-Vision drawn in a process of its own (sim/vision.py VisionProc, the real-time worlds) gives
     the packets drawn here, bit for bit (both teams moving, the ball rolling); a process that dies mid-match is
     replaced by drawing here from the last state it returned, and the packets stay the same."""
     import copy  # noqa: PLC0415
@@ -325,7 +325,7 @@ def test_vision_process_draws_the_same_packets():
 
 
 def test_observation_built_once_per_step_in_real_time():
-    """SSLX1: in a real-time world (cfg.slowdown) the observation is built once per seat and world state (a 100 Hz
+    """In a real-time world (cfg.slowdown) the observation is built once per seat and world state (a 100 Hz
     program's observe and its act's reply `now`): the same as a fresh build, rebuilt after a command or a step; the
     world with the scripted team draws its two SSL-Vision streams in their own process"""
     m = build("match", level=2, slowdown=1.0)

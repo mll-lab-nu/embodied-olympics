@@ -1,4 +1,4 @@
-"""The practice player (TIGERs Sumatra) end to end (PRACTICESSL 11-02; sport.toml [devworld.practice_player], since 11-03
+"""The practice player (TIGERs Sumatra) end to end (sport.toml [devworld.practice_player];
 the default and only practice player; before, the variant "champion" of the scripted coach):
 a scripted seat program practises against TIGERs Sumatra through the practice service's HTTP API, with the practice
 player in a process of its own as its container runs it (core/practice_player_server.py serving practice_player/:

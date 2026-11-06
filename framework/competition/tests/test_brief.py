@@ -34,7 +34,7 @@ def task(key: str) -> tuple[dict, str, str]:
 
 class Brief(unittest.TestCase):
     def test_league_engineer_legged_names_the_gait_score(self):
-        ts, text, key = task("soccer_hsl-duel-wallclock-program-lowlevel-standard")
+        ts, text, key = task("soccer_hsl-duel-engineer-standard")
         self.assertTrue(season.gait_tiebreak(ts))
         b = brief.brief(LEAGUE, ts)
         rules = " ".join(b["rules"])
@@ -56,7 +56,7 @@ class Brief(unittest.TestCase):
         """core 0.5.2 (#448/#449): a Task with a draw point ends a level round-robin match as a draw (no shoot-out),
         and a review window by reason (half time) appears in chapter 3."""
         import copy
-        ts, text, _ = task("soccer_hsl-duel-wallclock-program-lowlevel-standard")
+        ts, text, _ = task("soccer_hsl-duel-engineer-standard")
         ts = copy.deepcopy(ts)
         ts["scoring"]["draws"] = {"after": "full_time", "allowed_by": "fixture"}
         b = brief.brief(LEAGUE, ts)
@@ -75,8 +75,8 @@ class Brief(unittest.TestCase):
         sys.path.insert(0, str(REPO / "tools"))
         import generate as g, sportlib  # noqa: E401
         d = sportlib.decl("soccer_hsl")
-        t = dict(g.tasks_of("soccer_hsl"))["soccer_hsl-duel-wallclock-program-lowlevel-standard"]
-        ctx = g.task_context(d, t, "soccer_hsl-duel-wallclock-program-lowlevel-standard")
+        t = dict(g.tasks_of("soccer_hsl"))["soccer_hsl-duel-engineer-standard"]
+        ctx = g.task_context(d, t, "soccer_hsl-duel-engineer-standard")
         out = instruction.render(ts, d, t, ctx)
         self.assertIn("; at half time, up to 600 s.", out)
         self.assertEqual(prompt_lint.lint(out, ts, d, t, ctx), [])
@@ -92,7 +92,7 @@ class Brief(unittest.TestCase):
         self.assertTrue(prompt_lint.lint(bad, ts, d, t, ctx, competition=league))
 
     def test_winner_text_of_a_sport_with_the_fixture_clause(self):
-        """The sports' winner text with the fixture clause (MATCHRULES #451-#453): the decided fixture keeps the
+        """The sports' winner text with the fixture clause (#451-#453): the decided fixture keeps the
         tiebreaks, the round robin that allows draws states the draw and no tiebreak."""
         ts = {"scoring": {"draws": {"after": "goals", "allowed_by": "fixture"}}, "termination": {"rule": {"text": (
             "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, "
@@ -111,7 +111,7 @@ class Brief(unittest.TestCase):
         self.assertEqual(instruction.win_sentence(sim, False), dec)
 
     def test_athlete_and_arena_have_no_gait(self):
-        ts, text, _ = task("soccer_hsl-duel-wallclock-program-standard")
+        ts, text, _ = task("soccer_hsl-duel-athlete-standard")
         self.assertNotIn("gait", " ".join(brief.brief(LEAGUE, ts)["rules"]))
         b = brief.brief(ARENA, ts)
         self.assertIn("Bradley-Terry", " ".join(b["rules"]))
@@ -120,13 +120,13 @@ class Brief(unittest.TestCase):
         self.assertIn("Fresh:", brief.part_b(ARENA, ts))
 
     def test_wheeled_league_has_cards_not_gait(self):
-        ts, _, _ = task("soccer_ssl-duel-wallclock-program-lowlevel-standard")
+        ts, _, _ = task("soccer_ssl-duel-engineer-standard")
         r = " ".join(brief.brief(LEAGUE, ts)["rules"])
         self.assertIn("fewest card points", r)
         self.assertNotIn("gait", r)
 
     def test_backends_hand_it_to_the_seat(self):
-        ts, text, _ = task("badminton_g1-duel-program-lowlevel-standard")
+        ts, text, _ = task("badminton_g1-duel-engineer-standard")
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
             (t / "environment" / "seat").mkdir(parents=True)

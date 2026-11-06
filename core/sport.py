@@ -27,7 +27,7 @@ to the action's reply as `observation` (image_png_b64 + tiles, as /observe). In 
 the sport whose review is due (Match.awaiting_review), so that a sport serving images only on turn can hold them
 back from the other seats while the actor reviews.
 
-eo-world/1 (core 0.4.0, IMPL-CORE item 5; fwspec world-plugin.schema.yaml), all optional with defaults: MatchConfig
+eo-world/1 (core 0.4.0; fwspec world-plugin.schema.yaml), all optional with defaults: MatchConfig
 carries the Task's slots (robots: seat -> robot ids, platform: side -> controller, track; a gen-1 task: none, and the
 plugin's Match.entities names the robots); Match.result() -> {final, decided_by, sides: {side: {status, score, rank,
 metrics}}} (the default is built from scores / ranking / continuous_score / final_fields; the Host overlays its exits

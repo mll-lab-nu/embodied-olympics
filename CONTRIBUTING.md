@@ -2,9 +2,9 @@
 
 Setup and the everyday commands: [docs/QUICKSTART.md](docs/QUICKSTART.md); what each directory holds: [README.md](README.md).
 
-**Framework v0.1 (sport owners)**: hard rules and the release PR checklist: [docs/UPDATE_v0.1.en.md](docs/UPDATE_v0.1.en.md).
+**Framework v0.1 (sport owners)**: hard rules and the release PR checklist: [docs/UPDATE_v0.1.md](docs/UPDATE_v0.1.md).
 
-**Before you submit (every sport PR)**: the common standards and the shared resource settings: [docs/STANDARDS.en.md](docs/STANDARDS.en.md).
+**Before you submit (every sport PR)**: the common standards and the shared resource settings: [docs/STANDARDS.md](docs/STANDARDS.md).
 
 The design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the parts (`players/`, `sports/`, `core/`, `framework/`,
 `tools/`), the engines underneath (one physics engine per sport, pluggable `renderers/`), and three contracts between
@@ -413,7 +413,13 @@ frame budget (`renderers/budget.py`) and declares a GPU; re-rendered frames are 
 
 `core/` names no sport and no harness (`tools/ci/check-core-purity.sh`), computes no physics, and changes in its own
 PR with a version bump (`core/__init__.py`), the core tests (`core/tests/test_core.py`) and every sport's golden replay
-(`tools/golden.py replay <sport>`) passing.
+(`tools/golden.py replay <sport>`) passing. A core change also needs a short, user-facing entry for the new version at
+the top of [CHANGELOG.md](CHANGELOG.md) (what changes for someone running or judging matches).
+
+## Environment variables
+
+Every environment variable is listed in [docs/ENV.md](docs/ENV.md) (checked by `tools/ci/check-env-doc.py`); a new
+variable uses the `EO_` prefix and gets a row there in the same pull request.
 
 ## Legacy sports
 
@@ -431,4 +437,4 @@ legacy metering reference copies were removed; they are in the git history.
   agent transcripts in the repository (`tools/ci/check-no-host-paths.sh` for the v0.2 parts).
 - New Python code is formatted with `ruff format` (line length 120).
 - Before any PR: `bash tools/ci/run_all.sh` (all checks passed).
-- A sport PR also goes through [docs/STANDARDS.en.md](docs/STANDARDS.en.md) item by item (evidence in the PR description).
+- A sport PR also goes through [docs/STANDARDS.md](docs/STANDARDS.md) item by item (evidence in the PR description).

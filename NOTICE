@@ -7,8 +7,8 @@ clean first commit without the earlier history. The license is unchanged (see LI
 
 Task names keep the `robot-coding-bench/` prefix, and code ids keep "roboolympics" and "olympiad", so that recorded
 results and task locks stay valid and branches of the original repository can still be ported by applying patches
-(same relative layout until the root tidy-up: scripts/olympiad/, tasks/, ci_checks/, ...; tools/repath.py maps those
-paths to tools/olympiad/, tools/ci/, ...).
+(same relative layout until the root tidy-up: scripts/olympiad/, tasks/, ci_checks/, ... became tools/olympiad/,
+tools/ci/, ...).
 
 Third-party models of the presentation scenes (spectator renders only; renderers/presentation/). These files are NOT
 in this repository: they are fetched at build time from MuJoCo Menagerie (https://github.com/google-deepmind/
