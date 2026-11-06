@@ -378,7 +378,7 @@ class SandboxSmoke(unittest.TestCase):
         self.assertEqual(g.sandbox_opponents(d, t, g.devworld(d, t)), ["none"])    # unchanged where "none" is offered
 
     def test_sandbox_python(self):
-        """[devworld.sandbox] python: the sandbox's own interpreter (a sport whose simulator stack the seat's Python
+        """[devworld] sandbox_python: the sandbox's own interpreter (a sport whose simulator stack the seat's Python
         cannot hold): ro_practice goes into that interpreter's site-packages, nothing is pip-installed into the seat's
         Python, the build-time smoke test uses it; undeclared, the seat's Python as before; a bad path is refused."""
         d, t = bed(BED_LOW)
@@ -388,7 +388,7 @@ class SandboxSmoke(unittest.TestCase):
         self.assertIn("pip install --no-cache-dir -c /opt/client-requirements.txt mujoco==", base)
         self.assertTrue(g.sandbox_smoke(d, t).startswith('RUN python -c "import ro_practice as rp;'))
         d = copy.deepcopy(d)
-        d["devworld"]["sandbox"] = {"python": "/opt/table/bin/python"}
+        d["devworld"]["sandbox_python"] = "/opt/table/bin/python"
         self.assertEqual(g.sandbox_python(d), "/opt/table/bin/python")
         layers = g.sandbox_layers(d, t)
         self.assertNotIn("pip install", layers)
@@ -399,7 +399,7 @@ class SandboxSmoke(unittest.TestCase):
                          [x for x in layers.splitlines() if x.startswith("ENV ")])          # the same environment
         self.assertTrue(g.sandbox_smoke(d, t).startswith('RUN /opt/table/bin/python -c "import ro_practice as rp;'))
         for bad in ("table/bin/python", "/opt/x y/python", "/opt/../bin/python"):
-            d["devworld"]["sandbox"] = {"python": bad}
+            d["devworld"]["sandbox_python"] = bad
             with self.assertRaises(ValueError):
                 g.sandbox_python(d)
 

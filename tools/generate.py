@@ -1647,22 +1647,22 @@ def sandbox_opponents(d, t, dw) -> list[str]:
 
 
 def sandbox_python(d) -> str | None:
-    """The interpreter of the seat's practice sandbox (sport.toml [devworld.sandbox] python): an interpreter the seat's
+    """The interpreter of the seat's practice sandbox (sport.toml [devworld] sandbox_python): an interpreter the seat's
     own layers build ([seat] run) with the simulator's stack, for a sport whose simulator stack the seat's Python cannot
     hold under the client pins (billiards_g1: pooltool needs an older numpy). None: the seat's Python (`python`), with
     MuJoCo and its closure installed (SANDBOX_PIP)."""
-    py = ((d.get("devworld") or {}).get("sandbox") or {}).get("python")
+    py = (d.get("devworld") or {}).get("sandbox_python")
     if py is None:
         return None
     if not isinstance(py, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]+", py) or ".." in py:
-        raise ValueError(f"{d['sport']['name']}: [devworld.sandbox] python must be an absolute path, not {py!r}")
+        raise ValueError(f"{d['sport']['name']}: [devworld] sandbox_python must be an absolute path, not {py!r}")
     return py
 
 
 def sandbox_layers(d, t) -> str:
     """The player image's package-1 layers: the rendering libraries and MuJoCo of the sim image, the sandbox tree at
     /opt/practice, `ro_practice`, its environment (the match's configuration without any seed, salt or credential) and
-    a smoke test (a practice world is built and stepped at build time). With [devworld.sandbox] python
+    a smoke test (a practice world is built and stepped at build time). With [devworld] sandbox_python
     (sandbox_python): `ro_practice` goes into that interpreter's site-packages (its own stack has MuJoCo; nothing is
     installed into the seat's Python)."""
     env = {k: v for k, v in sim_env(d, t).items() if k in PRACTICE_ENV and k not in ("RO_PLUGIN", "OMP_NUM_THREADS",

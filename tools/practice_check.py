@@ -20,7 +20,7 @@ numeric_run in containers of its own (no network, limited):
            one: tools/gen_package.build_sandbox of its sim directory, in a temporary directory)
   seat     the seat's image with its sandbox at /opt/practice, as the agent imports it (--build-seat: built from the
            task's player directory; --seat-image: a built one; --no-seat: skipped), run by the sandbox's interpreter
-           (sport.toml [devworld.sandbox] python, else python3)
+           (sport.toml [devworld] sandbox_python, else python3)
 --probe PROBE.json: the probe ({"seed", "opponent", "calls"}) instead of sport.toml [devworld.numeric]
 (a) seat vs sandbox: the same code in the two images; every number of the world's ground truth after every call (the
     ball, the joints, k, the scores) within 1e-9 (seat vs full is reported too);
@@ -224,7 +224,7 @@ def player_dir(task: Path) -> Path:
 def in_container(image: str, sport: str, name: str, workdir: str, env: dict, args: list, mounts=(),
                  python: str = "python3") -> dict:
     """`PYTHON -m core.practice ARGS` in a container of `image` (no network, limited) -> its last JSON line. python: the
-    seat's sandbox interpreter in the seat's image (sport.toml [devworld.sandbox] python), else python3."""
+    seat's sandbox interpreter in the seat's image (sport.toml [devworld] sandbox_python), else python3."""
     cmd = ["docker", "run", "--rm", "--name", f"numeric-{name}-{os.getpid()}", "--network", "none", "--cpus", "2",
            *docker_limits.args(sport, pids=512, memory="8g"), "--user", f"{os.getuid()}:{os.getgid()}",
            "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", "-w", workdir]
