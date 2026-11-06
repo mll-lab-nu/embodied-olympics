@@ -88,3 +88,39 @@ All deviations, each with its reason, are in `sport.toml [[deviations]]` (AF-D1 
     late hit 0.1, illegal forward pass 0.1; an earlier run of the same rules but the late hit: pass interference 0.8).
     The deliberate post-whistle tackles of ram2.py that knock the runner down are flagged (3 of 3), those that do not
     are not (2). The faster throw: completions 1.5 -> 2.3-3.0 a match.
+- **amfootball-2, practice player and levels** (11-06; PR #778 on #777): the practice player plays the playbook's level 4
+  (level 3 + the quick passing game, af_playbook._pass4; one batch of acts per call), never an official level; every
+  level throws within REACH_FRAC = 92 % of the skill throw's 42-degree range at THROW_VMAX (6.0 m/s: 3.48 m, was a fixed
+  2.45 m), the levels' other decisions unchanged; builtin_players' PASS_RATE and REACH_M reach the playbook (the
+  reference runs only).
+
+## Calibration of the scripted levels (amfootball-2, 11-06)
+
+Offline ladder (STANDARDS stage 5): cluster B CPU, full matches 2 x 600 s, fresh seeds 801-840, seat order alternated
+(level pairs and the practice player: both orders per seed; the reference: format match, it is team A), code
+f8c0ab6fc (#777's referee before its follow-ups a77ec46ca (late hit, spin cap), THROW_VMAX 6.0, REACH_M 3.48). REF = the Engineer reference on the true state at the joint
+level (builtin_players.JointTruthReference, runs only); PP = the practice player (level 4 on the true state, one batch
+per call). Win rate with a Wilson 95 % interval (a draw counts half), margin = points difference with a normal 95 %
+interval; passes = forward passes / caught / intercepted per game, each side.
+
+| pair | n | W-L-D | win rate | margin | passes (first) | passes (second) |
+|---|---|---|---|---|---|---|
+| L2 v L1 | 20 | 18-2-0 | 0.90 [0.70, 0.97] | +10.2 [+6.3, +14.1] | 6.0 / 1.4 / 0.3 | 1.4 / 0.3 / 0.1 |
+| L3 v L2 | 40 | 28-12-0 | 0.70 [0.55, 0.82] | +5.7 [+2.2, +9.2] | 5.6 / 1.1 / 0.7 | 5.5 / 1.2 / 0.8 |
+| L3 v L1 | 20 | 20-0-0 | 1.00 [0.84, 1.00] | +24.1 [+20.3, +28.0] | 5.3 / 1.4 / 0.3 | 1.4 / 0.2 / 0.2 |
+| REF v L1 | 20 | 20-0-0 | 1.00 [0.84, 1.00] | +28.4 [+22.9, +34.0] | 0 | 0.9 / 0.1 / 0.1 |
+| REF v L2 | 40 | 28-11-1 | 0.71 [0.56, 0.83] | +10.4 [+6.6, +14.3] | 0 | 5.1 / 1.2 / 0.3 |
+| REF v L3 | 40 | 30-10-0 | 0.75 [0.60, 0.86] | +7.1 [+3.6, +10.6] | 0 | 5.5 / 0.8 / 0.6 |
+| PP v L1 | 18 | 18-0-0 | 1.00 [0.82, 1.00] | +29.2 [+24.9, +33.5] | 4.8 / 3.7 / 0.1 | 0.8 / 0.0 / 0.2 |
+| PP v L2 | 19 | 14-5-0 | 0.74 [0.51, 0.88] | +8.7 [+3.6, +13.7] | 5.7 / 4.1 / 0.2 | 5.3 / 1.1 / 0.9 |
+| PP v L3 | 40 | 22-18-0 | 0.55 [0.40, 0.69] | +0.0 [-3.2, +3.3] | 4.7 / 3.8 / 0.2 | 5.8 / 0.9 / 0.5 |
+
+- The ladder is strictly monotone: L2 beats L1, L3 beats L2 (both intervals above even), L3 beats L1 20-0.
+- The reference's margin falls with the level (+28.4, +10.4, +7.1); its win rate against L2 and L3 is the same
+  within the intervals (0.71 v 0.75).
+- The practice player beats L1 and L2 and is even with L3 (0.55 [0.40, 0.69], margin 0.0). It is not above L3, and
+  the reference (runs only, joint level) beats L3 by more.
+- Every level passes: L1 its single hitch on 3rd and long (about 1.4 a game), L2 and L3 about 5-6 a game with about
+  1 caught, the practice player about 5 a game with about 4 caught.
+- Not in the table: 3 games (PP v L1 seed 801 both orders, PP v L2 seed 801 as team A) still running after 80 min
+  were stopped.
