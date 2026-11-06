@@ -1,0 +1,5 @@
+L1: won 20/20 (level games 0, errors 0), points 276:66, point share 0.816 [0.774, 0.853]
+L2: won 20/20 (level games 0, errors 0), points 284:156, point share 0.652 [0.627, 0.678]
+L3: won 5/20 (level games 4, errors 0), points 238:268, point share 0.468 [0.433, 0.503]
+paired share L1-L2: +0.164 [+0.125, +0.207] (n 20)
+paired share L2-L3: +0.183 [+0.138, +0.231] (n 20)

@@ -1,5 +1,5 @@
 """The core-skill boundary baseline of the low level (robot and mode rule 5): the toolkit used without developing a
-throw. throw() turns the torso to the requested azimuth (FALCON's waist command) and sends one plan that slews the
+throw. throw() turns the torso to the requested azimuth (a plan of the waist) and sends one plan that slews the
 right arm, straight, at its joints' speed limits from the carry pose to point along the requested elevation, and
 opens the hand when the arm gets there: what the joint interface gives without a swing (no wind-up, no release timing,
 no speed control). Its API-test success rate must stay at or below the manifest's [boundary] threshold.
@@ -14,7 +14,7 @@ import numpy as np
 _S = {}
 
 
-def throw(speed, elevation_deg, azimuth_deg, *, state, spec):
+def throw(speed, elevation_deg, azimuth_deg, release_point=None, *, state, spec):
     if not state.get("has_ball") or state.get("ball_hand") != "right":
         _S.clear()
         return None
@@ -24,7 +24,18 @@ def throw(speed, elevation_deg, azimuth_deg, *, state, spec):
         t0=float(state.get("t", 0.0)),
         sent=False,
     )
-    return {"type": "walk", "v": [0.0, 0.0, 0.0], "waist": [round(_S["az"], 5), 0.0, 0.0]}
+    S = spec["robot"]
+    W = S["groups"]["waist"]
+    step = min(2.0, min(np.array(S["speed_limit_rad_s"])[W])) * S["plan"]["row_dt_s"] * 0.999
+    cur = np.array(state["joints"]["target"], float)[W]
+    goal = np.array([_S["az"], 0.0, 0.0])
+    rows = []
+    while np.max(np.abs(cur - goal)) > 1e-12:
+        cur = cur + np.clip(goal - cur, -step, step)
+        rows.append(cur.copy())
+    if not rows:
+        return None
+    return {"type": "plan", "groups": ["waist"], "q": np.round(np.array(rows), 6).tolist(), "kp": 300.0, "kd": 5.0}
 
 
 def step(*, state, spec):

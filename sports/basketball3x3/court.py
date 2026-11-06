@@ -1,16 +1,28 @@
-"""The court, the hoop and the ball of basketball3x3: FIBA 3x3 (Official 3x3 Basketball Rules 2024, Art. 2-3; the
-court markings of the FIBA Official Basketball Rules 2024, Art. 2) scaled to the Unitree G1, with two factors:
+"""The court, the hoop and the ball of basketball3x3: the official FIBA 3x3 half court (Official 3x3 Basketball Rules
+2024, Art. 2-3; the court markings, the backboard, the ring and the net of the FIBA Official Basketball Rules 2024,
+Art. 2 and its Basketball Equipment) at full size, the ring at the official 3.05 m, with two deviations (sport.toml D1;
+data: study C of 2026-10-22/23, COURT_STUDY.md sections 4 and 6):
 
-  SCALE = 0.6 (the hoop and the ball) from the G1's reach: the G1 is 1.32 m tall and its standing reach with straight
-      arms is about 1.53 m; a 3x3 player of about 1.95 m reaches about 2.55 m under a 3.05 m ring (ratio 0.84). A
-      1.83 m ring keeps that ratio (1.53 / 1.83). The ball is FIBA's size 6 (the 3x3 ball: circumference 0.72-0.74 m)
-      times 0.6, its weight scaled by 0.6^3 (FIBA 3x3: size-7 weight, 567-650 g), with FIBA's rebound (dropped from
-      1.80 m onto the floor it bounces back to 1.20-1.40 m; both heights scaled: 1.08 m -> 0.72-0.84 m).
-  COURT_SCALE = 0.375 (every length on the floor: court, arc, lines) from the G1's throw and walk: with the real
-      limits (bodies/unitree_g1: the motors' torque-speed curves, the joints' speed limits) its arm releases this
-      ball at up to about 7.5 m/s at 45 degrees (an underhand swing, tests/test_basketball3x3.py B9); a shot from the
-      arc (2.53 m) needs about 6 m/s from the low release point of that swing. The G1 walks at most 0.8 m/s (its real
-      joystick limit): on the smaller court a possession takes about as many seconds as a human one.
+  the ball   FIBA's 3x3 ball (size 6, circumference 0.72-0.74 m, 580-620 g: FIBA 3x3 Equipment appendix, December
+             2024, 5.7 Table 1) times BALL_SCALE = 0.6 in size (0.141 m) and 0.6^3 in mass (0.134 kg), with FIBA's
+             rebound (the 2024 drop test, SOLREF_FLOOR below): sized by the hand, not by the court. The
+             G1's hand is the Dex3-1 (175 x 88 x 77 mm, three fingers; its largest grasped object 0.5 kg, "a 5 cm round
+             hard object", unitree.com/Dex3-1): it cannot hold the 0.23 m, 0.6 kg ball in one hand (D18: one hand
+             holds the ball).
+  the ring   its inner diameter 0.34 m = RING_X (1.25) x the ring proportioned to this ball (FIBA's 0.45 m x 0.6 =
+             0.27 m). Study C's feasibility grid (16 spots per court, an upper-bound free-standing whole-body thrower
+             with the real limits and the Dex3-1's mass, the world's ball physics, the 2 ms release jitter; a spot
+             passes at >= 90 % and the thrower standing 1 s after): ring 3.05 m on this floor passes 15/16 with the
+             0.34 m ring (the weakest passing spot 0.96, the arc 0.976) and 8/16 with the 0.27 m one (the arc 0.89,
+             the 7.73 m spot 0.55). Re-run on this world (world.FRICTION_CONE elliptic, C's search re-run on it):
+             15/16 with the 0.34 m ring, the arc 0.95 (sport.toml D1).
+
+RIM_Z is the ring's height, one named constant: FIBA's official 3.05 m (the owner's default, 2026-10-26); FIBA
+mini-basketball's 2.60 m (the youth game, for players of about the G1's height) is the one-line switch RIM_Z = 2.60
+(study C: 16/16 spots, the weakest 0.948). The backboard (its lower edge 0.15 m below the ring, its front 0.151 m behind
+the ring's inner edge), the bracket and the net follow the ring. Every length on the floor is FIBA's: 15 x 11 m, the
+2-point arc 6.75 m, the no-charge semicircle 1.25 m, the lines 0.05 m wide (low-9 and earlier scaled the floor by
+0.375 and the hoop by 0.6; the floor's scale rested partly on the walking policy's speed: removed).
 
 World frame: the origin is the floor point under the ring's centre, +x points from the baseline into the court, +y
 to the left when facing +x, z up. Both teams attack this one basket, so the frame is the same for both.
@@ -20,56 +32,80 @@ from __future__ import annotations
 
 import math
 
-
-SCALE = 0.6  # the hoop and the ball
-COURT_SCALE = 0.375  # the floor
+RIM_Z = 3.05  # the ring's height (FIBA: 3.05 m; D1; FIBA mini-basketball 2.60 m: the one-line switch)
+BALL_SCALE = 0.6  # the ball (and the ring proportioned to it) against FIBA's 3x3 ball (D1: sized by the Dex3-1 hand)
+RING_X = 1.25  # the ring's inner diameter: 1.25 x the ring proportioned to the ball (D1, study C's grid)
 
 # contact bits of the scene (world.scene_xml gives robot k bit k on its collision geoms)
 ROBOT_MASK = 0b111111
 BALL_BIT, FLOOR_BIT, HOOP_BIT = 1 << 6, 1 << 7, 1 << 8
 
-# court (FIBA: 15 x 11 m half court, the baseline 1.575 m behind the ring's centre)
-HALF_W = 7.5 * COURT_SCALE  # sidelines at |y| = 2.8125
-BASE_X = -1.575 * COURT_SCALE  # the baseline: x = -0.591
-TOP_X = BASE_X + 11.0 * COURT_SCALE  # the far boundary line: x = 3.534
-ARC_R = 6.75 * COURT_SCALE  # the 2-point arc: 2.53 m from the point under the ring's centre
-ARC_SIDE_Y = HALF_W - 0.9 * COURT_SCALE  # its straight parts: 0.34 m inside the sidelines, |y| = 2.475
-ARC_SIDE_X = math.sqrt(ARC_R**2 - ARC_SIDE_Y**2)  # where they meet the arc: x = 0.531
-FT_X = BASE_X + 5.8 * COURT_SCALE  # the free-throw line's far edge: x = 1.584 (4.225 * 0.375 from the ring)
-FT_HALF = 1.8 * COURT_SCALE  # the free-throw line is 3.6 m long
-LANE_HALF = 2.45 * COURT_SCALE  # the restricted area (paint): 4.9 m wide, from the baseline to the FT line
-NOCHARGE_R = 1.25 * COURT_SCALE  # the no-charge semicircle
-LINE_W = 0.05 * COURT_SCALE
+# court (FIBA 3x3 Art. 2: a 15 x 11 m half court; FIBA OBR Art. 2: the ring's centre 1.575 m from the baseline's inner
+# edge, the 2-point arc 6.75 m from the point under it with straight parts 0.90 m from the sidelines, the free-throw
+# line's far edge 5.80 m from the baseline, the restricted area 4.90 m wide, the no-charge semicircle 1.25 m, the
+# lines 0.05 m wide and part of the area they bound)
+HALF_W = 7.5  # sidelines at |y| = 7.5
+BASE_X = -1.575  # the baseline
+TOP_X = BASE_X + 11.0  # the far boundary line: x = 9.425
+ARC_R = 6.75  # the 2-point arc's radius
+ARC_SIDE_Y = HALF_W - 0.9  # its straight parts: |y| = 6.6
+ARC_SIDE_X = math.sqrt(ARC_R**2 - ARC_SIDE_Y**2)  # where they meet the arc: x = 1.415
+FT_X = BASE_X + 5.8  # the free-throw line's far edge: x = 4.225
+FT_HALF = 1.8  # the free-throw line is 3.6 m long
+LANE_HALF = 2.45  # the restricted area (paint): 4.9 m wide, from the baseline to the FT line
+NOCHARGE_R = 1.25  # the no-charge semicircle
+LINE_W = 0.05
+FLOOR_HALF = 12.0  # the floor plane drawn (its collision is unbounded): the court, the stanchion and the run-off
 
-# hoop (FIBA: ring 3.05 m high, inner diameter 0.45 m; backboard 1.80 x 1.05 m, lower edge 2.90 m; the board's front
-# 0.151 m behind the ring's inner edge; the stanchion's padding at least 2 m behind the baseline)
-RIM_Z = 3.05 * SCALE  # 1.83
-RING_X = 1.25  # the ring's inner diameter: 1.25 x the scaled FIBA one (D1)
-RIM_R = 0.225 * SCALE * RING_X  # inner radius 0.135 x RING_X
-RIM_TUBE = 0.009  # ring tube radius (FIBA 16-20 mm diameter, x 0.6)
+# hoop (FIBA OBR equipment: ring 3.05 m high, inner diameter 0.45 m, tube 16-20 mm; backboard 1.80 x 1.05 m, at least
+# 0.03 m thick, its lower edge 2.90 m (0.15 m below the ring), its front 0.151 m behind the ring's inner edge, the inner
+# rectangle 0.59 x 0.45 m with its base line level with the ring; the stanchion's padding at least 2 m behind the
+# baseline; the net 0.40-0.45 m long)
+RIM_R = 0.225 * BALL_SCALE * RING_X  # the ring's inner radius: 0.16875 m (diameter 0.34 m, D1)
+RIM_TUBE = 0.009  # ring tube radius (FIBA: 16-20 mm diameter)
 RIM_SEGMENTS = 24
-BOARD_X = -(RIM_R + 0.151 * SCALE)  # the board's front face: x = -0.2256
-BOARD_HALF = (0.9 * SCALE, 0.525 * SCALE)  # half width (y), half height (z)
-BOARD_THICK = 0.03 * SCALE
-BOARD_Z0 = 2.90 * SCALE  # its lower edge: 1.74
-POLE_X = BASE_X - 2.0 * COURT_SCALE  # the stanchion's front: x = -1.341
-# the net (FIBA: 0.40-0.45 m long, x 0.6): a cone under the ring, its bottom 0.6 x the ring's radius. Not simulated
-# as cloth: a ball that went down through the ring is slowed until it falls out of the net's bottom
-# (world.World._ball_forces), its horizontal velocity with the time constant NET_TAU_H, its vertical one with
-# NET_TAU_Z (ESTIMATES: a made basket drops under the ring, as through a real net; without the net it flew on past
-# the baseline at about 2.8 m/s)
-NET_DEPTH, NET_BOTTOM = 0.27, 0.6
+BOARD_X = -(RIM_R + 0.151)  # the board's front face: x = -0.3198
+BOARD_HALF = (0.9, 0.525)  # half width (y), half height (z): 1.80 x 1.05 m
+BOARD_THICK = 0.03
+BOARD_Z0 = RIM_Z - 0.15  # its lower edge: 2.90 m at the official ring
+POLE_X = BASE_X - 2.0  # the stanchion's front: x = -3.575
+# the net (FIBA: 0.40-0.45 m long): a cone under the ring, its bottom 0.6 x the ring's radius. Not simulated as cloth: a
+# ball that went down through the ring is slowed until it falls out of the net's bottom (world.World._ball_forces), its
+# horizontal velocity with the time constant NET_TAU_H, its vertical one with NET_TAU_Z (ESTIMATES: a made basket drops
+# under the ring, as through a real net; without the net it flew on past the baseline at about 2.8 m/s)
+NET_DEPTH, NET_BOTTOM = 0.45, 0.6
 NET_TAU_H, NET_TAU_Z = 0.03, 0.15
 
-# ball (FIBA 3x3 ball, x 0.6: diameter 0.141 m; 0.134 kg)
+# ball (FIBA 3x3 ball x BALL_SCALE, D1: diameter 0.141 m; 0.134 kg). The ball's physics is layer C of the realism rules
+# (low-11, agent U's audit of 2026-10-28): every number below is tagged MEASURED / SOURCE or ESTIMATE
 BALL_R = 0.0705
 BALL_KG = 0.134
-AIR_RHO, BALL_CD, MAGNUS_K = 1.2, 0.47, 1.0  # quadratic drag; Magnus force = MAGNUS_K * 0.5 rho A r (w x v)
-ROLL_DECEL = 0.25  # m/s^2 on the floor (rolling resistance of a ball on a wooden court)
-# contact restitution (direct spring-damper solref: -stiffness -damping; measured with a drop test at 2 ms steps)
-SOLREF_FLOOR = "-20000 -16"  # floor: coefficient of restitution 0.85 (FIBA's 1.80 m -> 1.30 m)
-SOLREF_BOARD = "-20000 -26"  # backboard: 0.75
-SOLREF_RIM = "-30000 -45"  # ring: about 0.65
+AIR_RHO = 1.2
+BALL_CD = 0.54  # quadratic drag; SOURCE: Okubo and Hubbard 2010 (Procedia Eng. 2(2) 3281, a basketball's Cd identified
+# from flight video), as used by Min 2016 (arXiv:1606.08145, p. 4); low-10 had 0.47, the smooth-sphere textbook value
+MAGNUS_K = 1.0  # Magnus force = MAGNUS_K * 0.5 rho A r (w x v), i.e. a lift coefficient R w / v (ESTIMATE: the common
+# approximation; no basketball measurement found)
+ROLL_DECEL = 0.25  # m/s^2 on the floor (ESTIMATE: no measurement of a basketball rolling on hardwood found)
+# The ball's contacts (direct spring-damper solref: -stiffness -damping; measured at 1 ms steps, the world's drag on:
+# tests C1-C3). All three surfaces share the ball's stiffness (the ball deforms the same whatever it hits): about 13 ms of
+# contact and 22 mm at 6 m/s (a real basketball's vertical contact: about 15 ms, Cross 2002, Sec. III)
+SOLREF_FLOOR = "-60000 -36"  # floor: e 0.80. SOURCE: FIBA OBR 2024 Basketball Equipment 2.4 and the 3x3 appendix 5.7:
+# dropped from 1,800 mm it rebounds to 1,035-1,085 mm, both to the ball's underside (this ball, with its drag: about
+# 1.07 m). low-10 had "-20000 -16" (e 0.84, 1.16 m) from FIBA's 2014 rule (1,200-1,400 mm to the ball's top)
+SOLREF_BOARD = "-60000 -45"  # backboard: e 0.75-0.76. SOURCE: FIBA OBR 2024 Equipment 1.1.9 and the 3x3 appendix 3.1.8:
+# a ball dropped onto the backboard from 1.8 m rebounds at least 50 % of that height (here 54 %)
+SOLREF_RIM = "-60000 -66"  # ring: e about 0.65 (ESTIMATE: FIBA rates the ring and its support by a weighted mass dropped
+# on the ring, 35-50 % of the impact energy absorbed, OBR 2024 Equipment 1.2.7; no ball-on-ring restitution published)
+SOLREF_FRICTION = "0.02 1"  # the friction rows of every ball pair (MuJoCo's pair solreffriction): without it they take
+# the direct solref's damping and friction acts as a weak damper (mu 0.04-0.13 in a bounce: a ball came off the floor,
+# the board and the ring nearly without spin). With it: sliding mu 0.61; Cross 2002 (Am. J. Phys. 70, 1093, Tables
+# II-III), a bounce at 66 deg and 2.4 m/s: e_x 0.69 (real 0.70), R w / v_x 0.63 (real 1.27: a rigid sphere cannot
+# spin past rolling, a real ball's tangential compliance can)
+PAIR_FRICTION = (0.7, 0.7, 0.005, 0.0003, 0.0003)  # ball x floor / ring / board: sliding (2), torsional, rolling (2)
+# (ESTIMATE: Okubo and Hubbard 2010 measured ball-rim and ball-board friction, their values not accessible here)
+SOLREF_BALL = "-20000 -28"  # the ball's geom: its contacts with the robots (the hands' boxes, the links): e 0.68 off the
+# torso and 0.76 off the hand's box, the robot held rigid (ESTIMATE: no robot data; a ball off a hard shell rebounds
+# about as off a hard floor or glass; low-10 had MuJoCo's default, e 0.1: the ball dropped dead off every robot)
 
 WOOD, PAINT, LINE = "0.78 0.58 0.36 1", "0.62 0.30 0.20 1", "1 1 1 1"
 BALL_RGBA = "0.93 0.42 0.08 1"
@@ -163,8 +199,8 @@ def world_xml() -> str:
         f'pos="{BOARD_X - BOARD_THICK / 2:.5f} 0 {bz:.5f}" rgba="0.92 0.95 1 0.55" {hoop}/>'
     )
     h.append(
-        f'<geom name="board_box" type="box" size="0.002 {0.295 * SCALE:.4f} {0.225 * SCALE:.4f}" '
-        f'pos="{BOARD_X + 0.001:.5f} 0 {BOARD_Z0 + 0.15 * SCALE + 0.225 * SCALE:.5f}" rgba="1 1 1 1" '
+        f'<geom name="board_box" type="box" size="0.002 0.295 0.225" '
+        f'pos="{BOARD_X + 0.001:.5f} 0 {RIM_Z + 0.225:.5f}" rgba="1 1 1 1" '
         f'contype="0" conaffinity="0" group="1"/>'
     )
     arm_x0 = BOARD_X - BOARD_THICK
@@ -190,14 +226,16 @@ def world_xml() -> str:
         f'<body name="ball" pos="2 0 {BALL_R}"><freejoint name="ball"/>'
         f'<inertial pos="0 0 0" mass="{BALL_KG}" diaginertia="{I:.3e} {I:.3e} {I:.3e}"/>'
         f'<geom name="ball" type="sphere" size="{BALL_R}" rgba="{BALL_RGBA}" contype="{BALL_BIT}" '
-        f'conaffinity="{ROBOT_MASK}" condim="6" friction="0.8 0.01 0.002" mass="0"/></body>'
+        f'conaffinity="{ROBOT_MASK}" condim="6" friction="0.8 0.01 0.002" solref="{SOLREF_BALL}" mass="0"/>'
+        f"</body>"
     )
     return "".join(h)
 
 
 def contact_xml() -> str:
-    """Explicit ball pairs: floor, ring, bracket, board, stanchion (per-pair restitution)."""
-    fr = 'friction="0.7 0.7 0.005 0.0003 0.0003" condim="6"'
+    """Explicit ball pairs: floor, ring, bracket, board, stanchion (per-pair restitution, SOLREF_FRICTION on the
+    friction rows)."""
+    fr = f'friction="{" ".join(map(str, PAIR_FRICTION))}" solreffriction="{SOLREF_FRICTION}" condim="6"'
     out = [f'<pair geom1="ball" geom2="floor" solref="{SOLREF_FLOOR}" {fr}/>']
     out += [f'<pair geom1="ball" geom2="rim{i}" solref="{SOLREF_RIM}" {fr}/>' for i in range(RIM_SEGMENTS)]
     out += [

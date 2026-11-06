@@ -14,22 +14,29 @@ part changed:
 
 simple baselines (whole teams; they keep the reference's check-ball handling and hand swap)
   stand       builtin_players.Stand              random   builtin_players.Random
-  shootnow    the holder shoots at once from where it holds the ball (turning to the ring if needed), never walks
-              with it; the others stand
+  shootnow    the holder shoots at once from where it holds the ball (the reference's throw: turning to a facing its
+              table covers), never walks with it; the others stand
   drive       the holder walks straight to 2.1 m from the ring (in or out; blocked for 1 s: stops) and shoots there
-  reflex      every robot chases the ball whenever it does not hold it; the holder shoots at once (as shootnow)
+  reflex      every robot picks a floor ball up or chases the ball whenever it does not hold it; the holder shoots at
+              once (as shootnow)
+
+on a coach seat (formats match and duel: the level calibration plays the baselines against the scripted team) every
+variant is CoachOf its per-robot players (camera: builtin_players.CoachReference, reference: CoachTruth)
 
 skill necessity (the low level: the tools only, no skill developed)
   noskill     the reference with the boundary implementation's throw (lowlevel/boundary/throw.py)
 
 capability sensitivity (weak, strong)
   A1 3D perception   a1_w, a1_s   the ball's position seen with N(0, 0.15 / 0.40 m) per axis and call
-  A2 physics         a2_w, a2_s   the shot's ballistic model: drag 25 % low / no drag
+  A2 physics         a2_w, a2_s   the shot's ballistic model: drag 25 % low / no drag (low-10: the reference shoots
+                                  its table's throws, the ballistic model is unused: no effect)
   A3 execution       a3_w, a3_s   the requested throw speed scattered N(0, 1 % / 2.5 %) per shot
   A4 time and delay  a4_w, a4_s   the hand's opening latency under-compensated: the open event 2 / 5 ms late
   B1 rules           b1_w, b1_s   travelling ignored / clearing ignored (shoots without clearing: no points)
   B2 strategy        b2_w, b2_s   no press (the defence keeps its spots, no chase) / no defence (stands still)
-  B3 team play       b3_w, b3_s   no taker after the other team scores / no roles (every robot plays robot 1's spots)
+  B3 team play       b3_w, b3_s   no taker after the other team scores (no effect since the 16 check balls: a basket
+                                  ends the check ball, nobody takes the ball) / no roles (every robot plays robot 1's
+                                  spots)
 """
 from __future__ import annotations
 
@@ -64,15 +71,31 @@ class TruthRef(BP.Reference):
         super().__init__(spec, seat, seed, skill)
         self.opt = dict(opt or {})
         self.noise_rng = np.random.default_rng(int(seed) * 7907 + sum(map(ord, seat)) + 11)
+        self.truth_src = None  # a coach seat's: the truth of its view (CoachTruth)
 
     def perceive(self, view, st, t):
         if st["has_ball"]:
             return
-        b = np.array(view["truth_ball"], float)
+        b = np.array(view["truth_ball"] if "truth_ball" in view else self.truth_src(), float)
         sd = self.opt.get("ball_noise_m")
         if sd:
             b = b + self.noise_rng.normal(0.0, sd, 3)
-        self.ball = (b, t)
+        self.note_ball(b, t)
+
+
+class CoachTruth(BP.CoachReference):
+    """A coach seat (formats match, duel) of TruthRef players: the reference coach with the ball's true position."""
+
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed)
+        self.truth = None
+        self.players = {n: TruthRef({**spec, "your_robot": n}, f"{seat}{n}", seed) for n in self.robots}
+        for p in self.players.values():
+            p.truth_src = lambda: self.truth
+
+    def act(self, view):
+        self.truth = view.get("truth_ball")
+        return super().act(view)
 
 
 class Weak(TruthRef):
@@ -94,7 +117,7 @@ class Weak(TruthRef):
     def throw(self, st, t, req):
         if self.cap == "a3":
             sd = (0.01, 0.025)[self.lvl - 1]
-            req = (round(req[0] * (1.0 + self.exec_rng.normal(0.0, sd)), 3), req[1], req[2])
+            req = (round(req[0] * (1.0 + self.exec_rng.normal(0.0, sd)), 3), req[1], req[2], *req[3:])
         return super().throw(st, t, req)
 
     def _call_skill(self, name, *args, **kw):
@@ -160,8 +183,9 @@ class Weak(TruthRef):
 
 
 class ShootNow(TruthRef):
-    """The holder shoots at once from where it holds the ball; the others stand (opt reflex: they chase it; opt drive:
-    the holder first walks to 2.1 m from the ring)."""
+    """The holder shoots at once from where it holds the ball (the reference's throw: turning to a facing its table
+    covers), never walking with it; the others stand (opt reflex: they pick a floor ball up, else chase the ball; opt
+    drive: the holder first walks to 2.1 m from the ring)."""
 
     def act(self, view):
         now = view["state"]
@@ -169,18 +193,21 @@ class ShootNow(TruthRef):
         if st is None or st.get("fallen"):
             return None
         t = float(now.get("t", 0.0))
-        self.placement(now, t)  # a check ball also when it does not hold the ball (the throw's table: FRESH_S)
+        self.placement(now, t)
         if not st.get("has_ball"):
             self.drive_done, self.track = False, []
-        if st.get("has_ball") or self.mode == "throw":
+        if st.get("has_ball") or self.mode in ("throw", "pickup"):
             return super().act(view)
         self.perceive(view, st, t)
         if self.opt.get("reflex") and self.ball is not None:
+            fb = self.pick_target(st, t, None)
+            if fb is not None:
+                return self.pickup(st, t, fb)
             return self.chase(st, self.ball[0])
         return self.ready(st, "ready", "open") or self.stand(st)
 
     def offence(self, st, ref, t):
-        if self.mode == "throw" or st.get("ball_hand") == "left" or self.arms != "carry":
+        if self.mode in ("throw", "pickup") or st.get("ball_hand") == "left" or self.arms != "carry":
             return super().offence(st, ref, t)
         if any(pl["done"] < pl["rows"] for pl in st.get("plans", {}).values()):
             return None
@@ -195,16 +222,7 @@ class ShootNow(TruthRef):
                 return BP.walk_to(st, tgt, face=math.atan2(tgt[1] - p["y"], tgt[0] - p["x"]) if r > 2.6 else
                                   math.atan2(-p["y"], -p["x"]), vmax=0.6, tol=0.05)
             self.drive_done = True
-        face = math.atan2(-p["y"], -p["x"])
-        if abs(BP.wrap(face - p["yaw"])) > math.radians(25):
-            return {"type": "walk", "v": [0.0, 0.0, round(float(np.clip(1.5 * BP.wrap(face - p["yaw"]), -0.8, 0.8)),
-                                                          2)]}
-        if self.still_t is None or t - self.still_t < BP.SETTLE_S or (ref.get("live_in_s") or 0.0) > BP.EARLY_S:
-            return self.stand(st)  # the throw needs a settled stance; its hand opens once the ball is live
-        req = BP.shot_request(st, self.spec, self.bal, prefer=float(self.rng.choice(BP.ARCS)))
-        if req is None:
-            return self.stand(st)
-        return self.throw(st, t, req)
+        return self.shoot(st, ref, t, walk=False)
 
 
 def _boundary(seat):
@@ -218,7 +236,40 @@ def _boundary(seat):
 CAPS = {f"{c.lower()}_{w}": dict(cap=c.lower(), lvl=1 + (w == "s")) for c in SENSITIVITY for w in ("w", "s")}
 
 
+class CoachOf(BP.CoachReference):
+    """A coach seat (formats match, duel) of any variant's per-robot players (the level calibration plays the
+    baselines in the match format): one player per robot as the team format's, under one seat (CoachReference's
+    one act per call); the truth of the seat's view handed to the TruthRef-based ones."""
+
+    def __init__(self, spec, seat, seed, make):
+        super().__init__(spec, seat, seed)
+        self.truth = None
+        self.players = {n: make({**spec, "your_robot": n}, f"{seat}{n}") for n in self.robots}
+        for p in self.players.values():
+            if hasattr(p, "truth_src"):
+                p.truth_src = lambda: self.truth
+
+    def act(self, view):
+        self.truth = view.get("truth_ball")
+        return super().act(view)
+
+    def review(self, reply):
+        for p in self.players.values():
+            if hasattr(p, "review"):
+                p.review(reply)
+        self.pending = {}
+        return "stoppage", "screening variant coach: the same plan"
+
+
 def make_player(variant, spec, seat, seed, delay, opts):
+    if "your_robots" in spec and "your_robot" not in spec:  # a coach seat (formats match, duel)
+        if variant == "camera":
+            return BP.CoachReference(spec, seat, seed)
+        if variant == REFERENCE:
+            return CoachTruth(spec, seat, seed)
+        if variant == "random":
+            return BP.Random(spec, seat, seed)  # (draws one of its robots per call itself)
+        return CoachOf(spec, seat, seed, lambda s, name: make_player(variant, s, name, seed, delay, opts))
     if variant == "camera":
         return BP.Reference(spec, seat, seed)
     if variant == REFERENCE:
@@ -249,7 +300,7 @@ def augment_view(view, m, seat, player):
 
 
 def wants_images(player, m, seat):
-    return type(player) is BP.Reference
+    return type(player) in (BP.Reference, BP.RobotReference, BP.CoachReference)  # (a robot seat's: RobotReference)
 
 
 def summary(result, players):
@@ -265,11 +316,18 @@ def summary(result, players):
     keys = ("fga", "fgm", "two_pm", "steals", "turnovers", "fouls", "falls", "catches", "passes", "rebounds")
     stops: dict = {}
     for x in su.get("stops") or []:
-        k = f'{x.get("kind")}:{x.get("why", "")}'
-        stops[k] = stops.get(k, 0) + 1
+        for y in (x, x.get("last") if x.get("kind") == "end" else None):  # (the 16th check ball's own stoppage
+            if y:                                                         # is the end's `last`, D2)
+                k = f'{y.get("kind")}:{y.get("why", "")}'
+                stops[k] = stops.get(k, 0) + 1
     w = _MATCH[-1].w if _MATCH else None
     ev = [e["ev"] for e in w.events] if w is not None else []
-    return {"point_share": a / (a + b) if a + b else 0.5, "won": result.get("winner") == "A",
+    # a level score is a draw here, whether the coin toss (the last resort, D2) decided it or the fixture allowed a
+    # draw (core 0.5.2 draw_after): neither side won
+    ff = result.get("final_fields") or {}
+    level = bool(ff.get("level_score")) or result.get("decided_by") in ("coin_toss", "draw")
+    return {"point_share": a / (a + b) if a + b else 0.5, "won": result.get("winner") == "A" and not level,
+            "draw": level,
             **{k: [tot(k, "A"), tot(k, "B")] for k in keys}, "stops": stops,
             "handed": ev.count("handed"), "dribbles": ev.count("dribble"), "steal_ev": ev.count("steal"),
             **(_check_shots(w) if w is not None else {})}
@@ -277,15 +335,16 @@ def summary(result, players):
 
 def _check_shots(w):
     """The check balls and their shots (D5): a check-ball shot is the holder's first release, a shot, before any other
-    possession, steal or stoppage; made when it is the holder's basket within 3 s. Per team [attempts, made, the mean
-    release time after the placement (s)]."""
+    possession, steal or stoppage; made when it is the holder's basket within 3 s (a basket ends the check ball, D2: its
+    event comes in the step of the stoppage, the next check ball's start). Per team [attempts, made, the mean release
+    time after the placement (s)]."""
     starts = sorted([(e["k"], e["team"]) for e in w.events if e["ev"] == "tipoff"]
                     + [(e["k"], e["restart"]) for e in w.events if e["ev"] == "stoppage"])
     ks = [k for k, _ in starts] + [10 ** 9]
     shot = {"A": [0, 0, []], "B": [0, 0, []]}
     for i, (k0, team) in enumerate(starts):
         holder = w.team_robots[team][0]
-        ev = [e for e in w.events if k0 <= e["k"] < ks[i + 1]]
+        ev = [e for e in w.events if k0 <= e["k"] <= ks[i + 1]]
         rel = next((e for e in ev if e["ev"] == "release" and e.get("robot") == holder), None)
         other = next((e for e in ev if e["ev"] in ("possession", "steal", "stoppage") and e["k"] > k0), None)
         if rel is None or rel.get("kind") != "shoot" or (other is not None and other["k"] < rel["k"]):
