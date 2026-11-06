@@ -1,4 +1,4 @@
-"""HarborBackend: the pinned multi-seat Harbor fork as one execution backend (fw_pattern_1020.md §7 decision 2: Harbor
+"""HarborBackend: the pinned multi-seat Harbor fork as one execution backend (Harbor
 is wrapped as a backend; the Run and the match semantics are ours).
 
 Harbor does the deployment of one match: the compose stack, every seat's harness installed with egress and then cut off
@@ -57,6 +57,10 @@ def agent_user_of(task_dir: Path) -> str | None:
 
 def carry_cap() -> int:
     return carry.cap_bytes()
+
+
+# the repository of the pinned multi-seat Harbor fork (RO_HARBOR_PIN), as runs record it
+FORK = "CHIGUI0/harbor"  # public-clean: allow (a dependency's repository name)
 
 
 def harbor_bin() -> str:
@@ -181,7 +185,7 @@ class HarborBackend(Backend):
         self.render_video = render_video
         self.log = log or (lambda *a: print("[harbor]", *a, flush=True))
         p = pin()
-        self.version = f"harbor-backend 0.1.0 (CHIGUI0/harbor@{p[:8] if p else 'unpinned'})"
+        self.version = f"harbor-backend 0.1.0 ({FORK}@{p[:8] if p else 'unpinned'})"
 
     def capabilities(self) -> dict:
         from framework.run import admission  # noqa: PLC0415

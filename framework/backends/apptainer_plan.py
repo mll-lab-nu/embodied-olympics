@@ -215,6 +215,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
         raise PlanError("the task's compose has no `sim` service (the official world)")
     vars_ = {"RCB_RENDER_VIDEO": "1" if video else "0", "RCB_BROADCAST": "1" if video else "0",
              "RCB_PLAYER_MODE": "oracle"}
+    from .base import host_env  # noqa: PLC0415
+    vars_.update(host_env())      # the run host's operator settings (base.HOST_ENV): the world runs --cleanenv
     vars_.update({k: str(v) for k, v in plan.world_env.items()})
     for e in plan.seat_env.values():
         vars_.update({k: str(v) for k, v in e.items()})
@@ -250,6 +252,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
         else:
             image = "world" if role != "seat" else f"seat:{seat}"
         env = env_of(s, vars_)
+        if role == "world":           # X1RT 11-03 (core/lend.py): nothing is lent here (a practice service runs in its
+            env.pop("RO_LEND_PRACTICE", None)   # seat's pool step, RCB_PRACTICE_CPUS_<seat> below), none to ask back
         vols = []
         for v in s.get("volumes") or []:
             if isinstance(v, dict):
@@ -268,7 +272,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
         if role != "world":                               # the official world never gets a GPU
             c.gpus, c.gpu_key = gpus_of(s)
         cpuset = str(s.get("cpuset") or "")
-        c.pool = role == "sidecar" and seat is not None and f"RCB_POOL_CPUS_{seat}" in cpuset
+        c.pool = role == "sidecar" and seat is not None and (f"RCB_POOL_CPUS_{seat}" in cpuset or
+                                                             f"RCB_PRACTICE_CPUS_{seat}" in cpuset)
         if role == "world":
             port = int(env.get(WORLD_PORT[0]) or WORLD_PORT[1])
             c.ports = [port] + [GATEWAY_BASE + i for i in range(len(world_seats))]
@@ -331,6 +336,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
 
     # the world's egress: one allow-listed proxy per model seat, reached on 127.0.0.1:3128+i
     world = cont["sim"]
+    if plan.world_env.get("RO_THINK_RAW"):                # 11-05: the proxies' raw traffic log (core/launch.py)
+        world.env["RO_THINK_RAW"] = str(plan.world_env["RO_THINK_RAW"])
     egress_rows = []
     for i, s in enumerate(world_seats):
         if s not in egress:
@@ -457,7 +464,7 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
     for s, (spec, instruction) in (adapters or {}).items():
         files[f"seats/{s}/driver/spec.json"] = json.dumps(spec, indent=1, sort_keys=True)
         files[f"seats/{s}/driver/instruction.md"] = instruction
-        step(f"driver_{s}", "driver", s, [], 1, 2048, 256, "", _driver_script(site, s, sifs))
+        step(f"driver_{s}", "driver", s, [], 1, 2048, 256, "", _driver_script(site, s, sifs, spec.get("login_host_dir")))
         steps[-1]["needs"] = [f"x/{s.lower()}/exec.sock"]
 
     files["ctl/README"] = "the job controller and the containers' entries (framework/backends/apptainer_node)\n"
@@ -563,15 +570,17 @@ def _script(site, name: str, members: list, cont: dict, binds: dict, sifs: dict,
     return "\n".join(lines) + "\n"
 
 
-def _driver_script(site, seat: str, sifs: dict) -> str:
+def _driver_script(site, seat: str, sifs: dict, login: str | None = None) -> str:
     """A model seat's seat driver (framework/backends/seat_driver.py under the pinned Harbor fork) in its own step:
-    no network; the seat reached only through the exec channel; told to run by the platform's start (the gate)."""
+    no network; the seat reached only through the exec channel; told to run by the platform's start (the gate).
+    `login`: the user's subscription login directory on the node (players/credentials.py login_dir), bound read-only
+    at /eo/login for the adapter to copy into its seat (never into the Run's files)."""
     a = [site.apptainer, "exec", "--containall", "--cleanenv", "--net", "--network", "none",
          "--workdir", f"$NT/work/driver_{seat}", "--pwd", "/eo/repo",
          "--env", "PYTHONPATH=/eo/repo", "--env", "PYTHONUNBUFFERED=1", "--env", "PYTHONDONTWRITEBYTECODE=1",
          "-B", f"$R/repo:/eo/repo:ro", "-B", f"$NT/x/{seat.lower()}:/eo/x:ro", "-B", f"$R/gate/{seat}:/eo/gate:ro",
          "-B", f"$R/seats/{seat}/driver:/eo/status", "-B", f"$R/seats/{seat}/agent_host:/eo/logs",
-         sifs["driver"]]
+         *(["-B", f"{login}:/eo/login:ro"] if login else []), sifs["driver"]]
     run = (f"(while [ ! -e /eo/gate/go ] && [ ! -e /eo/gate/no ]; do sleep 0.5; done; "
            f"[ -e /eo/gate/go ] && echo run) | python3 -m framework.backends.seat_driver /eo/status/spec.json")
     return "\n".join(["#!/bin/bash", f"# step driver_{seat}: the seat driver of seat {seat}", "set -u",

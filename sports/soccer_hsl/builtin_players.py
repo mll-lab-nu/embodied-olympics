@@ -105,7 +105,7 @@ LV = dict(vmax=0.8, vlat=0.4, wmax=1.0, pos_tol=0.05, yaw_tol=0.08, shoot_m=7.0)
 # starts ~0.55 m ahead), then send the kick walking in; the kick waits for the step that reaches the ball
 STEP_LINE, STEP_STAGE, STEP_LAT_TOL, STEP_YAW_TOL, STEP_V = 0.16, 0.7, 0.06, 0.15, 0.5
 TRUNK_TOP_Z = 0.85                            # overhead formats: the height at which a robot's shoulders are seen
-# soccer-rc-11 (Chi 2026-10-31): the camera references move the head. A robot tracks the team's ball estimate (the
+# soccer-rc-11 (2026-10-31): the camera references move the head. A robot tracks the team's ball estimate (the
 # predicted ball while the last sighting is at most HEAD_TRACK_S old; its last place up to HEAD_RECALL_S), which puts
 # the camera down at a ball near its feet; without one it scans: the waypoints HEAD_SCAN (yaw, pitch; far, then near)
 # at HEAD_SCAN_V rad/s, each robot starting at its own waypoint. A head request is sent when it moves by more than
@@ -119,6 +119,20 @@ FUSE_ON = __import__("os").environ.get("REF_FUSE", "robust") != "mean"
 FUSE_GATE_M, FUSE_GATE_V, FUSE_REACQUIRE_S, FUSE_GROUP_M, FUSE_D0 = 1.0, 6.0, 0.5, 0.6, 0.5
 HEAD_SCAN = ((1.0, 0.15), (-1.0, 0.15), (-1.0, 0.7), (1.0, 0.7))
 HEAD_OBS_POSE = {"booster_t1_23dof": (0.0, 0.64), "booster_t2": (0.0, 0.325)}   # soccer_scene BODY_WORLD skill_head_obs
+# soccer-rc-16 (TEAMFIX 11-02): the team formats (one robot per seat). A teammate's reported pose counts for MATE_RECENT_S
+# after its message; its ball sighting replaces the seat's own only when the own one is MATE_BALL_STALE_S old (the own
+# sighting is in the robot's own frame: right relative to the robot even while its pose estimate drifts); a detection
+# within SELF_BODY_M of the robot's own trunk is its own body (arms, hands, feet with the head pitched down: every one of
+# 61 such detections in a 3v3 trace, none of 727 real sightings); the odometry heading's bias (its "gyro drift", ~0.005
+# rad/s) is estimated against the state's gyro and taken off the dead-reckoned heading (_calibrate)
+MATE_RECENT_S, MATE_BALL_STALE_S, SELF_BODY_M = 1.0, 0.5, 0.22
+TEAM_KICK_TOL = (0.15, 0.35)                    # the in-walk kick's line / aim tolerance (m, rad) in the team formats:
+                                                # with one robot's own estimates the striker hovered at the staging
+                                                # spot (0.06 m / 0.15 rad) until the stuck guard sent it away
+BIAS_MIN_S, BIAS_GAP_S = 5.0, 0.1               # the bias estimate: from this much evidence on; steps at most this far
+STILL_SETTLE_S, STILL_DQ, STILL_DXY = 1.0, 0.004, 0.002   # without a gyro: rest = for this long, per control step the
+                                                # leg joints move less than STILL_DQ (rad), the odometry's position
+                                                # less than STILL_DXY (m)
 
 
 def in_own_area(p, margin=0.0):
@@ -771,8 +785,10 @@ def striker(me, ball, aim, power_far=0.6, first_touch=False, others=(), opps=(),
               opps=([o for o in opps if np.hypot(*(o - ball)) > 0.6] if np.hypot(*e) > 0.4 else []) + close)
 
 
-def step_striker(me, ball, aim, power_far=0.6, first_touch=False, others=(), opps=(), fixed=False):
-    """The striker with the in-walk kick: behind the ball on the kicking foot's line, then kick walking in."""
+def step_striker(me, ball, aim, power_far=0.6, first_touch=False, others=(), opps=(), fixed=False,
+                 lat_tol=STEP_LAT_TOL, yaw_tol=STEP_YAW_TOL):
+    """The striker with the in-walk kick: behind the ball on the kicking foot's line, then kick walking in (within
+    lat_tol of the line and yaw_tol of the aim; soccer-rc-16: the team formats' reference takes TEAM_KICK_TOL)."""
     p, yaw = np.array([me["pose"]["x"], me["pose"]["y"]]), me["pose"]["yaw"]
     if not fixed:
         aim = choose_aim(ball, aim)
@@ -790,7 +806,7 @@ def step_striker(me, ball, aim, power_far=0.6, first_touch=False, others=(), opp
     if not fixed and not first_touch and behind < -0.2 and np.hypot(*rel) < 1.4 \
             and any(np.hypot(*(o - ball)) < 0.7 for o in opps):
         return go(me, ball - 0.2 * u, face=face, others=others)          # press an opponent at the ball
-    if -STEP_STAGE - 0.25 < behind < -0.35 and abs(lat - ry) < STEP_LAT_TOL and abs(err) < STEP_YAW_TOL:
+    if -STEP_STAGE - 0.25 < behind < -0.35 and abs(lat - ry) < lat_tol and abs(err) < yaw_tol:
         power = 1.0 if float(np.hypot(*(np.array([HALF_L, 0.0]) - ball))) < LV["shoot_m"] else power_far
         c, s_ = math.cos(yaw), math.sin(yaw)
         vy = float(np.clip(1.5 * (ry - lat) * float(-s_ * left[0] + c * left[1]), -LV["vlat"], LV["vlat"]))
@@ -895,6 +911,29 @@ def _noop(x):
     return x
 
 
+def _qmul(a, b):
+    w1, x1, y1, z1 = a
+    w2, x2, y2, z2 = b
+    return (w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+            w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2)
+
+
+def gyro_heading(yaw0, tilt0, gyro0, tilt1, gyro1, dt):
+    """soccer-rc-16: the heading after dt from heading yaw0, the attitude turned by the body rates (the mean of the two
+    gyro readings, trunk frame): the robot's attitude was q_z(yaw0) * tilt0 (tilt: the attitude without its yaw, as
+    the decentralized state gives it); turned by the gyro, its heading is the yaw that best puts tilt1 under it."""
+    h = 0.5 * yaw0
+    q = _qmul((math.cos(h), 0.0, 0.0, math.sin(h)), tuple(float(v) for v in tilt0))
+    w = [0.5 * (float(a) + float(b)) for a, b in zip(gyro0, gyro1)]
+    ang = math.sqrt(sum(v * v for v in w)) * dt
+    if ang > 1e-12:
+        sh = math.sin(0.5 * ang) / (ang / dt)
+        q = _qmul(q, (math.cos(0.5 * ang), w[0] * sh, w[1] * sh, w[2] * sh))
+    t1 = tuple(float(v) for v in tilt1)
+    d = _qmul(q, (t1[0], -t1[1], -t1[2], -t1[3]))          # q * tilt1^-1: about a pure turn about the vertical
+    return wrap(2.0 * math.atan2(d[3], d[0]))
+
+
 # ------------------------------------------------------------------------------------------------ the players
 class Reference:
     def __init__(self, spec, seat, seed=0):
@@ -910,10 +949,20 @@ class Reference:
         # 2026-10-13; the match format keeps the swing until the next soccer revision); StepReference: always the step
         self.kick = step_striker                        # soccer-rc-1: the in-walk kick in every format (the swing's
         # 2.5 s preparation runs into HSL's 10 s local game stuck; soccer-2v2: the swing except in team_match)
+        if self.team_fmt:                               # soccer-rc-16: looser line / aim tolerance (TEAM_KICK_TOL)
+            import functools
+            self.kick = functools.partial(step_striker, lat_tol=TEAM_KICK_TOL[0], yaw_tol=TEAM_KICK_TOL[1])
         self.ball = None                                # (xy, t_sim): the ball estimate played with
         self.own = None                                 # (xy, t_sim): this seat's own latest sighting (team formats)
         self.mate = None                                # the teammate's latest message (team channel), with t_recv
+        self.mates = {}                                 # team formats: robot number -> its latest message, with t_recv
         self.heard = set()                              # (from, k) of the messages read: each used once
+        self.self_reject = self.team_fmt                # team formats: drop detections of the robot's own body
+        self.still = {}                                 # team formats: robot -> the game time it came to rest (None:
+                                                        # moving; the odometry's calibration)
+        self.still_prev = {}                            # robot -> (step, t, leg joints, odometry) of the last stored step
+        names = (spec.get("joint_level") or {}).get("joints") or []
+        self.leg_idx = [i for i, j in enumerate(names) if any(w in j.lower() for w in ("hip", "knee", "ankle"))]
         self.last_say = -9.0
         self.i_strike = False                           # team formats: this seat's robot claims the striker role
         self.unit_t = 0.0
@@ -1112,7 +1161,9 @@ class Reference:
                                         "n_opp": len(opp)}) + "\n")
         if est:
             b = np.mean(est, axis=0)
-            prev = self.ball
+            # the ball's velocity from the own sightings only (a teammate's sighting, in its own drifting frame, would
+            # make a jump; in the coach formats self.own is self.ball)
+            prev = self.own if self.team_fmt else self.ball
             if prev is not None and 0.02 <= t_frame - prev[1] <= 0.5:     # the ball's velocity (smoothed, capped)
                 v = (b - prev[0]) / (t_frame - prev[1])
                 sp = float(np.hypot(*v))
@@ -1135,11 +1186,25 @@ class Reference:
                     continue
                 self.heard.add(key)
                 j = json.loads(m["text"])
-                if isinstance(j, dict) and isinstance(j.get("p"), list) and (self.mate is None or
-                                                                            j.get("t", 0) >= self.mate.get("t", 0)):
+                if not (isinstance(j, dict) and isinstance(j.get("p"), list)):
+                    continue
+                if self.mate is None or j.get("t", 0) >= self.mate.get("t", 0):
                     self.mate = dict(j, t_recv=t_frame)
+                old = self.mates.get(str(j.get("r")))            # soccer-rc-16: every teammate kept (3v3: two)
+                if old is None or j.get("t", 0) >= old.get("t", 0):
+                    self.mates[str(j.get("r"))] = dict(j, t_recv=t_frame)
             except (ValueError, TypeError, KeyError):
                 pass
+        if self.team_fmt:
+            # soccer-rc-16: the freshest teammate sighting, used when the own one is MATE_BALL_STALE_S old
+            fresh = [x for x in self.mates.values() if x.get("b") is not None and (x.get("bt") or -1) >= self.unit_t]
+            best = max(fresh, key=lambda x: x["bt"]) if fresh else None
+            own_age = t_frame - self.own[1] if self.own is not None else math.inf
+            if best is not None and own_age >= MATE_BALL_STALE_S and \
+                    (self.ball is None or best["bt"] > self.ball[1] + 0.05):
+                self.ball = (np.array(best["b"][:2], float), float(best["bt"]))   # a teammate saw it more recently
+                self.ball_v = None
+            return bool(est)
         mb = (self.mate or {}).get("b")
         if mb is not None and self.mate.get("bt", -1) >= self.unit_t and \
                 (self.ball is None or self.mate["bt"] > self.ball[1] + 0.05):
@@ -1156,9 +1221,12 @@ class Reference:
                 opp.append(o)
         gate = None if prior is None else (lambda u, v, st=st, q=prior: (lambda b: b is not None and float(
             np.hypot(*(b - q))) < PRIOR_GATE_M)(ball_from_pixel(u, v, st, self.K, self.C)))
-        det = find_ball(tile, expected_radius_fn(st, self.K, self.C),
-                        valid=lambda u, v, st=st: ball_on_pitch(ball_from_pixel(u, v, st, self.K, self.C)),
-                        near_prior=gate)
+        me = np.array([st["pose"]["x"], st["pose"]["y"]], float) if getattr(self, "self_reject", False) else None
+
+        def valid(u, v, st=st):
+            b = ball_from_pixel(u, v, st, self.K, self.C)
+            return ball_on_pitch(b) and (me is None or float(np.hypot(*(b - me))) >= SELF_BODY_M)
+        det = find_ball(tile, expected_radius_fn(st, self.K, self.C), valid=valid, near_prior=gate)
         b = ball_from_pixel(det[0], det[1], st, self.K, self.C) if det else None
         return opp, b
 
@@ -1173,11 +1241,37 @@ class Reference:
         return np.array([np.clip(p[0], -HALF_L - 0.3, HALF_L + 0.3), np.clip(p[1], -HALF_W - 0.3, HALF_W + 0.3)])
 
     def mate_pos(self, now):
-        """{robot number: xy} of the teammate from its message of the last second (standing, on the pitch)."""
-        m = self.mate
-        if not self.team_fmt or m is None or now["t_sim"] - m.get("t", -9) > 1.0 or m.get("f"):
+        """{robot number: xy} of the teammates from their messages of the last MATE_RECENT_S (standing, on the pitch;
+        soccer-rc-16: every teammate, up to soccer-rc-15 only the latest speaker)."""
+        if not self.team_fmt:
             return {}
-        return {str(m.get("r")): np.array(m["p"][:2], float)}
+        return {r: np.array(m["p"][:2], float) for r, m in self.mates.items()
+                if r not in self.robots and now["t_sim"] - m.get("t", -9) <= MATE_RECENT_S and not m.get("f")}
+
+    def say_async(self, c, text):
+        """soccer-rc-24 (TEAMHSL 11-04): the team message from a thread of its own with its own client of the seat, so
+        that the control loop never waits for `say` (a synchronous say every 0.2 s put about one batch in ten a control
+        step late at x1: the joint gait falls on late rows); the newest text replaces one not sent yet."""
+        import threading
+        if getattr(self, "_say_q", None) is None:
+            self._say_q = [None]
+            self._say_ev = threading.Event()
+            mouth = type(c)(c.base, c.seat)
+
+            def run():
+                while True:
+                    self._say_ev.wait()
+                    self._say_ev.clear()
+                    t, self._say_q[0] = self._say_q[0], None
+                    if t is None:
+                        continue
+                    try:
+                        mouth.call("say", {"text": t})
+                    except Exception:  # noqa: BLE001
+                        pass
+            threading.Thread(target=run, daemon=True, name="ref-say").start()
+        self._say_q[0] = text
+        self._say_ev.set()
 
     def message(self, view):
         """Team formats: every 0.2 game s the robot's pose (its own estimate) and its own latest ball sighting."""
@@ -1189,11 +1283,15 @@ class Reference:
         st = now["robots"][r]
         self.last_say = t
         own = self.own if self.own is not None and self.own[1] >= self.unit_t else None
+        # soccer-rc-16: "d", the robot's distance to its own recent sighting (its own frame: right while the pose
+        # drifts); the teammates take it for the striker choice, so every seat compares the same numbers
+        d = None if own is None or t - own[1] > BALL_MEMORY_S else \
+            round(float(np.hypot(own[0][0] - st["pose"]["x"], own[0][1] - st["pose"]["y"])), 2)
         return json.dumps({"r": r, "p": [round(st["pose"]["x"], 3), round(st["pose"]["y"], 3), round(st["pose"]["yaw"], 3)],
                            "f": int(bool(st["fallen"] or st["penalized"])),
                            "b": None if own is None else [round(float(own[0][0]), 3), round(float(own[0][1]), 3)],
-                           "bt": None if own is None else round(own[1], 2), "s": int(self.i_strike), "t": round(t, 2)},
-                          separators=(",", ":"))
+                           "bt": None if own is None else round(own[1], 2), "s": int(self.i_strike), "t": round(t, 2),
+                           "d": d}, separators=(",", ":"))
 
     def decide(self, now):
         ref = now["referee"]
@@ -1314,8 +1412,11 @@ class Reference:
             # teammate's flag "s" in its latest message); both seats apply the same rule to the same shared data, so
             # they agree (a per-seat memory alone could leave both robots supporting, each waiting for the other)
             me = self.robots[0]
-            claims = [x for x, c in ((me, self.i_strike), (str((self.mate or {}).get("r")), (self.mate or {}).get("s")))
-                      if c and x in d_me]
+            # soccer-rc-16: every teammate (3v3: two), each with its own reported distance to the ball when it has one
+            for x, m in self.mates.items():
+                if x in d_me and x != me and m.get("d") is not None:
+                    d_me[x] = float(m["d"])
+            claims = [x for x in d_me if (self.i_strike if x == me else (self.mates.get(x) or {}).get("s"))]
             best = min(d_me, key=lambda x: (d_me[x], x))
             s = claims[0] if len(claims) == 1 and d_me[best] + 0.4 >= d_me[claims[0]] else best
             self.i_strike = s == me
@@ -1327,13 +1428,16 @@ class Reference:
         self.striker_robot = s
         return "striker" if r == s else "support"
 
-    # the one-seat-per-robot formats (team, team_match; Chi 2026-10-22): no pose from the simulator. The reference
+    # the one-seat-per-robot formats (team, team_match; 2026-10-22): no pose from the simulator. The reference
     # dead-reckons from its odometry, anchored at the placements the rules make known: each period's start on the own
     # touchline (robot n at x = -5.8 + 2.5 (n - 1), y = -4.5, facing the field; the handlers' 0.1 m jitter is not known)
-    # and the bench spot after a removal penalty (x = -5 + 0.8 (n - 1), y = -4.85, facing the field). No visual
-    # correction (field lines, goals): a preview oracle, not a localization benchmark.
+    # and the bench spot after a removal penalty (x = -(HALF_L - PEN_MARK) + spacing (n - 1), y = -(HALF_W + 0.35), facing
+    # the field; the spacing soccer.BENCH_SPACING_M, 1.6 m in 3 v 3 since soccer-rc-13: this reference kept 0.8 m up to
+    # soccer-rc-15). No visual correction (field lines, goals): a preview oracle, not a localization benchmark;
+    # soccer-rc-16 takes the gyro bias off while a robot stands (_dead_reckon).
     START_SPOT = staticmethod(lambda n: (-5.8 + 2.5 * (n - 1), -4.5, math.pi / 2))
-    BENCH_SPOT = staticmethod(lambda n: (-5.0 + 0.8 * (n - 1), -4.85, math.pi / 2))
+    BENCH_SPOT = staticmethod(lambda n: (-(HALF_L - PEN_MARK) + min(1.6, (HALF_L - PEN_MARK - 0.2) / max(1, N_TEAM - 1))
+                                         * (n - 1), -(HALF_W + 0.35), math.pi / 2))
 
     def localize(self, now):
         """now with a dead-reckoned pose per own robot when the observation has none (format team at the joint
@@ -1346,12 +1450,21 @@ class Reference:
             return self._localize(now, rs)
 
     def _localize(self, now, rs):
+        """soccer-rc-16: dead reckoning step by step from the newest stored estimate at or before the state's step (a
+        state of an older step, the camera thread's, is placed from the stored one before it, never integrated twice),
+        with the gyro bias estimated while the robot stands taken off the heading (up to soccer-rc-15 one rigid
+        transform of the whole odometry since the anchor: the bias, about 0.005 rad/s, turned a robot's heading by
+        0.3 rad a minute and its walks went astray)."""
         if not hasattr(self, "anchor"):
             self.anchor, self.was_pen, self.period_seen = {}, {}, None
+            self.track, self.bias, self.anchor_t, self.vprev = {}, {}, {}, {}
         ref = now.get("referee") or {}
         new_period = ref.get("period") != self.period_seen and ref.get("state") == "ready"
         if new_period:
             self.period_seen = ref.get("period")
+        t = float(now.get("t_sim", 0.0))
+        k = now.get("step")
+        k = int(k) if k is not None else int(round(t / 0.02))
         out = dict(now, robots={})
         for r, st in rs.items():
             o = st.get("odometry") or {"x": 0.0, "y": 0.0, "yaw": 0.0}
@@ -1359,15 +1472,12 @@ class Reference:
             pen = bool(st.get("penalized")) and not (st.get("penalized") or {}).get("in_place")
             if r not in self.anchor or new_period:
                 self.anchor[r] = (self.START_SPOT(int(r)), odo)
+                self.track[r], self.anchor_t[r] = [(k, t, odo, self.START_SPOT(int(r)))], t
             elif self.was_pen.get(r) and not pen:
                 self.anchor[r] = (self.BENCH_SPOT(int(r)), odo)
+                self.track[r], self.anchor_t[r] = [(k, t, odo, self.BENCH_SPOT(int(r)))], t
             self.was_pen[r] = pen
-            (ax, ay, ath), (ox, oy, oth) = self.anchor[r]
-            dth = ath - oth
-            dx, dy = odo[0] - ox, odo[1] - oy
-            x = ax + math.cos(dth) * dx - math.sin(dth) * dy
-            y = ay + math.sin(dth) * dx + math.cos(dth) * dy
-            yaw = wrap(ath + odo[2] - oth)
+            x, y, yaw = self._dead_reckon(r, k, t, odo, st)
             st = dict(st, pose={"x": x, "y": y, "yaw": yaw})
             st["imu"] = dict(st.get("imu") or {}, yaw=yaw)
             if st.get("trunk_quat") is not None:           # the attitude with the estimated heading (kick IK)
@@ -1376,6 +1486,99 @@ class Reference:
                 st["trunk_quat"] = [c * w0 - s_ * z0, c * x0 - s_ * y0, c * y0 + s_ * x0, c * z0 + s_ * w0]
             out["robots"][r] = st
         return out
+
+    TRACK_KEEP = 64                                     # stored estimates per robot (older states look up theirs)
+
+    def _dead_reckon(self, r, k, t, odo, st):
+        """The pose at step k from the newest stored estimate at or before k: the odometry's motion since then turned
+        into the field frame at that estimate's heading, the heading less the bias estimate over the time elapsed.
+        A newer step is stored (and, while the robot stands, its odometry's turning goes into the bias estimate)."""
+        tr = self.track[r]
+        i = len(tr) - 1
+        while i > 0 and tr[i][0] > k:
+            i -= 1
+        k0, t0, (ox, oy, oth), (bx, by, bth) = tr[i]
+        b_hat = self.bias_rate(r)
+        dth = bth - oth
+        dx, dy = odo[0] - ox, odo[1] - oy
+        x = bx + math.cos(dth) * dx - math.sin(dth) * dy
+        y = by + math.sin(dth) * dx + math.cos(dth) * dy
+        yaw = wrap(bth + (odo[2] - oth) - b_hat * max(0.0, t - t0))
+        if k > tr[-1][0]:
+            hr, _ = self._rates(st)
+            down = bool(st.get("fallen") or st.get("getting_up"))
+            att = (st.get("trunk_quat"), st.get("gyro")) if st.get("gyro") is not None else None
+            pv = self.vprev.get(r)
+            self.vprev[r] = (k, t, att, down)
+            if (down or (pv is not None and pv[3])) and att is not None and pv is not None and pv[2] is not None \
+                    and pv[0] == k0 and t - t0 <= BIAS_GAP_S:
+                # down (fallen, getting up): the odometry drops a fall's turning (its steps look like a referee's
+                # placement); the heading follows the attitude turned by the gyro instead (a robot got up 2.6 rad
+                # off without it; the heading's rate is singular lying down, the vertical rate misses the turning a
+                # fall and a get-up make between them)
+                yaw = gyro_heading(bth, pv[2][0], pv[2][1], att[0], att[1], t - t0)
+            if self._calibrate(r, k, t, odo, st, hr):       # the first estimate: the heading since the anchor too
+                yaw = wrap(yaw - self.bias_rate(r) * max(0.0, t - self.anchor_t.get(r, t)))
+            tr.append((k, t, odo, (x, y, yaw)))
+            if len(tr) > self.TRACK_KEEP:
+                del tr[0]
+        return x, y, yaw
+
+    def bias_rate(self, r):
+        """The robot's odometry heading bias estimate (rad/s; 0 until BIAS_MIN_S of evidence, _calibrate)."""
+        acc, dur = self.bias.get(r, (0.0, 0.0))
+        return acc / dur if dur >= BIAS_MIN_S else 0.0
+
+    @staticmethod
+    def _rates(st):
+        """(the heading's rate, the vertical angular rate) from the state's gyro and attitude (rad/s), (None, None)
+        without a gyro. The heading's rate is ZYX Euler's (sin roll w_y + cos roll w_z) / cos pitch (the body rates'
+        vertical component drifts 0.003 rad/s off the heading while the trunk rocks in the gait); the vertical rate
+        stays defined for a robot lying down."""
+        if st.get("gyro") is None or st.get("trunk_quat") is None:
+            return None, None
+        w0, x0, y0, z0 = (float(v) for v in st["trunk_quat"])
+        g = [float(v) for v in st["gyro"]]
+        roll = math.atan2(2 * (w0 * x0 + y0 * z0), 1 - 2 * (x0 * x0 + y0 * y0))
+        pitch = math.asin(max(-1.0, min(1.0, 2 * (w0 * y0 - z0 * x0))))
+        hr = (math.sin(roll) * g[1] + math.cos(roll) * g[2]) / max(0.2, math.cos(pitch))
+        vr = 2 * (x0 * z0 - w0 * y0) * g[0] + 2 * (y0 * z0 + w0 * x0) * g[1] + (1 - 2 * (x0 * x0 + y0 * y0)) * g[2]
+        return hr, vr
+
+    def _calibrate(self, r, k, t, odo, st, wz=None):
+        """The odometry heading's bias (rad/s) between two stored steps at most BIAS_GAP_S apart, the robot up and
+        free: with the state's gyro, the odometry's turning less the gyro's (the heading's rate, the trapezoid over
+        the two steps), at any time (the yaw-scale error averages out over a match); without one (the
+        skill level), the odometry's turning while the robot rests (leg joints and position still STILL_SETTLE_S).
+        True when the estimate has just reached BIAS_MIN_S (the caller then takes the bias off the heading since the
+        anchor as well)."""
+        q = st.get("joint_pos")
+        legs = np.asarray(q, float)[self.leg_idx] if q is not None and self.leg_idx else None
+        prev = self.still_prev.get(r)
+        self.still_prev[r] = (k, t, legs, odo, wz)
+        down = st.get("fallen") or st.get("penalized") or st.get("getting_up") or (st.get("held_s") or 0) > 0
+        if prev is None or down or t <= prev[1] or t - prev[1] > BIAS_GAP_S:
+            self.still[r] = None
+            return False
+        d_odo = wrap(odo[2] - prev[3][2])
+        if wz is not None and prev[4] is not None:
+            got = d_odo - 0.5 * (wz + prev[4]) * (t - prev[1])
+        else:
+            dk = max(1, k - prev[0])
+            rest = legs is not None and prev[2] is not None and \
+                float(np.abs(legs - prev[2]).max()) / dk < STILL_DQ and \
+                math.hypot(odo[0] - prev[3][0], odo[1] - prev[3][1]) / dk < STILL_DXY
+            if not rest:
+                self.still[r] = None
+                return False
+            if self.still.get(r) is None:
+                self.still[r] = prev[1]
+            if prev[1] - self.still[r] < STILL_SETTLE_S - 1e-9:
+                return False
+            got = d_odo
+        acc, dur = self.bias.get(r, (0.0, 0.0))
+        self.bias[r] = (acc + got, dur + (t - prev[1]))
+        return dur < BIAS_MIN_S <= dur + (t - prev[1])
 
     def act(self, view):
         now = self.localize(view["state"])
@@ -1432,9 +1635,14 @@ class Reference:
         from concurrent.futures import ThreadPoolExecutor
         self.lock = getattr(self, "lock", None) or threading.Lock()
         self.hist = OrderedDict()
-        n = max(1, min(len(self.robots), len(os.sched_getaffinity(0)) - 1))
+        cpus = len(os.sched_getaffinity(0))
+        n = max(1, min(len(self.robots), cpus - 1))
+        # soccer-rc-16 (TEAMFIX): a worker process also for a seat with one robot (the team formats; up to soccer-rc-15
+        # only from two robots on): its tile in the camera thread held the GIL against the control thread, which then
+        # sent a batch about every third control step (team 3 v 3 at x1: 31 000 acts per robot in 95 000 steps) and
+        # the robots fell within a second of every release
         self.tile_pool = (tile_processes(self, n) if os.environ.get("REF_TILES", "procs") == "procs" else None) \
-            if n > 1 else None
+            if n > 1 or (self.team_fmt and cpus > 1) else None
         if self.tile_pool is None and n > 1:            # REF_TILES=threads (screening), or no fork: threads
             self.tile_pool = ThreadPoolExecutor(n, thread_name_prefix="ref-tiles")
         try:
@@ -1540,13 +1748,13 @@ class Reference:
                         nxt = rep["now"]
                 text = self.message({"state": now})      # the team formats: pose and ball sighting every 0.2 s
                 if text:
-                    c.call("say", {"text": text})
+                    self.say_async(c, text)
         finally:
             stop.set()
 
 
 class Chase(Reference):
-    """The simple baseline "everyone chases the ball" (screening, docs/screening/soccer.md): the camera reference
+    """The simple baseline "everyone chases the ball" (screening, the internal screening notes): the camera reference
     player with every robot a striker (no division of labour), in every format."""
 
     def __init__(self, spec, seat, seed=0):
@@ -1635,7 +1843,7 @@ class JointReference(Reference):
     call per control step; images, when the view carries them, are perceived first."""
 
     every_s = 0.02
-    # x1 control: one row per robot per batch, sent as soon as the reply's state is in (LATEACT 11-01, Chi: one row by
+    # x1 control: one row per robot per batch, sent as soon as the reply's state is in (LATEACT 11-01: one row by
     # default). REF_PLAN=N (screening only): a traj of N rows from the reply's step s on (k0 = s), each from the state
     # predicted for its step (skill_walk.SkillPlan, HEADLOOK 10-31): a step without a new batch runs the plan's row; with
     # the camera tiles off the GIL (tile_processes) both arrive on time and play alike at x1 (L1-L3 x 20 on quest14), the
@@ -1865,13 +2073,13 @@ class JointReference(Reference):
                         nxt = rep["now"]
                 text = self.message(view)              # the team formats: pose and ball sighting every 0.2 s
                 if text:
-                    c.call("say", {"text": text})
+                    self.say_async(c, text)
         finally:
             stop.set()
 
 
 # ------------------------------------------------------------------------------------------------ the truth reference's plan
-# soccer-rc-10 (Chi 2026-10-30, D4: improve the camera reference, never weaken the levels): the truth reference of the
+# soccer-rc-10 (2026-10-30, D4: improve the camera reference, never weaken the levels): the truth reference of the
 # reference check (coach.Coach level "reference": every field robot goes for the ball, the in-walk kick, the goalkeeper on
 # its line) ported from coach.py (plan_robot, Coach.roles, the press time; the branches the reference level takes; its
 # constants as of soccer-rc-9: coach.COACH_LEVELS["reference"], UNSTICK, STEP, SHOT_AIM_Y) and driven by the camera
@@ -2105,7 +2313,7 @@ class Random:
 
 
 # ------------------------------------------------------------------------------------------------ ability-demand variants
-# The capability framework's ability-demand test (review-notes/opponent_capability_design_zh.md §10): the reference
+# The capability framework's ability-demand test (internal design notes): the reference
 # with ONE ability switched off, played against each opponent level; the drop against the full reference is that
 # level's measured demand for the ability. Screening players only (not in Sport.players(), never a task's oracle).
 #   Physical     RefKick (kick power x 0.6, a random aim error of sd 0.2 rad per kick), RefLatency (decides on the

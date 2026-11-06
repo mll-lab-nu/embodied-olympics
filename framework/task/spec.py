@@ -1,9 +1,10 @@
 """TaskSpec v1 (eo-taskspec/1, fwspec taskspec.schema.yaml): the frozen evaluation configuration of a Task, built from
 the sport's declarations (sport.toml), the generator's resolved options (tools/generate.py) and, for what sport.toml
-does not declare yet, the plugin facts (framework/task/facts.py). fw_pattern_1020.md 3.0 ①, 3.2, 3.8.
+does not declare yet, the plugin facts (framework/task/facts.py).
 
     build(ctx) -> (taskspec, gaps)     ctx: the generator's task context (task_context in tools/generate.py)
-    derive_format(slots) -> preset     single | duel | team | multi, from the slot structure
+    derive_format(slots, fmt) -> preset  solo | match | duel | team | multi: duel / team / multi from the slot
+                                       structure; one entrant seat named by what the sport is
     validate(ts) -> (errors, warnings) the cross-field rules the schema cannot state (fwspec check_examples.py)
     task_key(sport, fmt, track, ...)   the human-readable key: <sport>-<format>-<track>[-persistent], "_" -> "-"
 
@@ -26,7 +27,7 @@ SCHEMA = "eo-taskspec/1"
 SEAT_PROTOCOL = "eo-seat/1"
 TRACK_LAYER = {"athlete": "skill", "engineer": "joint"}
 KEY_RX = re.compile(r"^[a-z0-9][a-z0-9-]{2,95}$")
-# decided rules (fw_pattern_1020.md §7 decisions 3 and 5): not defaults
+# decided rules: not defaults
 # submitter: the lead's decision 10-21 (rule 3): the review is written by the model itself, from the agent's own tool
 # call (was any_seat_process); the Host refuses a program's review (core/reviews.py)
 REVIEW_POLICY = {"on_timeout": "auto_resume", "early_resume": "all_due_ready", "submitter": "agent"}
@@ -55,8 +56,12 @@ def task_key(sport: str, fmt: str, track: str, continuity: str = "fresh", arm: s
     return key
 
 
-def derive_format(slots: dict) -> str:
-    """The format preset from the slot structure (fwspec check_examples.py derive_format)."""
+def derive_format(slots: dict, fmt: str | None = None) -> str:
+    """The format preset, a label (fwspec check_examples.py derive_format): multi / team / duel from the slot
+    structure; a task with one entrant seat is named by what the sport is: `solo` when the sport calls its
+    format solo (a scripted field may throw in turn, never against you) or no other side is on the field
+    (a time trial), `match` when it plays against an opponent (the sport's `match` formats, or a platform side:
+    a scripted or official opponent). `fmt` = the sport's own format name (world.params.format)."""
     sides = slots["sides"]
     entrants = [s for s in sides if s["kind"] == "entrant"]
     if len(sides) > 2:
@@ -65,7 +70,11 @@ def derive_format(slots: dict) -> str:
         return "team"
     if len(entrants) == 2:
         return "duel"
-    return "single"
+    if fmt == "solo":
+        return "solo"
+    if (fmt or "").startswith("match") or any(s["kind"] == "platform" for s in sides):
+        return "match"
+    return "solo"
 
 
 def _size(v) -> str:
@@ -158,13 +167,14 @@ def slots_of(d: dict, fmt: str, facts: dict, gaps: list) -> dict:
 
 
 def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=None, stream: bool = False,
-               no_camera: str | None = None) -> list:
+               no_camera: str | None = None, period: int = 1) -> list:
     """The seat's cameras. latency_steps: sport.toml [observation] latency_steps (the frame of step c is delivered at
     step c + L; the Host holds it until then and counts a later frame as a render miss), measured per sport; not
     declared: 0, a gap (the Host then delivers at once and nearly every realtime frame is late). stream (the
     every-step camera, core 0.5.4/0.5.5): one frame per control step and per observation (rate 1 / dt, history 1),
     whatever the probe's on-request view showed (a sport that draws its own images keeps its request-path history
-    there; its tile size is the same)."""
+    there; its tile size is the same); period (core 0.5.37, sport.toml [observation] frame_every_steps > 1): a frame
+    every `period` control steps (rate 1 / (period dt), period_steps)."""
     sf = (facts.get("seats") or {}).get(seat) or {}
     cams = sf.get("cameras") or []
     view = facts.get("view") or {}
@@ -178,13 +188,14 @@ def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=N
             w, h = px[0] // len(vs), px[1] // len(cams)
         rate = None
         if stream and dt:
-            rate = round(1.0 / dt, 6)
+            rate = round(1.0 / (dt * max(1, int(period or 1))), 6)
         elif len(vs) >= 2 and dt:
             rate = round(1.0 / ((vs[1] - vs[0]) * dt), 6)
         elif realtime and dt:
             rate = round(1.0 / dt, 6)                         # a fresh image at any control step, on request
         row = {"id": name, "rate_hz": rate, "width": int(w) if w else None, "height": int(h) if h else None,
-               "latency_steps": int(latency or 0), "history": 1 if stream or not vs else len(vs)}
+               "latency_steps": int(latency or 0), "history": 1 if stream or not vs else len(vs),
+               **({"period_steps": int(period)} if stream and int(period or 1) > 1 else {})}
         for k in ("width", "height"):
             if row[k] is None:
                 gaps.append({"path": f"sensors.cameras[{name}].{k}", "why": "not declared, not visible to the probe"})
@@ -212,7 +223,7 @@ def practice_exposes(d: dict, ctx: dict) -> str:
     return practice_mod.PUBLIC_AND_PRACTICE_PLAYER if offers else practice_mod.PUBLIC_ONLY
 
 
-SERIES_RULES = ("last_round@1", "best_round@1")      # framework/competition/aggregate.py: persistent solo series
+SERIES_RULES = ("mean_round@1", "last_round@1", "best_round@1")      # framework/competition/aggregate.py: persistent solo series
 
 
 def build(ctx: dict) -> tuple[dict, list]:
@@ -227,6 +238,15 @@ def build(ctx: dict) -> tuple[dict, list]:
     if track not in TRACK_LAYER:
         raise ValueError(f"track {track!r}: every Task declares athlete or engineer (decided 10-21)")
     slots = slots_of(d, fmt, facts, gaps)
+    if ctx.get("team_space"):                    # core 0.5.30 (TEAMHSL): the sides with one seat per robot; core
+        for side in slots["sides"]:              # 0.5.33: shared again in every review window
+            if side["kind"] == "entrant" and len(side["seats"]) > 1:
+                side["team_space"] = {"path": ctx["team_space"], "shared": "preparation_and_review_windows",
+                                      "match": "own_copy_read_only_while_the_world_runs"}
+    if ctx.get("continuity") == "persistent":    # TEAMDUEL 11-04: a persistent team format carries one line per
+        for side in slots["sides"]:              # seat position of the entrant's side (the k-th seat continues line k)
+            if side["kind"] == "entrant" and len(side["seats"]) > 1:
+                side["persistent_lines"] = "per_entrant_seat"
     dt = facts.get("control_dt") if realtime else None
     if realtime and not dt:
         gaps.append({"path": "timing.control_dt_s", "why": "no plugin facts (framework/task/facts.py probe)"})
@@ -251,7 +271,7 @@ def build(ctx: dict) -> tuple[dict, list]:
             "on_exit": defaults.get("safe_action.on_exit"),
             "text": fr or ("If you send nothing, your robot keeps its last command." if realtime else
                            "If you do not act, nothing moves; your chess clock runs on your turn.")}
-    declared = safe_action_of(d, track)
+    declared = safe_action_of(d, track, fmt)
     if declared is not None:                     # sport.toml [safe_action] (or [safe_action.<track>]): the sport's own
         safe = declared
     else:
@@ -299,7 +319,7 @@ def build(ctx: dict) -> tuple[dict, list]:
         "title": f"{d['sport']['title']} · {format_title(slots)} · {track.capitalize()}",
         "sport": d["sport"]["name"],
         "world": {"params": {"format": fmt}},
-        "track": track, "action_layer": TRACK_LAYER[track], "format": derive_format(slots),
+        "track": track, "action_layer": TRACK_LAYER[track], "format": derive_format(slots, fmt),
         "protocol": proto, "seat_protocol": SEAT_PROTOCOL, "continuity": ctx.get("continuity", "fresh"),
         "slots": slots,
         "timing": {"control_dt_s": dt, "slowdown": slow, "period_s": period,
@@ -318,7 +338,7 @@ def build(ctx: dict) -> tuple[dict, list]:
                     "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps"),
                                           stream=realtime and obs.get("camera_model") == "stream",
                                           no_camera="vision" if (d["formats"][fmt].get("perception") == "vision")
-                                          else None),
+                                          else None, period=int(obs.get("frame_every_steps") or 1)),
                     **({"delivery": "every_step"} if realtime and obs.get("camera_model") == "stream" else {}),
                     "state": {"fields_ref": "observation.fields", "latency_steps": 0},
                     "reply_views": ({"enabled": True, "latency_steps": 0} if (facts.get("reply_views") or
@@ -326,7 +346,7 @@ def build(ctx: dict) -> tuple[dict, list]:
                                     else {"enabled": False})},
         "seat_resources": {"cpus": int(res["cpus"]), "memory": _size(res["memory"]), "gpus": gpus,
                            "gpu_class": defaults.get("seat.gpu.class") if gpus else None,
-                           "gpu_slice": gpu_slice() if gpus else None,       # Chi 10-31: the official seat GPU
+                           "gpu_slice": gpu_slice() if gpus else None,       # the official seat GPU
                            "disk": (f"{defaults.get('series.snapshot_cap_gb')}GiB"   # persistent: the snapshot cap
                                     if ctx.get("continuity") == "persistent" else defaults.get("seat.disk")),
                            "pids": int((pool or {}).get("pids", {}).get("player", 128)),
@@ -350,13 +370,10 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "plan_max_chars": defaults.get("review.text_max_chars"),
                    "diagnostics": list(defaults.get("review.diagnostics")),
                    "wake": wake_settings(realtime)},
-        "integrity": {"tolerance": {**{k: defaults.get(f"integrity.{k}") for k in
-                                       ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s",
-                                        "render_miss_fraction", "render_miss_floor", "plan_miss_fraction",
-                                        "plan_miss_floor")},
-                                    "model_access_lost": {
-                                        "min_s": defaults.get("integrity.model_access_min_s"),
-                                        "match_fraction": defaults.get("integrity.model_access_match_fraction")}},
+        # a turn-based Task keeps only model access lost; its timing items are n/a (TIMING_TOLERANCES)
+        "integrity": {"tolerance": {**{k: (defaults.get(f"integrity.{k}") if realtime else turn_based_timing())
+                                       for k in TIMING_TOLERANCES},
+                                    "model_access_lost": model_access_tolerance()},
                       "on_exceed": "platform_fault", "abort": defaults.get("integrity.abort")},
         "validity": {**VALIDITY, "faults": dict(VALIDITY["faults"])},
         "scoring": {"result": result, "hook": "judge", "points": points,
@@ -364,36 +381,43 @@ def build(ctx: dict) -> tuple[dict, list]:
                     # match is decided; only written when declared, so other Tasks' records are unchanged)
                     **({"draws": {"after": str(draw_after), "allowed_by": "fixture"}}
                        if draw_after and result == "winner" else {}),
-                    # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule; Chi 11-04, the stunt
-                    # car: best_round@1; absent: the competition's default last_round@1, so other Tasks are unchanged)
+                    # a persistent solo series' ranking rule (sport.toml [[tasks]] series_rule, e.g. the stunt car's
+                    # mean_round@1; absent: the competition's default, mean_round@1 since 11-04 PM)
                     **({"series_rule": str(t["series_rule"])} if t.get("series_rule") else {}),
-                    "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])]}
+                    "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])],
+                                    # what pages call it (sport.toml [score] label / label_zh; only when declared)
+                                    **{k: str(sc[k]) for k in ("label", "label_zh") if sc.get(k)}}
                                    if sc and rng is not None else None)},
         "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
                   "dev": [int(x) for x in ((ctx.get("official") or {}).get("seeds") or [1, 2, 3])][:3] or [1]},
         "deliverables": deliverables(opts.get("final_program", "optional"),
                                      persistent=ctx.get("continuity") == "persistent"),
-        # the match machine's vCPUs, each part declared on its own (Chi 10-31; tools/generate.py machine)
+        # the match machine's vCPUs, each part declared on its own (tools/generate.py machine)
         **({"machine": dict(ctx["machine"])} if ctx.get("machine") else {}),
     }
     fl = fullload_row(ctx.get("fullload"), ts)
-    if fl:                       # the sport's legal full-load test passed on the official machine class for this Task
+    if not realtime:             # the world waits for each act, no timing to calibrate under full load
+        gaps.append({"path": "integrity.tolerance", "declared": TURN_BASED_RULE,
+                     "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] "
+                               "turn_based_timing"})
+    elif fl:                     # the sport's legal full-load test passed on the official machine class for this Task
         gaps.append({"path": "integrity.tolerance", "declared": "the decided defaults (FWSPEC-4, 10-21), held under "
                      "the legal full load of this Task on the official machine class",
                      "source": f"sports/{ts['sport']}/{FULLLOAD_FILE}: {fl.get('report')}"})
     else:
         gaps.append({"path": "integrity.tolerance", "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s "
                      "and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost "
-                     "max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet "
+                     "max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by "
+                     "the sport's legal full-load test yet "
                      f"(sports/{ts['sport']}/{FULLLOAD_FILE})"})
-    # the seat's disk: a declared soft rule (Chi's decisions 9 and 14 of 10-21, confirmed for the release 11-02): the
+    # the seat's disk: a declared soft rule (decided for the release): the
     # size is declared and measured, not enforced while the match runs; a per-seat quota is post-release work
     gaps.append({"path": "seat_resources.disk", "declared": DISK_RULE_PERSISTENT if ctx.get("continuity") ==
                  "persistent" else DISK_RULE_FRESH, "source": "decisions 9 and 14 (10-21); release rule 11-02"})
     if pool is None:
         gaps.append({"path": "seat_resources", "why": "no seat pool ([pool]): the player container's own limits"})
     elif pool.get("memory_mib", {}).get("practice"):
-        # declared as done (coordinator for Chi, 11-03): the player and practice containers are capped apart, each
+        # declared as done: the player and practice containers are capped apart, each
         # cap enforced, their sum the seat's memory (stricter than one pool); a real per-seat pool is post-release
         gaps.append({"path": "seat_resources.memory", "declared": "split per container (player + practice), each "
                      "cap enforced, their sum the seat's memory: never more than the declared memory in total",
@@ -407,9 +431,33 @@ def build(ctx: dict) -> tuple[dict, list]:
 
 
 FULLLOAD_FILE = "fullload.json"
+# integrity.tolerance's timing items (world lag p99 and spike, late steps, render and plan misses with their floors):
+# a realtime Task's are the decided defaults (calibrated by the sport's full-load row), a turn-based Task's n/a
+TIMING_TOLERANCES = ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s", "render_miss_fraction",
+                     "render_miss_floor", "plan_miss_fraction", "plan_miss_floor")
+TURN_BASED_RULE = ("turn-based: only model access lost, the default rule max(300 s, 5 % of the session; "
+                   "the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts "
+                   "(plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit "
+                   "stays as the sport's rules set it")
+
+
+def turn_based_timing() -> str:
+    """The recorded value of a turn-based Task's timing tolerances (defaults.toml [integrity] turn_based_timing)."""
+    return str(defaults.get("integrity.turn_based_timing"))
+
+
 DISK_RULE_PERSISTENT = ("soft cap: the carried paths are measured at the carry-out and nothing over the cap is "
                         "carried (defaults.toml [series]); no quota is enforced while the match runs")
 DISK_RULE_FRESH = "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs"
+
+
+def model_access_tolerance() -> dict:
+    """TaskSpec integrity.tolerance.model_access_lost (defaults.toml [integrity]): the floor and the session fraction
+    of the model access rule (floor 300 s) and the preparation give-back cap.
+    The runtime TaskSpec carries the same block (tools/generate.py taskspec: the world gives the time back)."""
+    return {"min_s": defaults.get("integrity.model_access_min_s"),
+            "match_fraction": defaults.get("integrity.model_access_match_fraction"),
+            "prep_giveback_max_s": defaults.get("integrity.model_access_prep_giveback_max_s")}
 
 
 def fullload_row(record: dict | None, ts: dict) -> dict | None:
@@ -430,7 +478,7 @@ def gap_list(gaps: list) -> tuple[list, list]:
 
 
 def gpu_slice() -> dict:
-    """TaskSpec seat_resources.gpu_slice of a seat with a GPU (Chi 10-31): the official seat GPU, framework/task/
+    """TaskSpec seat_resources.gpu_slice of a seat with a GPU: the official seat GPU, framework/task/
     defaults.toml [seat.gpu] (half an RTX PRO 6000 Blackwell, one MIG 2g.48gb+gfx instance, and its equivalence)."""
     g = defaults.get("seat.gpu")
     return {"model": str(g["model"]), "mig_profile": str(g["mig_profile"]), "memory": f"{int(g['memory_gb'])}GB",
@@ -440,9 +488,9 @@ def gpu_slice() -> dict:
 def machine_problems(ts: dict) -> list[str]:
     """The TaskSpec's `machine` block against itself and seat_resources: the parts add up to the total, the world's
     split adds up to the world, the seats' vCPUs are the seat budget (seat_resources.cpus), the platform seat is at
-    most a player seat's size (its sport's measured size, Chi 11-01) and the seat count is the slots' entrant seats."""
+    most a player seat's size (its sport's measured size) and the seat count is the slots' entrant seats."""
     m = ts.get("machine")
-    if not m or m.get("status") == "not_set":      # Chi 10-31: an untuned per-robot team format, left blank
+    if not m or m.get("status") == "not_set":      # an untuned per-robot team format, left blank
         return [] if not m or ts["seat_resources"]["gpus"] == 0 else ["machine not set: the task gives no GPU"]
     out = []
     parts = machine_parts(m)
@@ -487,11 +535,11 @@ def deliverables(final_program: str, persistent: bool = False) -> dict:
     post-match request the world shows after the final whistle (core 0.4.9): file, window_s, token_budget
     (defaults.toml [post_match]) and its text (instruction.post_match_text). A persistent Task's request also asks for
     the seat's diagnosis of the match (diagnosis_file; PERSISTIMPL 11-02, mechanism B) in a window of its own
-    (persistent_window_s, time only: Chi 11-02), and its seats live longer after the match (persistent_grace_s)."""
+    (persistent_window_s, time only), and its seats live longer after the match (persistent_grace_s)."""
     out = {"final_program": final_program}
     if final_program == "post_match":
         from .instruction import post_match_text  # noqa: PLC0415
-        if persistent:      # Chi 11-02: 10 minutes for both steps, time only (no token budget)
+        if persistent:      # 10 minutes for both steps, time only (no token budget)
             pm = {"file": str(defaults.get("post_match.file")),
                   "window_s": float(defaults.get("post_match.persistent_window_s")),
                   "diagnosis_file": str(defaults.get("post_match.diagnosis_file"))}
@@ -508,11 +556,13 @@ SAFE_SILENCE = ("hold_last", "finish_then_ready", "brake_hold", "stop")   # fwsp
 SAFE_EXIT = ("park", "hold", "stop")
 
 
-def safe_action_of(d: dict, track: str) -> dict | None:
+def safe_action_of(d: dict, track: str, fmt: str | None = None) -> dict | None:
     """The sport's declared safe action for a track (sport.toml [safe_action]: on_silence, on_exit, text, or one such
-    table per track, [safe_action.athlete] / [safe_action.engineer]), checked against the schema's values; None when the
-    sport declares none (the defaults and a gap then)."""
-    sa = d.get("safe_action")
+    table per track, [safe_action.athlete] / [safe_action.engineer]; a format's own `[formats.<f>] safe_action` table,
+    flat or per track, replaces it for that format), checked against the schema's values; None when the sport declares
+    none (the defaults and a gap then)."""
+    own = ((d.get("formats") or {}).get(fmt) or {}).get("safe_action") if fmt else None
+    sa = own if isinstance(own, dict) else d.get("safe_action")
     if not isinstance(sa, dict):
         return None
     if isinstance(sa.get(track), dict):
@@ -586,7 +636,7 @@ def review_windows(d: dict) -> dict:
 
 def wall_bound(bounds: dict, tm: dict, lead_s, slowdown, realtime: bool, entrant_seats: int,
                platform_side: bool, windows: dict | None = None) -> float | None:
-    """The worst-case legal wall duration from t0 (FWSPEC-1 option A, the lead 10-21): preparation + the barrier's
+    """The worst-case legal wall duration from t0 (FWSPEC-1 option A): preparation + the barrier's
     lead + every scoring unit's review window used in full + the simulated time at the slowdown (realtime); a
     turn-based match: preparation + lead + every entrant seat's chess clock (reviews are on it) + the platform's own
     turns (max_platform_s, needed when the Task has a platform side). None while a bound it needs is undeclared.
@@ -667,7 +717,9 @@ def termination_text(d: dict, fmt: str, slots: dict) -> str:
     """The sentence of the instruction's Goal: how the match is won (the format's game line, else the tiebreaks). A solo
     format with `objective = "maximize"` states the open objective and never its success line (a pass mark the Judge
     records, not a target). A solo format's `result_text` (sport.toml [formats.<format>]) says what its score is; it
-    comes before the success line."""
+    comes before the success line. A format's own rule texts (rules.format_decl) replace the sport's."""
+    from .rules import format_decl  # noqa: PLC0415
+    d = format_decl(d, fmt)
     f = d["formats"][fmt]
     tb = (d.get("tiebreaks") or {}).get("text")
     entrants = [s for s in slots["sides"] if s["kind"] == "entrant"]
@@ -720,8 +772,9 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
         errs.append("seat ids repeat")
     if not set(sl["first"]["choices"]) <= {s["id"] for s in sl["sides"]}:
         errs.append("first.choices must be sides")
-    if derive_format(sl) != ts["format"]:
-        errs.append(f"format {ts['format']} but the slots give {derive_format(sl)}")
+    want = derive_format(sl, ((ts.get("world") or {}).get("params") or {}).get("format"))
+    if want != ts["format"]:
+        errs.append(f"format {ts['format']} but the slots and the sport's format give {want}")
     if TRACK_LAYER.get(ts["track"]) != ts["action_layer"]:
         errs.append(f"track {ts['track']} needs action_layer {TRACK_LAYER.get(ts['track'])}")
     t, a = ts["timing"], ts["action"]

@@ -24,6 +24,7 @@ import subprocess
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 try:
     import tomllib
@@ -31,7 +32,67 @@ except ImportError:  # python 3.10
     import tomli as tomllib  # type: ignore
 
 DEFAULT_ALLOW = {"anthropic": ["api.anthropic.com:443"], "chatgpt": ["chatgpt.com:443"],
-                 "openrouter": ["openrouter.ai:443"], "azure": [], "azure_sol": []}
+                 "openrouter": ["openrouter.ai:443"], "azure": [], "azure_sol": [],
+                 # the self-hosted models' routes (players/metering/think_proxy.py VENDOR_ROUTES): plain HTTP,
+                 # tunnelled; the endpoints are the operator's: $EO_SELFHOST_ROUTES (selfhost_routes) or the site
+                 # file's [egress.allow]
+                 "selfhost_glm": [], "selfhost_deepseek": []}
+SELFHOST_ENV = "EO_SELFHOST_ROUTES"
+PROXY_SOURCE = Path(__file__).resolve().parents[2] / "players" / "metering" / "think_proxy.py"
+_VENDOR_ALLOW: dict[str, list[str]] = {}
+
+
+def vendor_allow(source: Path = PROXY_SOURCE) -> dict[str, list[str]]:
+    """The egress allowlists of the metering proxy's native-harness vendor routes (VENDOR_ROUTES in
+    players/metering/think_proxy.py, the one table): each route's upstream host:port and, for a subscription route, the
+    auth hosts its harness's OAuth refresh tunnels to (`tunnel_hosts`). Read from the proxy's source, never imported
+    (the proxy reads its seat's environment at import). A route without a fixed upstream (self-hosted: the operator's,
+    selfhost_routes) is left out. {} when the source is missing or holds no such table."""
+    if source == PROXY_SOURCE and _VENDOR_ALLOW:
+        return dict(_VENDOR_ALLOW)
+    import ast  # noqa: PLC0415
+    try:
+        tree = ast.parse(Path(source).read_text())
+    except (OSError, SyntaxError):
+        return {}
+    table = next((n.value for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Dict)
+                  and any(isinstance(t, ast.Name) and t.id == "VENDOR_ROUTES" for t in n.targets)), None)
+    out: dict[str, list[str]] = {}
+    for k, v in zip(getattr(table, "keys", []), getattr(table, "values", [])):
+        if not (isinstance(k, ast.Constant) and isinstance(k.value, str) and isinstance(v, ast.Dict)):
+            continue
+        fields = {f.value: x for f, x in zip(v.keys, v.values) if isinstance(f, ast.Constant)}
+        up = fields.get("upstream")
+        if not (isinstance(up, ast.Constant) and isinstance(up.value, str) and up.value):
+            continue
+        tunnels = fields.get("tunnel_hosts")
+        extra = [e.value for e in getattr(tunnels, "elts", [])
+                 if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+        out[k.value] = [host_port(up.value), *extra]
+    if source == PROXY_SOURCE:
+        _VENDOR_ALLOW.update(out)
+    return out
+
+
+def selfhost_routes(env: str | None = None) -> dict[str, str]:
+    """The self-hosted model routes the operator configured: $EO_SELFHOST_ROUTES, comma-separated ROUTE=URL pairs,
+    e.g. "selfhost_glm=http://203.0.113.10:8080,selfhost_deepseek=http://203.0.113.10:8082" ({} when unset). The
+    model proxy (players/metering/think_proxy.py) reads the same variable for its upstreams."""
+    raw = os.environ.get(SELFHOST_ENV, "") if env is None else env
+    out = {}
+    for part in raw.split(","):
+        if part.strip():
+            route, sep, url = part.partition("=")
+            if not sep or not route.strip() or not url.strip():
+                raise ValueError(f"${SELFHOST_ENV}: {part.strip()!r} is not ROUTE=URL")
+            out[route.strip()] = url.strip()
+    return out
+
+
+def host_port(url: str) -> str:
+    """host:port of an upstream URL (the default port of its scheme when it names none)."""
+    p = urlsplit(url if "://" in url else "http://" + url)
+    return f"{p.hostname}:{p.port or (443 if p.scheme == 'https' else 80)}"
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30",
             "-o", "ServerAliveCountMax=3"]
 
@@ -173,7 +234,8 @@ class Site:
         return str(self.local.get("limits") or "systemd")
 
     def allow(self, route: str) -> list[str]:
-        table = {**DEFAULT_ALLOW, **{k: list(v) for k, v in (self.egress.get("allow") or {}).items()}}
+        table = {**DEFAULT_ALLOW, **vendor_allow(), **{k: [host_port(u)] for k, u in selfhost_routes().items()},
+                 **{k: list(v) for k, v in (self.egress.get("allow") or {}).items()}}
         return list(table.get(route) or [])
 
     def upstream(self) -> str:

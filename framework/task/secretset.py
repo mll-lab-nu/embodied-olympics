@@ -1,5 +1,6 @@
-"""The secret set of a Task and the hash scan of its seat and practice sidecar (fw_pattern_1020.md principle 7;
-design review D5: "参考选手、官方对手、私有数据的文件哈希一个也不能出现在座位和边车里").
+"""The secret set of a Task and the hash scan of its seat and practice sidecar (design
+review: no file hash of the reference player, the official opponents or private data may appear in a seat or a
+sidecar).
 
 The secret set of a sport: the files no seat and no practice sidecar may hold, by content:
   - private_official    every file of sport.toml [package] private_official (official opponents, hidden data,

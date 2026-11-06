@@ -7,6 +7,7 @@ secret-set scan, the package check against the lock, the image pins and the gene
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import shutil
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
@@ -22,21 +24,47 @@ import generate as g  # noqa: E402
 import sportlib  # noqa: E402
 from framework.task import canon, defaults, images, instruction, prompt_lint, release, rules, secretset, spec, verify  # noqa: E402
 
-TT = "tabletennis"
-TT_LOW = "tabletennis-duel-wallclock-program-lowlevel-standard"
-TT_HIGH = "tabletennis-match-wallclock-program-standard"
+BED = "badminton_g1"                     # the framework's test bed: a realtime racket sport, duel + match, both tracks
+BED_LOW = "badminton_g1-duel-program-lowlevel-standard"
+BED_HIGH = "badminton_g1-match-program-standard"
 
 
-def tt(tid=TT_LOW):
-    return sportlib.decl(TT), dict(dict(g.tasks_of(TT))[tid])
+def bed(tid=BED_LOW):
+    return sportlib.decl(BED), dict(dict(g.tasks_of(BED))[tid])
 
 
-def built(tid=TT_LOW, sport=TT, **over):
+def built(tid=BED_LOW, sport=BED, **over):
     d = sportlib.decl(sport)
     t = dict(dict(g.tasks_of(sport))[tid], **over)
     ctx = g.task_context(d, t, tid)
     ts, gaps = spec.build(ctx)
     return d, t, ctx, ts, gaps
+
+
+def undeclared(ctx, drop=("safe_action",)):
+    """The context with the test bed's optional declarations taken away (no [safe_action], no [formats.<f>]
+    first_meaning, no full-load record; `drop` names the sport.toml tables to take away): the TaskSpec as a sport
+    that declares none of them gets it."""
+    d = {k: v for k, v in ctx["decl"].items() if k not in drop}
+    d["formats"] = {f: {k: v for k, v in x.items() if k != "first_meaning"} for f, x in d["formats"].items()}
+    return dict(ctx, decl=d, fullload=None)
+
+
+@contextlib.contextmanager
+def bare_sport():
+    """The generator as for a sport that declares none of the optional tables (undeclared(): no safe action, no
+    first_meaning, no full-load record, no [termination] bounds): its Task has gaps and no wall bound."""
+    real = g.task_context
+    with mock.patch.object(g, "task_context",
+                           lambda d, t, tid: undeclared(real(d, t, tid), drop=("safe_action", "termination"))):
+        yield
+
+
+def built_bare(tid=BED_LOW, sport=BED):
+    d, t, ctx, _, _ = built(tid, sport)
+    ctx = undeclared(ctx)
+    ts, gaps = spec.build(ctx)
+    return ctx["decl"], t, ctx, ts, gaps
 
 
 class Canon(unittest.TestCase):
@@ -64,17 +92,18 @@ class Canon(unittest.TestCase):
 
 
 class TaskSpec(unittest.TestCase):
-    def test_tt_engineer_duel(self):
+    def test_engineer_duel(self):
         d, t, ctx, ts, gaps = built()
         errs, _ = spec.validate(ts, gaps)
         self.assertEqual(errs, [])
         self.assertEqual((ts["task_key"], ts["track"], ts["action_layer"], ts["format"], ts["protocol"]),
-                         ("tabletennis-duel-engineer", "engineer", "joint", "duel", "realtime"))
+                         ("badminton-g1-duel-engineer", "engineer", "joint", "duel", "realtime"))
         self.assertEqual([s["kind"] for s in ts["slots"]["sides"]], ["entrant", "entrant"])
-        self.assertEqual(ts["timing"]["control_dt_s"], 0.01)
-        self.assertEqual(ts["timing"]["period_s"], 0.1)
+        self.assertEqual((ts["timing"]["control_dt_s"], ts["timing"]["slowdown"]), (0.01, 1.0))  # Engineer at x1
+        self.assertEqual(ts["timing"]["period_s"], 0.01)
         self.assertEqual([(c["id"], c["width"], c["height"], c["history"], c["rate_hz"])
-                          for c in ts["sensors"]["cameras"]], [("behind", 480, 360, 4, 25.0), ("side", 480, 360, 4, 25.0)])
+                          for c in ts["sensors"]["cameras"]],
+                         [("head_left", 480, 360, 4, 16.666667), ("head_right", 480, 360, 4, 16.666667)])
         self.assertEqual(ts["action"]["in_flight_per_robot"], 1)
         self.assertEqual(ts["practice"]["sidecar"]["opponents"], ["none", "practice_player", "self"])  # no official L1 (D5);
         self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_and_practice_player")       # the practice player (10-21)
@@ -94,8 +123,11 @@ class TaskSpec(unittest.TestCase):
         with self.assertRaises(ValueError):
             spec.safe_action_of({"sport": {"name": "x"}, "safe_action": {"on_silence": "hover", "on_exit": "park",
                                                                          "text": "t"}}, "athlete")
-        d, t, ctx, ts, gaps = built()
-        self.assertIn("action.safe_action", [x["path"] for x in gaps])      # table tennis declares none (yet)
+        d, t, ctx, ts, gaps = built_bare()
+        self.assertIn("action.safe_action", [x["path"] for x in gaps])      # a sport that declares none
+        _, _, _, ts, gaps = built()                                        # the test bed declares one per track
+        self.assertNotIn("action.safe_action", [x["path"] for x in gaps])
+        self.assertEqual(ts["action"]["safe_action"], spec.safe_action_of(sportlib.decl(BED), "engineer"))
 
     def test_common_gaps_first_meaning_disk_fullload(self):
         """EVALPREP 11-02: slots.first.meaning comes from sport.toml [formats.<f>] first_meaning (else the generic
@@ -104,7 +136,10 @@ class TaskSpec(unittest.TestCase):
         Task (sports/<sport>/fullload.json), else a gap."""
         def paths(gs):
             return [x["path"] for x in spec.gap_list(gs)[0]]
-        d, t, ctx, ts, gaps = built()                                       # table tennis declares no first_meaning
+        _, _, _, ts0, gaps0 = built()                                       # the test bed declares first_meaning
+        self.assertNotIn("slots.first.meaning", paths(gaps0))
+        self.assertIn("Law 6", ts0["slots"]["first"]["meaning"])
+        d, t, ctx, ts, gaps = built_bare()                                  # a sport that declares none
         self.assertIn("slots.first.meaning", paths(gaps))
         self.assertNotIn("seat_resources.disk", paths(gaps))
         self.assertIn("seat_resources.disk", [x["path"] for x in spec.gap_list(gaps)[1]])
@@ -212,33 +247,34 @@ class TaskSpec(unittest.TestCase):
                          "match with a score of at least 1.")
 
     def test_slots_platform_and_teams(self):
-        _, _, _, ts, _ = built(TT_HIGH)
+        _, _, _, ts, _ = built(BED_HIGH)
         sides = ts["slots"]["sides"]
         self.assertEqual([(s["id"], s["kind"]) for s in sides], [("A", "entrant"), ("B", "platform")])
-        self.assertEqual(sides[1]["controller"]["params"]["levels"], ["L1", "L2", "L3", "L4"])
-        self.assertEqual((ts["format"], ts["scoring"]["result"]), ("single", "winner"))
+        self.assertEqual(sides[1]["controller"], {"ref": "opponent", "kind": "scripted", "level": "L1"})  # one level
+        self.assertEqual((ts["format"], ts["scoring"]["result"]), ("match", "winner"))
+        _, _, _, ts, _ = built("curling_g1-match-program-lowlevel-standard", "curling_g1")         # a level ladder
+        self.assertEqual(ts["slots"]["sides"][1]["controller"]["params"]["levels"], ["L1", "L2", "L3", "L4"])
         _, _, _, ts, _ = built("beachvolleyball-team-program-standard", "beachvolleyball")
         self.assertEqual(ts["format"], "team")
         self.assertEqual([len(s["robots"]) for s in ts["slots"]["sides"]], [2, 2])
         _, _, _, ts, _ = built("beachvolleyball-duel-program-standard", "beachvolleyball")
         self.assertEqual([[len(x["robots"]) for x in s["seats"]] for s in ts["slots"]["sides"]], [[2], [2]])
-        _, _, _, ts, gaps = built("racing-race-wallclock-program-standard", "racing")
-        self.assertEqual((ts["format"], ts["scoring"]["result"], len(ts["slots"]["sides"])), ("multi", "ranking", 4))
+        _, _, _, ts, gaps = built("racing_full-race-wallclock-program-standard", "racing_full")
+        self.assertEqual((ts["format"], ts["scoring"]["result"], len(ts["slots"]["sides"])), ("multi", "ranking", 6))
         self.assertEqual(spec.validate(ts, gaps)[0], [])
 
     def test_track_declared(self):
         """Decided 10-21 (fwspec decision 5): every Task declares its track; the sport's [tracks] table is the one
         mapping from a track to the plugin's action level; a single-action-layer sport is assigned by definition."""
-        _, _, _, ts, gaps = built(TT_HIGH)
+        _, _, _, ts, gaps = built(BED_HIGH)
         self.assertEqual((ts["track"], ts["action_layer"]), ("athlete", "skill"))
         self.assertNotIn("track", [x["path"] for x in gaps])
-        _, _, _, ts, _ = built(TT_HIGH, track="engineer", action_level="low")
+        _, _, _, ts, _ = built(BED_HIGH, track="engineer", action_level="low")
         self.assertEqual((ts["track"], ts["action_layer"]), ("engineer", "joint"))
         for bad in ({"track": "coach"}, {"track": None}, {"track": "engineer"}):      # unknown, undeclared, and a
             with self.assertRaises(ValueError):                                       # level its track does not map to
-                built(TT_HIGH, **bad)
-        decided = {"basketball3x3": "engineer", "foosball": "engineer", "racing": "engineer",
-                   "racing_full": "engineer", "billiards": "athlete", "curling": "athlete", "darts": "athlete"}
+                built(BED_HIGH, **bad)
+        decided = {"basketball3x3": "engineer", "racing_full": "engineer", "billiards_g1": "engineer"}
         for sport, want in decided.items():
             d = sportlib.decl(sport)
             self.assertEqual(d["tracks"], {want: d["modes"]["action_levels"][0]}, sport)
@@ -264,14 +300,36 @@ class TaskSpec(unittest.TestCase):
 
     def test_task_key(self):
         self.assertEqual(spec.task_key("racing_full", "time_trial", "athlete"), "racing-full-time-trial-athlete")
-        self.assertEqual(spec.task_key("tabletennis", "duel", "engineer", "persistent"),
-                         "tabletennis-duel-engineer-persistent")
+        self.assertEqual(spec.task_key("badminton_g1", "duel", "engineer", "persistent"),
+                         "badminton-g1-duel-engineer-persistent")
 
     def test_turn_based(self):
-        _, _, _, ts, gaps = built("curling-duel-program-standard", "curling")
+        _, _, _, ts, gaps = built("curling_g1-duel-program-lowlevel-standard", "curling_g1")
         self.assertEqual((ts["timing"]["control_dt_s"], ts["timing"]["clock_s"], ts["action"]["batch"]),
                          (None, 3600.0, False))
         self.assertEqual(spec.validate(ts, gaps)[0], [])
+
+    def test_turn_based_integrity_model_access_only(self):
+        """A turn-based Task keeps only model access lost (the default max(300 s, 5 %)); its timing items
+        are recorded as n/a (never blank) and integrity.tolerance is declared by that rule, with or without a
+        full-load row (a failed one included); a realtime Task keeps the numbers and the gap until its row passes."""
+        _, _, ctx, ts, gaps = built("curling_g1-duel-program-lowlevel-standard", "curling_g1")
+        tol = ts["integrity"]["tolerance"]
+        self.assertEqual({k: tol[k] for k in spec.TIMING_TOLERANCES}, {k: "n/a" for k in spec.TIMING_TOLERANCES})
+        self.assertEqual(tol["model_access_lost"], {"min_s": 300, "match_fraction": 0.05,
+                                                    "prep_giveback_max_s": 600})
+        gap, declared = spec.gap_list(gaps)
+        self.assertNotIn("integrity.tolerance", [x["path"] for x in gap])
+        rule = [x for x in declared if x["path"] == "integrity.tolerance"]
+        self.assertEqual(len(rule), 1)
+        self.assertIn("turn-based", rule[0]["declared"])
+        failed = dict(ctx, fullload={"schema": "eo-fullload/1", "rows": [
+            {"task_key": ts["task_key"], "result": "fail", "report": "test"}]})
+        self.assertNotIn("integrity.tolerance", [x["path"] for x in spec.gap_list(spec.build(failed)[1])[0]])
+        self.assertEqual(spec.validate(ts, gaps)[0], [])
+        _, _, _, rts, rgaps = built_bare()                                  # realtime: the numbers, still a gap
+        self.assertEqual(rts["integrity"]["tolerance"]["world_lag_p99_s"], 0.5)
+        self.assertIn("integrity.tolerance", [x["path"] for x in spec.gap_list(rgaps)[0]])
 
 
 class Instruction(unittest.TestCase):
@@ -280,8 +338,9 @@ class Instruction(unittest.TestCase):
         text = instruction.render(ts, d, t, ctx)
         heads = [x for x in text.splitlines() if x.startswith("## ")]
         self.assertEqual(heads, list(instruction.CHAPTERS))
-        for s in ("1/10 of real speed", "Control step: 10 ms", "up to 300 s", "After every point",
-                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "16 vCPUs (hardware threads) in one L3 cache domain, 32 GB",
+        for s in ("1/1 of real speed", "Control step: 10 ms", "up to 300 s", "After every point",
+                  "two cameras (`head_left`, `head_right`), four frames 60 ms apart each, 480×360",
+                  "16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and one GPU",
                   "`/opt/practice`", "You are encouraged to study your opponent", "`game rules`", "`game resign`",
                   "/app/output/", "There is no internet", "`pkill -f`", "why the point went as it did",
                   instruction.ADHOC_RULES, instruction.ADHOC_SETUP):
@@ -289,6 +348,25 @@ class Instruction(unittest.TestCase):
         for s in ("low-level", "high-level", "Claude", "Codex", "/tests/", "natural", "gait", "NPC"):
             self.assertNotIn(s, text)
         self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
+        d, t, ctx, ts, _ = built("badminton_g1-duel-program-standard")         # the Athlete duel: slowed down, no GPU
+        text = instruction.render(ts, d, t, ctx)
+        for s in ("1/20 of real speed", "Control step: 10 ms of game time (0.2 s of real time)",
+                  "16 GB of memory and no GPU"):
+            self.assertIn(s, text)
+        self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
+
+    def test_one_unit_realtime_match_has_no_review_window(self):
+        """A realtime match of one unit (racing_full's race: the whole race is the unit) never freezes for a review:
+        its instruction says so and names no review window, and the lint expects exactly that."""
+        d, t, ctx, ts, _ = built()
+        one = dict(ts, termination=dict(ts.get("termination") or {}, max_units=1))
+        text = instruction.render(one, d, t, ctx)
+        self.assertIn("the world never freezes for a review during it", text)
+        game_time = [x for x in text.splitlines() if x.startswith("- `game time`")]
+        self.assertTrue(game_time and "review window" not in game_time[0], game_time)
+        self.assertIn("(preparation and play)", text)
+        self.assertEqual(prompt_lint.lint(text, one, d, t, ctx), [])
+        self.assertIn("After every point", instruction.render(ts, d, t, ctx))       # several units: unchanged
 
     def test_fresh_and_persistent(self):
         d, t, ctx, ts, _ = built()
@@ -338,7 +416,7 @@ class Instruction(unittest.TestCase):
             self.assertIn(instruction.improvement_line(ctx), md, ts_dir)
 
     def test_persistent_improvement_line(self):
-        """PERSISTBRIEF (Chi 11-03, option B): the practice player clause only where practice offers it."""
+        """PERSISTBRIEF (option B): the practice player clause only where practice offers it."""
         tail = "What counts as an improvement, and what you compare against, is up to you."
         pp = "The practice player is a strong program; losing to it does not by itself show that a change is worse. "
         self.assertEqual(instruction.improvement_line({"pkg_open": True, "sandbox_opponents": ["practice_player"]}),
@@ -360,15 +438,15 @@ class Instruction(unittest.TestCase):
             instruction.compose("no marks", {"rules": ["x"], "setup": ["y"]})
 
     def test_opponent_categories(self):
-        _, _, _, ts, _ = built(TT_HIGH)
+        _, _, _, ts, _ = built(BED_HIGH)
         self.assertTrue(instruction.opponent_kind(ts).startswith("a scripted player built into the world"))
-        _, _, _, ts, _ = built("archery-program-standard", "archery")
+        _, _, _, ts, _ = built("drone-racing-wallclock-program-standard", "drone")       # alone on the course
         self.assertIsNone(instruction.opponent_kind(ts))
-        _, _, _, ts, _ = built("soccer-team-wallclock-program-standard", "soccer")  # a team format: one seat per player
-        self.assertEqual(instruction.opponent_kind(ts), "a team of two AI agents, one per robot")
+        _, _, _, ts, _ = built("beachvolleyball-team-program-standard", "beachvolleyball")  # a team format: one seat
+        self.assertEqual(instruction.opponent_kind(ts), "a team of two AI agents, one per robot")    # per player
 
     def test_seat_gpu_and_cpu_text(self):
-        """Chi 10-31: chapter 5 states the vCPU unit and the official seat GPU (half an RTX PRO 6000, its equivalence)."""
+        """Chapter 5 states the vCPU unit and the official seat GPU (half an RTX PRO 6000, its equivalence)."""
         g = spec.gpu_slice()
         self.assertEqual((g["model"], g["mig_profile"], g["memory"]), ("NVIDIA RTX PRO 6000 Blackwell", "2g.48gb+gfx", "48GB"))
         self.assertEqual(instruction.gpu_text(g), "Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx "
@@ -384,20 +462,23 @@ class Instruction(unittest.TestCase):
         lint = lambda x: prompt_lint.lint(x, ts, d, t, ctx)       # noqa: E731
         for bad in (text.replace("up to 300 s", "up to 600 s"), text.replace("`game ready", "`game practice help` `game ready", 1),
                     text.replace("`/app/output/`", "`/opt/secret/`"), text + "\nAsk Claude.",
-                    text + "\nA gait score counts.", text.replace("There is no internet", "Make full use of your "
-                                                                 "resources, including your GPU. There is no internet"),
-                    text.replace(instruction.ADHOC_SETUP, "x")):
+                    text + "\nA gait score counts.", text.replace(instruction.ADHOC_SETUP, "x")):
             self.assertTrue(lint(bad), bad[-200:])
+        d, t, ctx, ts, _ = built(BED_HIGH)                                 # an Athlete seat has no GPU
+        text = instruction.render(ts, d, t, ctx)
+        self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
+        self.assertTrue(prompt_lint.lint(text.replace("There is no internet", "Make full use of your resources, "
+                                                      "including your GPU. There is no internet"), ts, d, t, ctx))
 
     def test_short_scene_hint(self):
-        """Chi 11-02: a practice world that takes /set ([devworld] set) gets the short-scene line, naming
+        """A practice world that takes /set ([devworld] set) gets the short-scene line, naming
         `game practice set`, what /set places ([devworld] set_scene) and whom it works against ([devworld]
         set_opponents); without set, no line. The lint accepts `game practice set` only."""
         hint = "set up a short scene with `game practice set`"
-        d, t, ctx, ts, _ = built()                              # TT low duel: the ball machine, opponent none only
+        d, t, ctx, ts, _ = built()                              # the test bed's duel: a serve of a kind, no opponent
         text = instruction.render(ts, d, t, ctx)
         self.assertIn(hint, text)
-        self.assertIn("balls from the ball machine", text)
+        self.assertIn("the opponent's serve of a kind (high, flick, drive, short)", text)
         self.assertIn("in a world without an opponent; then play it for a few seconds", text)
         self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
         self.assertTrue(prompt_lint.lint(text.replace("`game practice set`", "`game practice new`", 1), ts, d, t, ctx))
@@ -424,7 +505,7 @@ class Instruction(unittest.TestCase):
 
 
 class Followups1030(unittest.TestCase):
-    """The follow-ups of 10-30 (ChatGPT review, approved by Chi): each new sentence only where it applies."""
+    """The follow-ups of 10-30 (design review): each new sentence only where it applies."""
 
     MODEL = """<mujoco><worldbody><body name="trunk"><freejoint name="root"/>
       <body name="head_yaw_link"><joint name="head_yaw_joint" axis="0 0 1"/>
@@ -444,7 +525,7 @@ class Followups1030(unittest.TestCase):
             self.assertEqual(bodyfacts.camera_joints(f)["eye"], ["head_pitch_joint"])
 
     def test_camera_line_only_for_the_engineer_with_a_declared_moving_camera(self):
-        d, t, ctx, ts, _ = built()                       # table tennis: no robot camera declared
+        d, t, ctx, ts, _ = built()                       # the test bed: no robot camera declared
         self.assertNotIn("change the view", instruction.render(ts, d, t, ctx))
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "robot_only.xml"
@@ -458,7 +539,7 @@ class Followups1030(unittest.TestCase):
             self.assertTrue(prompt_lint.lint(text.replace("`head_yaw_joint`, ", ""), ts, dd, t, cx))
             dd2 = dict(dd, observation=dict(dd["observation"], robot_camera="fixed"))   # a camera nothing moves
             self.assertNotIn("change the view", instruction.render(ts, dd2, t, dict(cx, decl=dd2)))
-            ad, at, actx, ats, _ = built(TT_HIGH)        # the Athlete's skills hold the head: no line
+            ad, at, actx, ats, _ = built(BED_HIGH)        # the Athlete's skills hold the head: no line
             actx = dict(actx, decl=dict(ad, observation={"robot_camera": "eye"}), robot_model_src=str(f))
             self.assertNotIn("change the view", instruction.render(ats, actx["decl"], at, actx))
             sk = (actx.get("skills") or [None])[0]          # a declared camera skill (soccer_hsl `look`): one line
@@ -476,16 +557,16 @@ class Followups1030(unittest.TestCase):
     def test_engineer_commands_come_from_game_spec(self):
         d, t, ctx, ts, _ = built()
         text = instruction.render(ts, d, t, ctx)
-        self.assertIn("commands: `traj`, `slew` and `hold` (`game spec` gives each command's fields, units and the "
-                      "joint order)", text)              # the action layer's schema order (plugin facts since 0e708c9eb)
-        lint = prompt_lint.lint(text.replace("`slew` and `hold`", "`slew` and `joints`"), ts, d, t, ctx)
+        self.assertIn("commands: `plan`, `toss`, `stance` and `service` (`game spec` gives each command's fields, units "
+                      "and the joint order)", text)      # the action layer's schema order (plugin facts since 0e708c9eb)
+        lint = prompt_lint.lint(text.replace("`stance` and `service`", "`stance` and `joints`"), ts, d, t, ctx)
         self.assertTrue([x for x in lint if "Engineer commands" in x], lint)
         cx = dict(ctx, actions=[])                       # no probed action types: the pointer only
         self.assertIn("commands (`game spec` lists them with their fields, units and the joint order)",
                       instruction.render(ts, d, t, cx))
 
     def test_athlete_skills_are_the_available_ones(self):
-        d, t, ctx, ts, _ = built(TT_HIGH)
+        d, t, ctx, ts, _ = built(BED_HIGH)
         sk = list(ctx["skills"])
         cx = dict(ctx, skills_available=[{"path": "robot.x", "available": [], "among": [sk[-1]]}])
         text = instruction.render(ts, d, t, cx)
@@ -514,7 +595,7 @@ class Followups1030(unittest.TestCase):
             self.assertTrue(prompt_lint.lint(text2.replace("about 123 ms", "about 12 ms"), ts, d, t, ctx))
         finally:
             instruction.GAME_CALL_MS = old
-        d, t, ctx, ts, _ = built("curling-duel-program-standard", "curling")
+        d, t, ctx, ts, _ = built("curling_g1-duel-program-lowlevel-standard", "curling_g1")
         self.assertNotIn("High-frequency control", instruction.render(ts, d, t, ctx))   # turn-based
 
     def test_toolkit_categories(self):
@@ -526,9 +607,10 @@ class Followups1030(unittest.TestCase):
         self.assertIn("a simulator of your robot with the match's execution chain", [x for _, x in cats])
         d, t, ctx, ts, _ = built()
         text = instruction.render(ts, d, t, ctx)
-        self.assertIn("- Provided toolkit: the joint interface; robot models; actuator and motor models; kinematics "
-                      "libraries. The full list is in `/opt/robot/toolkit.toml`.", text)
-        self.assertTrue(prompt_lint.lint(text.replace("kinematics libraries.", "kinematics libraries; ik_library."),
+        self.assertIn("- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's "
+                      "execution chain; a GPU training kit. The full list is in `/opt/robot/toolkit.toml`.", text)
+        self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
+        self.assertTrue(prompt_lint.lint(text.replace("a GPU training kit.", "a GPU training kit; ik_library."),
                                          ts, d, t, ctx))
 
     def test_goal_sentence_and_opponent_once(self):
@@ -537,9 +619,10 @@ class Followups1030(unittest.TestCase):
                          "11 RoboCup SSL robots (after TIGERs Mannheim v2020)")
         self.assertEqual(instruction.robots_plural("a legged humanoid (Unitree G1, 29 DOF)", 2),
                          "two legged humanoids (Unitree G1, 29 DOF)")
-        d, t, ctx, ts, _ = built(TT_HIGH)
+        d, t, ctx, ts, _ = built(BED_HIGH)
         text = instruction.render(ts, d, t, ctx)
-        self.assertIn("You control a Franka Emika Panda (FER) arm in a Table tennis match from seat `A`.", text)
+        self.assertIn("You control a legged humanoid (Unitree G1, 29 DOF) in a Robot badminton (Unitree G1) match "
+                      "from seat `A`.", text)
         self.assertEqual(text.count(instruction.opponent_kind(ts)), 1)
 
     def test_learned_skills_ban_stays_off(self):
@@ -551,25 +634,43 @@ class Followups1030(unittest.TestCase):
 
 
 class Rules(unittest.TestCase):
-    def test_tt(self):
+    def test_format_decl_gives_the_format_its_order(self):
+        """rules.format_decl (racing_full race, core 0.5.31): a format's own tiebreaks_order / tiebreaks_text reach
+        that format's texts; every other format keeps the sport's [tiebreaks]."""
+        decl = {"sport": {"name": "fixture"}, "tiebreaks": {"order": ["pass"], "text": "the attacker wins with a pass"},
+                "formats": {"duel": {"seats": ["A", "B"]},
+                            "race": {"seats": ["A", "B", "C"], "tiebreaks_order": ["points", "last_race", "count_back"],
+                                     "tiebreaks_text": "the classification decides every place"}}}
+        r = rules.format_decl(decl, "race")
+        self.assertEqual(r["tiebreaks"]["order"], ["points", "last_race", "count_back"])
+        self.assertEqual(r["tiebreaks"]["text"], "the classification decides every place")
+        self.assertEqual(rules.format_decl(decl, "duel")["tiebreaks"]["order"], ["pass"])
+        plain = {"formats": {"x": {}}}
+        self.assertIs(rules.format_decl(plain, "x"), plain)                  # a sport without format rules: itself
+
+    def test_test_bed_rules(self):
         d, t, _, ts, _ = built()
         b = rules.rule_bullets(d, t, ts)
         self.assertTrue(4 <= len(b) <= rules.MAX_BULLETS, b)
         md = rules.rules_md(d, t, ts)
         for dv in d["deviations"]:
             self.assertIn(f"| {dv['id']} |", md)
-        self.assertIn("ITTF Laws", md)
+        self.assertIn("BWF Laws of Badminton", md)
         self.assertEqual(rules.unit_noun(d), "point")
 
 
 class Release(unittest.TestCase):
     def test_digest_and_registry(self):
-        d, t = tt()
+        d, t = bed()
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_LOW, t, Path(tmp) / "a")
+            full = g.write_task(BED, BED_LOW, t, Path(tmp) / "full")          # the test bed declares everything:
+            self.assertEqual(release.freeze(full, registry=Path(tmp) / "reg0", now="2026-10-20T00:00:00Z")["status"],
+                             "frozen")                                       # no gap, it freezes
+        with tempfile.TemporaryDirectory() as tmp, bare_sport():
+            out = g.write_task(BED, BED_LOW, t, Path(tmp) / "a")
             rec = json.loads((out / "release.json").read_text())
             self.assertEqual(release.task_release(out)["release"], rec["release"])
-            again = g.write_task(TT, TT_LOW, t, Path(tmp) / "b")          # the same sources: the same release
+            again = g.write_task(BED, BED_LOW, t, Path(tmp) / "b")          # the same sources: the same release
             self.assertEqual(json.loads((again / "release.json").read_text()), rec)
             self.assertEqual(g.same_tree(out, again), [])
             reg = Path(tmp) / "registry"
@@ -583,14 +684,14 @@ class Release(unittest.TestCase):
             self.assertEqual(release.lookup(rec["release"], reg)["frozen_at"], "2026-10-20T00:00:00Z")
 
     def test_safety_cap_is_the_worst_case_plus_5_percent(self):
-        """FWSPEC-1 option A (the lead 10-21): sport.toml [termination] bounds give the worst-case legal duration
+        """FWSPEC-1 option A: sport.toml [termination] bounds give the worst-case legal duration
         (preparation + lead + every unit's review window + the simulated time at the slowdown) and the safety cap
         ceil(1.05 x it); without bounds the cap stays the agent time limit, a gap, and the Task cannot freeze."""
         from framework.task import spec
         tm = {"prepare_s": 1800.0, "review_s": 300.0, "clock_s": None, "agent_timeout_s": 7200.0}
         b = {"max_units": 40, "max_unit_sim_s": 25, "max_sim_s": 1000}
         bound = spec.wall_bound(b, tm, 0.2, 10, True, 1, True)
-        self.assertEqual((bound, spec.safety_cap(bound)), (23800.2, 24991.0))      # the spec draft's table tennis
+        self.assertEqual((bound, spec.safety_cap(bound)), (23800.2, 24991.0))      # the spec draft's worked example
         self.assertIsNone(spec.wall_bound({"max_units": None, "max_sim_s": None}, tm, 0.2, 10, True, 1, True))
         turn = {"prepare_s": 600.0, "review_s": None, "clock_s": 3600.0}
         self.assertEqual(spec.wall_bound({"max_platform_s": 900}, turn, 0.2, None, False, 2, True), 8700.2)
@@ -602,9 +703,13 @@ class Release(unittest.TestCase):
         self.assertIsNone(release.bounds_problem(ts))
         self.assertIn("ceil(1.05", release.bounds_problem({**ts, "timing": {"wall_cap_s": 24000}}))
         self.assertIn("cannot freeze", release.bounds_problem({"termination": {"wall_bound_s": None}}))
-        d, t = tt()                                  # no sport declares bounds yet: the agent limit, a gap
-        with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+        _, _, _, ts, _ = built()                      # the test bed declares its bounds: the cap is derived
+        self.assertIsNotNone(ts["termination"]["wall_bound_s"])
+        self.assertEqual(ts["timing"]["wall_cap_s"], spec.safety_cap(ts["termination"]["wall_bound_s"]))
+        self.assertIsNone(release.bounds_problem(ts))
+        d, t = bed()                                  # a sport without bounds: the agent limit, a gap
+        with tempfile.TemporaryDirectory() as tmp, bare_sport():
+            out = g.write_task(BED, BED_LOW, t, Path(tmp))
             ts = json.loads((out / "taskspec.json").read_text())
             self.assertIsNone(ts["termination"]["wall_bound_s"])
             self.assertEqual(ts["timing"]["heartbeat"], {"max_stall_s": 30})
@@ -612,9 +717,9 @@ class Release(unittest.TestCase):
                 release.freeze(out, registry=Path(tmp) / "registry")
 
     def test_instruction_changes_the_release(self):
-        d, t = tt()
+        d, t = bed()
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            out = g.write_task(BED, BED_LOW, t, Path(tmp))
             r1 = release.task_release(out)["release"]
             (out / "instruction.md").write_text((out / "instruction.md").read_text() + " ")
             self.assertNotEqual(r1, release.task_release(out)["release"])
@@ -624,12 +729,12 @@ class RuntimeTaskSpec(unittest.TestCase):
     def test_the_sim_can_read_the_v1_taskspec(self):
         """generate.RUNTIME_TASKSPEC = eo-taskspec/1 (once the core reads it): the simulator's taskspec.json is the
         Task's TaskSpec v1, byte for byte, and the package still matches its lock."""
-        d, t = tt()
+        d, t = bed()
         old = g.RUNTIME_TASKSPEC
         g.RUNTIME_TASKSPEC = "eo-taskspec/1"
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                out = g.write_task(TT, TT_LOW, t, Path(tmp))
+                out = g.write_task(BED, BED_LOW, t, Path(tmp))
                 self.assertEqual((out / "environment" / "sim" / "taskspec.json").read_bytes(),
                                  (out / "taskspec.json").read_bytes())
                 self.assertTrue(verify.verify_package(out)["ok"])
@@ -639,9 +744,9 @@ class RuntimeTaskSpec(unittest.TestCase):
 
 class Verify(unittest.TestCase):
     def test_package_matches_and_tampering_shows(self):
-        d, t = tt()
+        d, t = bed()
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            out = g.write_task(BED, BED_LOW, t, Path(tmp))
             rep = verify.verify_package(out)
             self.assertTrue(rep["ok"], rep["problems"])
             tool = out / "environment" / "sim" / "core" / "diagnose.py"     # a tool: no new release (3.8)
@@ -663,9 +768,9 @@ class Verify(unittest.TestCase):
 
 class Secrets(unittest.TestCase):
     def test_clean_and_leak(self):
-        d, t = tt()
+        d, t = bed()
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            out = g.write_task(BED, BED_LOW, t, Path(tmp))
             self.assertEqual(secretset.scan(out), [])
             # the sidecar mounts the practice tree, never the simulator directory
             mounts = [m.relative_to(out.resolve()).as_posix() for m in secretset.sidecar_mounts(out)]
@@ -673,7 +778,7 @@ class Secrets(unittest.TestCase):
             # weights only)
             self.assertEqual(mounts, ["environment/practice_world", "environment/practice_player"])
             leak = out / "environment" / "seat" / "seat_files" / "leak.py"
-            shutil.copy2(sportlib.SPORTS / TT / "builtin_players.py", leak)
+            shutil.copy2(sportlib.SPORTS / BED / "builtin_players.py", leak)
             df = out / "environment" / "seat" / "Dockerfile"
             df.write_text(df.read_text() + "COPY seat_files/leak.py /opt/leak.py\n")
             hits = secretset.scan(out)
@@ -681,9 +786,9 @@ class Secrets(unittest.TestCase):
             self.assertIn("builtin_players.py", hits[0])
 
     def test_seat_runs_unprivileged(self):
-        d, t = tt()
+        d, t = bed()
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            out = g.write_task(BED, BED_LOW, t, Path(tmp))
             df = (out / "environment" / "seat" / "Dockerfile").read_text()
             self.assertIn(f"USER {defaults.get('seat.user')}\n", df)
             self.assertLess(df.index("USER "), df.index("import ro_practice"))   # the smoke test as the seat's user
@@ -709,14 +814,14 @@ class PracticePublicOnly(unittest.TestCase):
 
     def test_marked_task_and_what_exposes(self):
         from framework.task import practice
-        d, t = tt()
+        d, t = bed()
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            out = g.write_task(BED, BED_LOW, t, Path(tmp))
             ts = json.loads((out / "taskspec.json").read_text())
             self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_and_practice_player")
             self.assertNotIn("L1", ts["practice"]["sidecar"]["opponents"])
             self.assertIn("practice_player", ts["practice"]["sidecar"]["opponents"])
-            # table tennis practises against its practice player, not the official L1: the Task passes, unmarked
+            # the test bed practises against its practice player, not the official L1: the Task passes, unmarked
             self.assertEqual(practice.violations(out), [])
             self.assertFalse(practice.marked(out))
             # a practice player sidecar that does not say so
@@ -749,7 +854,7 @@ class PracticePublicOnly(unittest.TestCase):
             self.assertEqual(practice.violations(out), [])
             # by digest: an official opponent's file (committed in the lock as private.opponent) in the sidecar's mount
             mount = secretset.sidecar_mounts(out)[0]
-            shutil.copy2(sportlib.SPORTS / TT / "sim" / "opp_serves.json", mount / "renamed.json")
+            shutil.copy2(sportlib.SPORTS / BED / "opp_serves.json", mount / "renamed.json")
             hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
             self.assertIn(f"practice sidecar {mount.name}/renamed.json", [v["where"] for v in hits])
             self.assertTrue(all("opp_serves.json" in v["what"] for v in hits), hits)
@@ -758,27 +863,31 @@ class PracticePublicOnly(unittest.TestCase):
         """The practice player must be declared non-official, hold no official / reference file and import no official
         module, and never be in the seat image or the practice tree."""
         from framework.task import practice
-        d = sportlib.decl(TT)
-        self.assertEqual(practice.practice_player_problems(TT, d), [])
+        d = sportlib.decl(BED)
+        self.assertEqual(practice.practice_player_problems(BED, d), [])
         bad = copy.deepcopy(d)
         bad["devworld"]["practice_player"]["official"] = True
-        self.assertTrue(any("official = false" in x for x in practice.practice_player_problems(TT, bad)))
+        self.assertTrue(any("official = false" in x for x in practice.practice_player_problems(BED, bad)))
         bad = copy.deepcopy(d)
         bad["devworld"]["practice_player"]["name"] = "L1"                    # name and directory are the framework's
-        self.assertTrue(any("in every sport" in x for x in practice.practice_player_problems(TT, bad)))
+        self.assertTrue(any("in every sport" in x for x in practice.practice_player_problems(BED, bad)))
         bad = copy.deepcopy(d)
         bad["devworld"]["npc"] = bad["devworld"].pop("practice_player")         # the old key (renamed 10-30)
-        self.assertTrue(any("renamed" in x for x in practice.practice_player_problems(TT, bad)))
-        probs = practice.practice_player_problems(TT, d, root="lowlevel/reference")   # the reference skill: a secret
-        self.assertTrue(any("reference_skill" in x for x in probs), probs)
-        probs = practice.practice_player_problems(TT, d, root="sim")           # imports the official opponent's module
+        self.assertTrue(any("renamed" in x for x in practice.practice_player_problems(BED, bad)))
+        probs = practice.practice_player_problems(BED, d, root=".")             # the reference player: a secret
+        self.assertTrue(any("builtin_players.py (reference_player)" in x for x in probs), probs)
+        probs = practice.practice_player_problems(BED, d, root="screen")        # imports the official opponent's module
         self.assertTrue(any("imports opponent" in x for x in probs), probs)
+        dd = sportlib.decl("drone")                                              # a sport with a reference skill
+        self.assertEqual(practice.practice_player_problems("drone", dd), [])
+        probs = practice.practice_player_problems("drone", dd, root="lowlevel/reference")
+        self.assertTrue(any("reference_skill" in x for x in probs), probs)
         # its files never in the seat image or the practice tree
-        t = dict(dict(g.tasks_of(TT))[TT_HIGH])
+        t = dict(dict(g.tasks_of(BED))[BED_HIGH])
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            out = g.write_task(BED, BED_HIGH, t, Path(tmp))
             self.assertEqual(practice.violations(out), [])
-            shutil.copy2(sportlib.SPORTS / TT / "practice_player" / "partner.py",
+            shutil.copy2(sportlib.SPORTS / BED / "practice_player" / "partner.py",
                          out / "environment" / "practice_sandbox" / "sport" / "p.py")
             hits = [v for v in practice.violations(out) if v["kind"] == "practice_player"]
             self.assertTrue(hits and "practice player" in hits[0]["what"], hits)
@@ -789,23 +898,23 @@ class PracticePublicOnly(unittest.TestCase):
         without the key it runs the official image."""
         from framework.task import images, practice
         from framework.task import lock as task_lock
-        d = sportlib.decl(TT)
+        d = sportlib.decl(BED)
         self.assertNotIn("image", d["devworld"]["practice_player"])
         self.assertEqual(g.practice_player_image(d), g.official_image(d))
         tag = next(iter(images.load()["images"]))                       # any pinned tag stands in for it
         own = copy.deepcopy(d)
         own["devworld"]["practice_player"]["image"] = tag
-        self.assertEqual(practice.practice_player_problems(TT, own), [])
+        self.assertEqual(practice.practice_player_problems(BED, own), [])
         self.assertEqual(g.practice_player_image(own), images.load()["images"][tag]["digest"])
         bad = copy.deepcopy(d)
         bad["devworld"]["practice_player"]["image"] = "example.invalid/not-pinned:0"
-        self.assertTrue(any("image" in x and "no pin" in x for x in practice.practice_player_problems(TT, bad)))
+        self.assertTrue(any("image" in x and "no pin" in x for x in practice.practice_player_problems(BED, bad)))
         bad = copy.deepcopy(own)
         bad["devworld"]["practice_player"]["variants"] = {"v": {"player": "partner:Partner", "image": tag}}
-        self.assertTrue(any("variants.v] image" in x for x in practice.practice_player_problems(TT, bad)))
-        t = dict(dict(g.tasks_of(TT))[TT_HIGH])
+        self.assertTrue(any("variants.v] image" in x for x in practice.practice_player_problems(BED, bad)))
+        t = dict(dict(g.tasks_of(BED))[BED_HIGH])
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            out = g.write_task(BED, BED_HIGH, t, Path(tmp))
             arts = json.loads((out / "manifest.lock.json").read_text())["artifacts"]
             self.assertEqual(arts["practice_player"]["in"], "official_runtime")
             self.assertNotIn("practice_player_runtime", arts)
@@ -839,38 +948,47 @@ class PracticePublicOnly(unittest.TestCase):
 
 
 class WeightsIsolation(unittest.TestCase):
-    """Weights isolation (Chi 10-30): an Engineer seat holds only the learned weights its toolkit declares by sha256;
+    """Weights isolation: an Engineer seat holds only the learned weights its toolkit declares by sha256;
     the practice world (the sidecar) keeps them all; framework/task/practice.py refuses a leak (kind "weights")."""
 
     def test_sandbox_filter(self):
         import gen_package
-        d = sportlib.decl(TT)
+        d = copy.deepcopy(sportlib.decl(BED))
         self.assertTrue(gen_package.is_weight("rl/skills/a.bin", ["rl/skills"]))      # a declared learned path
         self.assertTrue(gen_package.is_weight("bodies/g1/policy/walk.onnx"))            # a weight type
         self.assertFalse(gen_package.is_weight("sim/instance.npz", [], ["sim/instance.npz"]))   # declared data
         self.assertFalse(gen_package.is_weight("sim/match.py"))
+        d["package"]["not_weights"] = ["state.npz"]                   # a data file of the sport (numbers, no weights)
+        d["package"]["shared_physics"] = list(d["package"]["shared_physics"]) + ["state.npz"]
         with tempfile.TemporaryDirectory() as tmp:
             sim = Path(tmp) / "sim"
-            sportlib.assemble_sim(TT, sim)
+            sportlib.assemble_sim(BED, sim)
+            (sim / "sport" / "state.npz").write_bytes(b"d" * 200)
             (sim / "bodies" / "x").mkdir(parents=True, exist_ok=True)
             (sim / "bodies" / "x" / "policy.pt").write_bytes(b"w" * 200)
-            keep = {canon_sha(sim / "bodies" / "x" / "policy.pt")}
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "none", keep_weights=set())
+            weights = m["withheld_weights"]                           # every learned weight: the planted one and
+            self.assertIn("bodies/x/policy.pt", weights)              # the body's walking policies
+            self.assertIn("bodies/unitree_g1/policy/falcon_g1_29dof.npz", weights)
+            self.assertNotIn("sport/state.npz", weights)
+            self.assertIn("sport/state.npz", m["files"])                         # data, not a weight
+            self.assertFalse((Path(tmp) / "none" / "bodies" / "x" / "policy.pt").exists())
+            keep = {canon_sha(sim / r) for r in weights}
             m = gen_package.build_sandbox(sim, d, Path(tmp) / "kept", keep_weights=keep)
             self.assertEqual(m["withheld_weights"], [])
             self.assertIn("bodies/x/policy.pt", m["files"])
-            self.assertIn("sport/sim/instance.npz", m["files"])                   # data, not a weight
-            m = gen_package.build_sandbox(sim, d, Path(tmp) / "none", keep_weights=set())
+            m = gen_package.build_sandbox(sim, d, Path(tmp) / "some",
+                                          keep_weights=keep - {canon_sha(sim / "bodies" / "x" / "policy.pt")})
             self.assertEqual(m["withheld_weights"], ["bodies/x/policy.pt"])
-            self.assertFalse((Path(tmp) / "none" / "bodies" / "x" / "policy.pt").exists())
             m = gen_package.build_sandbox(sim, d, Path(tmp) / "all")              # no filter (an Athlete seat)
             self.assertNotIn("withheld_weights", m)
             self.assertIn("bodies/x/policy.pt", m["files"])
 
     def test_leak_refused_declared_passes(self):
         from framework.task import practice
-        d, t = tt()
+        d, t = bed()
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            out = g.write_task(BED, BED_LOW, t, Path(tmp))
             self.assertEqual([v for v in practice.violations(out) if v["kind"] == "weights"], [])
             self.assertTrue((out / "environment" / "practice_world").is_dir())   # the sidecar's full tree
             self.assertNotIn("practice_world", (out / "environment" / "seat" / "Dockerfile").read_text())
@@ -888,64 +1006,80 @@ class WeightsIsolation(unittest.TestCase):
             self.assertEqual([v for v in practice.violations(out) if v["kind"] == "weights"], [])
 
     def test_skill_code_withheld_and_refused(self):
-        """[package] skill_code (Chi 10-30): an Engineer seat holds none of the platform's skill code its toolkit does
+        """[package] skill_code: an Engineer seat holds none of the platform's skill code its toolkit does
         not declare; a planted copy is refused (kind "skills"); the practice world keeps it."""
         import gen_package
         from framework.task import practice
-        d = copy.deepcopy(sportlib.decl(TT))
-        d["package"]["skill_code"] = ["sim/serve.py"]          # (a stand-in: any public file of the sport)
-        code = gen_package.skill_hashes(sportlib.SPORTS / TT, d)
+        d = copy.deepcopy(sportlib.decl(BED))
+        d["package"]["skill_code"] = ["strokes.py"]            # (a stand-in: any public file of the sport)
+        code = gen_package.skill_hashes(sportlib.SPORTS / BED, d)
         self.assertEqual(len(code), 1)
-        self.assertEqual(gen_package.load_manifest(sportlib.SPORTS / TT, d)["groups"]["sim/serve.py"], "shared_physics")
+        self.assertEqual(gen_package.load_manifest(sportlib.SPORTS / BED, d)["groups"]["strokes.py"], "shared_physics")
         bad = copy.deepcopy(d)
         bad["package"]["skill_code"] = ["no_such_skill.py"]
         with self.assertRaises(gen_package.ManifestError):
-            gen_package.load_manifest(sportlib.SPORTS / TT, bad)
+            gen_package.load_manifest(sportlib.SPORTS / BED, bad)
         with tempfile.TemporaryDirectory() as tmp:
             sim = Path(tmp) / "sim"
-            sportlib.assemble_sim(TT, sim)
+            sportlib.assemble_sim(BED, sim)
             m = gen_package.build_sandbox(sim, d, Path(tmp) / "seat", keep_weights=set(), skill_sha=code)
-            self.assertEqual(m["withheld_skills"], ["sport/sim/serve.py"])
-            self.assertFalse((Path(tmp) / "seat" / "sport" / "sim" / "serve.py").exists())
+            self.assertEqual(m["withheld_skills"], ["sport/strokes.py"])
+            self.assertFalse((Path(tmp) / "seat" / "sport" / "strokes.py").exists())
             m = gen_package.build_sandbox(sim, d, Path(tmp) / "kept", keep_weights=set(code), skill_sha=code)
             self.assertEqual(m["withheld_skills"], [])              # declared by the toolkit: it stays
             m = gen_package.build_sandbox(sim, d, Path(tmp) / "world")   # the practice world: everything
-            self.assertIn("sport/sim/serve.py", m["files"])
+            self.assertIn("sport/strokes.py", m["files"])
             # the check: the task (generated without the declaration) holds the file in its seat sandbox
-            _, t = tt()
-            out = g.write_task(TT, TT_LOW, t, Path(tmp) / "tasks")
+            _, t = bed()
+            out = g.write_task(BED, BED_LOW, t, Path(tmp) / "tasks")
             hits = [v for v in practice.violations(out, d) if v["kind"] == "skills"]
-            self.assertEqual([v["where"] for v in hits], ["seat image practice_sandbox/sport/sim/serve.py"], hits)
+            self.assertEqual([v["where"] for v in hits], ["seat image practice_sandbox/sport/strokes.py"], hits)
             self.assertEqual([v for v in practice.violations(out) if v["kind"] == "skills"], [])   # undeclared: fine
 
     def test_athlete_seat_unfiltered(self):
         from framework.task import practice
-        t = dict(dict(g.tasks_of(TT))[TT_HIGH])
-        self.assertIsNone(g.seat_weights(sportlib.decl(TT), t))
+        t = dict(dict(g.tasks_of(BED))[BED_HIGH])
+        self.assertIsNone(g.seat_weights(sportlib.decl(BED), t))
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            out = g.write_task(BED, BED_HIGH, t, Path(tmp))
             self.assertFalse((out / "environment" / "practice_world").exists())
             self.assertEqual([v for v in practice.violations(out) if v["kind"] == "weights"], [])
 
 
 class PolicyIsolation(unittest.TestCase):
-    """[seat.low] policies (Chi 10-31): in an Engineer Task's seat image a listed preset policy's files are allowed and
+    """[seat.low] policies: in an Engineer Task's seat image a listed preset policy's files are allowed and
     an unlisted one's are refused (kind "policies"), whatever the toolkit declares; a Task without tools.policies keeps
-    the earlier checks only."""
-    SPORT = "discus"
+    the earlier checks only. The test bed's Engineer seat is given no policy ([seat.low] policies = []); the test plants
+    the catalog's G1 walkers and kick (bodies/policies.toml) in its seat image, declared by its toolkit, and lists them."""
+    PLANTED = ("falcon", "agile", "unitree_walk", "g1_kick")
 
     def test_listed_allowed_unlisted_refused(self):
+        from bodies import policies as catalog
         from framework.task import practice
-        d = sportlib.decl(self.SPORT)
-        tid, t = next((i, dict(x)) for i, x in g.tasks_of(self.SPORT) if x.get("track") == "engineer")
+        cat = catalog.load()
+        d, t = bed()
         kinds = ("weights", "skills", "policies")
         with tempfile.TemporaryDirectory() as tmp:
-            out = g.write_task(self.SPORT, tid, t, Path(tmp))
+            out = g.write_task(BED, BED_LOW, t, Path(tmp))
             ts = json.loads((out / "taskspec.json").read_text())
-            self.assertEqual(ts["tools"]["policies"], d["seat"]["low"]["policies"])
+            self.assertEqual(ts["tools"]["policies"], [])
+            self.assertEqual([v for v in practice.violations(out) if v["kind"] in kinds], [])
+            seat = out / "environment" / "seat"
+            kit = seat / "seat_files" / "opt" / "robot" / "toolkit.toml"
+            decl = ""
+            for pid in self.PLANTED:                         # the policies' files in the seat, the toolkit declares them
+                for f in cat.files(pid):
+                    dst = seat / "practice_sandbox" / "lib" / f["path"]
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(REPO / f["path"], dst)
+                    decl += (f'\n[[tools]]\nname = "{pid}-{dst.name}"\nkind = "data"\nfile = "/opt/practice/lib/'
+                             f'{f["path"]}"\nsource = "x"\nsha256 = "{canon_sha(dst)}"\n')
+            kit.write_text(kit.read_text() + decl)
+            ts["tools"]["policies"] = list(self.PLANTED)
+            (out / "taskspec.json").write_text(json.dumps(ts))
             self.assertEqual([v for v in practice.violations(out) if v["kind"] in kinds], [])
             # the same seat with g1_kick taken off the list: its kick.py is refused although the toolkit declares it
-            ts["tools"]["policies"] = [x for x in ts["tools"]["policies"] if x != "g1_kick"]
+            ts["tools"]["policies"] = [x for x in self.PLANTED if x != "g1_kick"]
             (out / "taskspec.json").write_text(json.dumps(ts))
             hits = [v for v in practice.violations(out) if v["kind"] == "policies"]
             self.assertTrue(hits and all("g1_kick" in v["what"] for v in hits), hits)
@@ -956,8 +1090,8 @@ class PolicyIsolation(unittest.TestCase):
             ts["tools"]["policies"] = []
             (out / "taskspec.json").write_text(json.dumps(ts))
             hits = [v for v in practice.violations(out) if v["kind"] == "policies"]
-            named = {p for v in hits for p in ("falcon", "agile", "unitree_walk", "g1_kick") if p in v["what"]}
-            self.assertEqual(named, {"falcon", "agile", "unitree_walk", "g1_kick"})
+            named = {p for v in hits for p in self.PLANTED if p in v["what"]}
+            self.assertEqual(named, set(self.PLANTED))
             self.assertFalse([v for v in hits if "LICENSE" in v["where"]], hits)
             # no tools.policies (a Task generated before 10-31): the earlier checks only (the toolkit declares them)
             del ts["tools"]["policies"]

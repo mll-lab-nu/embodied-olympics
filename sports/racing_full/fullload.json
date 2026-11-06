@@ -1,0 +1,685 @@
+{
+ "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
+ "rows": [
+  {
+   "backend_id": "compose-fl-racing",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 3730,
+    "late_acts": 0,
+    "late_step_max_s": 0.006108734999770604,
+    "late_step_p99_s": 0.0027341668698932157,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0034,
+    "world_lag_p99_s": 0.0001
+   },
+   "judged_at": "2026-11-04T14:44:49Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 15.96,
+     "cpu_s": 9263.9,
+     "gpu": null,
+     "mem_rss_mb": 14504.1,
+     "mem_rss_peak_mb": 14504.1,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14438.6,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14511.0,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 580.3
+    }
+   },
+   "machine_class": "gcp c4d-highcpu-48 whole machine (3 L3 domains, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:d71ab9c0861c9dc075828491bba3c76d5ca220aeb8cea5f86b85336e871dd623",
+   "report": "ADHOC-20261104T143341-d90500/run-1 on gcp c4d-highcpu-48 whole machine (3 L3 domains, 48 vCPU, AMD EPYC 9B45)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T143341-d90500/run-1",
+   "seats": 1,
+   "slowdown": 1.0,
+   "sport": "racing_full",
+   "task_key": "racing-full-passing-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "compose-rf8",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 24788,
+    "late_acts": 0,
+    "late_step_max_s": 0.11447223499999382,
+    "late_step_p99_s": 0.007207258159983213,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.001627,
+    "world_lag_max_s": 0.1045,
+    "world_lag_p99_s": 0.0006
+   },
+   "judged_at": "2026-11-05T11:36:36Z",
+   "load": {
+    "A": {
+     "burners": 8,
+     "busy_cores": 7.85,
+     "cpu_s": 7542.8,
+     "gpu": null,
+     "mem_rss_mb": 14420.2,
+     "mem_rss_peak_mb": 14420.2,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.5,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14471.5,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 960.5
+    },
+    "B": {
+     "burners": 8,
+     "busy_cores": 7.83,
+     "cpu_s": 7522.8,
+     "gpu": null,
+     "mem_rss_mb": 14420.2,
+     "mem_rss_peak_mb": 14420.2,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.9,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14472.0,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 960.5
+    },
+    "C": {
+     "burners": 8,
+     "busy_cores": 7.82,
+     "cpu_s": 7506.7,
+     "gpu": null,
+     "mem_rss_mb": 14420.1,
+     "mem_rss_peak_mb": 14420.1,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.7,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14471.4,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 960.5
+    },
+    "D": {
+     "burners": 8,
+     "busy_cores": 7.93,
+     "cpu_s": 7621.3,
+     "gpu": null,
+     "mem_rss_mb": 14420.1,
+     "mem_rss_peak_mb": 14420.1,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.8,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14471.5,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 960.5
+    },
+    "E": {
+     "burners": 8,
+     "busy_cores": 7.9,
+     "cpu_s": 7591.6,
+     "gpu": null,
+     "mem_rss_mb": 14420.4,
+     "mem_rss_peak_mb": 14420.4,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.4,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14472.2,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 960.5
+    },
+    "F": {
+     "burners": 8,
+     "busy_cores": 7.92,
+     "cpu_s": 7608.5,
+     "gpu": null,
+     "mem_rss_mb": 14420.4,
+     "mem_rss_peak_mb": 14420.4,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.7,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14471.5,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 960.5
+    }
+   },
+   "machine_class": "c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU)",
+   "release": "sha256:b174ef84b939d7dc0e370e3b3c1e66d446b81f3a89f9045993de70a1a134dac0",
+   "report": "ADHOC-20261105T110713-4f8ec3/run-1 on c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU)",
+   "result": "pass",
+   "run_id": "ADHOC-20261105T110713-4f8ec3/run-1",
+   "seats": 6,
+   "slowdown": 1.0,
+   "sport": "racing_full",
+   "task_key": "racing-full-race-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "compose-rf8",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 37420,
+    "late_acts": 0,
+    "late_step_max_s": 0.12530956899990997,
+    "late_step_p99_s": 0.007997773959955332,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.002968,
+    "world_lag_max_s": 0.1153,
+    "world_lag_p99_s": 0.0012
+   },
+   "judged_at": "2026-11-05T11:59:52Z",
+   "load": {
+    "A": {
+     "burners": 8,
+     "busy_cores": 7.86,
+     "cpu_s": 10859.4,
+     "gpu": null,
+     "mem_rss_mb": 14420.4,
+     "mem_rss_peak_mb": 14420.4,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.6,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14479.5,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 1380.7
+    },
+    "B": {
+     "burners": 8,
+     "busy_cores": 7.86,
+     "cpu_s": 10859.5,
+     "gpu": null,
+     "mem_rss_mb": 14420.2,
+     "mem_rss_peak_mb": 14420.2,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.5,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14479.3,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 1380.8
+    },
+    "C": {
+     "burners": 8,
+     "busy_cores": 7.85,
+     "cpu_s": 10833.5,
+     "gpu": null,
+     "mem_rss_mb": 14420.4,
+     "mem_rss_peak_mb": 14420.4,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.2,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14479.3,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 1380.8
+    },
+    "D": {
+     "burners": 8,
+     "busy_cores": 7.84,
+     "cpu_s": 10829.7,
+     "gpu": null,
+     "mem_rss_mb": 14420.2,
+     "mem_rss_peak_mb": 14420.2,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.3,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14479.8,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 1380.7
+    },
+    "E": {
+     "burners": 8,
+     "busy_cores": 7.84,
+     "cpu_s": 10826.4,
+     "gpu": null,
+     "mem_rss_mb": 14420.4,
+     "mem_rss_peak_mb": 14420.4,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.4,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14479.5,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 1380.7
+    },
+    "F": {
+     "burners": 8,
+     "busy_cores": 7.84,
+     "cpu_s": 10828.9,
+     "gpu": null,
+     "mem_rss_mb": 14420.3,
+     "mem_rss_peak_mb": 14420.3,
+     "plan": {
+      "cpus": 8,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14402.6,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14480.1,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 1380.7
+    }
+   },
+   "machine_class": "c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU)",
+   "release": "sha256:baf149ce832830d9088ab2546528b95a5ba64b95299b27885d2819c37c69eef2",
+   "report": "ADHOC-20261105T113604-f272ff/run-1 on c4d-highcpu-96 whole machine (6 L3 domains, 96 vCPU)",
+   "result": "pass",
+   "run_id": "ADHOC-20261105T113604-f272ff/run-1",
+   "seats": 6,
+   "slowdown": 1.0,
+   "sport": "racing_full",
+   "task_key": "racing-full-race-engineer-persistent",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  },
+  {
+   "backend_id": "compose-fl-racing",
+   "gpus_per_seat": 0,
+   "integrity": {
+    "acts": 3842,
+    "late_acts": 0,
+    "late_step_max_s": 0.007311695999987933,
+    "late_step_p99_s": 0.0015681689399866627,
+    "plan_miss_fraction": 0.0,
+    "render_miss_fraction": 0.0,
+    "world_lag_max_s": 0.0023,
+    "world_lag_p99_s": 0.0001
+   },
+   "judged_at": "2026-11-04T14:40:03Z",
+   "load": {
+    "A": {
+     "burners": 16,
+     "busy_cores": 15.98,
+     "cpu_s": 8955.0,
+     "gpu": null,
+     "mem_rss_mb": 14504.4,
+     "mem_rss_peak_mb": 14504.4,
+     "plan": {
+      "cpus": 16,
+      "gpu": false,
+      "mem_fraction": 0.5,
+      "mem_mb": 14336,
+      "memory": {
+       "cgroup_dir": "/sys/fs/cgroup",
+       "cgroup_mb": 28672,
+       "declared_mb": 32768,
+       "mb": 28672,
+       "source": "declared+cgroup"
+      },
+      "memory_limit_mb": 28672
+     },
+     "seat_cgroup": {
+      "memory.current": 14438.8,
+      "memory.events": {
+       "high": 0,
+       "low": 0,
+       "max": 0,
+       "oom": 0,
+       "oom_group_kill": 0,
+       "oom_kill": 0
+      },
+      "memory.max": 28672.0,
+      "memory.peak": 14510.0,
+      "memory.swap.current": 0.0
+     },
+     "wall_s": 560.3
+    }
+   },
+   "machine_class": "gcp c4d-highcpu-48 whole machine (3 L3 domains, 48 vCPU, AMD EPYC 9B45)",
+   "release": "sha256:a59168ec30408946230c36d460449ba989e2517298a4662d2b9ea1fb3703ab2a",
+   "report": "ADHOC-20261104T142303-dc2abf/run-1 on gcp c4d-highcpu-48 whole machine (3 L3 domains, 48 vCPU, AMD EPYC 9B45)",
+   "result": "pass",
+   "run_id": "ADHOC-20261104T142303-dc2abf/run-1",
+   "seats": 1,
+   "slowdown": 1.0,
+   "sport": "racing_full",
+   "task_key": "racing-full-time-trial-engineer",
+   "tolerance": {
+    "late_step_p99_s": 0.05,
+    "model_access_lost": {
+     "match_fraction": 0.05,
+     "min_s": 120
+    },
+    "plan_miss_floor": 2,
+    "plan_miss_fraction": 0.01,
+    "render_miss_floor": 2,
+    "render_miss_fraction": 0.01,
+    "world_lag_max_s": 2.0,
+    "world_lag_p99_s": 0.5
+   },
+   "why": []
+  }
+ ],
+ "schema": "eo-fullload/1",
+ "sport": "racing_full"
+}

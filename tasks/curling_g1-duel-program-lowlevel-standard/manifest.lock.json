@@ -1,0 +1,140 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:84846a1e95abb4f2db3cf657c52835fd53a729d7921f2213c6d549ef4290c4f9",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.37"
+  },
+  "judge": {
+   "digest": "sha256:6a83183ddd4f2dc8d0bef8f17509b1b6b190c5743fee4ec46013f7016b820605",
+   "ref": "curling_g1-judge@curling_g1-13"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:2d4acdf39552258650e822d386e13270fb9f9844906939d38effc6f78a7fcd04",
+   "in": "seat_runtime",
+   "ref": "curling_g1-practice@curling_g1-13"
+  },
+  "practice_player": {
+   "digest": "sha256:abf96a2ba1a4452901eb7f7e664deb814e42528e1520a880d722e138bd0e2b50",
+   "in": "official_runtime",
+   "ref": "curling_g1-practice-player@curling_g1-13"
+  },
+  "practice_world": {
+   "digest": "sha256:007acfaf36b397fea145dbac559892d43db6123e6a1cbeb5abcaad79ba39a650",
+   "in": "official_runtime",
+   "ref": "curling_g1-practice-world@curling_g1-13"
+  },
+  "renderer": {
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
+   "in": "official_runtime",
+   "ref": "renderers@0.5.37"
+  },
+  "robot_assets": {
+   "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
+   "in": "official_runtime",
+   "ref": "unitree_g1"
+  },
+  "rules": {
+   "digest": "sha256:4a5d4d50fc034bda36943e134fbfdd2855d6e2c6cc85426edbf7bcd825c4b3a4",
+   "in": "seat_runtime",
+   "ref": "curling-g1-duel-engineer-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:565fc965919b80c1080c885e79e3820ae377236f7d301711508bb4056e7ca60f",
+   "ref": "build:environment/seat"
+  },
+  "toolkit": {
+   "digest": "sha256:7bc0c4a90c2634f8a878467d492b135fc7a267ccf4df2046afb612ba4a2a234d",
+   "in": "seat_runtime",
+   "ref": "curling_g1-toolkit@curling_g1-13"
+  },
+  "world_decl": {
+   "digest": "sha256:1c70bc2446f2c224827533da5ed3c8ee251844fb454622fc225abcde720df4cd",
+   "in": "official_runtime",
+   "ref": "curling_g1-world-decl@curling_g1-13"
+  },
+  "world_plugin": {
+   "digest": "sha256:9b61012874e177e79606c4b3f039f30ae819f2a98e4f4eb9d7dbf056dda0fcfb",
+   "in": "official_runtime",
+   "ref": "curling_g1-world@curling_g1-13"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:cd1d3c397f6fa1927dba4de7b1f5f20d6de93b19cc9ff209e3796208d69a4842",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:168d45315578123656d300301c314004c92ce3b839fc83bfa0a65799042978f9",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:62615d7e9d1e9aebaa6572137f03e966e855fcbbb8237f9667998b00b18fcf83",
+   "ref": "private://curling_g1/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.5.37",
+  "declared": [
+   {
+    "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
+    "path": "integrity.tolerance",
+    "source": "sport.toml [sport] protocol = turn; framework/task/defaults.toml [integrity] turn_based_timing"
+   },
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
+  "gaps": [
+   {
+    "path": "sensors.cameras[house].rate_hz",
+    "why": "turn-based: an image on request, no frame rate"
+   },
+   {
+    "path": "sensors.cameras[head].rate_hz",
+    "why": "turn-based: an image on request, no frame rate"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "curling_g1-duel-program-lowlevel-standard",
+  "plugin_facts": {
+   "source": "sha256:2d12e3e9d313d6334f113591754f009f0e907375639f28740339005ab910f9ca",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "curling_g1-13"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "curling-g1-duel-engineer",
+ "taskspec": {
+  "digest": "sha256:f4c8fa5cac8c51e6957a563f58a61aa4872eb89d8df85f9596c016260065fe19",
+  "path": "taskspec.json"
+ }
+}

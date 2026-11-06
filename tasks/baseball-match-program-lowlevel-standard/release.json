@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "baseball-match-engineer/97d968f057d1",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:e17c35042e9cab4e70d699305acc8aeb9dccfafc172c3341bac717cabb1f4a82",
+  "lock": "sha256:67b22abe513acb26c5cac97a1eae6228b55735a7f5112032b2e827202e178c4c",
+  "taskspec": "sha256:294569e644b839780cb701d5ae87d7a09fb6aa3bc66efbf50b833721317f7e40"
+ },
+ "release": "sha256:97d968f057d19b98e10340ab6181727cef6be862000a3d1f6562a8f72cb58a8c",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "baseball-match-engineer"
+}

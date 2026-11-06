@@ -1,6 +1,6 @@
 # competitions/
 
-A Competition (fw_pattern_1020.md §3.0 ③) fills the slots a Task declares with Entries, makes Fixtures, hands them to
+A Competition fills the slots a Task declares with Entries, makes Fixtures, hands them to
 the Runner and turns the Verdicts into one ranking that can be read on its own. A Season (`eo-season/1`) only groups
 Competitions; it has no total across sports. The code is `framework/competition/`; this directory holds the
 definitions and, by default, their state.
@@ -35,7 +35,7 @@ with the spec's checker. Without the `eo` launcher: `python3 -m framework.compet
 Every definition has a layered taxonomy (framework/competition/taxonomy.py, 11-04): context (open_arena |
 olympics_championship), continuity (fresh | persistent), format (solo | duel | team_duel with control coach |
 distributed | race), structure (repeated_attempts, round_robin, round_robin+knockout, time_trial+heats_final,
-mass_start, ladder) and ranking (mean_score, points_table, best_round, last_round, pairwise_bradley_terry, ...; with
+mass_start, ladder) and ranking (mean_score, points_table, mean_round, best_round, last_round, pairwise_bradley_terry, ...; with
 attempts {n, no_result}). A definition may declare it in a `taxonomy` block in place of schedule.strategy,
 aggregate.rule and continuity.mode; the versioned ids stay valid and mean the same. `eo comp taxonomy DEF` prints it
 (`--new-style`: the definition rewritten with the block); `eo comp status` and the standings carry it as `taxonomy`.
@@ -47,6 +47,6 @@ ever written here. A competition with `official: false` makes ad-hoc fixtures on
 
 A season groups competitions frozen at one set of versions (protocol, core, each sport's revision, each Entry's
 configuration); results are ranked only against results of the same versions. Before a season opens, work through the
-pre-season checklist [PREP_zh.md](PREP_zh.md) (seed plan, formats, time limits, version freeze). This directory
+pre-season checklist [PREP.md](PREP.md) (seed plan, formats, time limits, version freeze). This directory
 replaces the former `seasons/` (its TOML season format was a proposal that `eo-season/1` and `eo-competition/1`
 superseded).

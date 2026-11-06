@@ -138,22 +138,29 @@ def test_showcase_draws_the_same_scene():
     assert not np.array_equal(stamped, sho)
 
 
-def tt_scene():
-    p = os.path.join(ROOT, "tasks", "tabletennis-duel-wallclock-program-standard", "environment", "sim", "scene",
-                     "tt_duel.xml")
-    return Scene.from_file(p) if os.path.exists(p) else None
+def sport_scene():
+    """A real sport's camera scene: badminton (Unitree G1), two robots on the court (sports/badminton_g1/scene.py);
+    None if the sport is not in this checkout."""
+    d = os.path.join(ROOT, "sports", "badminton_g1")
+    if not os.path.isfile(os.path.join(d, "scene.py")):
+        return None
+    sys.path.insert(0, d)
+    try:
+        import scene as SC                                              # noqa: PLC0415
+        return Scene(xml=SC.scene_xml(robots=2))
+    finally:
+        sys.path.remove(d)
 
 
-def test_showcase_preset_look_of_a_sport_scene():
-    s = tt_scene()
+def test_showcase_look_of_a_sport_scene():
+    s = sport_scene()
     if s is None:
-        print("     (skipped: no table-tennis task in this checkout)")
+        print("     (skipped: no badminton_g1 sport in this checkout)")
         return
-    s.look = {"preset": "tabletennis"}
     S = load("mujoco-showcase")(s, size=(480, 360))
     assert S.scene_diffs == []
     q = load("mujoco")(Scene(xml=s.xml, assets=s.assets)).m.qpos0.tolist()
-    img = S.render({"qpos": q}, [CameraDef("broadcast", (0, -3.6, 1.2), (0, 0, .2), fovy_deg=45, width=480,
+    img = S.render({"qpos": q}, [CameraDef("broadcast", (0, -9.0, 3.0), (0, 0, 1.0), fovy_deg=45, width=480,
                                            height=360)])[0]
     assert img.shape == (360, 480, 3) and img.std() > 5
 
@@ -166,12 +173,12 @@ def test_budget_measurement():
     bad, _ = check_budget(load("mujoco"), s, st, CAMS[:2], budget_ms=0.0)
     assert ms > 0 and ok and not bad
     print(f"     mujoco: {ms:.1f} ms per observation (2 cameras, 320x240 + 400x300)")
-    t = tt_scene()
+    t = sport_scene()
     if t is not None:
         R = load("mujoco")
         q = R(t).m.qpos0.tolist()
         cams = [CameraDef(f"c{i}", (0, -3.6 + i, 1.2), (0, 0, .2), width=480, height=360) for i in range(2)]
-        print(f"     mujoco, table-tennis scene: {frame_ms(R, t, {'qpos': q}, cams):.1f} ms per observation "
+        print(f"     mujoco, badminton scene: {frame_ms(R, t, {'qpos': q}, cams):.1f} ms per observation "
               f"(2 cameras 480x360); mujoco-showcase: "
               f"{frame_ms(load('mujoco-showcase'), Scene(xml=t.xml, assets=t.assets), {'qpos': q}, cams):.1f} ms")
 
@@ -407,6 +414,50 @@ for sc in scenes.values():
         out.append(f'players: {players} meshes')
 print(f'{s}: {len(scenes)} match scene(s) dressed ({", ".join(out)}), same kinematics, identical poses')
 """
+
+
+LOD_SCENE = """<mujoco><visual><global offwidth="320" offheight="240"/></visual><worldbody>
+<light pos="0 0 10" dir="0 0 -1"/><geom name="floor" type="plane" size="50 50 1" rgba=".3 .3 .3 1"/>
+<geom type="box" pos="5 0 .5" size=".5 .5 .5" rgba="1 0 0 1"/>
+<geom type="box" pos="-5 0 .5" size=".5 .5 .5" rgba="0 1 0 1"/>
+<geom type="sphere" pos="0 6 .5" size=".5" rgba="0 0 1 1"/>
+<geom type="box" pos="4 1.2 .5" size=".3 .3 .3" rgba="1 1 0 1"/>
+<body name="car" pos="12 2.5 .5"><geom type="box" size=".5 .5 .5" rgba="1 0 1 1" group="2"/>
+<geom type="sphere" size=".6" rgba="0 1 1 1" group="4"/></body>
+</worldbody></mujoco>"""
+
+
+def _render_lod(opts, cam):
+    from renderers.mujoco import MujocoRenderer  # noqa: PLC0415
+    r = MujocoRenderer(Scene(xml=LOD_SCENE), **opts)
+    try:
+        return r.render({}, [cam])[0], r
+    finally:
+        r.close()
+
+
+def test_camera_lod_cull_is_pixel_identical_and_far_lod_switches():
+    """camera_lod `cull` (core 0.5.31, racing_full race 11-04): a geom wholly outside the camera's view is not drawn,
+    the same pixels as without it; `far_lod` {distance_m, group}: a body's far look (its geoms of that group, hidden by
+    default) only beyond the distance, its own geoms only within it."""
+    for look in ([1, 0, 0], [-1, 0, 0], [0, 1, 0], [0.7, 0.7, -0.1]):
+        cam = CameraDef(name="c", pos=[0, 0, 1], lookat=list(np.add([0, 0, 1], look)), up=[0, 0, 1], fovy_deg=60,
+                        width=160, height=120)
+        a, _ = _render_lod({}, cam)
+        b, r = _render_lod({"cull": True}, cam)
+        assert np.array_equal(a, b), look
+        assert int((r.m.geom_group == r.HIDDEN).sum()) == 0          # restored after the job
+    far = CameraDef(name="c", pos=[0, 0, 1], lookat=[1, 0, 1], up=[0, 0, 1], fovy_deg=60, width=160, height=120)
+    near = CameraDef(name="c", pos=[9, 0, 1], lookat=[10, 0, 1], up=[0, 0, 1], fovy_deg=60, width=160, height=120)
+    lod = {"far_lod": {"distance_m": 8.0, "group": 4}}
+    for cam, want in ((far, "far"), (near, "near")):
+        img, _ = _render_lod(lod, cam)
+        plain, _ = _render_lod({}, cam)
+        cyan = int(((img[..., 0] < 40) & (img[..., 1] > 150) & (img[..., 2] > 150)).sum())
+        if want == "far":                                            # 12 m away: the far look (cyan sphere)
+            assert cyan > 0 and not np.array_equal(img, plain)
+        else:                                                        # 3 m away: its own look, as without far_lod
+            assert cyan == 0 and np.array_equal(img, plain)
 
 
 def main():

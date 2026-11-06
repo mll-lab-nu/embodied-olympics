@@ -1,5 +1,5 @@
 """SkillLayer: the high level with its skill lowered by an implementation of the skill API instead of the platform's
-(the competition test: "our fixed reference strategy on the agent's implementation", docs/framework_zh.md §6.3.7).
+(the competition test: "our fixed reference strategy on the agent's implementation").
 
     layer = SkillLayer(sport.action_layer("high"), CONTRACTS, skill, decl, fallback=lambda seat, m: {...})
     core.local.play(with_layer(sport, "high", layer), cfg, players, plugin=PLUGIN)

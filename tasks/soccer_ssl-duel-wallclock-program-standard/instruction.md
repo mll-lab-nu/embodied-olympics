@@ -26,6 +26,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Preparation time you do not use is not given back: your robots play from the start with whatever you have deployed then.
+- If your model service cannot be reached during preparation, the time you lost is added to your own preparation deadline, up to 10 minutes in all (the safety cap moves with it); `game time` then shows it as `given_back`.
 
 ### Live match
 - The world runs continuously: your robots do what your programs (or you) command, and nothing waits for you.
@@ -35,7 +36,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Reviews
 - After every goal the world freezes for up to 300 s; at half time, up to 600 s.
 - Use the window to look back: why the goal went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the goal went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- Write the review yourself with `game ready --unit N "WHY" "PLAN"` (N: the goal you review, `review_unit` in `game status` during the window; WHY: why the goal went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score. A review whose window has closed is refused (it is never filed under a later goal).
 - The world resumes when both seats have sent it, or at the deadline.
 
 ### End

@@ -509,7 +509,7 @@ def swing(body: Body, world, i, cmd, walk=None) -> dict:
         best = min(best, last, key=lambda x: x[0])
     # (G1 badminton, phase 2) the correction iterated: the preview is exact (the same world, bit for bit), so the
     # target is moved by the error the last preview found at the contact, accumulated, until the racket state is
-    # within CONVERGED of the hit asked or CORRECT rounds are spent; each from the trunk of the last preview. (Pingyue's
+    # within CONVERGED of the hit asked or CORRECT rounds are spent; each from the trunk of the last preview. (The earlier
     # plan.py made one such correction from the best swing; with a 0.54 m racket the head's errors after it were up to
     # 9 cm and 15 % of the speed.)
     tgt_p, tgt_n, tgt_v = np.asarray(p, float), n.copy(), vel.copy()

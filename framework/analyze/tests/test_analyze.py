@@ -143,11 +143,12 @@ class Analyze(unittest.TestCase):
         cls = {c["class"]: c["n"] for c in x["losses"]["by_class"]}
         self.assertEqual(cls, {"no_contact": 1, "own_serve_fault": 1})
         texts = [f["text"] for f in a["findings"]]
-        self.assertTrue(texts[0].startswith("从 0:2 落后反超，5:2 胜"), texts)
-        self.assertIn("2 次是在落后时换的", texts[0])
+        self.assertTrue(texts[0].startswith("came back from 0:2 down to win 5:2"), texts)
+        self.assertIn("2 of them while trailing", texts[0])
         md = render.markdown(a)
-        for h in ("## 一句话发现", "## 1. 比分走势", "## 2. 程序版本时间线", "## 3. 准备期怎么用的", "## 4. 复盘",
-                  "## 5. 失分归因", "## 6. 平台和完整性"):
+        for h in ("## Findings", "## 1. Score course", "## 2. Program version timeline",
+                  "## 3. How the preparation was used", "## 4. Reviews", "## 5. Where the lost units went",
+                  "## 6. Platform and integrity"):
             self.assertIn(h, md)
 
     def test_reviews_in_session_woken_missed_and_the_exit_against_the_worlds_end(self):
@@ -186,7 +187,7 @@ class Analyze(unittest.TestCase):
         self.assertEqual(rv["wakes"]["count"], 1)
         self.assertEqual(rv["wakes"]["per_wake"][0]["tokens"]["in"], 400000)
         self.assertAlmostEqual(a["platform"]["harness_exits"]["A"]["vs_match_end_s"], exit_at - end, places=0)
-        self.assertIn("唤醒后 1", render.markdown(a))
+        self.assertIn("after a wake 1", render.markdown(a))
 
     def test_program_reviews_short_prep_own_faults(self):
         r = Run(self.tmp)
@@ -204,10 +205,12 @@ class Analyze(unittest.TestCase):
             r.point(w, how, [f, a], review=(how, plan), source="program")
         a_ = single.analyze(load.load(r.finish({"A": 1, "OPPONENT": 5}, winner="OPPONENT")))
         texts = [x["text"] for x in a_["findings"]]
-        self.assertIn("5 个失分里 3 个是自己发球失误（serve_fault:out ×3）", texts)
-        self.assertTrue(any(t.startswith("复盘 5/5 由程序代交") and "PLAN 只有 1 种写法" in t for t in texts), texts)
-        self.assertTrue(any(t.startswith("准备只用了 15 s（上限 1800 s）") and "带着上一场的快照开赛" in t
-                            and "比赛中没有换程序" in t for t in texts), texts)
+        self.assertIn("3 of 5 lost units were own serve fault (serve_fault:out ×3)", texts)
+        self.assertTrue(any(t.startswith("reviews 5/5 submitted by the program") and "only 1 distinct PLAN text(s)" in t
+                            for t in texts), texts)
+        self.assertTrue(any(t.startswith("prepared for only 15 s (limit 1800 s)")
+                            and "started with the previous match's snapshot" in t
+                            and "no program switch in the match" in t for t in texts), texts)
         self.assertEqual(a_["seats"]["A"]["reviews"]["template"], 3)    # 5 submissions, 3 share the same text
 
     def test_teams_and_entities(self):
@@ -231,7 +234,7 @@ class Analyze(unittest.TestCase):
         falls = next(i for i in x["incidents"] if i["ev"] == "fall")
         self.assertEqual((falls["self"], falls["other"]), (3, 1))
         self.assertAlmostEqual(a["sim_dt_s"], 0.02)
-        self.assertTrue(any("本方摔倒 3 次，对方 1 次" in f["text"] for f in a["findings"]))
+        self.assertTrue(any("own falls 3, opponent's 1" in f["text"] for f in a["findings"]))
 
     def test_turn_based_scores_from_final(self):
         r = Run(self.tmp, protocol="turn")
@@ -248,6 +251,24 @@ class Analyze(unittest.TestCase):
         self.assertEqual(a["score_source"], "final.json:ends")
         self.assertEqual([(u["for"], u["against"]) for u in sc["units"]], [(2, 0), (2, 1), (3, 1)])
         self.assertEqual(a["seats"]["A"]["reviews"]["due"], 1)       # the last command ended the match
+
+    def test_the_drone_time_trial_score_is_named(self):
+        """A time trial's score is shown under the sport's name for it ("course progress") with the finished flights
+        beside it (the sport's series_stats.score_label); a sport without the hook keeps "score"."""
+        r = Run(self.tmp)
+        r.rows[0]["sport"] = "drone"
+        r.start()
+        d = r.finish({"A": 1.335}, winner=None)
+        (d / "world" / "final.json").write_text(json.dumps({"sport_fields": {"event": {
+            "kind": "solo", "standings": {"A": {"flights": 3, "finished": 2, "course_progress": 1.335}}}}}))
+        a = single.analyze(load.load(d))
+        self.assertEqual(a["score_name"], {"label": "course progress", "beside": {"A": "finished flights 2 of 3"}})
+        self.assertIn(" · course progress A 1.335 (finished flights 2 of 3) · ", render.markdown(a))
+        r2 = Run(self.tmp, name="FX-2")
+        r2.start()
+        a2 = single.analyze(load.load(r2.finish({"A": 3, "opponent": 1}, winner="A")))
+        self.assertIsNone(a2["score_name"])
+        self.assertIn(" · score A 3 : opponent 1 · ", render.markdown(a2))
 
     def test_credential_files_are_never_read(self):
         d = comeback_run(self.tmp)
@@ -373,12 +394,12 @@ class Analyze(unittest.TestCase):
         v["faults"] = [{"class": "platform", "code": "integrity"}]
         (dirs[1] / "verdict.json").write_text(json.dumps(v))
         outs = [single.analyze(load.load(d)) for d in dirs]
-        self.assertEqual(outs[1]["findings"][0]["text"], "本场作废（platform:integrity），世界比分不计成绩")
+        self.assertEqual(outs[1]["findings"][0]["text"], "this Run is void (platform:integrity); the World's score does not count")
         c = compare.compare(outs)
         texts = [f["text"] for f in c["findings"]]
-        self.assertIn("2 场有效比赛 0 胜，得失分 0:10；另有 1 场作废", texts)
-        self.assertIn("自己发球失误失分 4→0（逐场）", texts)
-        self.assertIn("准备时间 1400→11 s", texts)
+        self.assertIn("0 won of 2 valid Runs, points 0:10; 1 more void", texts)
+        self.assertIn("lost units by own serve fault 4→0 (per Run)", texts)
+        self.assertIn("preparation time 1400→11 s", texts)
         self.assertEqual(c["trends"]["loss_classes"]["own_serve_fault"], [4, 1, 0])
         self.assertIn("| 3 |", compare.markdown(c))
 
@@ -393,7 +414,7 @@ class Analyze(unittest.TestCase):
             self.assertEqual(cli.main(["analyze", str(d.parent), "--out", str(out), "--json"]), 0)
             self.assertTrue((out / "analysis.md").is_file())
             self.assertEqual(cli.main(["analyze", "--compare", str(d), str(d), "--out", str(out)]), 0)
-        self.assertIn("系列赛后分析", buf.getvalue())
+        self.assertIn("Series analysis", buf.getvalue())
         self.assertTrue((out / "compare.md").is_file())
 
     def test_a_run_that_never_started(self):
@@ -405,7 +426,7 @@ class Analyze(unittest.TestCase):
                                                                                 "code": "world_exit"}]}))
         a = single.analyze(load.load(d))
         self.assertEqual(a["findings"][0]["kind"], "void")
-        self.assertIn("## 6. 平台和完整性", render.markdown(a))
+        self.assertIn("## 6. Platform and integrity", render.markdown(a))
 
     def test_core_dumps_left_out_of_the_collect_are_shown(self):
         r = Run(self.tmp, "FX-C")
@@ -421,7 +442,7 @@ class Analyze(unittest.TestCase):
         self.assertEqual(len(a["platform"]["crash_artifacts"]), 2)
         f = next(x for x in a["findings"] if x["kind"] == "core_dump")
         self.assertEqual(f["seat"], "A")
-        self.assertIn("2 个 core dump（共 3.2 GB", f["text"])
+        self.assertIn("2 core dump(s) (3.2 GB in all", f["text"])
         self.assertIn("seats/A/output/core.9", render.markdown(a))
         clean = single.analyze(load.load(comeback_run(self.tmp, "FX-D")))
         self.assertEqual(clean["platform"]["crash_artifacts"], [])
@@ -442,7 +463,7 @@ class Analyze(unittest.TestCase):
         self.assertEqual([d["phase"] for d in a["seats"]["A"]["programs"]["deploys"]], ["match", "review"])
 
     def test_delay_faults_are_serve_faults_with_a_sub_count(self):
-        """Chi 10-22: serve faults = technique faults + delay faults; both are reported."""
+        """Serve faults = technique faults + delay faults; both are reported."""
         dirs = []
         for i, hows in enumerate((["serve_fault:out: long", "serve_fault:undue_delay: you did not toss within 5 s",
                                    "serve_fault:dropped: the toss fell", "missed: no paddle contact"],
@@ -455,12 +476,13 @@ class Analyze(unittest.TestCase):
         outs = [single.analyze(load.load(d)) for d in dirs]
         top = outs[0]["seats"]["A"]["losses"]["by_class"][0]
         self.assertEqual((top["class"], top["n"], top["technique"], top["delay"]), ("own_serve_fault", 3, 2, 1))
-        self.assertTrue(outs[0]["findings"][0]["text"].startswith("4 个失分里 3 个是自己发球失误（技术失误 2，拖延 1；"))
-        self.assertIn("3（技术 2 + 拖延 1）", render.markdown(outs[0]))
+        self.assertTrue(outs[0]["findings"][0]["text"].startswith("3 of 4 lost units were own serve fault (technique 2, delay 1; "))
+        self.assertIn("3 (technique 2 + delay 1)", render.markdown(outs[0]))
         c = compare.compare(outs)
         self.assertEqual(c["trends"]["serve_delay"], [1, 1])
-        self.assertIn("自己发球失误失分 3→1（逐场），其中拖延 1→1、技术失误 2→0", [f["text"] for f in c["findings"]])
-        self.assertIn("（技术失误 2→0，拖延 1→1）", compare.markdown(c))
+        self.assertIn("lost units by own serve fault 3→1 (per Run), of them delay 1→1, technique 2→0",
+                      [f["text"] for f in c["findings"]])
+        self.assertIn("(technique 2→0, delay 1→1)", compare.markdown(c))
 
     def test_loss_classes(self):
         for how, want in (("serve_fault:dropped: the toss fell", "own_serve_fault"),

@@ -37,7 +37,8 @@ The tree holds the platform's core, renderers and robot files and the sport's pu
 sha256 and group, and the sport's private files that are not here ("withheld").
 
 Every call appends one line to $RO_PRACTICE_LOG (default /var/log/ro_practice/usage.jsonl): time, process, call,
-whether ground truth was asked for. It is a record for the platform's audit (package 1 pilot), never part of the match,
+whether ground truth was asked for (core 0.5.36: a world's scene and first, a step's acts and short result summary;
+the log is the seat's own file, kept with the seat's filesystem capture after the match). It is a record for the platform's audit (package 1 pilot), never part of the match,
 and changes nothing in what you may do.
 """
 from __future__ import annotations
@@ -64,6 +65,16 @@ def _log(op: str, **kw):
             f.write(json.dumps({"t": round(time.time(), 3), "pid": os.getpid(), "op": op, **kw}) + "\n")
     except OSError:
         pass
+
+
+def _cut(obj):
+    from core.practicelog import _cut as cut
+    return cut(obj)
+
+
+def _summary(out) -> dict:
+    from core.practicelog import summary
+    return summary(out)
 
 
 def _cfg():
@@ -107,7 +118,8 @@ class World:
         self.w = PracticeWorld(plugin, cfg, seat, opponent, int(seed), scene, first)
         _n[0] += 1
         self.id = f"local{os.getpid()}-{_n[0]}"
-        _log("new", world=self.id, seed=int(seed), opponent=opponent, build_s=round(time.monotonic() - t0, 3))
+        _log("new", world=self.id, seed=int(seed), opponent=opponent, build_s=round(time.monotonic() - t0, 3),
+             scene=_cut(scene), first=first)
 
     # the service's calls ----------------------------------------------------------------------------------
     def set(self, body: dict | None = None, **fields) -> dict:
@@ -116,8 +128,9 @@ class World:
         return self.w.set(body)
 
     def step(self, acts=None, n: int = 1, truth: bool = False) -> dict:
-        _log("step", world=self.id, n=n, truth=bool(truth))
-        return self.w.step({"acts": acts or [], "n": n, "truth": bool(truth)})
+        out = self.w.step({"acts": acts or [], "n": n, "truth": bool(truth)})
+        _log("step", world=self.id, n=n, truth=bool(truth), acts=len(acts or []), **_summary(out))
+        return out
 
     def observe(self, query: dict | None = None, truth: bool = False, seat: str | None = None) -> dict:
         _log("observe", world=self.id, truth=bool(truth))
@@ -137,6 +150,7 @@ class World:
 
     def reset(self) -> "World":
         """A fresh world with the same arguments (the same seed: the same world again)."""
+        _log("reset", world=self.id)
         self.close()
         self.__init__(**self.args)
         return self

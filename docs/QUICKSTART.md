@@ -14,8 +14,8 @@ project and the directories: [README.md](../README.md).
   `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0`: TIGERs Mannheim's Sumatra, unmodified, under their licence
   (educational, research and non-commercial use only; `/opt/ssl/NOTICE`, `/opt/ssl/sumatra/LICENSE`,
   `/opt/ssl/THIRD_PARTY.md` in the image; recipe `tools/images/olympiad-ssl-sumatra/`).
-- Model players (Claude Code, Codex, minish) need the pinned Harbor fork (`$HARBOR`; [CHIGUI0/harbor](https://github.com/CHIGUI0/harbor),
-  branch `rcb-multiseat`) on either backend. Their credentials are only ever passed as files (`--env-file` /
+- Model players (Claude Code, Codex, minish) need the pinned Harbor fork with multi-seat support (`$HARBOR`; branch
+  `rcb-multiseat`, commit `RO_HARBOR_PIN` in `tools/olympiad/v02_run.sh`) on either backend. Their credentials are only ever passed as files (`--env-file` /
   `--credential`), never read or printed by the tools. `.env.example` lists the variables.
 
 ## 1. Generate tasks
@@ -40,21 +40,21 @@ bash tools/ci/run_all.sh                      # every static check (locks, proto
 `runs/<fixture>/run-<n>/` (`run.json`, `evidence.json`, `verdict.json`). A void Run is rerun with the same seed.
 
 ```bash
-./eo run --task tabletennis-match-athlete --entry oracle                      # ComposeBackend (default)
-./eo run --task tabletennis-duel-engineer --entry A=oracle --entry B=oracle --seed 2 --first B
-./eo run --task tabletennis-match-athlete --entry opus \
+./eo run --task badminton-g1-match-athlete --entry oracle                     # ComposeBackend (default)
+./eo run --task badminton-g1-duel-engineer --entry A=oracle --entry B=oracle --seed 2 --first B
+./eo run --task badminton-g1-match-athlete --entry opus \
          --credential A:CLAUDE_CODE_OAUTH_TOKEN=<file>[:<variable in the file>]   # a model on Compose
-./eo run --task tabletennis-match-athlete --entry opus --backend harbor --env-file <file>   # HarborBackend
+./eo run --task badminton-g1-match-athlete --entry opus --backend harbor --env-file <file>   # HarborBackend
 ./eo run --task drone-duel-engineer --entry oracle --backend apptainer --scheduler slurm --site SITE.toml  # below
 ./eo show runs/<fixture>/run-1                # the record, the verdict, the evidence check
 ```
 
-- TASK is a `taskspec.json` `task_key` (`tabletennis-match-athlete`) or the task directory name.
+- TASK is a `taskspec.json` `task_key` (`badminton-g1-match-athlete`) or the task directory name.
 - Entries are `players/players.toml` ids (`oracle`, `opus`, `astra`, `luna`, ...). The built-in `nop` never opens a
   session, so a Run with it is judged void (`platform/no_session`).
 - Every Run reserves whole cores in the pool ledger (`python3 tools/pool_alloc.py show`) and releases them; float mode
   `portable` by default (`--float-mode`).
-- The older scripts still work and wrap the Runner (HarborBackend): `tools/olympiad/run_single.sh`, `run_duel.sh`,
+- The older scripts still work and wrap the Runner (HarborBackend): `tools/olympiad/run_solo.sh`, `run_duel.sh`,
   `run_race.sh`, `run_team.sh`.
 
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)
@@ -157,9 +157,8 @@ The verdict is a pure function of the sealed evidence and the Judge.
 
 ## 6. Where the design lives
 
-- In the repository: `core/sport.py` (the World plugin contract, docstring), [core/README.md](../core/README.md),
+- [ARCHITECTURE.md](ARCHITECTURE.md): the parts, a task's life, tracks, formats and competitions.
+- `core/sport.py` (the World plugin contract, docstring), [core/README.md](../core/README.md),
   [CONTRIBUTING.md](../CONTRIBUTING.md) ("Add a sport"), [competitions/README.md](../competitions/README.md),
   `framework/competition/fwspec/` (the `eo-*` schemas: taskspec, world-plugin, world-report, fixture, run, evidence,
-  verdict, ...), [docs/framework_zh.md](framework_zh.md).
-- On the reader (`http://host-1.example.org:8042/read/?doc=ID`): `fwpattern` (the framework pattern),
-  `fwspec` (spec v1 draft), `fwspecdec` (decisions), `fwcodemap` (code map), `mainport` (the port to main).
+  verdict, ...).

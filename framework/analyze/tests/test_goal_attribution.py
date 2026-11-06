@@ -201,8 +201,8 @@ class Integration(unittest.TestCase):
         self.assertEqual(x["losses"]["scorers"]["self"], {"blue5": 2, "yellow0 (own goal)": 1})
         self.assertEqual((a["goal_attribution"]["goals"], a["goal_attribution"]["matched"]), (3, 3))
         md = render.markdown(a)
-        self.assertIn("进球归属（按球路）", md)
-        self.assertIn("计入 blue5 的射门，被 yellow0 碰进", md)
+        self.assertIn("Goal attribution (by the ball's path)", md)
+        self.assertIn("credited to blue5's shot, deflected in by yellow0", md)
         # the series feed's timeline reads the analysis
         units = series_feed._analysis_units(d, "A")
         self.assertEqual([(v["by"], v["own_goal"]) for v in units],
@@ -232,7 +232,7 @@ class Integration(unittest.TestCase):
         a = single.analyze(load.load(d))
         self.assertEqual(a["seats"]["A"]["score"]["units"][0]["how"], "own_goal (yellow0)")
         self.assertIn("rejected", a["goal_attribution"])
-        self.assertIn("没有采用", render.markdown(a))
+        self.assertIn("not used", render.markdown(a))
         self.assertIsNone(series_feed.goal_attribution(d))
         # the same trace with a matching replay is used
         (d / G.FILE).write_text(json.dumps({"schema": G.SCHEMA, "sport": "soccer_ssl", "phys": SSL, "goals": goals,

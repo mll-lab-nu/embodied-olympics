@@ -56,6 +56,17 @@ def reply_for(path: str, body: dict | None) -> tuple[str, bytes]:
                 "finishReason": "STOP"}],
              "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 8, "thoughtsTokenCount": 12,
                                "cachedContentTokenCount": 10}, "responseId": "g1"})
+    if path.endswith(":retrieveUserQuotaSummary"):
+        return "application/json", json.dumps({"groups": [{"displayName": "Gemini Models", "buckets": [
+            {"bucketId": "gemini-weekly", "window": "weekly", "remainingFraction": 0.45,
+             "resetTime": "2026-11-07T21:26:10Z"}]}]}).encode()
+    if path.endswith(":loadCodeAssist"):
+        return "application/json", json.dumps({"currentTier": {"id": "free-tier", "name": "Antigravity", "x": 1},
+                                               "paidTier": {"id": "g1-ultra-tier", "name": "Google AI Ultra"},
+                                               "cloudaicompanionProject": "proj-not-recorded"}).encode()
+    if path.endswith(":retrieveUserQuota"):
+        return "application/json", json.dumps({"buckets": [{"modelId": "gemini-4-argon", "remainingFraction": 0.1,
+                                                            "resetTime": "2026-11-06T22:02:00Z"}]}).encode()
     return "application/json", json.dumps({"object": "list", "data": []}).encode()
 
 
@@ -104,8 +115,11 @@ class Proxy:
             except Exception:  # noqa: BLE001
                 time.sleep(0.05)
 
-    def call(self, method: str, path: str, body: dict | None = None, headers: dict | None = None):
+    def call(self, method: str, path: str, body: dict | None = None, headers: dict | None = None,
+             chunked: bool = False):
         data = json.dumps(body).encode() if body is not None else None
+        if chunked and data:                                 # an iterable body: urllib sends it chunked
+            data = iter([data[:7], data[7:]])
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=data, method=method,
                                      headers={"Content-Type": "application/json", "Authorization": "Bearer placeholder",
                                               **(headers or {})})
@@ -201,6 +215,127 @@ def test_deepseek_harness():
     with_proxy("deepseek;effort=high", "deepseek-flash", "DEEPSEEK_API_KEY", run)
 
 
+def test_selfhost_deepseek_harness():
+    """SELFHOST 11-05: DeepSeek Harness on the self-hosted vLLM front: Bearer key, thinking without budget -> adaptive."""
+    def run(px):
+        h = {"anthropic-version": "2023-06-01", "x-api-key": "placeholder"}
+        st, _ = px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "stream": True, "max_tokens": 10,
+                                                "thinking": {"type": "enabled"}, "output_config": {"effort": "max"},
+                                                "dsh_session_log": {"x": 1}}, headers=h)
+        assert st == 200
+        sent = SEEN[-1]
+        assert sent["headers"]["authorization"] == f"Bearer {KEY}" and "x-api-key" not in sent["headers"], sent["headers"]
+        assert sent["body"]["thinking"] == {"type": "adaptive"}, sent["body"]
+        assert sent["body"]["output_config"]["effort"] == "high" and "dsh_session_log" not in sent["body"]
+        rec = [c for c in px.calls() if c.get("status") == 200][0]
+        assert rec["route"] == "selfhost_deepseek" and rec["thinking_repair"] == "enabled_no_budget->adaptive", rec
+        px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "thinking": {"type": "enabled",
+                                                                                     "budget_tokens": 900}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "enabled", "budget_tokens": 900}          # a budget: kept
+        px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "thinking": {"type": "adaptive",
+                                                                                     "display": "updates"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "adaptive", "display": "updates"}         # vLLM takes it
+        px.call("POST", "/v1/messages", {"model": "deepseek-v4.1-flash", "thinking": {"type": "disabled"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "disabled"} and "output_config" not in SEEN[-1]["body"]
+        assert px.call("POST", "/v1/messages/count_tokens", {"model": "deepseek-v4.1-flash"}, headers=h)[0] == 200
+        assert "output_config" not in SEEN[-1]["body"]                                          # no effort on a count
+        assert px.call("POST", "/v1/messages", {"model": "glm-5.3-flash"}, headers=h)[0] == 403   # model lock
+        assert px.call("POST", "/v1/responses", {"model": "deepseek-v4.1-flash"})[0] == 403        # not this wire
+        assert px.call("GET", "/api/oauth/profile")[0] == 403
+    with_proxy("selfhost_deepseek;effort=high", "deepseek-v4.1-flash", "SELFHOST_API_KEY", run)
+
+
+def test_selfhost_glm_claude_code():
+    """SELFHOST 11-05: Claude Code on the self-hosted GLM front: thinking cannot be switched off (dropped), effort
+    sent even when the request names no thinking, Bearer key in place of the seat's placeholder."""
+    def run(px):
+        h = {"anthropic-version": "2023-06-01", "authorization": "Bearer placeholder"}
+        st, _ = px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "stream": True, "max_tokens": 10,
+                                                "tools": [{"name": "Bash", "input_schema": {"type": "object"}},
+                                                          {"type": "web_search_20250305", "name": "web_search"}]},
+                        headers=h)
+        assert st == 200
+        sent = SEEN[-1]
+        assert sent["headers"]["authorization"] == f"Bearer {KEY}", sent["headers"]
+        assert "oauth" not in sent["headers"].get("anthropic-beta", "")
+        assert sent["body"]["output_config"] == {"effort": "high"}, sent["body"]                 # effort_always
+        assert [t["name"] for t in sent["body"]["tools"]] == ["Bash"]                            # provider tool gone
+        px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "thinking": {"type": "disabled"}}, headers=h)
+        assert "thinking" not in SEEN[-1]["body"], SEEN[-1]["body"]
+        rec = [c for c in px.calls() if c.get("thinking_repair")][0]
+        assert rec["thinking_repair"] == "disabled->dropped" and rec["route"] == "selfhost_glm", rec
+        assert px.usage()["input_tokens"] == 14 and px.usage()["output_tokens"] == 6
+        # Claude Code 2.1.318's first request: thinking.display "updates" (GLM's front: 400) is dropped; Claude Code's
+        # own effort is kept; the path's ?beta=true query is allowed
+        px.call("POST", "/v1/messages?beta=true", {"model": "glm-5.3-flash", "output_config": {"effort": "high"},
+                                                   "thinking": {"type": "adaptive", "display": "updates"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "adaptive"}, SEEN[-1]["body"]
+        assert [c for c in px.calls() if c.get("thinking_repair") == "display updates->dropped"]
+        px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "thinking": {"type": "adaptive", "display":
+                                                                              "summarized"}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "adaptive", "display": "summarized"}
+        assert px.call("POST", "/v1/messages", {"model": "claude-haiku-4-5"}, headers=h)[0] == 403
+    with_proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", run)
+
+
+def test_selfhost_plain_http_through_connect_egress():
+    """A plain-HTTP upstream behind an allow-listed CONNECT egress (HTTPS_PROXY, the apptainer backend): the gateway
+    tunnels to the upstream's host:port (CONNECT), never sends it direct or as an absolute-URI request."""
+    targets = []
+    lsock = socket.socket()
+    lsock.bind(("127.0.0.1", 0))
+    lsock.listen(4)
+
+    def serve():
+        while True:
+            try:
+                c, _ = lsock.accept()
+            except OSError:
+                return
+            head = b""
+            while b"\r\n\r\n" not in head:
+                head += c.recv(1)
+            line = head.split(b"\r\n")[0].decode()
+            targets.append(line)
+            verb, target = line.split()[:2]
+            if verb != "CONNECT":
+                c.sendall(b"HTTP/1.1 403 Forbidden\r\n\r\n"); c.close(); continue
+            host, port = target.rsplit(":", 1)
+            u = socket.create_connection((host, int(port)))
+            c.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+
+            def pipe(a, b):
+                try:
+                    while True:
+                        d = a.recv(65536)
+                        if not d:
+                            break
+                        b.sendall(d)
+                except OSError:
+                    pass
+                finally:
+                    for x in (a, b):
+                        try:
+                            x.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+            threading.Thread(target=pipe, args=(c, u), daemon=True).start()
+            threading.Thread(target=pipe, args=(u, c), daemon=True).start()
+    threading.Thread(target=serve, daemon=True).start()
+
+    def run(px):
+        st, _ = px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "stream": True},
+                        headers={"anthropic-version": "2023-06-01"})
+        assert st == 200, st
+        assert [t.rsplit(" ", 1)[0] for t in targets] == [f"CONNECT {UP.split('//', 1)[1]}"], targets
+        assert SEEN[-1]["path"] == "/v1/messages"                          # origin-form inside the tunnel
+    try:
+        with_proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", run,
+                   extra={"HTTPS_PROXY": f"http://127.0.0.1:{lsock.getsockname()[1]}"})
+    finally:
+        lsock.close()
+
+
 def test_meta_muse_code():
     def run(px):
         assert px.call("GET", "/muse-code/models")[0] == 200
@@ -261,7 +396,53 @@ def test_cloudcode_subscription_seat_auth():
         url_body = {"model": "gemini-4-argon", "request": {"contents": [{"role": "user", "parts": [
             {"fileData": {"fileUri": "https://example.com/answer.pdf"}}]}]}}
         assert px.call("POST", "/v1internal:streamGenerateContent", url_body)[0] == 403          # web content by URL
+        st, _ = px.call("POST", "/v1internal:retrieveUserQuota", {"project": "p"},
+                        headers={"Authorization": "Bearer seat-own"})
+        q = px.usage().get("cloudcode_quota") or {}
+        assert st == 200 and q.get("buckets", [{}])[0].get("remainingFraction") == 0.1, q   # the plan's usage, metered
     with_proxy("cloudcode;effort=medium", "gemini-4-argon", "UNUSED_VAR", run)
+
+
+def test_cloudcode_antigravity_1412_wire():
+    """What Antigravity CLI 1.4.12 really sends on a Google AI plan (GEMSUB 11-05): the effort in the model id
+    ('gemini-4-argon-high'), its side model gemini-3.5-flash-lite, the eligibility check (fetchUserInfo,
+    fetchAdminControls) and plan usage (retrieveUserQuotaSummary) before a turn, request bodies chunked."""
+    def run(px):
+        auth = {"Authorization": "Bearer seat-own"}
+        for m in ("fetchUserInfo", "fetchAdminControls"):
+            assert px.call("POST", f"/v1internal:{m}", {"project": "p"}, headers=auth)[0] == 200, m
+        assert px.call("POST", "/v1internal:retrieveUserQuotaSummary", {"project": "p"}, headers=auth)[0] == 200
+        qs = px.usage().get("cloudcode_quota_summary") or {}
+        assert qs["groups"][0]["buckets"][0]["remainingFraction"] == 0.45, qs
+        assert px.call("POST", "/v1internal:loadCodeAssist", {"metadata": {}}, headers=auth)[0] == 200
+        tier = px.usage().get("cloudcode_tier")
+        assert tier == {"currentTier": {"id": "free-tier", "name": "Antigravity"},
+                        "paidTier": {"id": "g1-ultra-tier", "name": "Google AI Ultra"}}, tier
+        assert "proj-not-recorded" not in json.dumps(px.usage())
+        req = {"contents": [{"role": "user", "parts": [{"text": "hi"}]}],
+               "generationConfig": {"thinkingConfig": {"includeThoughts": True, "thinkingLevel": "HIGH"}}}
+        st, _ = px.call("POST", "/v1internal:streamGenerateContent?alt=sse",
+                        {"model": "gemini-4-argon-high", "project": "p", "request": req}, headers=auth, chunked=True)
+        assert st == 200 and SEEN[-1]["body"]["model"] == "gemini-4-argon-high", SEEN[-1]["body"]   # body arrived whole
+        rec = px.calls()[-1]
+        assert rec["model"] == "gemini-4-argon-high" and rec["effort"] == "HIGH", rec
+        # above the pin: capped in the id and in thinkingLevel
+        px.call("POST", "/v1internal:streamGenerateContent", {"model": "gemini-4-argon-max", "request": req}, headers=auth)
+        assert SEEN[-1]["body"]["model"] == "gemini-4-argon-high", SEEN[-1]["body"]
+        # the side model is sent as the seat's model, at the pin
+        px.call("POST", "/v1internal:streamGenerateContent", {"model": "gemini-3.5-flash-lite", "request": {
+            "contents": [], "generationConfig": {"thinkingConfig": {"thinkingLevel": "LOW"}}}}, headers=auth)
+        assert SEEN[-1]["body"]["model"] == "gemini-4-argon-high", SEEN[-1]["body"]
+        # its MINIMAL thinking (titles) is a level Argon lacks: sent as LOW (else the upstream answers 400)
+        px.call("POST", "/v1internal:streamGenerateContent", {"model": "gemini-3.5-flash-lite", "request": {
+            "contents": [], "generationConfig": {"thinkingConfig": {"thinkingLevel": "MINIMAL"}}}}, headers=auth)
+        assert SEEN[-1]["body"]["request"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "LOW", SEEN[-1]
+        # another model, with or without an effort suffix: refused
+        for m in ("gemini-3.8-flash-high", "claude-opus-5-5-high", "gemini-4-argon-x-high"):
+            assert px.call("POST", "/v1internal:streamGenerateContent", {"model": m, "request": req})[0] == 403, m
+        assert px.call("POST", "/v1internal:writeTrajectoryAcls", {})[0] == 403
+    with_proxy("cloudcode;effort=high;side=gemini-3.1-flash-lite-preview|gemini-3.5-flash-lite;auth=seat",
+               "gemini-4-argon", "UNUSED_VAR", run)
 
 
 def test_connect_tunnel_only_to_auth_hosts():
@@ -292,6 +473,57 @@ def test_connect_tunnel_only_to_auth_hosts():
                extra={"THINK_CLOUDCODE_TUNNELS": f"127.0.0.1:{SERVER.server_address[1]}"})
 
 
+def test_connect_tunnel_chains_through_https_proxy():
+    """Under apptainer the world reaches the internet only through its allow-listed egress proxy (HTTPS_PROXY): an
+    auth-host tunnel of a subscription seat is opened through it, never directly."""
+    targets = []
+    lsock = socket.socket()
+    lsock.bind(("127.0.0.1", 0))
+    lsock.listen(4)
+
+    def egress():                       # a minimal CONNECT proxy (records the target, then relays)
+        while True:
+            try:
+                c, _ = lsock.accept()
+            except OSError:
+                return
+            head = b""
+            while b"\r\n\r\n" not in head:
+                head += c.recv(1)
+            target = head.split()[1].decode()
+            targets.append(target)
+            h, _, p = target.partition(":")
+            u = socket.create_connection((h, int(p)))
+            c.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            for a, b in ((c, u), (u, c)):
+                threading.Thread(target=lambda a=a, b=b: [b.sendall(d) for d in iter(lambda: a.recv(4096), b"")],
+                                 daemon=True).start()
+    threading.Thread(target=egress, daemon=True).start()
+    allowed = f"127.0.0.1:{SERVER.server_address[1]}"
+
+    def run(px):
+        s = socket.create_connection(("127.0.0.1", px.port), timeout=5)
+        s.sendall(f"CONNECT {allowed} HTTP/1.1\r\nHost: {allowed}\r\n\r\n".encode())
+        head = s.recv(200)
+        assert b" 200" in head.split(b"\r\n")[0], head
+        s.sendall(b"GET /v1/models HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        got = b""
+        while b"\r\n" not in got:
+            c = s.recv(4096)
+            if not c:
+                break
+            got += c
+        assert b"200" in got.split(b"\r\n")[0], got
+        s.close()
+        assert targets == [allowed], targets                 # through the egress proxy, not direct
+    try:
+        with_proxy("cloudcode", "gemini-4-argon", "UNUSED_VAR", run,
+                   extra={"THINK_CLOUDCODE_TUNNELS": allowed, "HTTPS_PROXY": f"http://127.0.0.1:{lsock.getsockname()[1]}",
+                          "NO_PROXY": ""})
+    finally:
+        lsock.close()
+
+
 def test_api_key_route_refuses_url_content():
     def run(px):
         st, _ = px.call("POST", "/v1/chat/completions", {"model": "kimi-k3.1-pro", "messages": [
@@ -314,6 +546,49 @@ def test_missing_key_is_500_not_another_provider():
         run(px)
     finally:
         px.close()
+
+
+def test_selfhost_routes_parse():
+    """$EO_SELFHOST_ROUTES: comma-separated ROUTE=URL pairs (documentation addresses only, RFC 5737)."""
+    code = ("import sys; sys.path.insert(0, sys.argv[1]); import think_proxy as t; "
+            "print(t.selfhost_routes('selfhost_glm=http://203.0.113.10:8080, selfhost_deepseek=http://203.0.113.10:8082'));"
+            "print(t.selfhost_routes(''))\n"
+            "try:\n    t.selfhost_routes('selfhost_glm')\nexcept ValueError as e:\n    print('bad', e)")
+    env = {"PATH": os.environ.get("PATH", ""), "THINK_USAGE_FILE": "/dev/null"}
+    out = subprocess.run([sys.executable, "-c", code, str(PROXY.parent)], env=env, capture_output=True, text=True,
+                         timeout=60)
+    assert out.returncode == 0, out.stderr
+    lines = out.stdout.splitlines()
+    assert lines[0] == str({"selfhost_glm": "http://203.0.113.10:8080",
+                            "selfhost_deepseek": "http://203.0.113.10:8082"}), lines
+    assert lines[1] == "{}" and lines[2].startswith("bad ") and "ROUTE=URL" in lines[2], lines
+
+
+def test_selfhost_upstream_from_eo_selfhost_routes():
+    """No THINK_<ROUTE>_UPSTREAM: a self-hosted route takes its upstream from $EO_SELFHOST_ROUTES."""
+    def run(px):
+        st, _ = px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "stream": True},
+                        headers={"anthropic-version": "2023-06-01"})
+        assert st == 200, st
+        assert SEEN and SEEN[-1]["path"] == "/v1/messages", SEEN
+    px = Proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", "",
+               {"EO_SELFHOST_ROUTES": f"selfhost_deepseek=http://203.0.113.10:8082,selfhost_glm={UP}"})
+    try:
+        SEEN.clear()
+        run(px)
+    finally:
+        px.close()
+
+
+def test_selfhost_route_without_url_refuses_to_start():
+    """A self-hosted route with no configured upstream exits at start (code 2) and says which variable to set."""
+    env = {"PATH": os.environ.get("PATH", ""), "THINK_OPENAI_ROUTE": "selfhost_deepseek", "THINK_MODEL": "m",
+           "SELFHOST_API_KEY": KEY, "THINK_USAGE_FILE": f"{tempfile.mkdtemp(prefix='vendor-proxy-')}/u.json",
+           "EO_SELFHOST_ROUTES": "selfhost_glm=http://203.0.113.10:8080"}
+    p = subprocess.run([sys.executable, str(PROXY), str(free_port())], env=env, capture_output=True, text=True,
+                       timeout=60)
+    assert p.returncode == 2, (p.returncode, p.stderr[-300:])
+    assert "EO_SELFHOST_ROUTES" in p.stderr and "selfhost_deepseek" in p.stderr, p.stderr[-300:]
 
 
 def main() -> int:

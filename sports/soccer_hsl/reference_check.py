@@ -1,4 +1,4 @@
-"""The reference check of tools/check stage 5 (docs/screening/README.md "Reference check", sport.toml [reference]):
+"""The reference check of tools/check stage 5 (CONTRIBUTING.md "The reference check", sport.toml [reference]):
 one match of the reference against the scripted team at a level.
 
   perception "truth"   the reference's decisions with the true state: the scripted coach at the "reference" level

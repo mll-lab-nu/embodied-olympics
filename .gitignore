@@ -21,7 +21,7 @@ build/
 # framework Run archive (eo run; EO_RUNS_DIR)
 /runs/
 /runs-final/
-# gen-2 (IMPL-TASK, fw_pattern_1020.md 3.8 "先建锁定，再删副本"): a task directory commits only the Task's own files
+# gen-2 (IMPL-TASK, "lock first, then drop the copies"): a task directory commits only the Task's own files
 # (taskspec.json, instruction.md, manifest.json, manifest.lock.json, release.json); its Harbor package is a build
 # product of the same sources - `python3 tools/generate.py` writes it, `generate.py ensure TID` before a match,
 # tools/ci/check-task-lock.sh checks it against the lock

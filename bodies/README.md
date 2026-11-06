@@ -1,239 +1,295 @@
-# bodies/ — 机器人资源库
+# bodies/ — the robot resource library
 
-RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**。`bodies/` 不是第五部分，而是各运动共用的
-**机器人资源库**（2026-10-08 架构决定 "BPKG"）：机器人模型、装在手腕上的附件、唯一可信的限位 / 伺服路径、可选的
-控制库，以及准入用的一致性测试。core 不导入它，也不因它改变；运动从这里取机器人，生成器把运动用到的那部分复制进
-任务的模拟器目录。
+The Embodied Olympics framework still has four parts: **players / sports / core / tools**. `bodies/` is not a fifth
+part: it is the **robot resource library** the sports share (architecture decision "BPKG", 2026-10-08): robot models,
+attachments mounted on the wrist, the one trusted limit / servo path, optional control libraries, and the conformance
+tests for admission. The core does not import it and does not change because of it; sports take their robots from here,
+and the generator copies the part a sport uses into the task's simulator directory.
 
-## 1. 里面有什么
+## 1. What is in it
 
-| 路径 | 内容 |
+| Path | Content |
 |---|---|
-| `__init__.py` | 登记表：`BODIES`（有模型的机器人）、`ARMS`（只有限位的机械臂条目）、`CONTROLLERS`；`load_body(name)`、`assemble(...)`、`planner(name)` |
-| `limits.py` | 机械臂限位的原语（S 曲线、`JerkLimiter`、`TorqueRateLimiter`、`check_rows`、测量统计）。击剑在用，**行为未改** |
-| `servo.py` | **唯一可信的限位 / 伺服路径**：`SetpointGenerator`（关节设定点，限速度、加速度、加加速度）、`PlanarBase`（平面底盘，按机器人自身坐标系逐轴或按合矢量限）、`Actuators`（输出级：力矩变化率、电机扭矩-转速曲线、力矩上限，唯一写 `d.ctrl` 的地方）、`WalkCommand`（行走指令：真机摇杆范围；机体声明了才限变化率）、`Servo`（把以上组合起来）、`check_row`（10 ms 目标行的检查） |
-| `sources.py` | 声明规则（只用标准库）：每个限位必须有来源；servo、一致性测试和 CI 共用 |
-| `selfcollision.py` | **自碰撞**（§4.1）：按 `body.toml [self_collision]` 生成 MuJoCo 接触对、比赛中记录自碰撞（`Monitor`）、检查声明和模型是否相符 |
-| `contacts.py` | **机器人之间的接触**（§4.2）：`between(model, ["A_", "B_"])` 让几台机器人互相碰、碰到对方的器具（剑、拍），不碰自己 |
-| `assembly.py` | 装配配置：机器人 + 附件 + 控制库 → 带版本哈希的配置 |
-| `conformance.py` | 准入一致性测试（每个机器人同一套检查，见 §6） |
-| `lod.py` | 选手画面用的网格级别（`meshes_25k/`）的生成工具（开发者步骤，比赛从不运行） |
-| `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件；模型带自碰撞对时 IK 默认避开自碰撞，§4.1）、`opencontrol.py`（G1 / H1-2 的开放全身关节控制，行走策略变成可选服务，§5 第 7 条） |
-| `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何；`epee` 另有带出处的质量分布：0.455 kg，标准件重剑） |
-| `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
-| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），`body.py` 只有机体（模型、限位、驱动、rig），不含任何策略代码；行走策略各在独立模块，rig 用到时才按名字导入：Unitree 行走策略 `unitree_walk.py`、可选的 FALCON / AGILE（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条），踢球 `kick.py`。运动在 `[package] skill_code` 里声明它们；工程师座位只拿 `sport.toml [seat.low] policies` 列出的那些（§5.1，`policies.toml`） |
-| `unitree_h1/` | **Unitree H1-2**（腿式；unitree_rl_gym，BSD-3-Clause），含 Unitree H1-2 行走策略 |
-| `galaxea_r1pro/` | **Galaxea R1 Pro**（轮式人形；GalaxeaManipSim，Apache-2.0） |
-| `tianji_marvin_pro/` | **天机 Marvin Pro**（固定底座双臂）——**仅供测试**，见 §8 |
-| `abb_irb1100/` | **ABB IRB 1100-4/0.58 + 两轴龙门**（DeepMind 乒乓机器人的配置）；没有许可干净的上游模型，**按 ABB 公开尺寸自建的近似模型**（运动学精确、简单几何、质量估计），见 `abb_irb1100/README.md` |
-| `franka_panda/`、`franka_fr3/`、`kuka_iiwa14/` | 只有限位的机械臂条目（`body.toml`）：各运动场景自带模型（击剑用 Panda） |
-| `policies.toml`、`policies.py` | **预置策略目录**（§5.1）：工程师座位可以拿到的平台策略、适用机体、提示词里的一句话、指令、来源、进座位的文件和 sha256 |
-| `realism.py` | **机体真实度规则 A + B + C**（§3.1）：每个机体在 `body.toml [realism]` 声明自己的部分和来源，`problems()` 检查（CI L6），`set_armature()` 把厂商 armature 写进模型 |
-| `vendor_body.py` | **完整厂商模型条目**（`MODELS`）的公共代码：厂商官方 MJCF、每个关节的厂商限位 / armature / 电机曲线、自碰撞、平台 PD（带默认动作延迟；运动可开有上限的增益和前馈、关节测量噪声）；`mount`、`robot_only_xml`、`pd` |
-| `gainbound.py` | **仿真增益稳定上限**（#417 选 4′，不是真实度数值）：显式 PD 的稳定条件 h² kp + 2 h kd < 4 I，I 取每个关节的最小有效惯量 1 / (M⁻¹)ⱼⱼ（含 armature，静止姿态 + 200 个带种子的随机姿态）；`python -m bodies.gainbound <机体>` 打印，`--check` 和 `body.toml [lowlevel.stability]` 对照 |
-| `sensing.py` | **关节测量模型**（真实度 B 层，#416）：编码器量化、位置噪声、速度估计噪声，数值和出处在 `body.toml [sensing]`；按种子确定，两边一样 |
-| `booster_t1_23dof/`、`booster_t2/` | **Booster T1（23 自由度，含手臂和头）**、**Booster T2（31 自由度）**：Booster 官方 booster_assets MJCF（BSD-3-Clause），booster_train 的电机模型（峰值力矩、拐点、空载转速、armature、并联踝 / 腰换算）、PD 增益和控制节奏；登记在 `MODELS`，还没有行走策略，用来训练（下一步） |
-| `booster_t1/` | **Booster T1** 只有限位的腿式条目（`body.toml`，登记在 `LEGS`）：足球场景自带模型（sai-mujoco 下半身）和行走策略；运动在 `sport.toml` 写 `[legs] body = "booster_t1"`，腿经 `servo.Actuators`（`[motors]` 电机曲线 + 力矩上限）和 `servo.WalkCommand` 执行 |
+| `__init__.py` | The registry: `BODIES` (robots with a model), `ARMS` (arm entries with limits only), `CONTROLLERS`; `load_body(name)`, `assemble(...)`, `planner(name)` |
+| `limits.py` | Arm-limit primitives (S-curves, `JerkLimiter`, `TorqueRateLimiter`, `check_rows`, measurement statistics). Used by fencing, **behaviour unchanged** |
+| `servo.py` | **The one trusted limit / servo path**: `SetpointGenerator` (joint setpoints, limited in velocity, acceleration and jerk), `PlanarBase` (planar base, limited per axis in the robot's own frame or by the resultant vector), `Actuators` (the output stage: torque rate, the motor torque-speed curve, the torque limit; the only place that writes `d.ctrl`), `WalkCommand` (walking command: the real robot's joystick range; rate-limited only when the body declares it), `Servo` (combines the above), `check_row` (the check of a 10 ms target row) |
+| `sources.py` | Declaration rules (stdlib only): every limit must have a source; shared by servo, the conformance tests and CI |
+| `selfcollision.py` | **Self-collision** (§4.1): generates MuJoCo contact pairs from `body.toml [self_collision]`, records self-collisions during a match (`Monitor`), checks that the declaration matches the model |
+| `contacts.py` | **Contacts between robots** (§4.2): `between(model, ["A_", "B_"])` lets several robots hit each other and each other's implements (sword, racket), but not themselves |
+| `assembly.py` | Assembled configuration: robot + attachment + control libraries -> a configuration with a version hash |
+| `conformance.py` | Admission conformance tests (the same checks for every robot, see §6) |
+| `lod.py` | The generation tool for the mesh level of the players' images (`meshes_25k/`) (a developer step, never run in a match) |
+| `control/` | Optional control libraries: `wholebody.py` (whole-body planner), `arbiter.py` (joint-group arbitration for legged robots + the joint-target plan interface), `kinematics.py` (FK / IK library for low-level players, a standalone file; when the model has self-collision pairs, IK avoids self-collision by default, §4.1), `opencontrol.py` (open whole-body joint control of the G1 / H1-2, the walking policy becomes an optional service, §5 item 7) |
+| `hands/` | Attachments: `hands.toml` + one MJCF fragment per attachment (`paddle` in use; `racket`, `board`, `suction`, `epee`, `gripper` are drafts with geometry only; `epee` also has a sourced mass distribution: 0.455 kg, a standard epee) |
+| `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M** (wheeled humanoid; MuJoCo Menagerie, Apache-2.0) |
+| `unitree_g1/` | **Unitree G1** 29 DOF (legged; Menagerie, BSD-3-Clause). `body.py` has only the body (model, limits, actuation, rig), no policy code; the walking policies are separate modules, imported by name only when the rig uses them: the Unitree walking policy `unitree_walk.py`, the optional FALCON / AGILE (`falcon.py`, MIT; `agile.py`, Apache-2.0; see §5 item 6), the kick `kick.py`. Sports declare them in `[package] skill_code`; an Engineer seat gets only those listed in `sport.toml [seat.low] policies` (§5.1, `policies.toml`) |
+| `unitree_h1/` | **Unitree H1-2** (legged; unitree_rl_gym, BSD-3-Clause), with the Unitree H1-2 walking policy |
+| `galaxea_r1pro/` | **Galaxea R1 Pro** (wheeled humanoid; GalaxeaManipSim, Apache-2.0) |
+| `tianji_marvin_pro/` | **Tianji Marvin Pro** (fixed-base dual arm) — **test use only**, see §8 |
+| `abb_irb1100/` | **ABB IRB 1100-4/0.58 + a two-axis gantry** (the configuration of DeepMind's table-tennis robot); there is no cleanly licensed upstream model, so it is **an approximate model built from ABB's published dimensions** (exact kinematics, simple geometry, estimated masses), see `abb_irb1100/README.md` |
+| `franka_panda/`, `franka_fr3/`, `kuka_iiwa14/` | Arm entries with limits only (`body.toml`): each sport's scene brings its own model (fencing uses the Panda) |
+| `policies.toml`, `policies.py` | **The catalogue of preset policies** (§5.1): the platform policies an Engineer seat can get, the bodies they fit, the one line for the prompt, the commands, the source, the files that go into the seat and their sha256 |
+| `realism.py` | **The body-realism rule A + B + C** (§3.1): each body declares its part and sources in `body.toml [realism]`, `problems()` checks it (CI L6), `set_armature()` writes the vendor armature into the model |
+| `vendor_body.py` | Shared code of the **complete vendor model entries** (`MODELS`): the vendor's official MJCF, each joint's vendor limits / armature / motor curve, self-collision, the platform PD (with a default action latency; a sport may enable bounded gains and feed-forward, and joint-measurement noise); `mount`, `robot_only_xml`, `pd` |
+| `gainbound.py` | **Simulation gain stability bound** (#417 option 4′, not a realism value): the stability condition of explicit PD h² kp + 2 h kd < 4 I, with I the smallest effective inertia of each joint 1 / (M⁻¹)ⱼⱼ (armature included, the rest pose + 200 seeded random poses); `python -m bodies.gainbound <body>` prints it, `--check` compares with `body.toml [lowlevel.stability]` |
+| `sensing.py` | **Joint-measurement model** (realism layer B, #416): encoder quantization, position noise, velocity-estimate noise; values and sources in `body.toml [sensing]`; seeded, the same for both sides |
+| `booster_t1_23dof/`, `booster_t2/` | **Booster T1 (23 DOF, with arms and head)**, **Booster T2 (31 DOF)**: Booster's official booster_assets MJCF (BSD-3-Clause), booster_train's motor model (peak torque, knee point, no-load speed, armature, parallel ankle / waist conversion), PD gains and control rate; registered in `MODELS`, no walking policy yet, for training (next step) |
+| `booster_t1/` | **Booster T1** legged entry with limits only (`body.toml`, registered in `LEGS`): the soccer scene brings its own model (the sai-mujoco lower body) and walking policy; a sport writes `[legs] body = "booster_t1"` in `sport.toml`, and the legs run through `servo.Actuators` (`[motors]` motor curve + torque limit) and `servo.WalkCommand` |
 
-每个有模型的机器人目录：`body.toml`（自由度、限位及来源、伺服增益、静止姿态、挂载点）、`body.py`（`mount` 装进场景、
-`rig` 驱动、`robot_only_xml` 导出单独机器人）、`model.xml`（生成的，不要手改）、`meshes/`（仿真用网格，在 git 里）、
-`LICENSE`、`tools/make_model.py`（来源与改动记录，也负责生成 `meshes_fine/`）。网格有三个级别：`meshes/`（仿真，
-在 git 里）、**`meshes_25k/`（选手画面用的约 2.5 万面级别，在 git 里**，2026-10-08 决定 D1；`python -m bodies.lod build
-<robot>` 从精细网格抽稀生成，`lod.json` 记录工具版本、面数和每个文件的 sha256，可复现；`mount(..., lod="25k")`）、
-`meshes_fine/`（上游原始网格，**不进 git**，`.gitignore`；没有它时 `lod="fine"` 自动退回 `meshes/`）。
+Each robot directory with a model: `body.toml` (degrees of freedom, limits and their sources, servo gains, rest pose,
+mount points), `body.py` (`mount` into a scene, `rig` actuation, `robot_only_xml` exports the robot alone), `model.xml`
+(generated, do not edit by hand), `meshes/` (simulation meshes, in git), `LICENSE`, `tools/make_model.py` (the source
+and change record; also generates `meshes_fine/`). Meshes come in three levels: `meshes/` (simulation, in git),
+**`meshes_25k/` (the ~25k-face level for the players' images, in git**, decision D1 of 2026-10-08; `python -m bodies.lod
+build <robot>` decimates it from the fine meshes, `lod.json` records the tool version, face counts and every file's
+sha256, reproducible; `mount(..., lod="25k")`), `meshes_fine/` (the upstream original meshes, **not in git**,
+`.gitignore`; without them `lod="fine"` falls back to `meshes/`).
 
-## 2. 三个概念（加一个"装配配置"）
+## 2. Three concepts (plus an "assembled configuration")
 
-1. **机器人本体**（在库里）：模型、关节、执行器、**真实限位**。真实限位由厂商控制器执行的值决定（SDK 优先于
-   URDF），绝不"无限"；没公布的值写成标注过的估计。
-2. **控制能力**（可选的共享代码，运动自己决定是否 import）：行走策略（随机器人提供，属于本体的一部分，因为真机
-   出厂就带）、IK、全身规划器、控制权仲裁。放在 `control/`（以及机器人自带的技能，如 G1 的 `kick.py`）。没有任何
-   强制的生命周期接口。
-3. **模式**（由运动声明，不由机器人声明）：高层 / 低层、program / direct 等在运动的工具包清单（toolkit manifest）和
-   `sport.toml` 里声明；机器人只提供能力，不规定怎么玩。
+1. **The robot body** (in the library): model, joints, actuators, **real limits**. The real limits are the values the
+   vendor's controller enforces (SDK before URDF), never "unlimited"; an unpublished value is written as a labelled
+   estimate.
+2. **Control capabilities** (optional shared code; a sport decides whether to import it): walking policies (shipped
+   with the robot, part of the body because the real robot ships with them), IK, the whole-body planner, control
+   arbitration. They live in `control/` (and in the robot's own skills, such as the G1's `kick.py`). There is no
+   mandatory lifecycle interface.
+3. **Modes** (declared by the sport, not by the robot): high level / low level, program / direct and so on are declared
+   in the sport's toolkit manifest and `sport.toml`; the robot only provides capabilities and does not prescribe how to
+   play.
 
-**装配配置** = 机器人 + 附件（手或工具）+ 运动声明用到的控制库。它有自己的版本哈希（`assembly.py`）：机器人的
-`body.toml`、`model.xml`、代码、仿真网格、策略权重，附件的声明和模型，控制库，以及限位 / 伺服路径（`limits.py`、
-`servo.py`）任何一个变了，哈希就变。任务的 `task.toml` 记 `robot_configuration = "<id>"`，模拟器目录里有
-`bodies/configuration.json`；运动可以用 `bodies.assembly.recorded(sim_dir)` 把它放进自己的 `/spec` 和成绩。
+**Assembled configuration** = robot + attachment (hand or tool) + the control libraries the sport declares. It has its
+own version hash (`assembly.py`): it changes when any of these changes: the robot's `body.toml`, `model.xml`, code,
+simulation meshes, policy weights, the attachment's declaration and model, the control libraries, and the limit / servo
+path (`limits.py`, `servo.py`). The task's `task.toml` records `robot_configuration = "<id>"`, the simulator directory
+holds `bodies/configuration.json`; a sport can put it into its own `/spec` and results with
+`bodies.assembly.recorded(sim_dir)`.
 
 ```python
 from bodies import assemble
 cfg = assemble("unitree_g1", "paddle", controllers=["wholebody"])
-cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
+cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12-character hash>"
 ```
 
-## 3. 真实限位（2026-10-08 审计，已批准的数值）
+## 3. Real limits (the 2026-10-08 audit, approved values)
 
-来源写在各自 `body.toml` 的 `[limits.<组>.source]` 里（`S<k>` = `[sources]` 的条目；`ESTIMATE:` = 估计并说明方法；
-`DERIVED:` = 由公开数据推算；`NOT PUBLISHED:` = 没人公布、不限，并说明原因）。
+The sources are in each `body.toml` under `[limits.<group>.source]` (`S<k>` = an entry of `[sources]`; `ESTIMATE:` =
+an estimate with its method; `DERIVED:` = derived from public data; `NOT PUBLISHED:` = nobody published it, not
+limited, with the reason).
 
-| 机器人（版本） | 关节 | 底盘 / 行走 | 输出级 |
+| Robot (revision) | Joints | Base / walking | Output stage |
 |---|---|---|---|
-| RB-Y1（wh-3） | 手臂速度 URDF；**加速度 15 rad/s²**（URDF 10 × 控制器最大倍率 1.5）；躯干、升降：URDF 5 × 1.5；加加速度 = 50 × 加速度（估） | 合速度 1.5 m/s（产品页）、2.0 m/s²（推算）；**偏航加速度 1.0 rad/s²**（SDK 默认）；加加速度 25 ×（估） | URDF 力矩 |
-| Galaxea R1 Pro（r1p-2） | **手臂 SDK {3,3,3,3,5,5,5} rad/s，加速度 / 加加速度 = 1.5 × 速度**；**躯干 1.5 rad/s**，加速度 / 加加速度 2.25 | **逐轴**（机器人坐标系）：1.5 / 1.5 m/s，**x 2.5、y 1.0 m/s²**，偏航 3 rad/s、1.0 rad/s²（文档矛盾，取小值） | 数据表 / URDF 力矩 |
-| Unitree G1（g1-6） | URDF 速度；加速度、加加速度：NOT PUBLISHED（Unitree SDK 不限，电机曲线约束）；**armature 宇树值** | **行走指令截到 Unitree 摇杆上限 [0.8, 0.5, 1.57]**，不限变化率（宇树部署 `deploy_real.py` 每个控制周期直接写入摇杆值） | **电机扭矩-转速曲线**（unitree_rl_lab）+ URDF 力矩，所有 29 个关节 |
-| Unitree H1-2（h1-6） | 同 G1；armature 用官方 MJCF 的 0.01（宇树没公布） | **[0.8, 0.5, 1.57]** | URDF 力矩 + 限速（宇树没公布 H1-2 的电机曲线，按真实度规则不再自己估） |
-| Marvin Pro（mp-2） | 180°/s；**加速度 450 / 900 °/s²（SDK，已执行）**；加加速度 50 ×（估）；力矩 URDF | 无底座（任何底座运动被拒绝） | URDF 力矩 |
-| Franka Panda / FR3 | 厂商全套（速度、加速度、加加速度、力矩、力矩变化率） | — | 击剑的伺服 |
-| ABB IRB 1100 + 龙门（abb-1） | 速度 ABB（460/360/280/560/420/750 °/s）；**加速度：轴 1–3 由 ABB 的 0 类停止数据推算（30.9 / 20.3 / 22.2 rad/s²），轴 4–6 估计**；加加速度 50 ×（估）；力矩 DeepMind 仿真的值 | **龙门逐轴**：2 m/s（DeepMind），8 m/s²、200 m/s³（估，同乒乓 Franka 导轨），驱动力 4102 / 1499 N（DeepMind 仿真） | 力矩 / 驱动力上限 |
-| Booster T1 旧条目（t1-2，只有限位，足球世界用，`realism.LEGACY`） | 腿：URDF 速度和力矩（45 / 30 / 30 / 60 / 24 / 15 N·m）；加速度、加加速度：NOT PUBLISHED | 行走指令 [1, 1, 1]（策略训练范围），变化率 [2, 2, 4] /s（估） | **电机扭矩-转速曲线（估）**：URDF 速度的 80% 以前满力矩，到 URDF 速度降到 0；URDF 力矩 |
-| Booster T1 23 自由度（t1f-1）/ T2（t2-1），完整模型 | 速度 = booster_train 空载转速，力矩 = 电机峰值（T1 腿 98.8 / 68 / 68 / 130.5 / 73.1 / 17.2，T2 腿 135 / 132 / 72）；armature booster_train；加速度、加加速度：NOT PUBLISHED | 无行走策略（训练用） | **booster_train 电机曲线**（拐点前满力矩，到空载转速线性降到 0；制动侧保持峰值），所有关节 |
-| KUKA iiwa 14（iiwa14-limits-3） | 速度 KUKA；**加速度 = 10 × 速度（Air Hockey Challenge）**；加加速度 50 ×（估）；力矩变化率（估）= 力矩 × Franka 同类关节的 1000/87、1000/12 每秒 | — | — |
+| RB-Y1 (wh-3) | arm velocity URDF; **acceleration 15 rad/s²** (URDF 10 × the controller's maximum factor 1.5); torso, lift: URDF 5 × 1.5; jerk = 50 × acceleration (est.) | resultant velocity 1.5 m/s (product page), 2.0 m/s² (derived); **yaw acceleration 1.0 rad/s²** (SDK default); jerk 25 × (est.) | URDF torque |
+| Galaxea R1 Pro (r1p-2) | **arm SDK {3,3,3,3,5,5,5} rad/s, acceleration / jerk = 1.5 × velocity**; **torso 1.5 rad/s**, acceleration / jerk 2.25 | **per axis** (robot frame): 1.5 / 1.5 m/s, **x 2.5, y 1.0 m/s²**, yaw 3 rad/s, 1.0 rad/s² (the documents contradict each other; the smaller value is taken) | datasheet / URDF torque |
+| Unitree G1 (g1-6) | URDF velocity; acceleration, jerk: NOT PUBLISHED (the Unitree SDK does not limit them, the motor curve constrains them); **Unitree armature** | **walking command clipped to the Unitree joystick limits [0.8, 0.5, 1.57]**, no rate limit (Unitree's deployment `deploy_real.py` writes the joystick value directly every control cycle) | **motor torque-speed curve** (unitree_rl_lab) + URDF torque, all 29 joints |
+| Unitree H1-2 (h1-6) | as G1; armature 0.01 from the official MJCF (Unitree did not publish it) | **[0.8, 0.5, 1.57]** | URDF torque + velocity limit (Unitree did not publish the H1-2's motor curve; under the realism rule we no longer estimate our own) |
+| Marvin Pro (mp-2) | 180°/s; **acceleration 450 / 900 °/s² (SDK, enforced)**; jerk 50 × (est.); torque URDF | no base (any base motion is rejected) | URDF torque |
+| Franka Panda / FR3 | the vendor's full set (velocity, acceleration, jerk, torque, torque rate) | — | fencing's servo |
+| ABB IRB 1100 + gantry (abb-1) | velocity ABB (460/360/280/560/420/750 °/s); **acceleration: axes 1–3 derived from ABB's stop-category-0 data (30.9 / 20.3 / 22.2 rad/s²), axes 4–6 estimated**; jerk 50 × (est.); torque from DeepMind's simulation | **gantry per axis**: 2 m/s (DeepMind), 8 m/s², 200 m/s³ (est., as the table-tennis Franka's rail), drive force 4102 / 1499 N (DeepMind's simulation) | torque / drive-force limit |
+| Booster T1 legacy entry (t1-2, limits only, used by the soccer world, `realism.LEGACY`) | legs: URDF velocity and torque (45 / 30 / 30 / 60 / 24 / 15 N·m); acceleration, jerk: NOT PUBLISHED | walking command [1, 1, 1] (the policy's training range), rate [2, 2, 4] /s (est.) | **motor torque-speed curve (est.)**: full torque up to 80% of the URDF velocity, down to 0 at the URDF velocity; URDF torque |
+| Booster T1 23 DOF (t1f-1) / T2 (t2-1), complete models | velocity = booster_train's no-load speed, torque = the motor peak (T1 legs 98.8 / 68 / 68 / 130.5 / 73.1 / 17.2, T2 legs 135 / 132 / 72); armature booster_train; acceleration, jerk: NOT PUBLISHED | no walking policy (for training) | **booster_train motor curve** (full torque before the knee point, linear down to 0 at the no-load speed; the braking side keeps the peak), all joints |
+| KUKA iiwa 14 (iiwa14-limits-3) | velocity KUKA; **acceleration = 10 × velocity (Air Hockey Challenge)**; jerk 50 × (est.); torque rate (est.) = torque × 1000/87, 1000/12 per second of the corresponding Franka joint | — | — |
 
-### 3.1 真实度规则：A + B + C
+### 3.1 The realism rule: A + B + C
 
-库里每个腿式 / 人形机体按同一条规则建模（`realism.py`，`body.toml [realism]` 写来源，CI L6 检查）：
+Every legged / humanoid body in the library is modelled by the same rule (`realism.py`, sources in `body.toml
+[realism]`, checked by CI L6):
 
-| 层 | 内容 | 在哪 |
+| Layer | Content | Where |
 |---|---|---|
-| A 机体（主流 sim-to-real 框架都有） | 官方 URDF / MJCF；关节位置范围；厂商力矩上限；厂商 armature（转子惯量 × 减速比²）；厂商关节限速；厂商控制频率下平台定的 PD 公式和默认增益；自碰撞 | `body.toml` 各节、`[motors] armature`、`[controller]`、`[self_collision]` |
-| B 执行（常见，影响比赛结果） | 动作延迟按厂商自己的代码（`[realism] action_latency_ms` + 来源 `action_latency`；Booster T1 / T2 20 ms，booster_train 训练用 10–40 ms；宇树 G1 / H1-2 0，unitree_rl_lab、unitree_rl_gym 都不加延迟，底层环 500 Hz），机体自己的属性，由机体的 PD 施加，`vendor_body.JointPD`；core 0.5.0 起运动侧没有反应延迟 D，动作在 e = r + L 生效）；力矩–转速曲线只用厂商公布的（G1：宇树；T1 / T2：booster_train）；没有厂商曲线的机体只用力矩上限 + 限速；真机底层接口接受增益和力矩的机体（`[lowlevel] interface = "gains+torque"`：宇树 LowCmd、Booster LowCmd），工程师赛道可逐关节发任意非负 kp / kd 和前馈力矩，和真机 LowCmd 一样（#417 选 4′）；不发增益时用厂商实机部署值（腿 `[walk]`、腰和手臂 `[lowlevel.default]`、T1 / T2 `[controller]`）；所有力矩都过厂商曲线和力矩上限，增益再高力矩也不超过电机上限；PD 的阻尼项隐式积分（`[controller] pd_damping`，任何 kd 都稳定），增益只有一个仿真数值稳定上限（`[lowlevel.stability]`，`gainbound.py`：刚度项在物理步长 h 上显式计算，kp_max = 4 I / h²，kd 没有上限），和真实度无关，超过的截到上限并记录；关节测量带真机级噪声（`[sensing]`，`sensing.py`：编码器量化、位置噪声、速度估计噪声），PD 和座位看到同一个读数，按种子确定，两边一样（#416） | `[realism]`、`[motors]`、`[lowlevel]`、`[sensing]` |
-| C 物体与接触（运动侧，我们的证据） | ① 通用标定（所有运动）：球、器械、场地表面和物体间接触（摩擦、回弹）按真实测量标定并写出处；② 随机执行误差（按运动）：真机有散布的动作加带种子的随机误差 | 各运动的 `sport.toml` 和世界代码 |
-| 去掉 | 发热（I²t）、母线功率、腿式关节的力矩变化率 / 加速度 / 加加速度、反电动势制动、我们自己估的电机曲线 | — |
-| 保留 | 机械臂厂商控制器真实执行的行为（libfranka 限速、加加速度、力矩变化率和反射；KUKA）；厂商行走接口（`WalkCommand` 的指令范围和变化率） | `limits.py`、`servo.py` |
+| A body (every mainstream sim-to-real framework has it) | official URDF / MJCF; joint position ranges; the vendor's torque limits; the vendor's armature (rotor inertia × gear ratio²); the vendor's joint velocity limits; the platform's PD formula and default gains at the vendor's control rate; self-collision | the sections of `body.toml`, `[motors] armature`, `[controller]`, `[self_collision]` |
+| B actuation (common, affects match results) | action latency as in the vendor's own code (`[realism] action_latency_ms` + source `action_latency`; Booster T1 / T2 20 ms, booster_train trains with 10–40 ms; Unitree G1 / H1-2 0, neither unitree_rl_lab nor unitree_rl_gym adds latency, low-level loop 500 Hz), a property of the body, applied by the body's PD, `vendor_body.JointPD`; since core 0.5.0 the sport side has no reaction delay D, an action takes effect at e = r + L); torque–speed curves only as the vendor published them (G1: Unitree; T1 / T2: booster_train); a body without a vendor curve has only the torque limit + velocity limit; on bodies whose real low-level interface accepts gains and torque (`[lowlevel] interface = "gains+torque"`: Unitree LowCmd, Booster LowCmd), the Engineer track may send any non-negative kp / kd and feed-forward torque per joint, as with the real LowCmd (#417 option 4′); without gains, the vendor's real-robot deployment values apply (legs `[walk]`, waist and arms `[lowlevel.default]`, T1 / T2 `[controller]`); every torque passes the vendor curve and the torque limit, so however high the gains, the torque never exceeds the motor limit; the PD's damping term is integrated implicitly (`[controller] pd_damping`, stable for any kd), and the gains have only a numerical simulation-stability bound (`[lowlevel.stability]`, `gainbound.py`: the stiffness term is computed explicitly over the physics step h, kp_max = 4 I / h², kd has no bound), unrelated to realism; gains above it are clipped to it and recorded; joint measurements carry real-robot-level noise (`[sensing]`, `sensing.py`: encoder quantization, position noise, velocity-estimate noise), the PD and the seat see the same reading, seeded, the same for both sides (#416) | `[realism]`, `[motors]`, `[lowlevel]`, `[sensing]` |
+| C objects and contacts (sport side, our evidence) | ① general calibration (every sport): balls, implements, playing surfaces and contacts between objects (friction, restitution) calibrated to real measurements with sources; ② random execution error (per sport): actions that scatter on the real robot get a seeded random error | each sport's `sport.toml` and world code |
+| Dropped | heating (I²t), bus power, torque rate / acceleration / jerk of legged joints, back-EMF braking, motor curves we estimated ourselves | — |
+| Kept | what real arm vendor controllers enforce (libfranka velocity limits, jerk, torque rate and reflexes; KUKA); the vendor's walking interface (`WalkCommand`'s command range and rate) | `limits.py`, `servo.py` |
 
-各机体现状：G1（g1-6）宇树 armature（7520-14 0.0102、7520-22 0.0251、5020 0.0036、2 × 5020 0.0072、4010 0.0043），`mount()` 写进每个关节；动作延迟 0（宇树代码）；默认增益为宇树实机行走部署值；髋滚转 139 N·m 按 rev_1_0 URDF（宇树各文件 88 / 139 不一致，见 body.toml）；H1-2（h1-6）去掉估计曲线，只用力矩上限 + 限速，armature 保留官方 MJCF 的 0.01（宇树没公布）；Booster T1（23 自由度）和 T2 是新的完整模型条目，全部关节用 booster_train 的数值。
-**旧条目**：`booster_t1`（只有下半身、45 / 60 N·m、估计曲线、发热、1 kW 母线）原样保留给 2 v 2 足球世界（`sports/soccer`），登记在 `realism.LEGACY`；`sports/soccer_hsl` 从世界修订 soccer-rc-9 起用完整的 `booster_t1_23dof` / `booster_t2`（`[models] bodies`）。`sports/soccer` 也换掉以后删掉它和 `servo.Actuators` 的发热 / 功率两级。
-待定：C ② 随机执行误差是否推广到所有运动；T1 力矩上限以哪份为准（booster_train / 23 自由度 URDF 98.8 / 130.5，booster_gym URDF 和论文 45 / 60）。
+State of each body: G1 (g1-6) Unitree armature (7520-14 0.0102, 7520-22 0.0251, 5020 0.0036, 2 × 5020 0.0072, 4010 0.0043), written into every joint by `mount()`; action latency 0 (Unitree's code); default gains are Unitree's real-robot walking deployment values; hip roll 139 N·m per the rev_1_0 URDF (Unitree's files disagree, 88 / 139, see body.toml); H1-2 (h1-6) drops the estimated curve and keeps only the torque limit + velocity limit, armature stays at the official MJCF's 0.01 (Unitree did not publish it); Booster T1 (23 DOF) and T2 are new complete model entries, with booster_train's values for all joints.
+**Legacy entry**: `booster_t1` (lower body only, 45 / 60 N·m, an estimated curve, heating, a 1 kW bus) is kept as it is for the 2 v 2 soccer world (`sports/soccer`), registered in `realism.LEGACY`; `sports/soccer_hsl` uses the complete `booster_t1_23dof` / `booster_t2` since world revision soccer-rc-9 (`[models] bodies`). Once `sports/soccer` has switched too, it and the heating / power stages of `servo.Actuators` are removed.
+Open: whether C ② random execution error extends to every sport; which T1 torque limit counts (booster_train / the 23-DOF URDF 98.8 / 130.5, or the booster_gym URDF and the paper 45 / 60).
 
-#### 运动怎么用这条规则（How a sport uses this）
+#### How a sport uses this
 
-1. **A 和 B 的曲线 / armature 随库里的机体自动生效**：`sport.toml` 写库里的机体（`[body] name = "unitree_g1"` 等），
-   用 `load_body(...).mount()` 装进场景（厂商 armature 在 `mount()` 里写进每个关节），力矩经库的唯一路径
-   （`control.Arbiter`、`servo.legged_layout`，或 `vendor_body.pd`）走 `servo.Actuators`（厂商曲线 + 力矩上限）。
-   运动不用另外声明；绕过这条路径直接写 `d.ctrl` 的运动拿不到曲线。
-2. **动作延迟**：`[realism] action_latency_ms` 由完整厂商模型条目的 PD（`vendor_body.pd`，T1 23 自由度 / T2：20 ms）施加；
-   G1 / H1-2 按宇树代码是 0，走 `Arbiter`，指令时序只按 core 的 e = r + L。
-3. **C 由运动自己做，写在自己的 `sport.toml` 和世界代码里**：① 球、器械、场地和接触参数按真实值标定并写出处；
-   ② 真机有散布的动作加随机执行误差，按比赛种子生成，每个选手一条独立的随机数流（`docs/conventions/racket_serve_zh.md` §6）。
-   C 没有统一的 `sport.toml` 小节，CI 也不检查，运动在 README 的真实度表里列出来。
-4. **增益没有按来源定的上限，只有仿真稳定上限**（#417 选 4′）：`control.Arbiter` 的计划可以带任意非负 kp / kd；
-   kp 超过仿真数值稳定上限（`arb.kp_max`，由 `[lowlevel.stability]` 和物理步长算出）的截到上限，记一条
-   `gain_clipped` 事件（`gain_clipping()` 按关节计数），负数被拒绝；kd 没有上限（PD 的阻尼项隐式积分，见下）；
-   运动自己的计划（参考选手、平台技能）也一样。
-   计划不带增益时：腿用行走策略的增益，腰和手臂用 `[lowlevel.default]`（宇树实机行走部署值）。工程师赛道要让选手
-   自定增益和前馈力矩，运动用 `OpenArbiter(rig, gains="capped", feedforward=True)`（只在 `[lowlevel] interface =
-   "gains+torque"` 的机体上），完整厂商模型条目用 `vendor_body.pd(..., gains="capped", feedforward=True)`。
-   **PD 积分**（G1 g1-7、H1-2 h1-7、T1 t1f-3、T2 t2-3，`[controller] pd_damping = "implicit"`）：PD 的阻尼项隐式积分，
-   和 Isaac Lab ImplicitActuator、mjlab 的 MuJoCo position 执行器一样。`servo.Actuators.write(d, tau, kd)` 在输出级没截断的
-   电机上把 -kd·qd 放进执行器的速度偏置（`biasprm[2] = -kd`，`ctrl = tau + kd·qd`），步首的力仍是 tau，MuJoCo 的
-   implicitfast 积分器隐式处理阻尼，任何 kd 都稳定；被截断（力矩曲线、力矩上限）的电机已经饱和，按截断后的力矩显式施加，
-   和 MuJoCo ≥ 3.4、MuJoCo Warp 跳过截断执行器的速度导数一致；例外是截断力矩在制动、这一步内就会把关节停下的情况
-   （|qd|·I < h·|tau|），这时保留隐式阻尼，否则整步满力矩会把关节反转，在弱电机上（G1 手腕 5 N·m、kd 20）形成每步翻转。
-   刚度项仍是显式的，所以 kp 还有稳定上限 4 I / h²（G1 膝 216800，实际用不到）。1 ms 显式 PD 下 G1 肩偏航和手腕的 kd
-   边界 7.88–9.96 低于宇树部署的 kd 10，这是改成隐式的原因；原来的 `kd_floor` 已删除。GPU 孪生（`bodies/gpu`）按同样规则
-   逐个世界写执行器偏置。`bodies/tests/test_gain_bounds.py` 测 kd 8 / 10 / 20 下 G1 肩偏航和手腕不抖。
-5. **关节测量噪声默认关闭**，运动自己打开：`Arbiter(rig, sensing=seed)`、`vendor_body.pd(..., sensing=seed)`；
-   `OpenArbiter` 在 `gains="capped"` 或 `feedforward=True` 时默认打开（种子 0），运动要传比赛种子。双方对应的机器人用同一个种子和
-   同一个流号（按角色编号，不按边），噪声序列才一样。座位工具包要在本地复现比赛时，连同 `bodies/sensing.py` 一起给。
-   HSL 世界在 T1 步态 v2 之前保持关闭（Chi 10-28）。
-6. 换了机体版本（例如 G1 g1-5 的 armature、g1-6 的默认增益和稳定上限、g1-7 的隐式阻尼）后，运动重录 golden、重跑可行性门槛，`tools/generate.py` 重新生成任务。
+1. **A and B's curves / armature take effect automatically with a library body**: `sport.toml` names the library body
+   (`[body] name = "unitree_g1"` etc.), mounts it into the scene with `load_body(...).mount()` (the vendor armature is
+   written into every joint in `mount()`), and the torques go through the library's one path (`control.Arbiter`,
+   `servo.legged_layout`, or `vendor_body.pd`) into `servo.Actuators` (vendor curve + torque limit).
+   The sport declares nothing more; a sport that bypasses this path and writes `d.ctrl` directly gets no curve.
+2. **Action latency**: `[realism] action_latency_ms` is applied by the PD of the complete vendor model entries
+   (`vendor_body.pd`, T1 23 DOF / T2: 20 ms); G1 / H1-2 have 0 per Unitree's code, go through `Arbiter`, and the
+   command timing follows only the core's e = r + L.
+3. **C is done by the sport itself, in its own `sport.toml` and world code**: ① ball, implement, field and contact
+   parameters calibrated to real values with sources; ② actions that scatter on the real robot get a random execution
+   error, generated from the match seed, with an independent random stream per player
+   (docs/conventions/racket_serve.md §6). C has no common `sport.toml` section and CI does not check it; the sport
+   lists it in its README's realism table.
+4. **Gains have no source-based bound, only the simulation stability bound** (#417 option 4′): a `control.Arbiter` plan
+   may carry any non-negative kp / kd; a kp above the numerical simulation-stability bound (`arb.kp_max`, computed from
+   `[lowlevel.stability]` and the physics step) is clipped to the bound and a `gain_clipped` event is recorded
+   (`gain_clipping()` counts per joint); negative values are rejected; kd has no bound (the PD's damping term is
+   integrated implicitly, see below); the sport's own plans (the reference player, platform skills) are treated the
+   same.
+   A plan without gains: the legs use the walking policy's gains, the waist and arms `[lowlevel.default]` (Unitree's
+   real-robot walking deployment values). To let Engineer-track players set their own gains and feed-forward torque, a
+   sport uses `OpenArbiter(rig, gains="capped", feedforward=True)` (only on bodies with `[lowlevel] interface =
+   "gains+torque"`), and for the complete vendor model entries `vendor_body.pd(..., gains="capped", feedforward=True)`.
+   **PD integration** (G1 g1-7, H1-2 h1-7, T1 t1f-3, T2 t2-3, `[controller] pd_damping = "implicit"`): the PD's damping
+   term is integrated implicitly, as Isaac Lab's ImplicitActuator and mjlab's MuJoCo position actuators do.
+   `servo.Actuators.write(d, tau, kd)` puts -kd·qd into the actuator's velocity bias (`biasprm[2] = -kd`, `ctrl = tau +
+   kd·qd`) on motors the output stage did not clip; the force at the start of the step is still tau, and MuJoCo's
+   implicitfast integrator treats the damping implicitly, stable for any kd; a clipped motor (torque curve, torque
+   limit) is already saturated and gets the clipped torque explicitly, consistent with MuJoCo ≥ 3.4 and MuJoCo Warp
+   skipping the velocity derivative of clipped actuators; the exception is a clipped torque that brakes and would stop
+   the joint within the step (|qd|·I < h·|tau|): there the implicit damping is kept, otherwise a full step at full torque
+   reverses the joint, and on weak motors (the G1 wrist, 5 N·m, kd 20) that becomes a flip every step.
+   The stiffness term is still explicit, so kp keeps the stability bound 4 I / h² (G1 knee 216800, never reached in
+   practice). With explicit PD at 1 ms the kd bound of the G1's shoulder yaw and wrist is 7.88–9.96, below Unitree's
+   deployed kd 10: that is why it became implicit; the former `kd_floor` was removed. The GPU twin (`bodies/gpu`)
+   writes the actuator bias per world by the same rule. `bodies/tests/test_gain_bounds.py` tests that the G1's
+   shoulder yaw and wrist do not chatter at kd 8 / 10 / 20.
+5. **Joint-measurement noise is off by default**; a sport turns it on: `Arbiter(rig, sensing=seed)`,
+   `vendor_body.pd(..., sensing=seed)`; `OpenArbiter` turns it on by default with `gains="capped"` or
+   `feedforward=True` (seed 0); the sport should pass the match seed. Corresponding robots on the two sides use the same
+   seed and the same stream number (numbered by role, not by side), so their noise sequences are the same. When a seat
+   toolkit has to reproduce the match locally, ship `bodies/sensing.py` with it.
+   The HSL world keeps it off until the T1 gait v2 (10-28).
+6. After a body revision changes (e.g. the G1's armature in g1-5, the default gains and the stability bound in g1-6,
+   the implicit damping in g1-7), the sport re-records its goldens, re-runs the feasibility gates, and
+   `tools/generate.py` regenerates the tasks.
 
-## 4. 限位与伺服：唯一路径，不能绕过
+## 4. Limits and servo: one path, no bypass
 
-每个机器人的 `body.py` 在 `servo.py` 里构建自己的伺服（`wheeled_layout` / `legged_layout`）；运动通过机器人的 rig
-（`rig.begin_step`、`rig.apply`）驱动，或者（只有限位的机械臂）用 `limits.JerkLimiter` + `limits.TorqueRateLimiter`
-/ `servo.Servo`。三层：
+Each robot's `body.py` builds its own servo in `servo.py` (`wheeled_layout` / `legged_layout`); a sport drives it
+through the robot's rig (`rig.begin_step`, `rig.apply`), or (arms with limits only) with `limits.JerkLimiter` +
+`limits.TorqueRateLimiter` / `servo.Servo`. Three layers:
 
-1. **指令层** `rig.check(u, u_prev, u_prev2)`：范围、每步速度；给了 `u_prev2` 还查加速度（底盘按其模式逐轴或合矢量）。
-   行走指令截到真机摇杆范围并限变化率。
-2. **设定点层**：每 1 ms 物理步，10 ms 目标插值后的参考进 `SetpointGenerator` / `PlanarBase`，设定点的速度、加速度、
-   加加速度永远不超过声明值（离散步的超调已留余量）。它在 `limits.JerkLimiter` 的级联上加了"按加速度和加加速度一起
-   刹车"的位置环：R1 Pro 这种加加速度很小（1 s 才到满加速度）的 SDK 值，原来的平方根律会过冲振荡。
-3. **输出级** `Actuators.write`：力矩变化率（有公布值时）→ 电机扭矩-转速曲线（有公布值时）→ 力矩上限 → `d.ctrl`。
-   这是库里唯一写执行器的地方。
+1. **Command layer** `rig.check(u, u_prev, u_prev2)`: range, per-step velocity; given `u_prev2` it also checks the
+   acceleration (the base per axis or by the resultant vector, by its mode). The walking command is clipped to the real
+   joystick range and rate-limited.
+2. **Setpoint layer**: every 1 ms physics step, the reference interpolated from the 10 ms target goes into
+   `SetpointGenerator` / `PlanarBase`; the setpoint's velocity, acceleration and jerk never exceed the declared values
+   (with a margin for the overshoot of discrete steps). On top of the cascade of `limits.JerkLimiter` it adds a position
+   loop that "brakes by acceleration and jerk together": with SDK values of very small jerk such as the R1 Pro's (1 s to
+   reach full acceleration), the former square-root law overshoots and oscillates.
+3. **Output stage** `Actuators.write`: torque rate (where a value is published) -> motor torque-speed curve (where
+   published) -> torque limit -> `d.ctrl`. This is the only place in the library that writes actuators.
 
-不改变的：碰撞、外力造成的真实运动（审计 D9：记录，不阻止）；MJCF 的关节范围。
+Not changed: real motion caused by collisions and external forces (audit D9: recorded, not prevented); the MJCF's
+joint ranges.
 
-### 4.1 自碰撞（B0 的一条，2026-10-09）
+### 4.1 Self-collision (part of B0, 2026-10-09)
 
-真机的手臂不能穿过自己的身体，仿真里也不能。起因：宣传片里 G1 打乒乓时手臂穿进躯干（最深约 12 cm），因为资源库的
-机器人几何体都是 contype 4 / conaffinity 0（彼此不碰，包括自己）。现在每个机器人的 `body.toml [self_collision]` 声明
-哪些部分互相碰，`selfcollision.py` 在 `mount()` 里把它变成显式的 MuJoCo `<pair>`（名字 `<前缀>selfcol_<i>`），
-不改 contype / conaffinity，所以两台机器人之间、机器人和场地之间的接触都不变。
+A real arm cannot pass through its own body, and neither can it in simulation. The cause: in the promo video the G1's
+arm went into its torso while playing table tennis (up to about 12 cm deep), because all of the library robots' geoms
+were contype 4 / conaffinity 0 (they hit nothing of each other, themselves included). Now each robot's `body.toml
+[self_collision]` declares which parts hit each other, and `selfcollision.py` turns that into explicit MuJoCo `<pair>`s
+in `mount()` (named `<prefix>selfcol_<i>`) without changing contype / conaffinity, so contacts between two robots and
+between a robot and the venue are unchanged.
 
-- **部分**：按 body 名（去掉前缀）的正则分成 `left_arm` / `right_arm`（单臂：`arm`）和 `body`（躯干、腰、头、骨盆、腿、
-  底盘和轮子、基座）；没匹配上的 body 跟父 body 走，挂在手臂下面的就是这只手臂的**工具**（拍、剑、球拍、板）；
-  固定底座的机械臂站在上面的东西（基座、龙门滑台、导轨小车）算 `body`。
-- **规则**：手臂 × 身体（含腿）、左臂 × 右臂（含工具）、工具 × 自己手臂的连杆；Franka 这种单臂还开 `same_arm`（隔两个及以上
-  关节的连杆互碰，和 MuJoCo 自己的父子过滤一致）；腿式机器人的腿（`left_leg` / `right_leg`）开 `leg_leg`（左腿 × 右腿）和
-  `same_leg`（同一条腿隔一个关节以上，如小腿 × 脚；2026-10-10 Changhe 审计：行走策略横移时两腿互穿）。`ignore_geoms`
-  排除感应体（G1、H1-2 踢球用的 strike 盒子）。
-- **排除**：自动的两类不列出——同一个刚体组（连杆、它的安装座、它的工具）和只隔一个关节的两个刚体组（关节壳体本来就重叠；
-  MuJoCo 自己的父子过滤也这么做）；其余写进 `[[self_collision.exclude]]`，每条两个 body 正则 + 理由。目前的清单：
+- **Parts**: by body name (prefix removed), regexes split the robot into `left_arm` / `right_arm` (single arm: `arm`)
+  and `body` (torso, waist, head, pelvis, legs, base and wheels, pedestal); an unmatched body follows its parent body,
+  and one hanging under an arm is that arm's **tool** (paddle, sword, racket, board); what a fixed-base arm stands on
+  (pedestal, gantry carriage, rail cart) counts as `body`.
+- **Rules**: arm × body (legs included), left arm × right arm (tools included), tool × the links of its own arm; a
+  single arm such as the Franka also enables `same_arm` (links two or more joints apart hit each other, consistent with
+  MuJoCo's own parent-child filter); a legged robot's legs (`left_leg` / `right_leg`) enable `leg_leg` (left leg ×
+  right leg) and `same_leg` (the same leg more than one joint apart, e.g. shin × foot; the 2026-10-10 audit: the legs
+  passed through each other when the walking policy stepped sideways). `ignore_geoms` excludes sensor bodies (the
+  strike boxes of the G1 and H1-2 for kicking).
+- **Exclusions**: two automatic classes are not listed — the same rigid group (a link, its mount, its tool) and two
+  rigid groups only one joint apart (the joint housings overlap by design; MuJoCo's own parent-child filter does the
+  same); every other exclusion is written in `[[self_collision.exclude]]`, two body regexes + a reason each. The
+  current list:
 
-  | 机器人 | 启用的对（配拍子） | 声明的排除 | 理由 |
+  | Robot | Enabled pairs (with a paddle) | Declared exclusions | Reason |
   |---|---|---|---|
-  | G1（g1-4） | 544（腿 × 腿 125） | 无 | 网格在站姿和随机姿态下都不结构性重叠；躯干 × 肩 pitch 是父子（自动） |
-  | H1-2（h1-4） | 349（腿 × 腿 56） | 躯干 × 肩 roll | 肩的第二个连杆，零位（行走策略训练时的手臂姿态）下网格正好贴着躯干（0.0 mm），否则站着就永久记一次自碰撞；上臂（肩 yaw）起照常碰 |
-  | RB-Y1（wh-4） | 223 | 胸（torso_5）× 肩 arm_1 | 肩部壳体：胸部拟合胶囊（半径 0.149 m）盖住了肩窝，29% 的合法姿态里重叠到 3 cm（渲染网格在安装处也重叠 1.8 cm，模型问题）；上臂 arm_2 起照常碰 |
-  | R1 Pro（r1p-3） | 189 | 胸（torso_link4）× 肩 link2；肩支架 × 同侧 link2 | 肩部壳体：link2 在支架里转，拟合的盒子 / 胶囊在 52–66% 的合法姿态里重叠到 1.9 cm；上臂 link3 起照常碰 |
-  | Marvin Pro（mp-3，仅测试） | 121 | 支架（base）× 肩 arm_1 | 支架胸部的盒子盖住两肩，站姿就重叠 0.6 / 1.3 cm，80% 的合法姿态重叠 |
-  | Franka Panda（panda-limits-2） | 每个运动的场景 | 无 | 只有自动的（父子、法兰 × 工具、link0 × 基座） |
-  | ABB IRB 1100 + 龙门（abb-1） | 74 | 无（`same_arm` 关） | 手臂连杆 1–6 和拍子对龙门（框架、横梁、滑台）和手臂底座、拍子对手臂；连杆对连杆不查：ABB 的轴范围就是机械设计，近似几何体在肘、腕处比真机粗，会挡住真机能到的姿态 |
+  | G1 (g1-4) | 544 (leg × leg 125) | none | the meshes do not overlap structurally in the standing pose or random poses; torso × shoulder pitch is parent-child (automatic) |
+  | H1-2 (h1-4) | 349 (leg × leg 56) | torso × shoulder roll | the shoulder's second link: at the zero pose (the arm pose the walking policy was trained with) its mesh touches the torso exactly (0.0 mm), otherwise standing alone would record a permanent self-collision; from the upper arm (shoulder yaw) on, contacts as usual |
+  | RB-Y1 (wh-4) | 223 | chest (torso_5) × shoulder arm_1 | the shoulder housing: the chest's fitted capsule (radius 0.149 m) covers the shoulder socket and overlaps by up to 3 cm in 29% of legal poses (the render meshes also overlap 1.8 cm at the mount, a model issue); from the upper arm arm_2 on, contacts as usual |
+  | R1 Pro (r1p-3) | 189 | chest (torso_link4) × shoulder link2; shoulder bracket × the same side's link2 | the shoulder housing: link2 turns inside the bracket, and the fitted boxes / capsules overlap by up to 1.9 cm in 52–66% of legal poses; from the upper arm link3 on, contacts as usual |
+  | Marvin Pro (mp-3, test only) | 121 | bracket (base) × shoulder arm_1 | the bracket's chest box covers both shoulders and already overlaps 0.6 / 1.3 cm in the standing pose, in 80% of legal poses |
+  | Franka Panda (panda-limits-2) | each sport's scene | none | only the automatic ones (parent-child, flange × tool, link0 × pedestal) |
+  | ABB IRB 1100 + gantry (abb-1) | 74 | none (`same_arm` off) | arm links 1–6 and the paddle against the gantry (frame, beam, carriage) and the arm's base, the paddle against the arm; link against link is not checked: ABB's axis ranges are the mechanical design, and the approximate geometry is coarser than the real robot at the elbow and wrist and would block poses the real robot reaches |
 
-  RB-Y1 的另一只手（`[rest] other_arm`）肩 roll 0.30 → 0.40：原来上臂的碰撞胶囊在站姿就嵌进胸部 0.4 cm，现在离 1.2 cm。
-- **后果**：物理上挡住（接触参数：MuJoCo 默认的 condim 3、摩擦 1，solref 0.005 1——外壳是硬的，默认 0.02 会让推到力矩上限的
-  伺服把手臂压进身体 2 cm）。伺服不知道（真机控制器也不知道）：手臂顶在自己身上，PD 力矩升到上限。
-- **记录**：每个 rig 的 `apply` 每个物理步调一次 `Monitor.update`；`rig.self_collisions()` 给出事件数（一对几何体开始接触，
-  20 ms 内的反复接触算一次）、接触时间、峰值法向力和 **10 ms 平均力的峰值**、冲量、最深穿透、最严重的几对。10 ms 平均力
-  超过 `warn_force_n`（20 N：Franka 碰撞反射的默认阈值，libfranka；其他机器人没有公开值，用同一个数，标为估计）算一次
-  **警告**。**只记录，不判罚**：怎么判由用户决定（建议见 PR）。运动把这份记录放进比赛记录。
-- **检查**：`python -m bodies.selfcollision check`（每个机器人、每种手：站姿下没有启用的对相交；200 个随机合法姿态里没有
-  哪对在 95% 以上都相交——那是安装处的结构性重叠，必须写成排除；没有用不上的排除）；一致性测试第 9 项另外验证"挡得住"：
-  手臂按速度上限冲向身体里面 8–11 cm 的目标，开自碰撞后穿透 < 1.5 cm（实测 0.1–0.6 cm），关掉时 ≥ 3 cm；
-  `tools/ci/check-robot-limits.py` L4（声明，标准库）、L5（几何，CI 装 mujoco）、S4（运动自己的场景里的生成块和声明一致）。
-- **运动自己场景里的机械臂**（Franka）：`sport.toml [self_collision]` 写 `body` 和每个场景的名字映射（前缀、后缀、属于基座的
-  世界几何体），`python -m bodies.selfcollision scene sports/<运动>` 把接触对写进场景文件的生成块；CI 的 S4 核对。
-- **避开自碰撞的 IK**：`bodies/control/kinematics.py` 的 `solve()` 在模型带自碰撞对时默认让被求解关节带动的每一对至少相距
-  `self_min_dist`（2 cm）：5 cm 内的对给一行距离约束（最近点、分离法向、`mj_jac` 点雅可比），步长按最小改动投影到约束上，
-  再在真实距离上做线搜索（不让任何一对近于 5 mm，长步长不会穿过细连杆）；够不到的目标留下位置误差，而不是让手臂穿过胸口。
-  `avoid_self_collision=False` 是原来的求解器（逐位一致）。测试 `python -m bodies.control.test_selfcollision_ik`（G1、H1-2）。
-- 关掉：`mount(..., self_collision=False)`、`robot_only_xml(..., self_collision=False)`（对比实验用；正式比赛不允许）。
+  The RB-Y1's other arm (`[rest] other_arm`) shoulder roll 0.30 -> 0.40: before, the upper arm's collision capsule was
+  0.4 cm inside the chest in the standing pose; now it is 1.2 cm away.
+- **Consequence**: physically blocked (contact parameters: MuJoCo's default condim 3, friction 1, solref 0.005 1 — the
+  shells are hard; the default 0.02 lets a servo pushing at its torque limit press the arm 2 cm into the body). The
+  servo does not know (neither does the real controller): the arm presses against the robot itself and the PD torque
+  rises to the limit.
+- **Record**: each rig's `apply` calls `Monitor.update` once per physics step; `rig.self_collisions()` gives the event
+  count (a pair of geoms starting to touch; repeated contacts within 20 ms count once), contact time, peak normal force
+  and **the peak of the 10 ms mean force**, impulse, deepest penetration, and the worst pairs. A 10 ms mean force above
+  `warn_force_n` (20 N: the default threshold of the Franka collision reflex, libfranka; the other robots have no
+  public value, so the same number is used, labelled an estimate) counts as one **warning**. **Recorded only, not
+  penalized**: how to judge it is the user's decision (proposal in the PR). The sport puts this record into the match
+  record.
+- **Checks**: `python -m bodies.selfcollision check` (each robot, each hand: no enabled pair intersects in the standing
+  pose; no pair intersects in more than 95% of 200 random legal poses — that is a structural overlap at the mount and
+  must be written as an exclusion; no unused exclusion); conformance item 9 also verifies "it blocks": the arm drives at
+  its velocity limit towards a target 8–11 cm inside the body; with self-collision on the penetration stays < 1.5 cm
+  (measured 0.1–0.6 cm), with it off ≥ 3 cm; `tools/ci/check-robot-limits.py` L4 (the declaration, stdlib), L5
+  (geometry, CI installs mujoco), S4 (the generated block in the sport's own scene matches the declaration).
+- **Arms in a sport's own scene** (Franka): `sport.toml [self_collision]` names the `body` and each scene's name
+  mapping (prefix, suffix, the world geoms that belong to the pedestal); `python -m bodies.selfcollision scene
+  sports/<sport>` writes the contact pairs into the scene file's generated block; CI's S4 checks it.
+- **IK that avoids self-collision**: `solve()` of `bodies/control/kinematics.py`, when the model has self-collision
+  pairs, by default keeps every pair moved by the solved joints at least `self_min_dist` (2 cm) apart: a pair within
+  5 cm gets one row of distance constraint (closest points, separation normal, the `mj_jac` point Jacobian), the step is
+  projected onto the constraints with the smallest change, and a line search on the true distances follows (no pair
+  closer than 5 mm, so a long step cannot pass through a thin link); an unreachable target leaves a position error
+  instead of putting the arm through the chest. `avoid_self_collision=False` is the former solver (bit-identical). Test:
+  `python -m bodies.control.test_selfcollision_ik` (G1, H1-2).
+- Off: `mount(..., self_collision=False)`, `robot_only_xml(..., self_collision=False)` (for comparison experiments; not
+  allowed in official matches).
 
 
-CI（`tools/ci/check-robot-limits.py`，只用标准库）检查：每个机器人的限位都有来源；每个机器人的伺服建在 `servo.py`
-里、库里没有别处写 `.ctrl`；每个引用库机器人的运动（`[arm] body`、`[legs] body` 或 `[body] name`；`[legs]` 要用
-`servo.Actuators` 和 `servo.WalkCommand`）都导入并使用这条路径，不自定义
-同名限位器、不给 `limits` / `servo` 模块或 rig 的伺服打补丁、不用 `scaled(k>1)` 放宽限位。场景里有库中机器人却没有
-引用库的运动只给警告（目前：乒乓、网球、羽毛球、篮球、空气曲棍球——审计 G1，留给各运动的 PR）。
+CI (`tools/ci/check-robot-limits.py`, stdlib only) checks: every robot's limits have sources; every robot's servo is
+built in `servo.py` and nothing else in the library writes `.ctrl`; every sport that references a library robot
+(`[arm] body`, `[legs] body` or `[body] name`; `[legs]` must use `servo.Actuators` and `servo.WalkCommand`) imports and
+uses this path, defines no limiter of the same name, does not patch the `limits` / `servo` modules or the rig's servo,
+and does not loosen limits with `scaled(k>1)`. A sport whose scene has a library robot without referencing the library
+gets only a warning (currently: table tennis, tennis, badminton, basketball, air hockey — audit G1, left to each sport's
+PR).
 
-### 4.2 机器人之间的接触（2026-10-11）
+### 4.2 Contacts between robots (2026-10-11)
 
-库里的机器人默认彼此不碰（§4.1：contype 4 / conaffinity 0），两台机器人会互相穿过，剑尖也会穿过对方身体。需要机器人
-相碰的运动（击剑、篮球、足球）在编译后调用 `contacts.between(model, 前缀列表)`：第 k 台机器人的碰撞几何体加上它的
-"身体位"，手上的 contact 几何体再加"器具位"（从第 16 位起，每台两位，不占运动和库自己用的低位）；每台机器人碰别人的
-身体和器具，不通过这些位碰自己（自碰撞仍走 §4.1 的接触对）；原来能碰的都还能碰（只加位不减位）；画图用的几何体和
-感应盒（G1 踢球的 `*_strike`）不动。
+By default the library's robots do not hit each other (§4.1: contype 4 / conaffinity 0): two robots pass through each
+other, and a sword tip passes through the opponent's body. A sport that needs robots to touch (fencing, basketball,
+soccer) calls `contacts.between(model, prefix list)` after compiling: the collision geoms of robot k get its "body bit",
+the contact geoms on its hand also an "implement bit" (from bit 16 on, two bits per robot, clear of the low bits the
+sports and the library use); each robot hits the others' bodies and implements, and does not hit itself through these
+bits (self-collision still goes through the contact pairs of §4.1); everything that could touch before still can (bits
+are only added, never removed); visual geoms and sensor boxes (the G1's kicking `*_strike`) are left alone.
 
-**坑**：MuJoCo 的宽相先按 `body_contype` / `body_conaffinity`（编译时由刚体上几何体的位按位或得到）过滤刚体对，
-编译后只改几何体的位不够，机器人照样穿过；`between()` 会一起重算（击剑、篮球筛选时都踩到过）。检查：conformance
-第 2 项"robots touch each other"（两台机器人重叠放置：库默认 0 个接触，调用后 > 0，自身接触不变），
-`python bodies/tests/test_contacts.py`。
+**Trap**: MuJoCo's broad phase first filters body pairs by `body_contype` / `body_conaffinity` (the bitwise OR of the
+bits of the geoms on the body, computed at compile time); changing only the geoms' bits after compiling is not enough
+and the robots still pass through each other; `between()` recomputes both (fencing and basketball both ran into this
+during screening). Checks: conformance item 2 "robots touch each other" (two robots placed overlapping: 0 contacts with
+the library default, > 0 after the call, self-contacts unchanged), `python bodies/tests/test_contacts.py`.
 
-## 5. 运动怎么用一个机器人 + 附件
+## 5. How a sport uses a robot + an attachment
 
-1. `sports/<sport>/sport.toml`：
+1. `sports/<sport>/sport.toml`:
 
    ```toml
    [body]
    name = "wheeled_humanoid"
    hand = "board"                 # bodies/hands/hands.toml
    arm = "right"
-   controllers = ["wholebody"]    # 可选：用到的 bodies/control/ 库
+   controllers = ["wholebody"]    # optional: the bodies/control/ libraries used
    ```
 
-   `tools/generate.py` 把机器人（不含 `meshes_fine/`、`tools/`）、`hands/`、`limits.py`、`servo.py`、`sources.py`、
-   `assembly.py`、声明的控制库复制进任务的 `environment/sim/bodies/`，写 `configuration.json`，`task.toml` 记
-   `robot_configuration`。`tools/check` 第 1 阶段检查机器人、附件、控制库都存在，且 `status = "test-use"` 的机器人
-   不能用在 `publish = true` 的运动里。
+   `tools/generate.py` copies the robot (without `meshes_fine/` and `tools/`), `hands/`, `limits.py`, `servo.py`,
+   `sources.py`, `assembly.py` and the declared control libraries into the task's `environment/sim/bodies/`, writes
+   `configuration.json`, and `task.toml` records `robot_configuration`. Stage 1 of `tools/check` checks that the robot,
+   the attachment and the control libraries exist, and that a robot with `status = "test-use"` is not used in a
+   sport with `publish = true`.
 
-2. 建场景：从自己的世界 MJCF 开始，每个选手挂一个机器人：
+2. Build the scene: start from your own world MJCF and mount one robot per player:
 
    ```python
    import sys; from pathlib import Path
-   ROOT = Path(__file__).resolve().parents[1]             # 任务里是 sim/，仓库里是 sports/
+   ROOT = Path(__file__).resolve().parents[1]             # sim/ in a task, sports/ in the repository
    sys.path.insert(0, str(ROOT if (ROOT / "bodies").exists() else ROOT.parent))
    from bodies import load_body
    import xml.etree.ElementTree as ET, math, mujoco
@@ -244,125 +300,166 @@ CI（`tools/ci/check-robot-limits.py`，只用标准库）检查：每个机器�
    model = mujoco.MjModel.from_xml_string(ET.tostring(world, encoding="unicode"))
    ```
 
-   机器人几何体 contype 4 / conaffinity 0（彼此不碰）；想让机器人碰到的世界几何体给 conaffinity 第 4 位；附件的
-   contact 几何体 contype 1 / conaffinity 1（运动自己加 `<pair>`）。腿式机器人的场景必须声明
-   `<compiler angle="radian">`，地面给 conaffinity 4。
+   Robot geoms are contype 4 / conaffinity 0 (they do not hit each other); world geoms the robots should touch get
+   conaffinity bit 4; the attachment's contact geoms are contype 1 / conaffinity 1 (the sport adds its own `<pair>`s).
+   The scene of a legged robot must declare `<compiler angle="radian">` and give the ground conaffinity 4.
 
-3. 驱动：`rig = B.rig(model, "A_", hand="board")`；`rig.place(data, u)` 摆到初始姿态（伺服设定点同步）；每个 10 ms
-   控制步算下一个目标 `u`（`rig.check(u, u_prev, u_prev2)` 说明哪里超限），先 `rig.begin_step(data, u)`，再对 10 个
-   物理步各调一次 `rig.apply(data, u_prev, u, j)` 然后 `mujoco.mj_step`。不要自己写这个机器人的 `data.ctrl`。
-   受控向量 `u`：轮式 = `[base_x, base_y, base_yaw, lift, waist, arm_0..6]`；腿式 = `[walk_vx, walk_vy, walk_wz,
-   waist_pitch, waist_yaw, arm_0..6]`（腿归行走策略）。
+3. Actuation: `rig = B.rig(model, "A_", hand="board")`; `rig.place(data, u)` sets the initial pose (the servo setpoints
+   synchronized); every 10 ms control step compute the next target `u` (`rig.check(u, u_prev, u_prev2)` says what
+   exceeds a limit), call `rig.begin_step(data, u)`, then for each of the 10 physics steps `rig.apply(data, u_prev, u,
+   j)` followed by `mujoco.mj_step`. Do not write this robot's `data.ctrl` yourself.
+   The controlled vector `u`: wheeled = `[base_x, base_y, base_yaw, lift, waist, arm_0..6]`; legged = `[walk_vx,
+   walk_vy, walk_wz, waist_pitch, waist_yaw, arm_0..6]` (the legs belong to the walking policy).
 
-4. 高层：`bodies/control/wholebody.py` 的 `WholeBodyPlanner(B, hand).plan(...)`：给"n 步后工具在某位姿、某速度"，
-   出 100 Hz 的 `u` 行。它按速度上限规划，加速度和加加速度由伺服在执行中保证；预演（rehearse）用的是同一个伺服。
-   腿式机器人在它的平面副本上规划。
+4. High level: `WholeBodyPlanner(B, hand).plan(...)` of `bodies/control/wholebody.py`: given "the tool at a pose and
+   velocity after n steps", it outputs rows of `u` at 100 Hz. It plans by the velocity limits; the servo guarantees
+   acceleration and jerk during execution; rehearsal uses the same servo. A legged robot is planned on its planar copy.
 
-5. 低层：`B.robot_only_xml(hand=...)` 是单独的机器人模型（低层座位用）；腿式机器人的关节组仲裁和"关节目标计划"
-   接口在 `bodies/control/arbiter.py`（G1、H1-2 都能用；踢球技能只有 G1），IK 库是 `bodies/control/kinematics.py`。
-   仲裁器的参数（2026-10-08 决定 D3 / D4，`body.toml [lowlevel]`）：每 20 ms 最多一个计划，每行保持 10 ms（零阶保持），
-   最多 300 行，增益上限是真机上有记录的最高值（`[lowlevel.source]`，#416）；踢球技能结束后不经过渐变直接交还行走策略，计划结束后经过 0.3 s 渐变交还；
-   2 s 内没有确认稳定就放行玩家的行走指令（记录，不拒绝）。组可以任意组合，例如 G1 乒乓：腿交给行走策略
-   （`walk`），玩家规划腰和手臂（`plan(d, ["waist", "arms"], Q)`）。所有腿式机器人共用这套代码、摇杆上限和电机曲线；
-   它是运动的动作层可选用的共享代码，不是机器人必须实现的生命周期。
+5. Low level: `B.robot_only_xml(hand=...)` is the robot model alone (for the low-level seat); the joint-group
+   arbitration and the "joint-target plan" interface of legged robots are in `bodies/control/arbiter.py` (usable on the
+   G1 and H1-2; the kick skill only on the G1), the IK library is `bodies/control/kinematics.py`.
+   The arbiter's parameters (decisions D3 / D4 of 2026-10-08, `body.toml [lowlevel]`): at most one plan per 20 ms, each
+   row held 10 ms (zero-order hold), at most 300 rows, the gain limit is the highest value on record for the real robot
+   (`[lowlevel.source]`, #416); after the kick skill the legs go back to the walking policy without a ramp, after a plan
+   with a 0.3 s ramp; if stability is not confirmed within 2 s, the player's walking command is let through (recorded,
+   not rejected). Groups combine freely, e.g. G1 table tennis: the legs to the walking policy (`walk`), the player
+   plans the waist and arms (`plan(d, ["waist", "arms"], Q)`). All legged robots share this code, the joystick limits
+   and the motor curves; it is shared code a sport's action layer may choose, not a lifecycle a robot must implement.
 
-6. G1 的行走策略可以换：默认是 Unitree 的策略（只管腿）；可选 **FALCON**（LeCAR-Lab，MIT，arXiv:2505.06776：在
-   IsaacGym 里用整台 29 自由度 G1 训练，训练时手臂在做动作、手上受外力；`falcon.py`，权重 `policy/falcon_g1_29dof.npz`，
-   来源、增益和参数在 `body.toml [walk.falcon]`）或 **AGILE**（NVIDIA WBC-AGILE，Apache-2.0，arXiv:2603.20147：在 Isaac
-   Lab 里训练，只管腿，训练时站着的机器人手臂和腰 yaw 随机动；`agile.py`，权重 `policy/agile_g1_velocity_height.npz`，
-   来源、增益和参数在 `body.toml [walk.agile]`）。运动自己选：`rig = B.rig(model, "A_", hand="paddle", walker="falcon")`
-   （或 `walker="agile"`）。`u`、`begin_step` / `apply` / `check` / `kick` 不变，所有力矩照样过伺服的输出级（电机曲线、
-   力矩上限）。FALCON 不同的地方：
-   - 腿用 FALCON 的 PD 增益；腰和手臂仍归运动（`u`），FALCON 把手臂目标和腰的 yaw 当作指令（训练里腰的 roll / pitch
-     指令恒为 0，这里也给 0）；两只手腕的 PD 目标叠加 FALCON 的平衡残差（最多 0.05 rad，每 20 ms 更新，不经过设定点
-     生成器；没有它，站着的机器人几秒内就滑走）。
-   - 行走指令先截到摇杆上限，再截到 FALCON 的训练范围 ±1（偏航最多 1 rad/s）；速度低于 0.2 m/s 算 0，再没有转向（< 0.2 rad/s）就站着不踏步。
-   - 手臂在整个关节范围内按速度上限乱挥时，FALCON 比 Unitree 的策略更容易倒（±0.6 rad 内挥动两者都不倒）。
-   - 仲裁器（`control/arbiter.py`）也支持：`Arbiter(B.rig(..., walker="falcon"))`，腿归 FALCON（`walk`），腰和手臂照常
-     `plan` / hold，FALCON 看当步的手臂目标和腰的 yaw；手腕残差照样叠加（计划中的手腕也加）；交还腿时渐变到 FALCON 的
-     站姿并重置它的观测历史。
-   - AGILE：腿用它的 PD 增益（与 FALCON 相同）；腰和手臂仍归运动（`u`），AGILE 只读 29 个关节的实测位置和速度，不看
-     手臂目标，也没有残差（不需要：站 60 s 漂 4.5 cm，几乎都在前 5 s）；指令先截到摇杆上限，再截到训练范围（vx −0.5…1.5、
-     vy ±0.5、偏航 ±1 rad/s），范数低于 0.1 算 0，高度指令 0.72 m（训练的行走高度）；重置后第一帧填满观测历史（同训练）。
-     训练里走路时手臂和腰都在零位，所以带着别的手臂姿势（包括库的 rest 姿势）走路已在训练之外（实测照样走得稳）。
-     仲裁器里走和 FALCON 同一条代码路径。
-   - 一致性测试 3b 对每个可选策略各查一遍：输出与 ONNX 一致、站稳、按指令行走、确定性；在仲裁器下再查站稳、按指令行走、
-     边走边快速挥两臂、腿计划后交还、确定性。
-   - 两者比较（仲裁器下，G1 不带手；括号里是左手拿 0.5 kg 的棍、手臂在持杆姿势）：站 60 s 漂移 FALCON 2.2 cm（27 cm，
-     偏航 1.7 rad）、AGILE 4.5 cm（3.8 cm）；vx 0.8 → 0.77（0.79，同时侧移 0.08 m/s、偏航 0.22 rad/s）对 0.79（0.81）；
-     vy ±0.3 → 0.23 / −0.25（0.15 / −0.34）对 ±0.31（0.31 / −0.27）；偏航 ±1 → 1.00 / −0.94（0.60 / −1.01）对 ±0.97
-     （0.95 / −0.96）；快速挥两臂（两肩 ±1.4 rad，0.25 s）后保持，之后 3 s 漂移最多 0.02（0.42）对 0.01（0.006）m/s；
-     手臂在整个关节范围内按速度上限乱挥（站 20 次 + 走 20 次）摔倒 8/40（15/40）对 0/40（2/40）。AGILE 的弱点：原地
-     转向低于约 0.7 rad/s 基本转不动（0.35 rad/s 时第一秒后只剩 0.03–0.05 rad/s；边走边转时 0.2 m/s 以上正常），站立
-     时骨盆 0.67–0.70 m，比 FALCON（0.74 m）低约 5 cm（Unitree 的策略 0.78 m）。默认仍是 Unitree 的策略，main 上的
-     行为不变。
-   改用 FALCON / AGILE 的运动在自己的 PR 里重录金标准。
+6. The G1's walking policy can be swapped: the default is Unitree's policy (legs only); optionally **FALCON**
+   (LeCAR-Lab, MIT, arXiv:2505.06776: trained in IsaacGym on the whole 29-DOF G1, with the arms moving and external
+   forces on the hands during training; `falcon.py`, weights `policy/falcon_g1_29dof.npz`, source, gains and parameters
+   in `body.toml [walk.falcon]`) or **AGILE** (NVIDIA WBC-AGILE, Apache-2.0, arXiv:2603.20147: trained in Isaac Lab, legs
+   only, with the arms and waist yaw of the standing robot moving randomly during training; `agile.py`, weights
+   `policy/agile_g1_velocity_height.npz`, source, gains and parameters in `body.toml [walk.agile]`). The sport chooses:
+   `rig = B.rig(model, "A_", hand="paddle", walker="falcon")` (or `walker="agile"`). `u`, `begin_step` / `apply` /
+   `check` / `kick` are unchanged, and every torque still passes the servo's output stage (motor curve, torque limit).
+   How FALCON differs:
+   - The legs use FALCON's PD gains; the waist and arms still belong to the sport (`u`); FALCON takes the arm targets
+     and the waist yaw as commands (in training the waist roll / pitch commands are always 0; here they are 0 too); the
+     two wrists' PD targets get FALCON's balance residual added (at most 0.05 rad, updated every 20 ms, bypassing the
+     setpoint generator; without it a standing robot slides away within seconds).
+   - The walking command is clipped first to the joystick limits, then to FALCON's training range ±1 (yaw at most
+     1 rad/s); a speed below 0.2 m/s counts as 0, and with no turn either (< 0.2 rad/s) the robot stands without
+     stepping.
+   - With the arms flailing over the whole joint range at the velocity limit, FALCON falls more easily than Unitree's
+     policy (neither falls with swings within ±0.6 rad).
+   - The arbiter (`control/arbiter.py`) supports it too: `Arbiter(B.rig(..., walker="falcon"))`, the legs to FALCON
+     (`walk`), the waist and arms `plan` / hold as usual, FALCON sees the step's arm targets and waist yaw; the wrist
+     residual is added as before (planned wrists too); handing the legs back ramps to FALCON's standing pose and resets
+     its observation history.
+   - AGILE: the legs use its PD gains (the same as FALCON's); the waist and arms still belong to the sport (`u`); AGILE
+     reads only the 29 joints' measured positions and velocities, not the arm targets, and has no residual (none needed:
+     standing 60 s drifts 4.5 cm, nearly all in the first 5 s); the command is clipped first to the joystick limits,
+     then to the training range (vx −0.5…1.5, vy ±0.5, yaw ±1 rad/s), a norm below 0.1 counts as 0, height command
+     0.72 m (the training walking height); after a reset the first frame fills the observation history (as in
+     training). In training the arms and waist are at zero while walking, so walking with other arm poses (the
+     library's rest pose included) is outside training (measured: it still walks steadily). In the arbiter it takes the
+     same code path as FALCON.
+   - Conformance test 3b checks each optional policy: output matches the ONNX, stands, walks as commanded,
+     deterministic; and under the arbiter: stands, walks as commanded, swings both arms fast while walking, hands back
+     after a leg plan, deterministic.
+   - Comparison of the two (under the arbiter, G1 without hands; in brackets: a 0.5 kg stick in the left hand, the arm
+     in a holding pose): drift standing 60 s FALCON 2.2 cm (27 cm, yaw 1.7 rad), AGILE 4.5 cm (3.8 cm); vx 0.8 -> 0.77
+     (0.79, with 0.08 m/s sideways and 0.22 rad/s yaw) vs 0.79 (0.81); vy ±0.3 -> 0.23 / −0.25 (0.15 / −0.34) vs
+     ±0.31 (0.31 / −0.27); yaw ±1 -> 1.00 / −0.94 (0.60 / −1.01) vs ±0.97 (0.95 / −0.96); after a fast swing of both
+     arms (both shoulders ±1.4 rad, 0.25 s) and a hold, drift over the next 3 s at most 0.02 (0.42) vs 0.01 (0.006)
+     m/s; arms flailing over the whole joint range at the velocity limit (20 standing + 20 walking) fell 8/40 (15/40)
+     vs 0/40 (2/40). AGILE's weaknesses: turning in place below about 0.7 rad/s barely turns (at 0.35 rad/s only
+     0.03–0.05 rad/s remain after the first second; turning while walking at 0.2 m/s or more is normal), and standing
+     its pelvis is at 0.67–0.70 m, about 5 cm lower than FALCON's (0.74 m) (Unitree's policy 0.78 m). The default is
+     still Unitree's policy; behaviour on main is unchanged.
+   A sport that switches to FALCON / AGILE re-records its goldens in its own PR.
 
-7. **开放全身关节控制**（`control/opencontrol.py`，2026-10-18 用户决定：工程师模式下 G1 / H1-2 的所有关节都由智能体
-   直接给，腿也一样；预训练行走策略变成可选服务）。运动在 `sport.toml [body] controllers` 里写 `["arbiter",
-   "opencontrol"]`（它建在仲裁器上，两个文件都要复制），构造 `OpenArbiter(rig, gains="fixed", feedforward=False)`
-   代替 `Arbiter(rig)`；不构造它的运动一点不变（新文件，没有改动任何已有文件，金标准逐位不变）。
-   - **指令** `arb.command(d, q=..., walk=..., qd=..., tau=..., kp=..., kd=...)`：`q` 是仲裁器顺序的关节位置目标
-     （腿左 6 右 6、腰 / 躯干、左臂 7、右臂 7；G1 29 个，H1-2 27 个），一行全部关节，或一行只有腰和手臂（n − 12，
-     腿保持原来的归属），或最多 300 行（每 10 ms 控制步一行；行用完后最后一行一直是目标，像 Unitree 的 LowCmd）。
-     指令一直有效，直到下一条；运动按自己的控制频率调用。
-   - **归属**（每个控制步，记在 `owner_log`）：腿 = 行走服务（`walk`）或智能体（`plan`），由最近一条涉及腿的指令决定：
-     带 `walk` 的指令下一步起把腿交给行走服务（不渐变、不等稳定确认，时机由智能体决定）；带全部 n 个目标、不带
-     `walk` 的指令下一步起把腿交给智能体。腰和手臂：智能体一旦给过目标就是智能体的；在那之前（以及 `release` 之后）
-     由本体保持（仲裁器的 hold，和现在一样）。行走服务从不驱动腰和手臂；唯一例外是 G1 的 `walker="falcon"`（带手臂
-     执行器的 FALCON）在它管腿时给手腕加残差（≤ 0.05 rad × kp），要手臂完全归智能体就用 `falcon_legs` / `agile` /
-     Unitree 策略。没有技能：`kick()` 被拒绝。
-   - **行走服务**：机器人的行走策略照常每 20 ms 运行一次，不管腿归谁；智能体管腿时它在"影子"里运行（读真实状态，
-     记忆保持最新，输出不执行），所以 `walk` 立即接管，`observe()["walker"]["targets"]` 给出它最新的腿目标（可以照抄、
-     混合或忽略）。行走指令照旧截到真机摇杆范围并限变化率；智能体接管腿时清零。
-   - **限位**（B0）：目标**饱和而不拒绝**——每行先截到关节范围，再按速度上限截到离上一步目标 ≤ 速度 × 10 ms（从
-     行走服务接管腿后的第一行从实测位置算，同 `arbiter.plan`）；`qd` 截到速度上限，`tau` 截到 URDF 力矩；每个关节
-     的饱和次数可查（`saturation()`），一组开始饱和记一条事件。格式不对的指令（形状、非有限数、运动没开的字段）
-     被拒绝，什么都不变。所有力矩照旧经过 `servo.Actuators`（电机曲线、力矩上限）。
-   - **PD 由平台固定**（默认 `gains="fixed"`）：宇树实机行走部署的增益，腿用 `body.toml [walk] kp / kd`，腰和手臂用
-     `[lowlevel.default]`（同一份 deploy_real 配置）；智能体管的关节没有重力补偿。运动可选 `gains="capped"`（智能体
-     自己给任意非负增益，和真机 LowCmd 一样；只有仿真数值稳定上限，超过的截到上限并记录）和 `feedforward=True`
-     （允许前馈力矩，例如 `kinematics.py bias()` 算的重力补偿）。默认不是力矩控制。
-   - **关节测量**（`sensing.py`，`[sensing]`）：PD、行走策略和 `observe()` 读的是编码器读数（量化 + 位置噪声 +
-     速度噪声），不是仿真的精确状态；开了 capped 增益或前馈时默认打开（`sensing="auto"`，种子 0；运动应传比赛种子，
-     两边同一个种子、同一个流号），其余情况运动传种子才打开。
-   - **观测** `arb.observe(d)`：关节位置、速度、电机力矩、当前目标、各组归属、行走服务（是否在管腿、指令、最新腿
-     目标）、骨盆 IMU（四元数、角速度、机体系重力）、本步饱和；`base`（骨盆世界位置和速度）不是真机传感器，由运动
-     决定给不给。`arb.spec()`：给 `/spec` 用的数字（关节、组、范围、速度、力矩、平台增益、电机曲线、行走服务）。
-   - **工具包**（通用，不含任何技能）：`kinematics.py`（全身 FK / IK / 雅可比 / 质心 / `bias()`）和单独机器人模型
-     （`kinematics.export_robot_only`，浮动基座、带腿）。
-   - 测试与可行性：`python bodies/tests/test_opencontrol.py`（只有行走指令时和 `Arbiter` 逐位一致；归属；限位；
-     智能体站立 + 下蹲；智能体照抄影子行走不爆；行走 → 智能体 → 行走切换不倒；确定性），`--report` 给出数字。
+7. **Open whole-body joint control** (`control/opencontrol.py`, the user's decision of 2026-10-18: in engineer mode
+   every joint of the G1 / H1-2 is given directly by the agent, the legs too; the pretrained walking policy becomes an
+   optional service). A sport writes `["arbiter", "opencontrol"]` in `sport.toml [body] controllers` (it is built on
+   the arbiter, both files must be copied) and constructs `OpenArbiter(rig, gains="fixed", feedforward=False)` instead
+   of `Arbiter(rig)`; a sport that does not construct it is not changed at all (a new file, no existing file changed,
+   goldens bit-identical).
+   - **Command** `arb.command(d, q=..., walk=..., qd=..., tau=..., kp=..., kd=...)`: `q` are joint position targets in
+     the arbiter's order (legs left 6 right 6, waist / torso, left arm 7, right arm 7; G1 29, H1-2 27): one row of all
+     joints, or one row of the waist and arms only (n − 12, the legs keep their owner), or up to 300 rows (one per 10 ms
+     control step; after the last row it stays the target, like Unitree's LowCmd). A command stays in force until the
+     next one; the sport calls it at its own control rate.
+   - **Ownership** (every control step, recorded in `owner_log`): the legs belong to the walking service (`walk`) or the
+     agent (`plan`), decided by the latest command concerning the legs: a command with `walk` hands the legs to the
+     walking service from the next step on (no ramp, no wait for a stability confirmation; the agent chooses the
+     moment); a command with all n targets and without `walk` hands the legs to the agent from the next step on. Waist
+     and arms: once the agent has given a target they are the agent's; before that (and after `release`) the body holds
+     them (the arbiter's hold, as now). The walking service never drives the waist and arms; the only exception is the
+     G1's `walker="falcon"` (FALCON with arm actuators), which adds the wrist residual (≤ 0.05 rad × kp) while it owns
+     the legs; for arms fully owned by the agent use `falcon_legs` / `agile` / the Unitree policy. No skills: `kick()`
+     is rejected.
+   - **Walking service**: the robot's walking policy runs every 20 ms as usual, whoever owns the legs; while the agent
+     owns the legs it runs "in the shadow" (reads the true state, keeps its memory current, its output is not
+     executed), so `walk` takes over at once, and `observe()["walker"]["targets"]` gives its latest leg targets (to
+     copy, blend or ignore). The walking command is clipped to the real joystick range and rate-limited as before; it is
+     zeroed when the agent takes the legs.
+   - **Limits** (B0): targets are **saturated, not rejected** — each row is clipped to the joint range first, then by the
+     velocity limit to ≤ velocity × 10 ms from the previous step's target (the first row after taking the legs from the
+     walking service counts from the measured position, as `arbiter.plan` does); `qd` is clipped to the velocity limit,
+     `tau` to the URDF torque; each joint's saturation count can be queried (`saturation()`), and a group starting to
+     saturate records an event. A malformed command (shape, non-finite numbers, fields the sport did not enable) is
+     rejected and nothing changes. Every torque still passes `servo.Actuators` (motor curve, torque limit).
+   - **The PD is fixed by the platform** (default `gains="fixed"`): Unitree's real-robot walking deployment gains, the
+     legs `body.toml [walk] kp / kd`, the waist and arms `[lowlevel.default]` (the same deploy_real configuration); the
+     joints the agent owns get no gravity compensation. A sport may choose `gains="capped"` (the agent gives any
+     non-negative gains, as with the real LowCmd; only the numerical simulation-stability bound applies, values above
+     it are clipped and recorded) and `feedforward=True` (feed-forward torque allowed, e.g. the gravity compensation
+     `kinematics.py bias()` computes). The default is not torque control.
+   - **Joint measurement** (`sensing.py`, `[sensing]`): the PD, the walking policy and `observe()` read the encoder
+     reading (quantization + position noise + velocity noise), not the simulation's exact state; on by default with
+     capped gains or feed-forward (`sensing="auto"`, seed 0; the sport should pass the match seed, the same seed and
+     stream number on both sides), otherwise on only when the sport passes a seed.
+   - **Observation** `arb.observe(d)`: joint positions, velocities, motor torques, the current targets, each group's
+     owner, the walking service (whether it owns the legs, the command, its latest leg targets), the pelvis IMU
+     (quaternion, angular velocity, gravity in the body frame), this step's saturation; `base` (the pelvis's world
+     position and velocity) is not a real sensor, and the sport decides whether to give it. `arb.spec()`: the numbers
+     for `/spec` (joints, groups, ranges, velocities, torques, platform gains, motor curves, walking service).
+   - **Toolkit** (generic, no skills): `kinematics.py` (whole-body FK / IK / Jacobians / centre of mass / `bias()`) and
+     the robot-only model (`kinematics.export_robot_only`, floating base, with legs).
+   - Tests and feasibility: `python bodies/tests/test_opencontrol.py` (with walking commands only, bit-identical to
+     `Arbiter`; ownership; limits; agent standing + squatting; the agent copying the shadow walker does not blow up;
+     walk -> agent -> walk switching does not fall; determinism), `--report` gives the numbers.
 
-### 5.1 工程师座位的预置策略：一张清单（Chi 10-31）
+### 5.1 Preset policies of the Engineer seat: one list (10-31)
 
-工程师赛道的座位拿到哪些平台预置策略（行走、踢球、学来的技能），由运动在 `sport.toml` 里用一个列表声明：
+Which platform preset policies (walking, kicking, learned skills) an Engineer-track seat gets is declared by the sport
+as one list in `sport.toml`:
 
 ```toml
 [seat.low]
-policies = []          # 默认：空 = 什么都不给
+policies = []          # default: empty = nothing is given
 ```
 
-它只是工程师赛道的一个设置：不新增模式、赛道或单独的榜单。可选的条目都在库里的目录
-`bodies/policies.toml`（读取：`bodies/policies.py`，`python3 -m bodies.policies check | table`）。每个条目写明：id、
-适用的机体、给提示词的一句话（有什么、怎么用）、它提供的指令和字段、来源（仓库 + commit + 许可证，或"平台训练"+
-训练记录，或平台自己写的基于模型的代码）、进座位的文件和各自的 sha256、需要的世界侧服务。
+It is only a setting of the Engineer track: no new mode, track or separate leaderboard. The selectable entries are in
+the library's catalogue `bodies/policies.toml` (reader: `bodies/policies.py`, `python3 -m bodies.policies check |
+table`). Each entry states: id, the bodies it fits, the one line for the prompt (what it is and how to use it), the
+commands and fields it provides, the source (repository + commit + licence, or "platform-trained" + the training
+record, or model-based code the platform wrote), the files that go into the seat with their sha256, and the world-side
+services it needs.
 
-生成器（`tools/generate.py` `policy_problems` / `policy_context`）按清单执行：
+The generator (`tools/generate.py` `policy_problems` / `policy_context`) enforces the list:
 
-- 每个 id 必须在目录里、适合这项运动的机体，`requires` 也要列上。
-- 座位里恰好有列出策略的文件：列出策略的文件缺一个，或者座位里有未列出策略的文件（按内容比对，许可证文本不算），
-  生成就停；发布检查（`framework/task/practice.py`，kind `policies`）再查一遍整份座位镜像。
-- 工程师动作层提供的指令里，只要有一条只由未列出的策略提供（例如 `walk`），生成就停：要么列上策略，要么在动作层里
-  拒绝这条指令（像今天的 soccer_hsl 一样，在这条赛道上是禁止的）。
-- 提示词第 5 章：清单为空时不提策略；不为空时每个策略一行（`- Platform policy: ` + 目录里的那句话）。只写有的，
-  不写没有的。`prompt_lint` 检查这些行和清单一一对应。
-- 任务记下清单：`taskspec.json` `tools.policies`、`environment/sim/taskspec.json` `policies`、`manifest.json`
-  `sources.policies`（每个策略的来源和文件 sha256），每场比赛的判定 `verdict.json` `diagnostics.policies`；空清单记成 `[]`。
-- 实验分支（#474 的 `--variant controller=NAME`，`sports/<sport>/variants/NAME/arm.toml [decl]` 盖在 sport.toml
-  上）可以用 `[decl.seat.low] policies = [...]` 换一份清单，走同一套检查。
+- Every id must be in the catalogue and fit the sport's body; its `requires` must be listed too.
+- The seat holds exactly the listed policies' files: if a file of a listed policy is missing, or the seat holds a file
+  of an unlisted policy (compared by content, licence texts excepted), generation stops; the release check
+  (`framework/task/practice.py`, kind `policies`) checks the whole seat image again.
+- If any command the Engineer action layer provides is provided only by an unlisted policy (e.g. `walk`), generation
+  stops: either list the policy, or reject the command in the action layer (as soccer_hsl does today: forbidden on
+  this track).
+- Chapter 5 of the prompt: with an empty list no policy is mentioned; otherwise one line per policy (`- Platform
+  policy: ` + the catalogue's line). Only what is there is written, never what is not. `prompt_lint` checks that these
+  lines match the list one to one.
+- The task records the list: `taskspec.json` `tools.policies`, `environment/sim/taskspec.json` `policies`,
+  `manifest.json` `sources.policies` (each policy's source and file sha256), and every match's verdict `verdict.json`
+  `diagnostics.policies`; an empty list is recorded as `[]`.
+- Experiment arms (`--variant controller=NAME` of #474, `sports/<sport>/variants/NAME/arm.toml [decl]` laid over
+  sport.toml) may swap in another list with `[decl.seat.low] policies = [...]`, through the same checks.
 
-可选的策略（从目录生成，改目录后用 `python3 -m bodies.policies table` 重新生成）：
+The selectable policies (generated from the catalogue; after changing the catalogue regenerate with `python3 -m
+bodies.policies table`):
 
 <!-- policies table: python3 -m bodies.policies table -->
 | id | policy | bodies | commands | source | files in the seat |
@@ -372,7 +469,6 @@ policies = []          # 默认：空 = 什么都不给
 | `agile` | AGILE (G1 velocity-height walking) | unitree_g1 | `walk` | nvidia-isaac/WBC-AGILE @ `6830cf995`, Apache-2.0 | LICENSE.agile, agile.py, agile.toml, agile_g1_velocity_height.npz |
 | `unitree_walk` | Unitree RL walking (unitree_rl_gym) | unitree_g1, unitree_h1 | `walk` | unitreerobotics/unitree_rl_gym @ `276801e46`, BSD-3-Clause | LICENSE.unitree_rl_gym, g1_deploy_mujoco.yaml, h1_2_deploy_mujoco.yaml, motion.npz, unitree_walk.py, unitree_walk.toml |
 | `g1_kick` | G1 model-based kick | unitree_g1 | `kick` | platform code: model-based | kick.py |
-| `sai_t1_walk` | T1 lower-body walking (booster_soccer_models) | booster_t1 | `walk`, `stand` | SaiResearch/booster_soccer_models @ `c742ca866`, MIT | NOTICE.md, lower_t1.yaml, lower_t1_control.pt |
 | `hsl_loco` | T1 / T2 learned walking (RLSKILL loco) | booster_t1_23dof, booster_t2 | `walk`, `stand` | platform-trained: RLSKILL (handoff rlskill_1027.md) | loco.npz, skills.py |
 | `hsl_getup` | T1 / T2 learned get-up (RLSKILL getup) | booster_t1_23dof, booster_t2 | none | platform-trained: RLSKILL (handoff rlskill_1027.md) | getup.npz, skills.py |
 | `hsl_kick` | T1 / T2 learned kick (RLSKILL kick) | booster_t1_23dof, booster_t2 | `kick` | platform-trained: RLSKILL (handoff rlskill_1027.md) | kick.npz, skills.py |
@@ -380,49 +476,64 @@ policies = []          # 默认：空 = 什么都不给
 | `hsl_dribble` | T1 / T2 learned dribble (RLSKILL dribble) | booster_t1_23dof, booster_t2 | `dribble` | platform-trained: RLSKILL (handoff rlskill_1027.md) | dribble.npz, skills.py |
 <!-- /policies table -->
 
-## 6. 怎么加一个机器人（准入）
+## 6. How to add a robot (admission)
 
-1. **来源与许可**：模型和网格必须能再分发（许可证文件放在机器人目录里，`NOTICE` 加一条）；`tools/make_model.py`
-   记录从哪个仓库哪个提交来、改了什么；精细网格不进 git，由它生成。许可不清楚的只能标 `status = "test-use"`，
-   README 顶部写明。
-2. **限位与来源**：`body.toml` 的每个限位组（关节组、底盘、行走）都要有速度、加速度、加加速度、力矩（底盘：速度、
-   加速度、加加速度、偏航对应三项；行走：指令范围、变化率），每项在 `[limits.<组>.source]` 里写来源；没公布的写
-   `ESTIMATE:`（并说明方法）或 `NOT PUBLISHED:`（并说明为什么不限）。SDK / 控制器执行的值优先于 URDF。
-3. **伺服**：`body.py` 用 `servo.wheeled_layout` / `servo.legged_layout`（或直接 `servo.Servo` + `servo.Actuators`）
-   构建伺服，`rig.apply` 只通过它写执行器；API 与现有机器人一致（`mount`、`rig`、`robot_only_xml`、`place`、
-   `sync`、`begin_step`、`apply`、`check`、`tool`）。在 `__init__.py` 的 `BODIES` 登记。
-4. **一致性测试**：`python -m bodies.conformance <name>` 全部 PASS（在运动镜像里跑，需要 mujoco）：
-   1 限位有来源、许可、来源工具；2 两台机器人同场编译，导出模型与挂载后运动学一致；3 伺服到达目标（腿式：在真机
-   指令上限内行走不倒）；4 激进参考下设定点和力矩都在限位内、`check()` 拒绝超限行；5 选手画面级别 `meshes_25k/` 已提交且与 `lod.json` 一致，
-   它和精细网格都与仿真运动学一致（精细网格缺失则只比较 25k）；6 确定性重放；7 装配哈希稳定；8 可选控制库能在它上面运行（报告）。
-5. **自碰撞**：`body.toml [self_collision]`（§4.1）：部分、规则、`warn_force_n` 及来源、排除清单（每条写理由）；
-   `python -m bodies.selfcollision check <name>` 通过。
-6. `tools/ci/run_all.sh` 通过（包括 `check-robot-limits.py`）。
+1. **Source and licence**: the model and meshes must be redistributable (the licence file goes into the robot's
+   directory, with an entry in `NOTICE`); `tools/make_model.py` records the repository and commit it came from and what
+   was changed; the fine meshes are not in git and are generated by it. A robot with an unclear licence can only be
+   marked `status = "test-use"`, stated at the top of its README.
+2. **Limits and sources**: every limit group of `body.toml` (joint groups, base, walking) needs velocity, acceleration,
+   jerk and torque (base: velocity, acceleration, jerk and the three yaw counterparts; walking: command range, rate),
+   each with its source in `[limits.<group>.source]`; an unpublished value is written as `ESTIMATE:` (with the method)
+   or `NOT PUBLISHED:` (with why it is not limited). Values the SDK / controller enforces come before the URDF.
+3. **Servo**: `body.py` builds the servo with `servo.wheeled_layout` / `servo.legged_layout` (or `servo.Servo` +
+   `servo.Actuators` directly), and `rig.apply` writes the actuators only through it; the API matches the existing
+   robots (`mount`, `rig`, `robot_only_xml`, `place`, `sync`, `begin_step`, `apply`, `check`, `tool`). Register it in
+   `BODIES` in `__init__.py`.
+4. **Conformance tests**: `python -m bodies.conformance <name>` passes everything (run in a sport image; needs mujoco):
+   1 limits with sources, licence, source tool; 2 two robots compile in one scene, the exported model and the mounted
+   kinematics agree; 3 the servo reaches its targets (legged: walks without falling within the real command limits);
+   4 under an aggressive reference the setpoints and torques stay within the limits and `check()` rejects rows over
+   the limits; 5 the players' image level `meshes_25k/` is committed and agrees with `lod.json`, and it and the fine
+   meshes agree with the simulation kinematics (with the fine meshes missing, only the 25k level is compared);
+   6 deterministic replay; 7 the assembly hash is stable; 8 the optional control libraries run on it (report).
+5. **Self-collision**: `body.toml [self_collision]` (§4.1): parts, rules, `warn_force_n` and its source, the exclusion
+   list (a reason for each); `python -m bodies.selfcollision check <name>` passes.
+6. `tools/ci/run_all.sh` passes (including `check-robot-limits.py`).
 
-2026-10-08 的结果：五个机器人和三个机械臂条目全部 PASS。记录下来的差异（WARN，不影响运动学）：几个机器人的
-精细网格和抽稀网格（仿真级别、25k 级别）形状不同（例如 RB-Y1 的 `LINK_2_0`、`LINK_3_0`、`m_base_5` 差 15–18 cm：
-上游 OBJ 里有几片孤立的大三角形，抽稀时被去掉；其余是细小特征被合并）；KUKA 新的加速度下 `limits.JerkLimiter`（击剑用的原语）的速度会超
-0.7%，`SetpointGenerator` 不会。
+Results of 2026-10-08: the five robots and the three arm entries all PASS. Recorded differences (WARN, kinematics not
+affected): several robots' fine meshes and decimated meshes (simulation level, 25k level) differ in shape (e.g. the
+RB-Y1's `LINK_2_0`, `LINK_3_0`, `m_base_5` differ by 15–18 cm: the upstream OBJ has a few isolated large triangles that
+decimation removes; the rest are small features merged); under the KUKA's new acceleration the velocity of
+`limits.JerkLimiter` (the primitive fencing uses) exceeds by 0.7%, `SetpointGenerator` does not.
 
-## 7. 维护者
+## 7. Maintainers
 
-库：Chi Gui（@CHIGUI0）。每个机器人的维护者是把它带进库的人；改 `body.toml` 的数值要升 `revision`，并重跑一致性
-测试。用到某个机器人的运动升级它时，要在运动自己的 PR 里重录金标准。
+The library is maintained by the project maintainers (see `CONTRIBUTING.md` and `NOTICE`). Each robot's maintainer is
+whoever brought it into the library; a change to the values of `body.toml` bumps its `revision` and re-runs the
+conformance tests. A sport that upgrades a robot it uses re-records its goldens in its own PR.
 
-## 8. 天机 Marvin Pro：仅供测试
+## 8. Tianji Marvin Pro: test use only
 
-`tianji_marvin_pro` 的 `body.toml` 是 `status = "test-use"`。模型来自厂商相关的 RoboTwin 分支
-（KLMmotion/marvin_pro_robotwin，MIT）；**公开发布前需要天机的书面确认**。在那之前它只能用在 `publish = false`
-的运动里（`tools/check` 会拒绝）。
+The `body.toml` of `tianji_marvin_pro` has `status = "test-use"`. The model comes from a vendor-related RoboTwin fork
+(KLMmotion/marvin_pro_robotwin, MIT); **a public release needs Tianji's written confirmation**. Until then it can only
+be used in sports with `publish = false` (`tools/check` refuses otherwise).
 
-## 9. 已知缺口
+## 9. Known gaps
 
-- 只有击剑通过这条路径执行机械臂限位；乒乓、网球、羽毛球、篮球、空气曲棍球还没有接入（审计 G1–G5，各运动的 PR）。
-- 全身规划器只按速度上限规划；R1 Pro 的 SDK 加速度（4.5 rad/s²）下挥拍会被伺服明显放慢，快速项目基本打不了
-  （审计 D5：慢项目身体）。RB-Y1 乒乓在 15 rad/s² 下要重新测（审计 §7.3 #10）。
-- H1-2 没有电机曲线（Unitree 没有公开），只用力矩上限 + 限速。电机曲线的制动侧按 unitree_actuators.py 的示意图保持 Y2 不随速度下降（它的代码也让制动力矩衰减，会让被推过 X2 的关节失去制动）。
-- 附件都没有执行器限位（审计 G10）：第一个真正驱动夹爪 / 吸盘的运动要补上真实夹爪的数值。
-- 关节的实际速度（物理，不是设定点）在冲击和 PD 跟踪下可能超过限位，按审计 D9 只记录。
-- 自碰撞（§4.1）：KUKA iiwa 14（空气曲棍球）还没有 `[self_collision]`；用 Franka 的运动（乒乓、网球、羽毛球、击剑、篮球）
-  要在各自的 `sport.toml [self_collision]` 里接入，接入前 CI 只给警告。碰撞几何是上游的拟合胶囊 / 盒子 / 凸包，比真机外壳粗，
-  排除清单里的肩部壳体就是这么来的；更细的凸分解以后再做。
+- Only fencing enforces arm limits through this path; table tennis, tennis, badminton, basketball and air hockey are not
+  connected yet (audit G1–G5, each sport's PR).
+- The whole-body planner plans by velocity limits only; at the R1 Pro's SDK acceleration (4.5 rad/s²) a swing is slowed
+  down visibly by the servo, and fast events are basically not playable (audit D5: a body for slow events). The RB-Y1
+  table tennis has to be re-measured at 15 rad/s² (audit §7.3 #10).
+- The H1-2 has no motor curve (Unitree did not publish one); only the torque limit + velocity limit. The braking side of
+  the motor curve keeps Y2 constant with speed, per the diagram in unitree_actuators.py (its code also lets the braking
+  torque decay, which would leave a joint pushed past X2 without braking).
+- No attachment has actuator limits (audit G10): the first sport that really drives a gripper / suction cup adds a real
+  gripper's values.
+- A joint's actual velocity (physics, not the setpoint) may exceed the limit under impacts and PD tracking; per audit
+  D9 it is only recorded.
+- Self-collision (§4.1): the KUKA iiwa 14 (air hockey) has no `[self_collision]` yet; the sports using the Franka
+  (table tennis, tennis, badminton, fencing, basketball) connect it in their own `sport.toml [self_collision]`; until
+  then CI only warns. The collision geometry is the upstream fitted capsules / boxes / convex hulls, coarser than the
+  real shells, which is where the shoulder-housing exclusions come from; a finer convex decomposition comes later.

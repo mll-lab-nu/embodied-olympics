@@ -1,4 +1,4 @@
-"""The old runners' entry into the Runner (tools/olympiad/run_{single,duel,team,race}.sh, run_round.py): their
+"""The old runners' entry into the Runner (tools/olympiad/run_{solo,duel,team,race}.sh, run_round.py): their
 command lines, kept as they were, become one Fixture run by the Runner on HarborBackend (the default; EO_BACKEND=compose
 for built-in seats). The scripts keep only what touches credential files (the per-seat ChatGPT / SOL accounts, which
 they export as before); everything derivable from players/players.toml (the legal entrants, the seat arguments, the
@@ -49,7 +49,7 @@ def seat_env_of(specs) -> dict:
 
 def parse(argv):
     ap = argparse.ArgumentParser(prog="framework.run.legacy")
-    ap.add_argument("--script", required=True, choices=("single", "duel", "team", "race"))
+    ap.add_argument("--script", required=True, choices=("solo", "duel", "team", "race"))
     ap.add_argument("--task", required=True)
     ap.add_argument("--seat", action="append", default=[], help="SEAT=ENTRANT (players.toml id)")
     ap.add_argument("--seed", default=None)

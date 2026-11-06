@@ -1,4 +1,4 @@
-"""The layered competition taxonomy (Chi 11-04, before the evaluation): a competition definition says what it is in
+"""The layered competition taxonomy (before the evaluation): a competition definition says what it is in
 five layers, each read on its own:
 
     context      open_arena | olympics_championship   which board (the Olympics Championship was the Persistent
@@ -9,9 +9,12 @@ five layers, each read on its own:
                                                       commanding its side's robots, or distributed, a seat per robot)
     structure    repeated_attempts | round_robin | round_robin+knockout | time_trial+heats_final | mass_start |
                  ladder                               how the matches are arranged (a "+" joins stages)
-    ranking      mean_score | points_table | best_round | last_round | pairwise_bradley_terry | win_rate |
-                 points_total | league_table | classification | levels_cleared
-                                                      how the results become one order; `attempts` {n, no_result:
+    ranking      mean_score | points_table | mean_round | best_round | last_round | pairwise_bradley_terry |
+                 win_rate | points_total | points_total+last_race | league_table | classification |
+                 levels_cleared
+                                                      how the results become one order (points_total+last_race:
+                                                      points_total with ties by the last race first, the F1-style
+                                                      series of a six-car race format); `attempts` {n, no_result:
                                                       excluded | counts_zero} where each entrant has n attempts
 
 The versioned ids that implement these layers stay what they were (schedule.strategy, aggregate.rule,
@@ -53,7 +56,7 @@ STRUCTURE_OF = {"round_robin@1": ("round_robin", "fresh"),
                 "open_board_serial@1": ("repeated_attempts", "persistent"),
                 "ladder@1": ("ladder", "fresh"),
                 "heats_final@1": ("time_trial+heats_final", None),
-                "grand_prix@1": ("mass_start", None)}    # persistent: PR #649 (the strategy refuses it on main)
+                "grand_prix@1": ("mass_start", None)}    # persistent: a race format's series (PR #649)
 STRATEGY = {}
 for _sid, (_st, _c) in STRUCTURE_OF.items():
     for _cc in ((_c,) if _c else CONTINUITIES):
@@ -61,9 +64,10 @@ for _sid, (_st, _c) in STRUCTURE_OF.items():
 
 # aggregation rule <-> ranking
 RANKING_OF = {"pairwise_matrix+bradley_terry@1": "pairwise_bradley_terry", "win_rate@1": "win_rate",
-              "points_total@1": "points_total", "mean_score@1": "mean_score", "ladder@1": "levels_cleared",
+              "points_total@1": "points_total", "points_total+last_race@1": "points_total+last_race",
+              "mean_score@1": "mean_score", "ladder@1": "levels_cleared",
               "heats_final@1": "classification", "league_table@1": "league_table", "points_table@1": "points_table",
-              "last_round@1": "last_round", "best_round@1": "best_round"}
+              "last_round@1": "last_round", "best_round@1": "best_round", "mean_round@1": "mean_round"}
 RULE = {v: k for k, v in RANKING_OF.items()}
 RANKINGS = tuple(RULE)
 
@@ -237,7 +241,8 @@ def _attempts(rec: dict) -> dict | None:
         return {"n": n, "no_result": "counts_zero", "stage": "time_trial"}
     if strategy == "open_board_serial@1":
         n = brief.series_length(rec) if mode_of(rec) == "persistent" else None
-        return {"n": n or params.get("seeds_per_entrant"), "no_result": "excluded"}
+        return {"n": n or params.get("seeds_per_entrant"),       # mean_round@1 counts a missing round 0
+                "no_result": "counts_zero" if rule_id(rec) == "mean_round@1" else "excluded"}
     if strategy == "open_board@1":
         return {"n": params.get("seeds_per_entrant"), "no_result": "excluded"}
     return None
@@ -246,7 +251,7 @@ def _attempts(rec: dict) -> dict | None:
 def _context(rec: dict) -> str:
     """The board of a definition that does not declare one: a fresh competition is the Open Arena, so is a persistent
     solo series (the solo sports' Open Arena series, EVALFLOW 11-04); the other persistent boards (the round robins,
-    the knockout, the drone's time trial -> heats -> final) are the Olympics Championship."""
+    the knockout, the time trial -> heats -> final) are the Olympics Championship."""
     if mode_of(rec) != "persistent" or strategy_id(rec) == "open_board_serial@1":
         return "open_arena"
     return "olympics_championship"

@@ -22,10 +22,11 @@ open_arena, persistent = olympics_championship, also accepted as --board values,
                 line has played (the strategy assigns them from the pool). A Task with one entrant side (a time
                 trial, a trick show; PERSIST4 11-03): open_board_serial@1, each line plays --matches N runs on the
                 first N seeds of --seeds, the same for every entrant, every line at once (concurrency = entrants),
-                ranked by last_round@1 (the last round, ties by the best round), or by the series rule the Task
-                declares (TaskSpec scoring.series_rule: best_round@1, the best round, ties by the second best).
+                ranked by mean_round@1 (the mean of the N rounds, a round without a valid result counted 0, ties by
+                the best round), or by the series rule the Task declares (TaskSpec scoring.series_rule:
+                mean_round@1, or the older last_round@1 / best_round@1).
 
-Seeds (--seeds): "indices:18,19" (hidden references hidden-pool/<cell>/<i> of the Task's cell), "cell:racing/l1;
+Seeds (--seeds): "indices:18,19" (hidden references hidden-pool/<cell>/<i> of the Task's cell), "cell:<cell>/l1;
 indices:18" (a sub-cell), "draw:REVEAL:N" (the committed sha256-rank draw of N distinct seeds, revealed value REVEAL)
 or "dev:1,2" (public dev seeds: an unofficial definition only). Entrants: Entry ids (opus@v1) or eo-entry/1 files.
 The definition is checked (framework/competition/validate.py) before it is written; nothing is planned.
@@ -148,7 +149,7 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
             order = rounds(names, matches)
             params.update(cycles=1, cycle_order=order, materialize="on_predecessors_resolved", seeds=sd, draws=draws)
             n_fixtures = len(order)
-        elif sides == 1:                            # PERSIST4 (Chi 11-03): the solo series, the same seeds for all
+        elif sides == 1:                            # PERSIST4: the solo series, the same seeds for all
             strategy = "open_board_serial@1"
             pool = model_seeds(sd, task)
             if len(pool) < matches:
@@ -164,19 +165,21 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
         disk = ((task.taskspec or {}).get("seat_resources") or {}).get("disk") or "20GiB"
         cont = {"mode": "persistent", "persistent": {**PERSISTENT_RULES,
                                                      "disk": {**PERSISTENT_RULES["disk"], "cap": disk}}}
+        if schedule.multi_seat(task):                # TEAMDUEL 11-04: a team format, one line per seat position
+            cont["persistent"].update(lines="per_entrant_seat", one_seat_per_side=False)
     else:
         raise DefineError("--board: arena or persistent")
     if draws == "decided":
         params.pop("draws", None)
-    if board == "persistent" and sides == 1 and not rule:   # EVALOPS 11-03: a solo series ranks by its last round,
-        rule = task.series_rule or "last_round@1"          # or by the rule its Task declares (scoring.series_rule;
-                                                           # the stunt car: best_round@1, Chi 11-04)
+    if board == "persistent" and sides == 1 and not rule:   # a solo series ranks by the mean of its
+        rule = task.series_rule or "mean_round@1"          # rounds (was last_round@1, EVALOPS 11-03), or by the rule
+                                                           # its Task declares (scoring.series_rule)
     rule = rule or ("league_table@1" if draws == "allowed" else agg.default_rule(task))
     primary = {"pairwise_matrix+bradley_terry@1": ("pairwise_matrix", "bradley_terry"),
                "win_rate@1": ("win_rate", "mean_point_share"), "mean_score@1": ("mean_score", None),
                "points_total@1": ("points_table", "bradley_terry"), "league_table@1": ("league_table", None),
                "points_table@1": ("points_table", "bradley_terry"), "last_round@1": ("last_round", None),
-               "best_round@1": ("best_round", None)}
+               "best_round@1": ("best_round", None), "mean_round@1": ("mean_round", None)}
     pri, sec = primary.get(rule, (rule.split("@")[0], None))
     per_round = (max(1, len(names) // 2) if sides == 2 else len(names)) if board == "persistent" else n_fixtures
     rec = {"schema": "eo-competition/1", "competition_id": comp_id, "official": official,

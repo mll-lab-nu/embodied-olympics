@@ -1,4 +1,4 @@
-"""Core 0.5.20 (REQLIMIT, Chi 11-02): the per-sport request size limit, sport.toml [limits] request_max_kib (with
+"""Core 0.5.20: the per-sport request size limit, sport.toml [limits] request_max_kib (with
 `measured`; core/spec.py). Undeclared: 64 KiB, as before. Declared (64 to 1024): the match service (core/http.py) and
 the practice service (core/practice.py) take bodies up to it and refuse larger ones naming the limit; /spec
 request_limits.body_max_kib and the practice usage state it. Run in the sim image (or any Python 3.11+ with numpy):

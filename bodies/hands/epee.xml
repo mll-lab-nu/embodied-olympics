@@ -8,7 +8,7 @@
        (1.01 m): 0.455 kg, centre of mass 0.231 m from the mount (12 cm in front of the guard). The inertial below
        carries it (inertia about the centre of mass: the blade and grip as rods, the guard as a disc); the geoms carry
        the shape only. Until 2026-10-11 the draft had 0.76 kg with a 0.45 kg blade (centre 0.375 m): a G1 holding it on
-       guard used 76 % of its wrist pitch motor's torque, 37 % with this one (docs/screening/fencing.md, F0). -->
+       guard used 76 % of its wrist pitch motor's torque, 37 % with this one (internal screening notes, F0). -->
   <worldbody>
     <body name="hand">
       <inertial pos="0 0 0.2310" mass="0.455" diaginertia="0.03138 0.03138 0.00030"/>

@@ -1,0 +1,287 @@
+{
+ "action": {
+  "batch": false,
+  "in_flight_per_robot": 1,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "safe_action": {
+   "on_exit": "stop",
+   "on_silence": "finish_then_ready",
+   "text": "If you send nothing, nothing moves and your chess clock runs on your turn (out of time: you lose the match). A stroke command is played whole; then the robot is not driven until your next stroke (it is placed at the next stance). When your side resigns the match ends."
+  }
+ },
+ "action_layer": "joint",
+ "continuity": "persistent",
+ "deliverables": {
+  "final_program": "post_match",
+  "post_match": {
+   "diagnosis_file": "/app/output/DIAGNOSIS.md",
+   "file": "/app/output/controller.toml",
+   "text": "The match is over and its result is final: nothing you do now changes it. Two last steps, never scored (within 10 minutes for both; skip what you cannot do):\n\n1. Write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead.\n2. This is a persistent series: review the whole match you just played and write `/app/output/DIAGNOSIS.md`, which carries over to your next match. For each weakness you saw: the evidence (the match time of each moment, and what happened), what you suspect causes it, and what you would test next.\n\nDo not change or restart the program you fielded: this match's program stays as it played. Then end your session.",
+   "window_s": 600.0
+  }
+ },
+ "format": "duel",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": "n/a",
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 300,
+    "prep_giveback_max_s": 600
+   },
+   "plan_miss_floor": "n/a",
+   "plan_miss_fraction": "n/a",
+   "render_miss_floor": "n/a",
+   "render_miss_fraction": "n/a",
+   "world_lag_max_s": "n/a",
+   "world_lag_p99_s": "n/a"
+  }
+ },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 2,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 2,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 48,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "api",
+  "sandbox": {
+   "in_seat": false,
+   "resettable_host": false,
+   "truth": false
+  },
+  "sidecar": {
+   "exposes": "public_and_practice_player",
+   "max_worlds": 2,
+   "opponents": [
+    "self",
+    "practice_player"
+   ],
+   "realtime_rehearsal": false
+  }
+ },
+ "protocol": "turn",
+ "review": {
+  "after": "action",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "wake": {
+   "on": []
+  },
+  "why_max_chars": 2000,
+  "window_s": 0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "ball_share",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "winner"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 16,
+  "disk": "20GiB",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
+  "memory": "32GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 8192,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "duel",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 720,
+    "history": 1,
+    "id": "head",
+    "latency_steps": 0,
+    "rate_hz": null,
+    "width": 1280
+   }
+  ],
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A",
+    "B"
+   ],
+   "meaning": "the side named first: it breaks when the seed's coin toss falls 0, the other side when it falls 1 (the toss depends on the seed only, so over the two first orders of a seed each seat breaks once)"
+  },
+  "robots": [
+   {
+    "body": "unitree_g1",
+    "id": "r1"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r2"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "id": "B",
+    "kind": "entrant",
+    "robots": [
+     "r2"
+    ],
+    "seats": [
+     {
+      "id": "B",
+      "robots": [
+       "r2"
+      ]
+     }
+    ],
+    "team_channel": false
+   }
+  ]
+ },
+ "sport": "billiards_g1",
+ "task_key": "billiards-g1-duel-engineer-persistent",
+ "termination": {
+  "max_platform_s": 3300,
+  "max_sim_s": 2400,
+  "max_unit_sim_s": 15,
+  "max_units": 160,
+  "rule": {
+   "ref": "billiards_g1/duel@billiards_g1-8",
+   "text": "The winner: the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 60-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break; there are no draws."
+  },
+  "wall_bound_s": 17700.2
+ },
+ "timing": {
+  "clock_s": 3600.0,
+  "control_dt_s": null,
+  "grace_s": 660,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": null,
+  "prepare_s": 7200.0,
+  "slowdown": null,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 18586.0
+ },
+ "title": "Billiards (G1) · Duel · Engineer",
+ "tools": {
+  "list_ref": "toolkit",
+  "policies": [],
+  "tier": "toolkit"
+ },
+ "track": "engineer",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "duel"
+  }
+ }
+}

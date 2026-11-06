@@ -1,4 +1,4 @@
-"""The renderer plugin interface (docs/framework_zh.md §3.1, renderer rules §9): a renderer turns a sport's scene,
+"""The renderer plugin interface (docs/ARCHITECTURE.md §2, renderer rules §6): a renderer turns a sport's scene,
 camera definitions and one world state into images. It never changes physics or the match state: it draws on its own
 copy of the model.
 

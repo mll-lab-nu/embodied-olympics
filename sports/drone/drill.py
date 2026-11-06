@@ -1,5 +1,5 @@
-"""Training-ground drills of the drone ("训练场测试", the user's decision of 2026-10-18; review-notes
-handoff/drills_spec.md §3.4): a capability diagnostic run with the agent's FINAL program (the one it played the match
+"""Training-ground drills of the drone ("training-ground tests", the user's decision of 2026-10-18;
+the drills specification, internal design notes): a capability diagnostic run with the agent's FINAL program (the one it played the match
 with), reported apart from the match result and never scored. Never part of a match.
 
 Drill `trial` (the time trial on fixed training-ground circuits): format racing as in the match, one event per circuit.
@@ -118,7 +118,7 @@ class TrialEvent(R.Event):
     def __init__(self, circuit_seed, level, seats, scatter, case):
         self.scatter, self.case, self.rounds = int(scatter), int(case), ROUNDS
         self.heats_all = []
-        super().__init__(circuit_seed, level, seats, "single")
+        super().__init__(circuit_seed, level, seats, "solo")
 
     def _new_heat(self, number, restart_of=None, index=None):
         h = TrialHeat(self.seed, self.level, number, self.seats, self.scatter)
@@ -156,7 +156,7 @@ class TrialEvent(R.Event):
 def make_event(name: str, cfg, level: int, seats, kind: str):
     """plugin.Drone's event under RCB_DRILL (format racing only)."""
     check(name)
-    if kind != "single":
+    if kind != "solo":
         raise ValueError("drone drill trial: format racing only (one seat)")
     case = case_of(name)
     return TrialEvent(int(circuit(level, case)["seed"]), level, seats, int(cfg.seed), case)

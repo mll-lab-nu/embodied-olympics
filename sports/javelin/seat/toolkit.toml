@@ -1,5 +1,5 @@
 # Toolkit manifest: javelin x Unitree G1 (the robot library's, no hand), LOW level ("Agent as Robotics Engineer",
-# docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level
+# docs/ARCHITECTURE.md §4, §6 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level
 # seat is given for its robot is listed here, the same for every player; anything else (the high level's throw skill,
 # the event's library of throws, the technique search, the simulator) is not available. The seat has this file as
 # /opt/robot/toolkit.toml; /spec (toolkit) and the task's instructions name it. Changing it changes the task: bump
@@ -10,11 +10,11 @@
 
 [toolkit]
 id = "javelin-g1-low"
-version = "1.0.1"   # 1.0.1 (2026-10-30): the walkers' code and parameters in their own files (unitree_walk.py, *.toml), none in body.py / body.toml; was
+version = "2.1.0"   # 2.1.0 (2026-11-03, C4 layer 2): the twin with the javelin (throw_gpu.py: ThrowTwin, Flight, Conditions; g1_javelin_twin.xml, javelin_world.json from seat/make_twin.py): the grip and its release, the flight in the air model, the foul line, the fall and power rules, the release style, the sector and the mark as events; 2.0.1 (2026-11-03, standard C4, 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 2.0.0 (2026-11-01, v0.1 1.6, the user 10-31): no walking policy ([seat.low] policies = []): none of the walkers' code, parameters or weights, no walk command; 1.0.1 (2026-10-30): the walkers' code and parameters in their own files (unitree_walk.py, *.toml), none in body.py / body.toml; was
 sport = "javelin"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the javelin held at the right palm by a weld the sport lets go at the release"
-definition = "RoboOlympics two-mode definition, adopted 2026-10-08 (docs/framework_zh.md §6.3); the low level's toolkit of the G1 sports: the robot library's G1 as the simulator has it (model, servo, arbiter, the walking policies, the IK library) and the event's own models (user, 2026-10-09)"
+definition = "Embodied Olympics two-mode definition, adopted 2026-10-08 (docs/ARCHITECTURE.md §4); the low level's toolkit of the G1 sports: the robot library's G1 as the simulator has it (model, servo, arbiter, the IK library; no walking policy) and the event's own models (user, 2026-10-09)"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]
@@ -22,11 +22,10 @@ name = "joint_interface"
 kind = "interface"
 api = ["act stance {x, y, facing}: where the robot stands ready, before it moves (it stands in /spec robot.stand, held)",
        "act plan {groups, rows[, qd, tau, kp, kd, k0], release_s}: the robot library's joint arbiter (bodies/control/arbiter.py): rows of the groups' joint targets, one per control step from k0, held over the step; optional joint speeds, feed-forward torques and gains; the hand lets go release_s after the start of step k0",
-       "act walk {vx, vy, wz}: the walking policy that /spec robot.walk names takes the legs (planned legs are handed back first)",
-       "act handback {group}: the legs to the walking policy, the waist or the arms to the robot's hold",
+       "act handback {group}: the waist or the arms to the robot's hold (where they are); no walking policy: the legs stay under your plans (the last row holds)",
        "observe: body (joints, joint_speeds, pelvis_quat, pelvis_gyro, fallen, holding, control, last_release), trial (t_s, moving, released), the series (+ two camera tiles while the robot stands ready, on request once it moves)"]
 rate = "100 Hz: one row per 10 ms control step; at most one plan per 20 ms, at most 300 rows (with the rows still to come before k0)"
-checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 10 ms, and the first row from the target in force (or from where the joints are when the plan takes them over from the walking policy)",
+checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 10 ms, and the first row from the target in force",
           "qd within the speed limits, tau within the peak torques, kp and kd >= 0 (a kp above the simulator's numerical-stability bound, body.toml [lowlevel.stability], clipped; kd no bound, the damping implicit)", "<= 300 rows, finite numbers, an integer k0 >= 0"]
 servo = "every 1 ms a planned joint's motor torque is kp (q_row - q) + kd (qd_row - qd) + tau_row, within its motor's torque-speed curve and peak torque (bodies/servo.py: Unitree's actuator model); no gravity compensation for planned joints; /spec robot.servo"
 
@@ -35,7 +34,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/robot/robot_only.xml"
 source = "seat/robot_only.xml"               # sports/_kit/throwing/seat.py: the library's floating G1 + a site grip
-sha256 = "2146df469259836189dca46567d86d73bca1485329a489ea0bec8299a59d6b06"
+sha256 = "11fa787432056376d499efa98ad1cac07c1b4854b91061882ca833790505ab10"
 api = ["MJCF of the robot alone (the library's floating-base G1, no hand; its 29 joints in /spec robot.joints order; a site grip where the javelin is held, at the right palm): the IK library's model; its meshes from /opt/robot/bodies/unitree_g1/meshes"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"
 
@@ -44,7 +43,7 @@ name = "thrower_model"
 kind = "model"
 file = "/opt/robot/thrower.xml"
 source = "seat/thrower.xml"                  # sports/_kit/throwing/seat.py: the match's model without the scenery and the air
-sha256 = "b7374d4239a2965e2762ea426ae226d60d17c088af6441a84b76cd2a8f873710"
+sha256 = "3ce46b8b4387015508ab5ded81cc68c120d3bcb85b601a6717b55ea23571e7dd"
 api = ["MJCF of the robot holding the javelin (weld grip; eq_active 0 lets go) on flat ground: the match's physics without the scenery and the air, for rehearsals (1 ms steps); drive its motors through the robot library's arbiter (robot_library, arbiter) as the match does: the same command sequence gives the same motion, bit for bit"]
 frame = "the match frame: the circle's centre on the ground, +x the middle of the sector, +y left, z up"
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"
@@ -54,7 +53,7 @@ name = "g1_model"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/model.xml"
 source = "../../bodies/unitree_g1/model.xml"
-sha256 = "00aa6a6949c5e694c153985a9e7298064058864021f7ce9cd490caad0894e33c"
+sha256 = "bb3c5cc2a8beee02d1d27d1274632b9c6997577bac7c91fe7ea062529570224e"
 version = "g1-4"
 api = ["the G1's MJCF template (B.mount builds the robot from it)"]
 
@@ -63,77 +62,17 @@ name = "g1_body"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "50e48e1a78c2e715d44c4a93dff797a6697973a6d8ab62c9ba9d827408a96c4f"
+sha256 = "9de5d133846a417c8446fe2ee64a93029adddcb0e0b42da26b58c6d5cbd8599a"
 version = "g1-4"
-api = ["load_body('unitree_g1'): mount, rig (walker='falcon' | 'unitree'), the walking policies"]
-
-[[tools]]
-name = "g1_unitree_walk"
-kind = "policy"
-file = "/opt/robot/bodies/unitree_g1/unitree_walk.py"
-source = "../../bodies/unitree_g1/unitree_walk.py"
-sha256 = "9edfbee0444cdc655195a4077696193e117019391d6079f7e012118ceb0a542d"
-version = "g1-4"
-api = ["WalkPolicy(decl): Unitree's walking policy (the robot library's default walker, rig(..., walker='unitree')), split out of body.py (10-30: body.py holds no policy code)"]
-
-[[tools]]
-name = "g1_walker_params_unitree"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/unitree_walk.toml"
-source = "../../bodies/unitree_g1/unitree_walk.toml"
-sha256 = "293bbf17bca90fce87c7ef4621167a090fa13b7d14c8e80613773dfae3280d57"
-api = ["Unitree's walking policy's parameters (stance, PD, observation scales), merged into body.toml [walk] by the body (10-30: out of body.toml)"]
-
-[[tools]]
-name = "g1_walker_params_falcon"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/falcon.toml"
-source = "../../bodies/unitree_g1/falcon.toml"
-sha256 = "b0ac7bd18c932eefb7273a31c4bce5600eafbdd93a697053cdc5ff8e74191b00"
-api = ["FALCON's parameters (stance, PD, observation scales), merged into body.toml [walk] by the body (10-30: out of body.toml)"]
-
-[[tools]]
-name = "g1_walker_params_agile"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/agile.toml"
-source = "../../bodies/unitree_g1/agile.toml"
-sha256 = "1a5ab76fa15027fa24e91e40dee1bae45efd8238e93938585f53f55f3a0e3b13"
-api = ["AGILE's parameters (stance, PD, observation scales), merged into body.toml [walk] by the body (10-30: out of body.toml)"]
+api = ["load_body('unitree_g1'): the body (mount, its declaration); its rig takes a walking policy module, which this seat does not hold (no walking policy is given)"]
 
 [[tools]]
 name = "g1_declaration"
 kind = "data"
 file = "/opt/robot/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "6ee2e51a0517bfaf14e378e71941aa130e2bce803bea3ee5bbd3a9067ea59743"
-api = ["the G1's declaration: limits with sources, motor curves, the simulator's numerical-stability bound on the gains, the walking policies' parameters"]
-
-[[tools]]
-name = "g1_falcon"
-kind = "library"
-file = "/opt/robot/bodies/unitree_g1/falcon.py"
-source = "../../bodies/unitree_g1/falcon.py"
-sha256 = "ee34d8be4c7222cb88ea3996bb155f96b4e2f3eba2e36529dfcf3ee191e17fa6"
-version = "g1-4"
-api = ["FALCON in numpy: one of the walking policies (/spec robot.walk names the walk command's)"]
-
-[[tools]]
-name = "g1_agile"
-kind = "library"
-file = "/opt/robot/bodies/unitree_g1/agile.py"
-source = "../../bodies/unitree_g1/agile.py"
-sha256 = "e1a1bfd84a0caf5d2cc45e120466d199a31512fd32b0da8f3ec2849c81ee24b5"
-version = "g1-4"
-api = ["AGILE in numpy (NVIDIA WBC-AGILE, the legs only): one of the walking policies (/spec robot.walk names the walk command's)"]
-
-[[tools]]
-name = "g1_kick"
-kind = "library"
-file = "/opt/robot/bodies/unitree_g1/kick.py"
-source = "../../bodies/unitree_g1/kick.py"
-sha256 = "c664f7b536ac81667426decde49f937f1068d775c5fb7605a812cc0e95d5e110"
-version = "g1-4"
-api = ["the kick (a high-level skill of other sports; body.py imports it on demand)"]
+sha256 = "430a9d75b419b49aecc1b719277d2f7aad26d39235c9bc9c41231424c62e0852"
+api = ["the G1's declaration: limits with sources, motor curves, the simulator's numerical-stability bound on the gains"]
 
 [[tools]]
 name = "g1_package"
@@ -169,67 +108,11 @@ sha256 = "bb376a18ebd613ff73a63c17ed96bd199d023da240c91add03fcf0ce5fa31e01"
 api = ["the meshes of the 25k level (players' presentation views)"]
 
 [[tools]]
-name = "g1_policy_license_falcon"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/LICENSE.falcon"
-source = "../../bodies/unitree_g1/policy/LICENSE.falcon"
-sha256 = "c99b024ae87f7e792cc9ba179c73043b1ce2ced4705cca7e899f7bb14036ddb3"
-api = ["a walking policy's weights or licence"]
-
-[[tools]]
-name = "g1_policy_license_unitree_rl_gym"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym"
-source = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym"
-sha256 = "aef6394ba1597725a68308167324e675f562e6606027404deb1b9da254c2b9c1"
-api = ["a walking policy's weights or licence"]
-
-[[tools]]
-name = "g1_policy_falcon_g1_29dof_npz"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/falcon_g1_29dof.npz"
-source = "../../bodies/unitree_g1/policy/falcon_g1_29dof.npz"
-sha256 = "b9e97b9a4d35fc4be1bbba801890246fec659677b78e8b1ce86559e4391af8de"
-api = ["a walking policy's weights or licence"]
-
-[[tools]]
-name = "g1_policy_license_agile"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/LICENSE.agile"
-source = "../../bodies/unitree_g1/policy/LICENSE.agile"
-sha256 = "4caef0669933cc8d61e8a724482ce0c146b1f88b9fe821f8902d17a93ed4d357"
-api = ["a walking policy's weights or licence"]
-
-[[tools]]
-name = "g1_policy_agile_g1_velocity_height_npz"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/agile_g1_velocity_height.npz"
-source = "../../bodies/unitree_g1/policy/agile_g1_velocity_height.npz"
-sha256 = "e4b2c05ed1cfce8c4b679fabdc7b4368f4e3022389a3c494adf07d1294eda4ee"
-api = ["a walking policy's weights or licence"]
-
-[[tools]]
-name = "g1_policy_g1_deploy_mujoco_yaml"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/g1_deploy_mujoco.yaml"
-source = "../../bodies/unitree_g1/policy/g1_deploy_mujoco.yaml"
-sha256 = "73044e7d355c61915695c16d6e09eb3efef46eec1e3d708fd3eb9157dfe3bbbb"
-api = ["a walking policy's weights or licence"]
-
-[[tools]]
-name = "g1_policy_motion_npz"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/motion.npz"
-source = "../../bodies/unitree_g1/policy/motion.npz"
-sha256 = "d7d7ca64bdc0ca23de845b3cbfa660ad18012b82c674f23aa4e20a2fa803e89d"
-api = ["a walking policy's weights or licence"]
-
-[[tools]]
 name = "robot_library_init"
 kind = "library"
 file = "/opt/robot/bodies/__init__.py"
 source = "../../bodies/__init__.py"
-sha256 = "1d14ddf35f383b3cea6493cd15bb3567c45bfbfb8f92a412b84d432fc18b2906"
+sha256 = "b8cc350730b7a8c56fd73c8a7173035480c627ee989260ee5da2e46b919855db"
 version = "g1-4"
 api = ["load_body(name), assemble(...): the robot library's entry"]
 
@@ -238,16 +121,16 @@ name = "servo"
 kind = "controller"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "598f5c3cfe7e372eaf8dfde16ccaceb4da706b777f094112a1bb10b5470bf986"
+sha256 = "6144b642ed6bfa671c6eaca30846ab536b184ddd001c62f047835e6b05362125"
 version = "g1-4"
-api = ["the one servo path of the robot library: the motors' torque-speed curves and peak torques (Actuators), the walking command's limits; every motor torque of the match goes through it"]
+api = ["the one servo path of the robot library: the motors' torque-speed curves and peak torques (Actuators); every motor torque of the match goes through it"]
 
 [[tools]]
 name = "selfcollision"
 kind = "library"
 file = "/opt/robot/bodies/selfcollision.py"
 source = "../../bodies/selfcollision.py"
-sha256 = "53a82c17936ff56912055702969cb7b12fbcfb506a9e292ca7f08a177b0e4b4a"
+sha256 = "241ece61b400ea9b5ad15a3b84b53557134e1ebe2b5183c554e74d76bcfa688b"
 version = "g1-4"
 api = ["the robot's self-collision (body.py imports it): its contact pairs from body.toml [self_collision] and the record of the contacts (Monitor)"]
 
@@ -256,7 +139,7 @@ name = "limits"
 kind = "library"
 file = "/opt/robot/bodies/limits.py"
 source = "../../bodies/limits.py"
-sha256 = "3c1c255c17edcd97e2a9f817632073c72b5e2255b5c9cea92af51c2418ff4fe2"
+sha256 = "b4153166c303829ee814ae0eb3bc898db19fb4d9753502857aefa58b0d1f9deb"
 version = "g1-4"
 api = ["the robot library's limit tables (the servo reads them)"]
 
@@ -265,7 +148,7 @@ name = "sources"
 kind = "library"
 file = "/opt/robot/bodies/sources.py"
 source = "../../bodies/sources.py"
-sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
+sha256 = "dcc5de439682c8c7454c27ebda7607e0946090635c1d2b8b4c79ea2ccabd7465"
 version = "g1-4"
 api = ["the robot library's source registry of every limit"]
 [[tools]]
@@ -273,7 +156,7 @@ name = "realism"
 kind = "library"
 file = "/opt/robot/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "da4abac98489e7a25891237e2efbfde0584b039b9a6680bb98af2d3bce3fe3df"
+sha256 = "2bbceec8ff50155b877555718a0999c85344ca8498078f7a491fb99d33622010"
 version = "g1-5"
 api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 
@@ -282,7 +165,7 @@ name = "assembly"
 kind = "library"
 file = "/opt/robot/bodies/assembly.py"
 source = "../../bodies/assembly.py"
-sha256 = "e078cb49c05d9787532306292e8cee5e0ff28fd3d3c1b5361874dc95f5fd1fe2"
+sha256 = "f9a780fc1f09988a28f56d7d6b49a6ef103fb16008ca754f3f77fcbed6ff77ee"
 version = "g1-4"
 api = ["the assembled configuration's version hash (robot + hand + controllers)"]
 
@@ -291,7 +174,7 @@ name = "hands"
 kind = "data"
 file = "/opt/robot/bodies/hands"
 source = "../../bodies/hands"
-sha256 = "1d8cec685ed33ac1d159e34c9466b3e691ddaec28e57b15887aa20734feccfe9"
+sha256 = "ede3b7a652c3df8f6b93467edc81fb40b5830f5ed1b54523426b55c4c35b098a"
 api = ["the robot library's hands and tools (none is mounted on the javelin thrower: load_body reads hands.toml)"]
 
 [[tools]]
@@ -310,7 +193,16 @@ file = "/opt/robot/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
 sha256 = "ee822d7295fcba6fd7fd9e77980b81a686cc22addf40ec87778b93c065c2dbbd"
 version = "g1-4"
-api = ["Arbiter(rig): the joint arbiter of the match: plan(d, groups, Q, QD, TAU, kp, kd), walk(d, cmd), release(d, group), begin_step(d) then apply(d, j) for j = 1..10 and mj_step every 10 ms control step"]
+api = ["the joint arbiter of the match (its code: how a plan's rows, gains and feed-forward become motor torques every 1 ms); Arbiter(rig) takes the library's rig, built as the match builds it: stand.register(B); B.rig(model, '', hand=None, walker='stand') (the stand tool)"]
+
+[[tools]]
+name = "stand"
+kind = "controller"
+file = "/opt/robot/stand.py"
+source = "../_kit/throwing/stand.py"
+sha256 = "8b61e5179dfeb817371ac097da1ea3b08b8b69a8146891816e8610e508fec8ae"
+version = "g1-4"
+api = ["the legs' stand-in walker of the match's rig (no learned policy: it holds body.toml [legs] stance and never walks; there is no walking policy): import stand; stand.register(B) with B = bodies.load_body('unitree_g1'), then B.rig(model, '', hand=None, walker='stand')"]
 
 [[tools]]
 name = "ik_library"
@@ -327,6 +219,129 @@ api = ["Kinematics('/opt/robot/robot_only.xml')", "set_state(base_pos, base_quat
        "solve([{site, pos, R?}], base_pos, base_quat, q0, joints=...) -> (q, err): damped least squares, the base held"]
 deterministic = "no randomness, no threads, a fixed number of iterations"
 license = "the repository's"
+
+[[tools]]
+name = "twin_model"
+kind = "model"
+file = "/opt/robot/g1_twin.xml"
+source = "seat/g1_twin.xml"
+sha256 = "8b97b5fb41da1c3caedadfb23b283d2db685faa5086bc608757c0dd29f8d08f2"
+api = ["MJCF of your robot exactly as the match models it, alone on the match's ground, as one self-contained file for the GPU training kit (kit.throwing.world's mount of the library's G1: no hand, the head camera's mount, the library's self-collision pairs; the match's ground contact and physics options; collision meshes inline, visual meshes dropped, the same physics, checked), written by seat/make_twin.py; actuators as torque motors (the chain applies the PD)"]
+license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"
+notes = "the robot alone: no javelin, no grip, nothing of the runway, the referee or the air (those: throw_twin_model, gpu_throw)"
+
+[[tools]]
+name = "execution_chain"
+kind = "data"
+file = "/opt/robot/g1_chain.json"
+source = "seat/g1_chain.json"
+sha256 = "a7222a15d5232e2a9ef0af7af19b58966007f846b16c918436810c62ded4598c"
+api = ["the match's execution chain of your low-level plan as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): rows of all 29 joints through bodies/control/arbiter.py (10 ms rows held over the 1 ms physics steps, the joint ranges and speed limits, gains up to the simulator's stability bound, feed-forward torques), Unitree's torque-speed curves and URDF torques, the PD's damping implicit; a plan without gains at the ready stand's (as the match), no action latency, the rest pose the ready stand; written by seat/make_twin.py"]
+license = "the repository's"
+
+[[tools]]
+name = "throw_twin_model"
+kind = "model"
+file = "/opt/robot/g1_javelin_twin.xml"
+source = "seat/g1_javelin_twin.xml"
+sha256 = "72a7194809c311168e1d1cea9d2f99eea19125be85e8f60d932a9893a00bd4bd"
+api = ["MJCF of the match's world for the GPU training kit (kit.throwing.world's world_xml as one self-contained file: your robot and the javelin welded to its right palm, the javelin's free joint first, the ground; no scenery, cameras or lights; the same physics, checked), written by seat/make_twin.py: the model of ThrowTwin"]
+license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"
+
+[[tools]]
+name = "throw_world"
+kind = "data"
+file = "/opt/robot/javelin_world.json"
+source = "seat/javelin_world.json"
+sha256 = "b897d0d518b2ed5a420b37372b806e3344f50b5a1d0ce0878b049bfda9144ace"
+api = ["the match's numbers for ThrowTwin (schema ro-throw-twin/1), read from the match's own files by seat/make_twin.py: the javelin and its air model (kit.aero.Slender), the grip, the venue (the arc, the sector, the runway), the release-style rules, the fall rule, the power cap and its windows, the trial's caps and settle time, the wind's and the release timing's ranges, the ready stance"]
+license = "the repository's"
+
+[[tools]]
+name = "gpu_throw"
+kind = "library"
+file = "/opt/ro/lib/throw_gpu.py"
+source = "seat/throw_gpu.py"
+sha256 = "d3aec45bced874dc6da6111a1c507843dc30961e173d9b94b9f56adf12e349cb"
+version = "1.0.0"
+api = ["ThrowTwin('/opt/robot/g1_javelin_twin.xml', '/opt/robot/g1_chain.json', num_envs, device): GpuTwin with the match's javelin in every world: .stance(ids, x, y, facing, wind, jitter_s) / .let_go(ids, release_s) / .step(rows, n, qd, tau, kp, kd) / .state() (+ implement_pos, implement_quat, implement_lin_vel, implement_ang_vel, holding) / .info()",
+       "events per world: .released_now, .landed_now, .ended_now, .released, .landed, .ended, .result (RESULTS: live, valid or the foul, in the referee's order), .mark (m), .release (t, pos, vel, speed, angle, heading, attitude, above, arm_deg, axis_deg, chest_deg), .flight (landed, t, part, first_ok, pos, apex), .overstep (m past the foul line), .fall / .fall_t, .unstable, .power_kw(), .judge()",
+       "Flight(model, world)(p, quat, v, w, wind): batched flights of the released javelin to its landing (float64, Warp: the match's free-body step, the air model, the ground contact)",
+       "Conditions(world, device, seed).sample(n, wind_speed, heading_deg, jitter_s, jitter_clip_sigma): winds and release-timing errors over the match's ranges (or any narrower or wider ones)",
+       "overstep(p, venue), beyond(p, venue), in_sector(p, venue), mark(p, venue): the venue's lines"]
+module = "throw_gpu"
+class = "ThrowTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "held: the javelin in the MuJoCo Warp batch, welded to the hand as in the match; at the release step the match's release (the weld off, the state as the match reads it) and the whole flight at once in float64 (Warp: MuJoCo's free-body step, kit.aero.Slender with the match's one-step-old attitude, the capsules' first ground contact), the javelin then parked out of the world (it never touches the robot again: free_after_release); the referee's facts every physics step as world.py and the sport's judge (the foul line from the robot's ground contacts, the fall rule, the power windows, a blown-up world); no rewards"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/twin.py"
+source = "../../bodies/gpu/twin.py"
+sha256 = "874cf8ea33308254f061765fd2d89d67687008c71899d4464fadbf30e50d2067"
+version = "0.1.0"
+api = ["GpuTwin('/opt/robot/g1_twin.xml', '/opt/robot/g1_chain.json', num_envs, device).reset(env_ids, q, pos, yaw, quat, hold_root_s) / .step(rows, n, qd, tau, kp, kd) / .state() / .sensor(name) / .site_pos(name)", "throughput(twin)"]
+module = "bodies.gpu.twin"
+class = "GpuTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "the GPU training kit's official twin: MuJoCo Warp batch of the match robot, the chain (bodies/gpu/chain.py) applied in torch every physics step; the kit's import order (torch, torch._dynamo, then warp)"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin_chain"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/chain.py"
+source = "../../bodies/gpu/chain.py"
+sha256 = "3d6ec6be0e200a6f93341770aec789aa4b1265dc2b9505a8998585c913c4cfa7"
+api = ["Chain.from_json(path)", "CpuChain(model, chain): the same chain on MuJoCo C for one robot (bit for bit the match's arbiter: tests/test_gpu_kit.py)"]
+module = "bodies.gpu.chain"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_rl"
+kind = "library"
+version = "0.2.0"
+file = "/opt/robot/lib/bodies/gpu/rl.py"
+source = "../../bodies/gpu/rl.py"
+sha256 = "ca945ff4186a919c04d1e151c0e023776f26c4995a0d0fa0b94cd5655ec5d9e2"
+api = ["TwinEnv(twin) (rsl_rl VecEnv; no task: observations, rewards, terminations and resets are the caller's)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
+module = "bodies.gpu.rl"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_mjlab"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
+source = "../../bodies/gpu/mjlab_compat.py"
+sha256 = "7fc03d19879ec2a680534090be969e187946fdb64740a177968eee90ed1035cb"
+api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "decimation(chain)", "ChainActuatorCfg(target_names_expr, chain)"]
+module = "bodies.gpu.mjlab_compat"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_parity"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/parity.py"
+source = "../../bodies/gpu/parity.py"
+sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
+api = ["run(model, chain, cpu='chain', seconds=4.0) -> report", "check(report) -> failures"]
+module = "bodies.gpu.parity"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_training_env"
+kind = "library"
+file = "/opt/train/requirements.txt"
+source = "../../tools/images/train-kit/requirements.txt"
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.2.0"
+api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA 13.0 build, NVIDIA driver >= 580; the CPU without a GPU), NVIDIA Warp 1.17.0, MuJoCo 3.11.0, MuJoCo Warp 3.11.0, mjlab 1.6.0, rsl_rl 5.4.2 (the full pinned list is this file; licenses /opt/train/LICENSES.md)", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
+license = "BSD-3-Clause (PyTorch, rsl_rl), Apache-2.0 (Warp, MuJoCo, MuJoCo Warp, mjlab); /opt/train/LICENSES.md"
 
 [limits]                                     # /spec robot; the same checks for the platform's throw and the player's commands
 source = "bodies/unitree_g1/body.toml [limits], [motors], [lowlevel] (Unitree SDK and URDF g1_29dof_rev_1_0, the actuator model of unitree_rl_lab)"

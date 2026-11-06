@@ -7,7 +7,7 @@ change. Nothing in the match changes: the watcher only reads the player containe
 and the sim's episode log, never calls the game, and writes only under its output directory. Snapshots are never
 part of a match record, a replay or a hash; offline evaluation (tools/offline_eval.py) reruns them.
 
-    snapshot_watch.py --job-dir JOBS/JOB [--runner-pid PID]          a Harbor job (run_single / run_duel / run_team):
+    snapshot_watch.py --job-dir JOBS/JOB [--runner-pid PID]          a Harbor job (run_solo / run_duel / run_team):
         the trial's containers <trial>__env-{sim,player,seat_<s>}-1; out = <trial>/snapshots/<seat>/
     snapshot_watch.py --container NAME --seat S --out DIR [--episode FILE | --sim-container NAME]
         one container (e.g. tools/live.py's), the seat's files under --roots
@@ -17,7 +17,7 @@ OUT/<seat>/snapshots.jsonl   one row per check that found a change or a ready / 
     {n, ts, k (the sim's latest step, None if unknown), why (start | files | ready | end), tar (snap_NNN.tar.gz, or
      None when the files are those of the previous saved snapshot), files_sha, program_sha, n_files, n_program_files,
      bytes, changed [program files changed since the previous row], files {path: sha256[:16]}, procs_sha,
-     src "runner", trust "sampled" (fw-v1: the evidence level, framework_arch_zh.md "证据的可信度")}
+     src "runner", trust "sampled" (fw-v1: the evidence level)}
 OUT/<seat>/snap_NNN.tar.gz   the files (relative to /: app/..., tmp/...), each < --max-file-kb, without images,
                              arrays, videos, caches, .git, pycache, Codex / Node caches
 OUT/<seat>/procs.jsonl       {ts, k, procs: [{pid, ppid, cwd, args}], src, trust} whenever the process set changes (the

@@ -55,7 +55,7 @@ def fake_play(sport, cfg, players, render=True, plugin=None, max_steps=10, max_a
     return {}
 
 
-DECL = {"formats": {"single": {"seats": ["A"], "levels": [1]}}}
+DECL = {"formats": {"solo": {"seats": ["A"], "levels": [1]}}}
 
 
 class Stateless(unittest.TestCase):
@@ -87,7 +87,7 @@ class Stateless(unittest.TestCase):
 
     def run_child(self, leak):
         with mock.patch("core.local.play", fake_play), mock.patch("core.local.make_players", lambda *a, **k: {}):
-            return sc.child("plugin.py", "single", "1", "high", 20, sport=Sport(leak), decl=DECL)
+            return sc.child("plugin.py", "solo", "1", "high", 20, sport=Sport(leak), decl=DECL)
 
     def test_a_stateless_opponent_passes(self):
         r = self.run_child(False)

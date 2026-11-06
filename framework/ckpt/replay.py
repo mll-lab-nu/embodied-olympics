@@ -1,4 +1,4 @@
-"""Replaying a controller snapshot (opponent_capability_design section 4.1 "可重启检查", 4.3 "冻结评测命令"): a frozen
+"""Replaying a controller snapshot (the restart check and the frozen evaluation command): a frozen
 controller restarted in a clean seat, with no model, through the same Runner and backends as a match.
 
 A snapshot becomes a built-in Entry of kind `controller` (an eo-entry/1 record whose harness adapter is "controller"
@@ -46,6 +46,11 @@ playable.json repeat them with each replay match's own `gateway_requests` (its g
     controller_entry(run_dir, seat, snapshot=None, deploy=None, state="fresh", drop=(), gateway="cut") -> EntryView
     solution_dir(entry, task) -> Path          (the backends call it for a `controller` entry)
     run_matches(...) / playable(...)           framework/ckpt/cli.py: eo replay-controller
+The team workspace copy (a format with several seats per side): when the Run kept the seat's own copy of
+the team workspace as of the match end (controllers/<seat>/team_copy.json, snap.team_copy), its files join the
+restored files at their seat path (e.g. /team/...), so a program that reads the team workspace finds it in the replay;
+launch.json `team_copy` {path, files, bytes, digest, unstored} records it (team=False leaves it out). A Run from before
+the copy was kept has none (launch.json says nothing).
 A declaration may also come from outside the snapshots (`declare`): the post-match step's controller.toml, which
 the seat writes after the final whistle (framework/ckpt/postmatch.py) and comes first; declare=False ignores every
 controller.toml (that step's fallback: the last deploy's program process).
@@ -370,9 +375,23 @@ def gateway_contacted(run_dir: Path, seat: str, n: int, deploy: dict | None) -> 
             "of": f"snapshot {n}"}
 
 
+def team_copy_of(run_dir: Path, seat: str) -> dict | None:
+    """The seat's kept team workspace copy (snap.TEAM_COPY), None when the Run has none."""
+    tc = canon.read_json(Path(run_dir) / "controllers" / seat / snap.TEAM_COPY, None)
+    return tc if isinstance(tc, dict) and tc.get("schema") == snap.TEAM_COPY_SCHEMA and tc.get("path") else None
+
+
+def with_team_copy(man: dict, tc: dict) -> dict:
+    """The manifest with the team copy's files, links and unstored files added (its paths are under its own root,
+    never a snapshot root: nothing is replaced)."""
+    return dict(man, files={**(man.get("files") or {}), **(tc.get("files") or {})},
+                links={**(man.get("links") or {}), **(tc.get("links") or {})},
+                unstored={**(man.get("unstored") or {}), **(tc.get("unstored") or {})})
+
+
 def controller_entry(run_dir: Path, seat: str, snapshot: int | None = None, deploy: int | None = None,
                      store_dir: Path | None = None, declare=None, state: str = "fresh", drop=(),
-                     gateway: str = "cut"):
+                     gateway: str = "cut", team: bool = True):
     """A built-in Entry that replays one controller snapshot (the record pins the snapshot's digest and what it
     starts). The directory it names holds the manifest and launch.json; solution_dir() builds the rest. state: fresh
     leaves the program's own runtime state (state_files()) out of the restored files, restore keeps it."""
@@ -399,6 +418,11 @@ def controller_entry(run_dir: Path, seat: str, snapshot: int | None = None, depl
         launch["state_restored"] = sf
     if drop:
         launch["state_drop_globs"] = list(drop)
+    tc = team_copy_of(run_dir, seat) if team else None
+    if tc is not None:                              # the seat's team workspace copy as of the match end
+        man = with_team_copy(man, tc)
+        launch["team_copy"] = {"path": tc["path"], "files": len(tc.get("files") or {}), "bytes": tc.get("bytes"),
+                               "digest": tc.get("digest"), "unstored": len(tc.get("unstored") or {})}
     launch["missing"] = sorted(man.get("unstored") or {})
     launch["files"] = tgt["files"]                  # final | deploy | snapshot: which snapshot's files are restored
     for k in ("deploy_snapshot", "changed_after_deploy", "loaded", "runs_snapshot"):
@@ -430,6 +454,7 @@ def controller_entry(run_dir: Path, seat: str, snapshot: int | None = None, depl
                                                "digest": man["digest"], "launch": launch["source"],
                                                "files": launch["files"], "deploy": launch.get("deploy_n"),
                                                "state": state, "state_files": sorted(sf),
+                                               **({"team_copy": launch["team_copy"]} if tc is not None else {}),
                                                "argv": [p["argv"] for p in launch["procs"]]}})
     rec["harness"]["args"]["controller"].update(gateway=gateway,
                                                  depends_on_online_model=launch["depends_on_online_model"])

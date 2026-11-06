@@ -1,4 +1,4 @@
-"""The reference check's match (sport.toml [reference] match; docs/screening/README.md "Reference check", tools/check
+"""The reference check's match (sport.toml [reference] match; CONTRIBUTING.md "The reference check", tools/check
 stage 5): the reference player (builtin_players.Reference, the platform's skills only) against the scripted pair at a
 level, in this process. perception "camera": the player unchanged (camera images); "truth": the same player seeing the
 true ball and wind (fast.truth), nothing rendered. Its report: legal returns (a hit of ours after which the ball crosses
@@ -20,7 +20,7 @@ from core.sport import MatchConfig  # noqa: E402
 PLUGIN = str(HERE / "plugin.py")
 
 
-def reference_match(format="single", level=1, seed=1, perception="truth") -> dict:
+def reference_match(format="match", level=1, seed=1, perception="truth") -> dict:
     sport = load_plugin(PLUGIN)
     cfg = MatchConfig(sport="beachvolleyball", format=format, seats=("A",), seed=seed, first="A",
                       action_level="high", level=level)

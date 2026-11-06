@@ -1,4 +1,4 @@
-"""The physical-consistency audit of a throwing event (docs/construction_zh.md "物理真实性审计"): does the simulator let
+"""The physical-consistency audit of a throwing event (docs/ARCHITECTURE.md §7, "physical-realism audit"): does the simulator let
 the robot do what a real G1 cannot? Trials: every technique of the event (techniques.json) in still air, and each in
 MATCH_ROUNDS rounds of a match's conditions (wind, gripper timing error), from the technique's own stance.
 
@@ -11,19 +11,23 @@ MATCH_ROUNDS rounds of a match's conditions (wind, gripper timing error), from t
   contacts on       the match model's contact is not disabled and its self-collision and implement pairs exist
   limits (1 ms)     per physics step: joint speed (against its limit), acceleration, jerk, motor torque rate
   release           the release speed of each technique
+  after_release     (for the events' tests) a trial let go early, the arm swinging on or stopped, the implement maybe
+                    sent at the robot's head: what touches it after the release (ThrowEvent.free_after_release)
 
     python3 -m kit.throwing.audit sports/<event>/plugin.py [--rounds N] [--random N] [--out FILE]
 """
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
+from collections import Counter
 
 import mujoco
 import numpy as np
 
 from bodies import selfcollision as SC
-from kit.throwing import world as W
+from kit.throwing import sport as TS, world as W
 
 MATCH_ROUNDS = 10
 N_RANDOM = 1000
@@ -95,7 +99,7 @@ def audit(ev, rounds: int = MATCH_ROUNDS, n_random: int = N_RANDOM, seed: int = 
             if k == 0:
                 wind, jit = np.zeros(3), 0.0
             else:
-                c = MatchConfig(sport=ev.name, format="single", seats=("A",), seed=100 + k, first="A",
+                c = MatchConfig(sport=ev.name, format="solo", seats=("A",), seed=100 + k, first="A",
                                 action_level="low")
                 wind = windmod.draw(c, "round1", ev.wind_max)
                 jit = float(np.clip(stream(c, "jitter/1/round1").normal(0.0, ev.jitter_s), -3 * ev.jitter_s,
@@ -153,6 +157,47 @@ def audit(ev, rounds: int = MATCH_ROUNDS, n_random: int = N_RANDOM, seed: int = 
         "limits_1ms": {k: round(v, 3) for k, v in lim.items()}, "fastest": fastest,
         "release": releases,
     }
+
+
+def after_release(ev, stance: dict, plan: dict, early_s: float, free: bool, swing: bool = True,
+                  at_head_m_s: float = 0.0) -> dict:
+    """A trial of a technique (stance, plan: Technique.commands) let go early_s early (slow), in still air, with
+    ThrowEvent.free_after_release = free: after the release the arm swings on (swing) or stops, and the implement may
+    be sent at the robot's head (at_head_m_s: its speed then, towards the trunk's highest collision geom: the head).
+    Returns the release and the landing, the implement's path (qpos per physics step from the release until it lands;
+    the last: the landing step, whose ground contact is solved with the robot's contacts), the robot's contacts with
+    it that push (steps per body) and the steps it overlaps the trunk without pushing (let go free)."""
+    w = W.World(dataclasses.replace(ev, free_after_release=free))
+    m = w.model
+    rs = plan["release_s"] - early_s
+    rows, qd = np.array(plan["rows"], float), np.array(plan["qd"], float)
+    if not swing:
+        after = int(rs / W.BODY.dt) + 2                                  # the rows after the release
+        rows[after:], qd[after:] = rows[after], 0.0
+    held = set(w.held)
+    trunk = {g for g in w.robot_geoms if m.body(m.geom_bodyid[g]).name == "torso_link"}
+    path, push, overlap = [], Counter(), [0]
+
+    def on():
+        d = w.data
+        if w.out["release"] is None or w.out["landing"] is not None:
+            return
+        if at_head_m_s and not path:
+            aim = d.geom_xpos[max(trunk, key=lambda g: d.geom_xpos[g][2])] - d.qpos[w.adr:w.adr + 3]
+            d.qvel[w.dof:w.dof + 3] = at_head_m_s * aim / np.linalg.norm(aim)
+            d.qvel[w.dof + 3:w.dof + 6] = 0.0
+        path.append(d.qpos[w.adr:w.adr + 7].copy())
+        for c in d.contact[:d.ncon]:
+            g = c.geom2 if c.geom1 in held else c.geom1 if c.geom2 in held else None
+            if g in w.robot_geoms:
+                if c.efc_address >= 0:
+                    push[m.body(m.geom_bodyid[g]).name] += 1
+                elif g in trunk:
+                    overlap[0] += 1
+    w.on_step = on
+    out = w.throw(rows, rs, TS.start(stance), np.zeros(3), qd=qd)
+    return {"release": out["release"], "landing": out["landing"], "path": np.array(path), "push": dict(push),
+            "overlap": overlap[0]}
 
 
 def main():

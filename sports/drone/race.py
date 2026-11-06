@@ -87,7 +87,7 @@ FC = dict(
     tpa_floor=0.25,                                           # duty linearisation floor
     loop_hz=500,
 )
-# Revision 14 (DRONEREAL, Chi 11-01: a real racer has no position or velocity; it localizes itself): the flight
+# Revision 14 (DRONEREAL, 11-01: a real racer has no position or velocity; it localizes itself): the flight
 # controller's own sensors, as A2RL's and Swift's racers have them (a camera + a 6-axis MEMS IMU) and as a Betaflight
 # flight controller reports them (gyro, accelerometer, its own attitude estimate; no position, no velocity).
 IMU = dict(
@@ -116,7 +116,7 @@ AHRS = dict(
     start="armed on the start line: level, the heading of the start (world +x) = 0",
     rate_hz=100,
 )
-# A fallback for Chi to decide (DRONEREAL, not on in any task): an optical-flow + range module of the kind real FPV
+# A fallback left open for a later decision (DRONEREAL, not on in any task): an optical-flow + range module of the kind real FPV
 # flight controllers carry (MATEK 3901-L0X: PMW3901 flow, VL53L1X time-of-flight range to 4 m). Off unless
 # RCB_DRONE_FLOW=1 (screening only); with it the telemetry adds flow_m_s (the body-frame horizontal velocity over the
 # floor, noise 0.05 m/s + 5 %) and range_m (the distance to the floor along the body's -z, 1 % + 1 cm), both null above
@@ -205,7 +205,7 @@ BLOCK_LOITER_S, BLOCK_S, BLOCK_NEAR_M = 5.0, 3.0, 6.0   # revision 20: a drone l
                                 # itself not held up, while another drone not ahead of it in the race is held up behind
                                 # it (slower than OBSTRUCT_V, within BLOCK_NEAR_M, further from its next gate than the
                                 # loiterer) for BLOCK_S blocks it: obstruction
-MERGE_WINDOW_S = 0.75           # revision 20 (Chi 11-02, D3): the cut-in rule's look-back (s)
+MERGE_WINDOW_S = 0.75           # revision 20 (11-02, D3): the cut-in rule's look-back (s)
 MERGE_M = 0.3                   # the cutter moved at least this much closer to the other drone's line over the window
 MERGE_KEEP_M = 0.15             # the other kept its line: it moved at most this far sideways towards the cutter (from
                                 # the straight line it was on at the window's start)
@@ -219,12 +219,12 @@ EXIT_M = 3.0                    # revision 20: a drone slow up to this far past 
                                 # extent) is obstructing the gate's exit in a contact (the exploit hunt's hoverer)
 SHUTTER_ZONE_M, SHUTTER_ZONE_LAT_M = 12.0, 4.0   # revision 20: waiting for a shutter is no loitering: up to this far
                                 # before its next gate's plane (shutter gates), this far off its axis, for at most the
-                                # shutter's period x SHUTTER_WAITS (Chi 11-02, D1: waiting for a closed shutter is no
+                                # shutter's period x SHUTTER_WAITS (11-02, D1: waiting for a closed shutter is no
                                 # obstruction for up to 5 of its periods; beyond that the general rules apply)
-SHUTTER_WAITS = 5               # Chi 11-02 (D1): up to 5 shutter periods
+SHUTTER_WAITS = 5               # 11-02 (D1): up to 5 shutter periods
 START_ZONE_M = 1.5              # revision 20: waiting on its start pad (no gate passed yet) is no loitering
 FAULT_IN_NO_FAULT = ("correcting", "obstructing", "merging")   # revision 20: the calls kept in formats heat and race
-                                # (no fault call for an incidental contact, but C.7.2 and C.9.1 still apply; Chi 11-02,
+                                # (no fault call for an incidental contact, but C.7.2 and C.9.1 still apply; 11-02,
                                 # D3: a cut-in is a fault)
                                                       # (either side, inside its frame) below this speed
 HISTORY = 100              # control steps of velocity history per drone (1 s: the cut-in look-back)
@@ -546,24 +546,30 @@ def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False, cutaway=
     collision geometry and kinematics) for the players' and spectators' images; the physics model is never dressed.
     cutaway (display only, the replay's camera outside the hall): no ceiling and no near wall."""
     parts = []
-    for i, g in enumerate(gates):
+    for g in gates:
+        # revision 22 (DRONENAMES, 11-05): every collision name carries the gate's own number (1 = the start /
+        # finish gate, as gates_passed, next_gate, gate_times and the tag count) and the part, side as seen flying
+        # through (the gate's +x): gate_3_right, gate_3_left, gate_3_top, gate_3_bottom, gate_3_stand_right,
+        # gate_3_stand_left, gate_3_tag; shutter_3; panel_1. Before: a 0-based index (gate_2_1 = gate 3's left post).
+        n = g.number
         geoms = []
-        for y, z, sy, sz in [
-            (-g.width / 2 - BORDER / 2, 0, BORDER / 2, g.height / 2 + BORDER),
-            (g.width / 2 + BORDER / 2, 0, BORDER / 2, g.height / 2 + BORDER),
-            (0, g.height / 2 + BORDER / 2, g.width / 2, BORDER / 2),
-            (0, -g.height / 2 - BORDER / 2, g.width / 2, BORDER / 2),
+        for side, y, z, sy, sz in [
+            ("right", -g.width / 2 - BORDER / 2, 0, BORDER / 2, g.height / 2 + BORDER),
+            ("left", g.width / 2 + BORDER / 2, 0, BORDER / 2, g.height / 2 + BORDER),
+            ("top", 0, g.height / 2 + BORDER / 2, g.width / 2, BORDER / 2),
+            ("bottom", 0, -g.height / 2 - BORDER / 2, g.width / 2, BORDER / 2),
         ]:
             look = 'material="look_gate"' if dressed else 'rgba="0.95 0.16 0.025 1"'
-            geoms.append(f'<geom name="gate_{i}_{len(geoms)}" type="box" pos="0 {y} {z}" '
+            geoms.append(f'<geom name="gate_{n}_{side}" type="box" pos="0 {y} {z}" '
                          f'size="{BORDER / 2} {sy} {sz}" {look}/>')
         low = g.center[2] - g.height / 2 - BORDER          # stands: grey posts from the floor to the frame
         if low > 0.05:
-            for k, y in enumerate((-g.width / 2 - BORDER / 2, g.width / 2 + BORDER / 2)):
-                geoms.append(f'<geom name="stand_{i}_{k}" type="box" pos="0 {y} {-g.height / 2 - BORDER - low / 2}" '
+            for side, y in (("right", -g.width / 2 - BORDER / 2), ("left", g.width / 2 + BORDER / 2)):
+                geoms.append(f'<geom name="gate_{n}_stand_{side}" type="box" '
+                             f'pos="0 {y} {-g.height / 2 - BORDER - low / 2}" '
                              f'size="{STAND} {STAND} {low / 2}" rgba="0.42 0.44 0.46 1"/>')
         tag_z = g.height / 2 + BORDER + TAG_OFFSET
-        geoms.append(f'<geom name="tag_{i}" type="box" pos="-0.057 0 {tag_z}" size="0.012 0.52 0.07" '
+        geoms.append(f'<geom name="gate_{n}_tag" type="box" pos="-0.057 0 {tag_z}" size="0.012 0.52 0.07" '
                      'rgba="0.015 0.015 0.015 1"/>')
         bits = [(g.number >> n) & 1 for n in (3, 2, 1, 0)]
         bits += [1 - b for b in bits]
@@ -575,13 +581,13 @@ def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False, cutaway=
             geoms += LOOKS.gate_parts(g, BORDER, STAND)
         c = " ".join(f"{x:.9g}" for x in g.center)
         parts.append(f'<body pos="{c}" euler="0 0 {g.yaw:.12g}">{"".join(geoms)}</body>')
-    for i, p in enumerate(panels):
+    for i, p in enumerate(panels, 1):
         c = " ".join(f"{x:.9g}" for x in p.center)
         parts.append(f'<geom name="panel_{i}" type="box" pos="{c}" euler="0 0 {p.yaw - math.pi / 2:.12g}" '
                      f'size="{PANEL_THICKNESS / 2} {p.width / 2} {PANEL_HEIGHT / 2}" rgba="0.025 0.2 0.95 1"/>')
-    for i, s in enumerate(shutters):
+    for s in shutters:
         c = " ".join(f"{x:.9g}" for x in s.position(0.0))
-        parts.append(f'<body name="shutter_body_{i}" mocap="true" pos="{c}" euler="0 0 {s.gate.yaw:.12g}">'
+        parts.append(f'<body name="shutter_body_{s.gate.number}" mocap="true" pos="{c}" euler="0 0 {s.gate.yaw:.12g}">'
                      f'<geom name="shutter_{s.gate.number}" type="box" '
                      f'size="{SHUTTER_THICKNESS / 2} {s.width / 2} {s.gate.height / 2 + BORDER}" '
                      'rgba="0.95 0.025 0.75 1"/></body>')
@@ -1112,7 +1118,7 @@ class Race:
         """F9U has no general rule on who caused a mid-air collision; ours (sport.toml D5, after the RoboRacer crash
         rule): (1) a drone correcting a missed gate is at fault (C.7.2); (2, revision 20) a drone that has loitered
         LOITER_FAULT_S (hovered within LOITER_R of one point outside its start pad and a shutter's approach), LOITER_S
-        longer than the other: obstructing (F9U C.9.1); (3, revision 20, Chi 11-02 D3) a cut-in: the drone that moved
+        longer than the other: obstructing (F9U C.9.1); (3, revision 20, 11-02 D3) a cut-in: the drone that moved
         sideways into the path of the other while the other kept its line (_cut_in): merging; (4) a drone slow within
         OBSTRUCT_M of a gate's plane inside its frame (below OBSTRUCT_V; revision 20: or up to EXIT_M past it, below
         EXIT_V), the other not: obstructing; (5, revision 20) both drones between the start line and gate 1: a start
@@ -1158,14 +1164,14 @@ class Race:
         closing = {a.seat: round(self._towards(a, (b.pos() - a.pos()) / max(float(np.linalg.norm(b.pos() - a.pos())), 1e-9)), 3),
                    b.seat: round(self._towards(b, (a.pos() - b.pos()) / max(float(np.linalg.norm(b.pos() - a.pos())), 1e-9)), 3)}
         if getattr(self, "no_fault", False) and fault is not None and how not in FAULT_IN_NO_FAULT:
-            how, fault = f"incidental ({how})", None   # formats heat and race (Chi 11-01): an incidental contact is
+            how, fault = f"incidental ({how})", None   # formats heat and race (11-01): an incidental contact is
                                                        # not penalised; both drones are down (out of this heat)
         if fault is not None:
             fault.disqualified = True
         before_gate1 = a.passed == 0 and b.passed == 0
         rec = dict(tick=self.tick, time=round(float(self.data.time), 4), drones=sorted([a.seat, b.seat]),
                    at_fault=None if fault is None else fault.seat, rule=how, closing=closing, before_gate_1=before_gate1)
-        if how in ("merging", "incidental (merging)"):  # Chi 11-02 (D3): the cut-in's numbers, per drone as the cutter
+        if how in ("merging", "incidental (merging)"):  # 11-02 (D3): the cut-in's numbers, per drone as the cutter
             rec["cut_in"] = self._merge_nums
         self.incidents.append(rec)
         if before_gate1:
@@ -1173,7 +1179,7 @@ class Race:
 
     @staticmethod
     def _cut_in(c, v):
-        """Revision 20 (Chi 11-02, D3): did drone c cut in on drone v? Over the last MERGE_WINDOW_S (positions rolled
+        """Revision 20 (11-02, D3): did drone c cut in on drone v? Over the last MERGE_WINDOW_S (positions rolled
         back by each drone's own velocity history): v was flying (at least MERGE_V at the window's start) and kept its
         line (its sideways move from the straight line it was on then, towards c, at most MERGE_KEEP_M); c was beside
         or ahead of v (at most MERGE_BESIDE_M behind it along v's line) and at least MERGE_CLEAR_M off v's line, and
@@ -1206,7 +1212,7 @@ class Race:
         return yes, nums
 
     def _merging(self, a, b):
-        """Revision 20 (Chi 11-02, D3): a cut-in: the drone that changed line sideways into the path of a drone that
+        """Revision 20 (11-02, D3): a cut-in: the drone that changed line sideways into the path of a drone that
         kept its own line (beside or behind it) and made contact is at fault (_cut_in, F9U C.9.1). None when neither or
         both did. The numbers of both checks go to the incident (merge)."""
         ya, na = self._cut_in(a, b)
@@ -1639,13 +1645,13 @@ class Heat:
     clock. A shared heat ends when every flight is over, when its placing is decided (two drones), RACE_GRACE_S after
     the first finish (race), or at once for a restart (a mid-air collision before gate 1, F9U C.6.2 / C.8.2)."""
 
-    def __init__(self, seed, level, number, seats, kind="single", restart_of=None, pilot=None, index=None):
+    def __init__(self, seed, level, number, seats, kind="solo", restart_of=None, pilot=None, index=None):
         self.number, self.kind, self.seed = number, kind, seed
         self.index = number if index is None else index   # the counted heat this is (a restart: the one it restarts)
         self.seats = tuple(seats)
         self.restart_of = restart_of
         self.pilot = pilot
-        if kind == "single":
+        if kind == "solo":
             self.world = None
             self.races = {s: Race(seed, level, number) for s in self.seats}
         else:
@@ -1762,10 +1768,10 @@ class Event:
         i = self.seats.index(first) if first in self.seats else 0
         self.order = self.seats[i:] + self.seats[:i]   # start slots of heat 1 from the left: FIRST_PLAYER first
         if kind is None:
-            kind = "single" if len(self.seats) == 1 else "duel"
-        if kind not in ("single", "duel", "race", "match"):
+            kind = "solo" if len(self.seats) == 1 else "duel"
+        if kind not in ("solo", "duel", "race", "match"):
             raise ValueError("unknown event kind")
-        if (kind, len(self.seats)) not in (("single", 1), ("duel", 2), ("race", HEAT_SEATS), ("race", RACE_SEATS),
+        if (kind, len(self.seats)) not in (("solo", 1), ("duel", 2), ("race", HEAT_SEATS), ("race", RACE_SEATS),
                                            ("match", 1)):
             raise ValueError("seats do not fit the event kind")
         self.kind = kind
@@ -1780,13 +1786,13 @@ class Event:
         first = self.heat.races[self.seats[0]]
         self.fingerprint = hashlib.sha256(canonical(dict(
             version=VERSION, kind=self.kind, rounds=ROUNDS, heats_to_win=HEATS_TO_WIN, max_heats=MAX_HEATS,
-            course=(first.fingerprint if self.kind == "single" else self.heat.world.fingerprint))).encode()).hexdigest()
+            course=(first.fingerprint if self.kind == "solo" else self.heat.world.fingerprint))).encode()).hexdigest()
         self.closed = []
         self.closed_heats = []
         self.over = False
 
     def _new_heat(self, number, restart_of=None, index=None):
-        if self.kind == "single":
+        if self.kind == "solo":
             return Heat(self.seed, self.level, number, self.seats)
         flying = tuple(s for s in self.order if s not in self.retired)
         return Heat(self.seed, self.level, number, flying, self.kind, restart_of, self.pilot, index)
@@ -1811,7 +1817,7 @@ class Event:
                 elif self.kind in ("duel", "match") and self.out is None:
                     self.out = side
         n = len(self.counted())
-        if self.kind == "single":
+        if self.kind == "solo":
             self.over = len(self.closed) >= ROUNDS
         elif self.kind == "race":
             running = [x for x in self.seats if x not in self.retired]
@@ -1854,7 +1860,7 @@ class Event:
 
     def standing(self, seat):
         flights = [r for h in self.counted() for s, r in h["results"].items() if s == seat] \
-            if self.kind != "single" else self.flights(seat)
+            if self.kind != "solo" else self.flights(seat)
         keys = sorted(placing_key(r) for r in flights)
         finished = sorted(r["finish_time_s"] for r in flights if r["finished"])
         best = min(flights, key=placing_key) if flights else None
@@ -1863,8 +1869,12 @@ class Event:
                    second_time_s=finished[1] if len(finished) > 1 else None,
                    third_time_s=finished[2] if len(finished) > 2 else None,
                    best_gates=best["gates_passed"] if best else 0,
+                   # revision 22 (11-05): the best flight's course progress (course_progress: the racing score,
+                   # Match.continuous_score), shown next to `finished` (a finish scores 1 + (limit - time) / limit)
+                   course_progress=round(max((course_progress(r, LEVELS[self.level]["limit"]) for r in flights),
+                                             default=0.0), 6),
                    best_key=[[k[0], k[1], k[2] if math.isfinite(k[2]) else None] for k in keys])
-        if self.kind != "single":
+        if self.kind != "solo":
             out["warnings"] = self.warnings.get(seat, 0)
         return out
 

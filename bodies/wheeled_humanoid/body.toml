@@ -1,4 +1,4 @@
-# The RoboOlympics wheeled humanoid (bodies/README.md, docs/benchmarks/unified-body-20261007.md): a humanoid upper
+# The Embodied Olympics wheeled humanoid (bodies/README.md, internal design notes): a humanoid upper
 # body (two 7-DOF arms, a torso on a lifting column, a head with cameras) on an omnidirectional base. The model is
 # MuJoCo Menagerie's Rainbow Robotics RB-Y1 (RBY1-M, mecanum base); every limit below is the manufacturer's where one
 # is published (sources at the end), else derived and marked so. Data only: body.py reads it.

@@ -1,4 +1,4 @@
-"""The scripted levels against each other (docs/construction_zh.md, step 4: the levels are monotone): a single match
+"""The scripted levels against each other (docs/ARCHITECTURE.md §7, step 4: the levels are monotone): a single match
 whose side A is a second scripted pair (scripted.Team at level MINE on A's robots, in this process) against the
 scripted pair at level THEIRS; A's seat itself does nothing.
 
@@ -26,7 +26,7 @@ PLUGIN = str(HERE / "plugin.py")
 
 def match(mine: int, theirs: int, seed: int) -> dict:
     sport = load_plugin(PLUGIN)
-    cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
+    cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",
                       action_level="high", level=theirs)
     build, built = sport.build, []
 

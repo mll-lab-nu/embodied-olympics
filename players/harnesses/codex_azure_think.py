@@ -12,18 +12,21 @@ from harbor.agents.installed.codex import Codex
 from harbor.agents.model_connection import ModelConnectionSpec, ResolvedModelConnection
 
 try:                                       # the guard against hung model requests (model_guard.py)
-    from .model_guard import GuardedModelRequests
+    from .model_guard import GuardedModelRequests, codex_stream_settings
     from .persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
     from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
     from .wake import pop_kwargs as pop_wake
 except ImportError:                        # loaded outside the package
-    from model_guard import GuardedModelRequests
+    from model_guard import GuardedModelRequests, codex_stream_settings
     from persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
     from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
     from wake import pop_kwargs as pop_wake
 
 
 class CodexAzureThink(GuardedModelRequests, Codex):
+    # how a session ended (session_end.py; the preparation wake): `codex exec --json`, tee'd per run
+    END_STREAM = ("/logs/agent/codex.txt", "codex", False)
+
     MODEL_CONNECTION = ModelConnectionSpec(default_provider="azure")
 
     def __init__(self, *args, **kwargs):
@@ -65,6 +68,7 @@ class CodexAzureThink(GuardedModelRequests, Codex):
                 "env_key": "OPENAI_API_KEY",
                 "wire_api": "responses",
                 "supports_websockets": False,
+                **codex_stream_settings(),        # a stalled stream is cut at 150 s, not Codex's 300 s (model_guard.py)
             }
         }
         return config

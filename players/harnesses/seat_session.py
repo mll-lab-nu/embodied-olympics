@@ -1,4 +1,4 @@
-"""The seat's lifecycle around a harness (core 0.3.0 start barrier; fw_pattern_1020.md §7 decision 3).
+"""The seat's lifecycle around a harness (core 0.3.0 start barrier).
 
 open_seat_session(): every harness adapter calls it right before it starts its harness: `python3 -m ro_client
 --session` in the seat container returns once every seat of the match has arrived (or the barrier's wait ran out), so
@@ -18,8 +18,12 @@ RO_SEAT_LOST_S (default 300) counts as over, and so does a match past RO_SEAT_HO
 Re-wake (wake.py, decided 10-24): an adapter that passes `rerun` (its harness again, on its own session, with a
 prompt) has an exited harness woken at each review window due from its seat and once at full time, event-driven (the
 seat's watch blocks on the world), within the wake settings (the adapter's `_wake`; off: the plain lifecycle).
+Preparation wake: a harness that ends ABNORMALLY while the world is still in its preparation
+(session_end.py: the exit, else the adapter's END_STREAM) is run once more on its session with wake.prep_prompt, as the
+seat's session (held, reclaimed, its exit noted like the first one's); a normal end, or any end after the kick-off, is
+not.
 
-carry_in(): the persistent format on HarborBackend (fw_pattern_1020.md §3.7; framework/backends/harbor.py): before the
+carry_in(): the persistent format on HarborBackend (framework/backends/harbor.py): before the
 harness is installed, the seat's include paths are emptied and the carry-in snapshot is unpacked into them (as root),
 then the state is read back (a tar of the include paths without the declared credential paths) to the run's carry
 directory, where the Runner checks its digest against the snapshot's. The carry-out snapshot is taken by the backend
@@ -36,12 +40,16 @@ import time
 from pathlib import Path
 
 try:
+    from . import session_end
     from . import wake as wake_mod
 except ImportError:                        # loaded outside the package (the tests load this file by path)
     import importlib.util as _ilu
     _spec = _ilu.spec_from_file_location("ro_wake", Path(__file__).with_name("wake.py"))
     wake_mod = _ilu.module_from_spec(_spec)
     _spec.loader.exec_module(wake_mod)
+    _spec = _ilu.spec_from_file_location("ro_session_end", Path(__file__).with_name("session_end.py"))
+    session_end = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(session_end)
 
 SESSION_COMMAND = "python3 -m ro_client --session"
 SESSION_TIMEOUT_S = 960          # > T0_WAIT_S (600 s) + the client's connect wait; RO_SESSION_WAIT_S bounds the client
@@ -75,26 +83,42 @@ async def open_seat_session(agent, environment) -> bool:
     return ok
 
 
-def match_state(text: str) -> tuple[bool, bool]:
-    """(the world answered, the match is over) from `game status`'s output: the match state's own `phase` / `done`,
-    where the reply keeps it: at the top (a realtime reply is the state), under `now` (earlier cores) or under `state`
-    (a turn-based reply: {"state", "deadlines"}). Deeper fields of the same names (a sport's observation, the seat's
-    finished requests) never count, and a reply that does not parse is no answer."""
+def status_view(text: str) -> dict:
+    """`game status`'s output -> {"answered", "over", "phase", "prepare_left_s"}: the match state's own `phase` /
+    `done`, where the reply keeps it: at the top (a realtime reply is the state), under `now` (earlier cores) or under
+    `state` (a turn-based reply: {"state", "deadlines"}); the reply's own `deadlines` (core 0.5.14). Deeper fields of the
+    same names (a sport's observation, the seat's finished requests) never count, and a reply that does not parse is no
+    answer."""
+    out = {"answered": False, "over": False, "phase": None, "prepare_left_s": None}
     t = text or ""
     i = t.find("{")
     if i < 0:
-        return False, False
+        return out
     try:
         d, _ = json.JSONDecoder().raw_decode(t[i:])
     except ValueError:
-        return False, False
+        return out
     if not isinstance(d, dict):
-        return False, False
+        return out
+    out["answered"] = True
     n = d if ("phase" in d or "done" in d) else next((d[k] for k in ("now", "state") if isinstance(d.get(k), dict)),
                                                       None)
     if not isinstance(n, dict):
-        return True, False
-    return True, n.get("done") is True or str(n.get("phase") or "") in OVER_PHASES
+        return out
+    out["phase"] = str(n.get("phase") or "") or None
+    out["over"] = n.get("done") is True or str(n.get("phase") or "") in OVER_PHASES
+    dl = d.get("deadlines") if isinstance(d.get("deadlines"), dict) else {}
+    try:
+        out["prepare_left_s"] = float(dl["prepare_left_s"]) if dl.get("prepare_left_s") is not None else None
+    except (TypeError, ValueError):
+        pass
+    return out
+
+
+def match_state(text: str) -> tuple[bool, bool]:
+    """(the world answered, the match is over) from `game status`'s output (status_view)."""
+    v = status_view(text)
+    return v["answered"], v["over"]
 
 
 def match_over(text: str) -> bool:
@@ -134,11 +158,14 @@ async def _over_now(agent, environment) -> bool:
     return match_over(str(getattr(r, "stdout", "") or ""))
 
 
-async def _note_exit(agent, environment, status: str) -> None:
-    rec = {"at": time.time(), "status": status}
+async def _note_exit(agent, environment, status: str, reason: str | None = None, woken: str | None = None) -> None:
+    rec = {"at": time.time(), "status": status, "end": "abnormal" if reason else "normal", "reason": reason,
+           **({"woken": woken} if woken else {})}
     log = getattr(agent, "logger", None)
     if log:
-        log.info("harness exited (%s): the seat stays in the match until it is over", status)
+        log.info("harness exited (%s, %s%s)%s", status, rec["end"], f": {reason}" if reason else "",
+                 ": woken once to continue its preparation" if woken else
+                 ": the seat stays in the match until it is over")
     try:
         await agent.exec_as_agent(environment, command="mkdir -p /logs/agent && printf %s "
                                   + json.dumps(json.dumps(rec)) + " > /logs/agent/harness_exit.json && printf '%s\\n' "
@@ -146,6 +173,82 @@ async def _note_exit(agent, environment, status: str) -> None:
                                   timeout_sec=60)   # every exit (a re-woken harness exits more than once)
     except Exception:  # noqa: BLE001
         pass
+
+
+async def _stream_offset(agent, environment) -> int:
+    """The size of the adapter's appended END_STREAM now (where the next run's part starts); 0: none / overwritten."""
+    st = session_end.stream_of(agent)
+    if st is None or not st[2]:
+        return 0
+    try:
+        r = await agent.exec_as_agent(environment, command=session_end.offset_command(st[0]), timeout_sec=60)
+        return int(str(getattr(r, "stdout", "") or "0").strip().splitlines()[-1])
+    except Exception:  # noqa: BLE001  (no stream yet, an unreadable reply: from the start)
+        return 0
+
+
+async def _end_reason(agent, environment, exc, offset: int = 0) -> str | None:
+    """Why the harness session ended abnormally (session_end.py), None for a normal end: its exception, else its
+    stream's terminal event (since `offset` for an appended stream). Never raises."""
+    r = session_end.from_exit(exc)
+    if r:
+        return r
+    st = session_end.stream_of(agent)
+    if st is None:
+        return None
+    try:
+        out = await agent.exec_as_agent(environment, command=session_end.tail_command(st[0], offset if st[2] else 0),
+                                        timeout_sec=60)
+        return session_end.classify(st[1], str(getattr(out, "stdout", "") or ""))
+    except Exception:  # noqa: BLE001  (an unreadable stream: no evidence, a normal end)
+        return None
+
+
+async def _prep_due(agent, environment, ps: dict | None, used: int) -> dict | None:
+    """The world's view when a preparation wake is due now (the match still in its preparation, enough of it left, the
+    per-match count not spent), else None."""
+    if ps is None or used >= int(ps["prep_wakes"]):
+        return None
+    try:
+        r = await agent.exec_as_agent(environment, command=STATUS_COMMAND, timeout_sec=60)
+    except Exception:  # noqa: BLE001
+        return None
+    v = status_view(str(getattr(r, "stdout", "") or ""))
+    if not v["answered"] or v["over"] or v["phase"] != "prepare":
+        return None
+    left = v["prepare_left_s"]
+    if left is not None and left < float(ps.get("prep_min_left_s") or 0):
+        return None
+    return v
+
+
+async def _prep_wake(agent, environment, rerun, n: int, reason: str, view: dict):
+    """Start the preparation wake n: the transcripts kept (as before a review wake), the harness run again on its
+    session with wake.prep_prompt. Returns (its task, its record so far)."""
+    keep = "; ".join(f"[ -f /logs/agent/{f} ] && cp -f /logs/agent/{f} /logs/agent/{f}.before-wake-{n}"
+                     for f in wake_mod.TRANSCRIPTS)
+    try:
+        await agent.exec_as_agent(environment, command=keep + "; true", timeout_sec=60)
+    except Exception:  # noqa: BLE001
+        pass
+    base = await wake_mod._calls(agent, environment)
+    prompt = wake_mod.prep_prompt(view.get("prepare_left_s"))
+    log = getattr(agent, "logger", None)
+    if log:
+        log.info("seat woken (%d, prepare) after an abnormal end (%s); %s s of preparation left", n, reason,
+                 view.get("prepare_left_s"))
+    rec = {"n": n, "why": "prepare", "step": None, "t_sim": None, "start": round(time.time(), 3), "reason": reason,
+           "prepare_left_s": view.get("prepare_left_s"), "prompt_chars": len(prompt), "events": 0, "usage": None,
+           "review_sent": None, "_base": base}
+    return asyncio.ensure_future(rerun(prompt)), rec
+
+
+async def _end_prep_wake(agent, environment, rec: dict, stopped: str | None, end: str | None) -> None:
+    """The preparation wake's record (harness_wakes.jsonl): how long, its model calls, how its session ended."""
+    base = rec.pop("_base", 0)
+    rec.update(end=round(time.time(), 3), calls=max(0, await wake_mod._calls(agent, environment) - base),
+               stopped=stopped, exit=end or "normal")
+    await wake_mod._record(agent, environment, rec)
 
 
 async def _reclaim(agent, environment, task, why: str, grace: float) -> None:
@@ -179,36 +282,60 @@ async def run_seat(agent, environment, harness, rerun=None) -> None:
         return await harness_only(agent, environment, harness, rerun)
     grace = _f("RO_SEAT_GRACE_S", 60)
     start = time.monotonic()
-    task = asyncio.ensure_future(harness)
+    ps = wake_mod.prep_settings(agent) if rerun is not None else None     # the preparation wake
+    offset = await _stream_offset(agent, environment)
+    first = task = asyncio.ensure_future(harness)
     watch = asyncio.ensure_future(wait_match_over(agent, environment))
+    prep, preps = None, 0                        # the running preparation wake's record; how many this match had
     try:
-        done, _ = await asyncio.wait({task, watch}, return_when=asyncio.FIRST_COMPLETED)
-        if task in done:
-            exc = task.exception()
-            await _note_exit(agent, environment, "ok" if exc is None else type(exc).__name__)
-            ws = wake_mod.settings(agent) if rerun is not None else None   # an error exit is woken too
-            if ws is not None and await _over_now(agent, environment):
-                ws = None                                # it stayed until full time: never woken
-            hold_max = _f("RO_SEAT_HOLD_MAX_S", 0)
-            woke = None
-            if ws is not None:
-                watch.cancel()
-                woke = await wake_mod.after_exit(agent, environment, rerun, ws,
-                                                 deadline=start + hold_max if hold_max > 0 else None)
-            if woke != "over":
-                if watch.cancelled():
-                    watch = asyncio.ensure_future(wait_match_over(agent, environment))
-                await watch                              # the seat stays until the match is over
-            await asyncio.sleep(grace)
-        else:
-            why = watch.result()
-            try:                                         # the match is over and the harness still runs: grace,
-                await asyncio.wait_for(asyncio.shield(task), grace)
-            except asyncio.TimeoutError:                 # then the seat is reclaimed
-                await _reclaim(agent, environment, task, why, grace)
-                return
-        if task.done() and not task.cancelled() and task.exception() is not None:
-            raise task.exception()
+        while True:
+            done, _ = await asyncio.wait({task, watch}, return_when=asyncio.FIRST_COMPLETED)
+            if task in done:
+                exc = task.exception()
+                reason = await _end_reason(agent, environment, exc, offset)
+                view = await _prep_due(agent, environment, ps, preps) if reason else None
+                await _note_exit(agent, environment, "ok" if exc is None else type(exc).__name__, reason,
+                                 "prepare" if view is not None else None)
+                if prep is not None:
+                    await _end_prep_wake(agent, environment, prep, None, reason)
+                    prep = None
+                if view is not None:                     # abnormal, in the preparation: once more, on its session
+                    preps += 1
+                    offset = await _stream_offset(agent, environment)
+                    task, prep = await _prep_wake(agent, environment, rerun, preps, reason, view)
+                    continue
+                ws = wake_mod.settings(agent) if rerun is not None else None   # an error exit is woken too
+                if ws is not None and await _over_now(agent, environment):
+                    ws = None                            # it stayed until full time: never woken
+                hold_max = _f("RO_SEAT_HOLD_MAX_S", 0)
+                woke = None
+                if ws is not None:
+                    watch.cancel()
+                    woke = await wake_mod.after_exit(agent, environment, rerun, ws,
+                                                     deadline=start + hold_max if hold_max > 0 else None, n0=preps)
+                if woke != "over":
+                    if watch.cancelled():
+                        watch = asyncio.ensure_future(wait_match_over(agent, environment))
+                    await watch                          # the seat stays until the match is over
+                await asyncio.sleep(grace)
+            else:
+                why = watch.result()
+                try:                                     # the match is over and the harness still runs: grace,
+                    await asyncio.wait_for(asyncio.shield(task), grace)
+                except asyncio.TimeoutError:             # then the seat is reclaimed
+                    if prep is not None:
+                        await _end_prep_wake(agent, environment, prep, "reclaimed", None)
+                    await _reclaim(agent, environment, task, why, grace)
+                    return
+                except Exception:  # noqa: BLE001  (the woken session ended in an error in the grace: recorded
+                    if prep is None:               # below; the first session's error propagates as before)
+                        raise
+                if prep is not None:
+                    e = task.exception() if not task.cancelled() else None
+                    await _end_prep_wake(agent, environment, prep, None, session_end.from_exit(e))
+            break
+        if first.done() and not first.cancelled() and first.exception() is not None:
+            raise first.exception()
     finally:
         watch.cancel()
         if not task.done():
@@ -293,16 +420,34 @@ async def harness_only(agent, environment, harness, rerun=None) -> None:
     the adapter returns. The backend keeps the seat container until match end + grace and reclaims a harness still
     running then, so the adapter neither polls the world nor stops anything (decided rule 3, both ways, kept in one
     place: the backend, which reads the match end from the world's own report)."""
+    ps = wake_mod.prep_settings(agent) if rerun is not None else None     # the preparation wake
+    offset = await _stream_offset(agent, environment)
     failed = None
     try:
         await harness
     except Exception as exc:  # noqa: BLE001  (a harness that ended in an error is woken too; its error is kept)
         failed = exc
-    await _note_exit(agent, environment, "ok" if failed is None else type(failed).__name__)
+    reason = await _end_reason(agent, environment, failed, offset)
+    view = await _prep_due(agent, environment, ps, 0) if reason else None
+    await _note_exit(agent, environment, "ok" if failed is None else type(failed).__name__, reason,
+                     "prepare" if view is not None else None)
+    preps = 0
+    if view is not None:                  # abnormal, in the preparation: once more, on its session (the backend
+        preps = 1                         # reclaims it at match end + grace, as the first one)
+        offset = await _stream_offset(agent, environment)
+        task, prep = await _prep_wake(agent, environment, rerun, preps, reason, view)
+        again = None
+        try:
+            await task
+        except Exception as exc:  # noqa: BLE001
+            again = exc
+        end = await _end_reason(agent, environment, again, offset)
+        await _note_exit(agent, environment, "ok" if again is None else type(again).__name__, end)
+        await _end_prep_wake(agent, environment, prep, None, end)
     ws = wake_mod.settings(agent) if rerun is not None else None
     if ws is not None and await _over_now(agent, environment):
         ws = None                         # the session stayed until full time: never woken (nor at full time)
     if ws is not None:                    # the re-wake: the backend still holds the seat (and stops this driver at
-        await wake_mod.after_exit(agent, environment, rerun, ws)   # match end + grace)
+        await wake_mod.after_exit(agent, environment, rerun, ws, n0=preps)   # match end + grace)
     if failed is not None:
         raise failed

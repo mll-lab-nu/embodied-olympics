@@ -132,6 +132,30 @@ def test_setting_defaults_and_explicit_environ():
     assert s["practice_url"] == "http://practice:8100" and s["session_wait_s"] == 900.0
 
 
+def test_process_knobs_are_set_and_put_back_through_the_loader():
+    """core/spectator.py's render variables (LP_NUM_THREADS, IMAGEIO_FFMPEG_EXE) go through taskspec: declared names
+    only, and process_restore puts back what process_snapshot read (an unset name is unset again)."""
+    names = ("LP_NUM_THREADS", "IMAGEIO_FFMPEG_EXE")
+    before = {k: os.environ.get(k) for k in names}
+    os.environ["IMAGEIO_FFMPEG_EXE"] = "/x/ffmpeg"
+    os.environ.pop("LP_NUM_THREADS", None)
+    try:
+        saved = taskspec.process_snapshot(names)
+        assert saved == {"LP_NUM_THREADS": None, "IMAGEIO_FFMPEG_EXE": "/x/ffmpeg"}, saved
+        taskspec.process_update({"LP_NUM_THREADS": "3", "IMAGEIO_FFMPEG_EXE": "/y/ffmpeg"})
+        assert taskspec.setting("LP_NUM_THREADS") == "3" and taskspec.setting("IMAGEIO_FFMPEG_EXE") == "/y/ffmpeg"
+        taskspec.process_restore(saved)
+        assert "LP_NUM_THREADS" not in os.environ and os.environ["IMAGEIO_FFMPEG_EXE"] == "/x/ffmpeg"
+        for bad in (lambda: taskspec.process_update({"HOME": "/"}), lambda: taskspec.process_snapshot(["HOME"])):
+            try:
+                bad()
+                raise AssertionError("an undeclared name was accepted")
+            except KeyError:
+                pass
+    finally:
+        taskspec.process_restore(before)
+
+
 # ---------------------------------------------------------------------------------------------------- overrides
 def test_allowed_overrides_are_each_recorded():
     path = write_spec(RO)
@@ -230,7 +254,7 @@ def test_eo_taskspec_reads_onto_the_same_taskspec():
 
 
 def test_the_track_is_declared_never_inferred():
-    """fwspec_decisions_1020 #5: the track is the task's explicit declaration; the action level (the sport's layer) is
+    """fwspec decision 5: the track is the task's explicit declaration; the action level (the sport's layer) is
     separate: a single-layer sport whose one layer is the joint one may be an Athlete task."""
     single = dict(RO, track="athlete")
     with env(RO_TASKSPEC=str(write_spec(single)), RCB_ACTION_LEVEL="low"):

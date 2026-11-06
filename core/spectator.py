@@ -1,4 +1,4 @@
-"""What spectators get (docs/framework_zh.md §3.1, §4.3): the broadcast log and the replay video. Neither is ever read
+"""What spectators get: the broadcast log and the replay video. Neither is ever read
 back by the match, the replay or the grader; any failure here only switches the spectator output off.
 
 Broadcast log (/data/broadcast.jsonl, RCB_BROADCAST=1): the unchanged legacy writer (broadcast_log.py, copied next
@@ -33,13 +33,21 @@ Live frames and parallel drawing (core 0.5.24): with the video on, Broadcast als
 (StateLog -> /data/spectator_states.pkl); render_video draws them without replaying the match, in RO_VIDEO_PROCS
 processes (render_video's docstring).
 
-Always the whole match (core 0.5.25, Chi 11-04): a video is every frame of the match at the set frame rate, checked
+The StateLog for a live channel (core 0.5.28, LIVEPROD): RCB_RENDER_VIDEO=live records the StateLog without the
+post-match video (nothing is drawn, the record stays in /data). The StateLog header carries what a render host needs
+to draw the frames without the match's seed or a replay: `scene` (the spectator scene the video would draw: its MJCF,
+its assets inline up to SCENE_INLINE_MAX bytes, else their sha256 digests, which scene_from_header resolves from a
+checkout of the same code), `camera` (the [broadcast] camera at the video's size) and `renderer`. Each key is left out
+when it cannot be made; the header is written once, before the match starts.
+
+Always the whole match (core 0.5.25): a video is every frame of the match at the set frame rate, checked
 against the match before it is kept, or there is none; never a part, never a lower rate. RO_VIDEO_COMPLETE=1 (a
 persistent series, whose next match shows it): no budget of its own; the service retries a failed attempt and opens
 the post-match window only once the video is ready (core/service.py finalize).
 
-Frame rate and event frames (core 0.2.29): the video's frame rate is sport.toml [broadcast] fps (default 10; a
-realtime sport draws every round(1 / (fps x dt)) control steps). A sport may define Match.spectator_frames(): called
+Frame rate and event frames (core 0.2.29): the video's frame rate is sport.toml [broadcast] fps (default
+VIDEO_FPS = 25 since core 0.5.35, 11-05; 10 before; a realtime sport draws every round(1 / (fps x dt)) control
+steps). A sport may define Match.spectator_frames(): called
 after every replayed step, it returns the extra states (each a render state like render_state()'s, in the scene the
 video draws) to draw before that step's regular frame, e.g. the physics step of a contact that falls between two
 regular frames. Each extra frame lengthens the video by one frame; video.json counts them (event_frames). Sports
@@ -72,6 +80,8 @@ def frame_of(m) -> dict | None:
 
 STATES = "spectator_states.pkl"      # core 0.5.24: the video's frames recorded live (StateLog), read by render_video
 STATES_SCHEMA = "ro-spectator-states/1"
+STATELOG_ON = ("1", "live")         # RCB_RENDER_VIDEO values that record the StateLog (core 0.5.28: live = no video)
+SCENE_INLINE_MAX = 8 << 20           # core 0.5.28: a header scene's assets inline up to this many bytes, else digests
 
 
 def uses_spectator_state(sport, m, scene_what: str | None = None, environ=None) -> bool:
@@ -98,12 +108,14 @@ class StateLog:
     render_state(), arrays as float32) plus the sport's event frames, appended to /data/spectator_states.pkl (a pickle
     stream: a header, (k, kind, state) per frame, an end mark). render_video then draws the frames without replaying
     the match (a long match's replay alone took most of the post-match window). It costs the match about 0.05 ms per
-    recorded frame; any failure only switches it off (render_video then replays). Never read back by the match."""
+    recorded frame; any failure only switches it off (render_video then replays). Never read back by the match.
+    Core 0.5.28: also on with RCB_RENDER_VIDEO=live (no video); the header carries the spectator scene, the camera and
+    the renderer when `plugin` is given (header_scene: a render host draws the frames without the seed)."""
 
-    def __init__(self, sport, cfg, m, decl, environ=None):
+    def __init__(self, sport, cfg, m, decl, environ=None, plugin: str | None = None):
         from . import taskspec
         self.f, self.m, self.sport, self.n, self.last_k = None, m, sport, 0, None
-        if taskspec.setting("RCB_RENDER_VIDEO", environ=environ) != "1":
+        if taskspec.setting("RCB_RENDER_VIDEO", environ=environ) not in STATELOG_ON:
             return
         try:
             import pickle
@@ -115,8 +127,12 @@ class StateLog:
             path = Path(taskspec.setting("RCB_DATA", environ=environ)) / STATES
             self.f = open(path, "wb")
             self.dump = lambda x: pickle.dump(x, self.f, protocol=4)
-            self.dump({"schema": STATES_SCHEMA, "fps": fps, "every": self.every, "own": self.own,
-                       "protocol": sport.protocol})
+            head = {"schema": STATES_SCHEMA, "fps": fps, "every": self.every, "own": self.own,
+                    "protocol": sport.protocol}
+            if plugin is not None:
+                head.update(header_scene(sport, plugin, cfg, m, decl, environ))
+            self.dump(head)
+            self.f.flush()                       # the header at once (a live reader waits for it)
         except Exception:  # noqa: BLE001  (spectator output only)
             self.f = None
 
@@ -151,6 +167,115 @@ class StateLog:
         self.f = None
 
 
+def header_scene(sport, plugin: str, cfg, m, decl, environ=None) -> dict:
+    """The StateLog header's scene keys (core 0.5.28, LIVEPROD): {"scene": scene_record(...), "camera": the [broadcast]
+    camera at the video's size, "renderer": the video's renderer}, each left out when it cannot be made (no camera,
+    no scene, any failure). `cfg` is the world's (with the world seed): the scene is the one the video draws."""
+    out: dict = {}
+    try:
+        cam = video_camera(sport, cfg, m, decl)
+        if cam is None or not hasattr(sport, "scene"):
+            return out                           # no video for this sport: nothing to draw
+        vs = video_settings({**decl}, cam, environ)
+        out["camera"] = {**cam, "width": vs["width"], "height": vs["height"]}
+    except Exception:  # noqa: BLE001  (spectator output only)
+        return out
+    try:
+        from . import taskspec
+        import renderers
+        out["renderer"] = taskspec.setting("RO_VIDEO_RENDERER", environ=environ) or cfg.renderer or \
+            (decl.get("observation") or {}).get("renderer") or renderers.DEFAULT
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        scene, what = spectator_scene(sport, plugin, cfg)
+        out["scene"] = scene_record(scene, what)
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _sha(b: bytes) -> str:
+    import hashlib
+    return "sha256:" + hashlib.sha256(b).hexdigest()
+
+
+def _scene_size(scene) -> int:
+    return 0 if scene is None else sum(len(v) for v in (scene.assets or {}).values()) + _scene_size(scene.match)
+
+
+def scene_record(scene, what: str, inline_max: int | None = None) -> dict:
+    """A renderers.base.Scene as plain data for the StateLog header (core 0.5.28): engine, xml, look, credits, players,
+    the match scene a presentation dresses (`match`, the same form), and the assets: inline ({path: bytes}) when all
+    of them together are at most `inline_max` bytes (default SCENE_INLINE_MAX), else `asset_digests` ({path: sha256})
+    for scene_from_header to find in a checkout. `what`: spectator_scene()'s second value."""
+    inline = _scene_size(scene) <= (SCENE_INLINE_MAX if inline_max is None else inline_max)
+
+    def rec(sc):
+        d = {"engine": sc.engine, "xml": sc.xml, "look": sc.look, "credits": list(sc.credits or ()),
+             "players": bool(sc.players), "match": rec(sc.match) if sc.match is not None else None}
+        if inline:
+            d["assets"] = {str(k): bytes(v) for k, v in (sc.assets or {}).items()}
+        else:
+            d["asset_digests"] = {str(k): _sha(bytes(v)) for k, v in (sc.assets or {}).items()}
+        return d
+    return {"what": what, **rec(scene)}
+
+
+# where a checkout's scene files live (written as one string: tools/ci/testmap.py reads a bare literal naming a data
+# directory as reading that whole tree, which would make every core test depend on every sport; the render host's
+# checkout is read here, never this repository's)
+ASSET_DIRS = tuple("bodies sports renderers core framework".split())
+
+
+def _asset_index(code_root: Path, names: set) -> dict:
+    """{sha256: path} of the checkout's files whose name is one of `names` (the assets a header asks for)."""
+    out: dict = {}
+    for top in ASSET_DIRS:
+        base = Path(code_root) / top
+        if not base.is_dir():
+            continue
+        for f in base.rglob("*"):
+            if f.name in names and f.is_file():
+                try:
+                    out.setdefault(_sha(f.read_bytes()), f)
+                except OSError:
+                    pass
+    return out
+
+
+def scene_from_header(header: dict, code_root=None):
+    """(Scene, what) from a StateLog header (core 0.5.28), or None when the header has no scene or an asset given
+    by digest is not found under `code_root` (a checkout of the code the match ran; matched by content, the file's
+    name and sha256). The render host's way to the exact spectator scene without the match's seed. The camera to
+    draw it with is header["camera"] (a renderers.base.CameraDef dict), the renderer header["renderer"]."""
+    rec = (header or {}).get("scene")
+    if not isinstance(rec, dict) or not rec.get("xml"):
+        return None
+    from renderers.base import Scene
+    want: dict = {}
+
+    def digests(r):
+        if r is None:
+            return
+        want.update({v: Path(k).name for k, v in (r.get("asset_digests") or {}).items()})
+        digests(r.get("match"))
+    digests(rec)
+    index = _asset_index(Path(code_root), set(want.values())) if want and code_root is not None else {}
+    if want and not all(d in index for d in want):
+        return None
+
+    def build(r):
+        if r is None:
+            return None
+        assets = dict(r.get("assets") or {})
+        assets.update({k: index[v].read_bytes() for k, v in (r.get("asset_digests") or {}).items()})
+        return Scene(engine=r.get("engine") or "mujoco", xml=r["xml"], assets=assets, look=r.get("look"),
+                     match=build(r.get("match")), credits=tuple(r.get("credits") or ()),
+                     players=bool(r.get("players")))
+    return build(rec), rec.get("what") or "match"
+
+
 def read_states(path: Path):
     """(header, [(k, kind, state)]) of a complete StateLog file, else None (absent, cut short, unreadable)."""
     import pickle
@@ -167,19 +292,23 @@ def read_states(path: Path):
         return None
 
 
+VIDEO_FPS = 25          # core 0.5.35 (11-05): the video's (and so the StateLog's) default frame rate; 10 before
+
+
 def video_fps(decl: dict, environ=None) -> float:
-    """RO_VIDEO_FPS, else sport.toml [broadcast] fps, else 10 (core 0.5.24)."""
+    """RO_VIDEO_FPS, else sport.toml [broadcast] fps, else VIDEO_FPS (core 0.5.24; 25 since 0.5.35)."""
     from . import taskspec
     return max(0.5, float(taskspec.setting_float("RO_VIDEO_FPS", environ=environ)
-                          or (decl.get("broadcast") or {}).get("fps", 10)))
+                          or (decl.get("broadcast") or {}).get("fps", VIDEO_FPS)))
 
 
 class Broadcast:
-    def __init__(self, sport, cfg, m, decl, environ=None, **header):
+    def __init__(self, sport, cfg, m, decl, environ=None, plugin: str | None = None, **header):
         from . import taskspec                   # the one reader of the environment (core 0.4.0)
         self.m, self.log = m, None
         self.clean = lambda x: x                 # the service's scrub of a hidden seed (core/seeds.py)
-        self.states = StateLog(sport, cfg, m, decl, environ)    # core 0.5.24: the video's frames, recorded live
+        # core 0.5.24: the video's frames, recorded live; core 0.5.28: the scene in its header (plugin)
+        self.states = StateLog(sport, cfg, m, decl, environ, plugin=plugin)
         if taskspec.setting("RCB_BROADCAST", environ=environ) != "1" or not WRITER.exists():
             return
         try:
@@ -244,10 +373,24 @@ def spectator_scene(sport, plugin: str, cfg):
     return (scene, "presentation") if scene is not None else (base, "match")
 
 
+VIDEO_RENDER_OPTS = ("plane_grid", "cull")   # core 0.5.35: the renderer options a video may use (the same picture)
+
+
+def video_render_opts(decl: dict) -> dict:
+    """sport.toml [broadcast] render = {plane_grid, cull} (core 0.5.35, VIDEO25): the video's renderer options that
+    leave its picture as it is and draw it faster (renderers/mujoco: a floor plane's render grid, e.g. the 0.05 m
+    default grid of a full-size pitch is ~0.8 M triangles a frame; geoms wholly outside the view not sent). Never the
+    players' other camera-only simplifications (no multisampling, coarse meshes): the video is the competition
+    picture; other keys are ignored."""
+    r = (decl.get("broadcast") or {}).get("render") or {}
+    return {k: r[k] for k in VIDEO_RENDER_OPTS if isinstance(r, dict) and r.get(k) is not None}
+
+
 def video_settings(decl: dict, cam: dict, environ=None) -> dict:
     """The video's frame rate, image size, render processes and time budget (core 0.5.24): RO_VIDEO_FPS, else sport.toml
-    [broadcast] fps, else 10; RO_VIDEO_SIZE (WxH), else the camera's size; RO_VIDEO_PROCS (0 = every CPU of this
-    process but one, at most 8, and as many as the container's free memory holds); RCB_VIDEO_TIMEOUT_S, a bounded
+    [broadcast] fps, else VIDEO_FPS; RO_VIDEO_SIZE (WxH), else the camera's size; RO_VIDEO_PROCS (0 = every CPU of this
+    process (core 0.5.35; all but one before), at most PROCS_MAX, and as many as the container's free memory and pids
+    hold); RCB_VIDEO_TIMEOUT_S, a bounded
     render's budget (with RO_VIDEO_COMPLETE=1: one attempt's, enforced by the service)."""
     from . import taskspec
     fps = video_fps(decl, environ)
@@ -266,19 +409,21 @@ def video_settings(decl: dict, cam: dict, environ=None) -> dict:
             ncpu = len(os.sched_getaffinity(0))
         except (AttributeError, OSError):
             ncpu = os.cpu_count() or 1
-        procs = max(1, min(PROCS_MAX, ncpu - 1, _mem_procs(), _pids_procs()))
+        procs = max(1, min(PROCS_MAX, ncpu, _mem_procs(), _pids_procs()))   # core 0.5.35: every CPU (was ncpu - 1)
     return {"fps": fps, "width": w, "height": h, "procs": int(procs),
             "budget_s": float(taskspec.setting_float("RCB_VIDEO_TIMEOUT_S", environ=environ) or 300.0)}
 
 
-PROCS_MAX = 8            # render processes at most
-PROC_MEM = 0.7 * 2**30   # one render process's memory, measured 0.4-0.65 GB (848x480, 11-04), with a margin
+PROCS_MAX = 16           # render processes at most (core 0.5.35: 8 before; the world has 12 vCPUs, core/machine.py)
+PROC_MEM = 0.45 * 2**30  # one render process's memory: 12 processes of one llvmpipe thread each drew HSL at 848x480
+#                          with a peak of 5.39 GiB, their parent and the page cache included (11-05, VIDEO25; 0.7 before)
 MEM_KEEP = 1.0 * 2**30   # left free in the container (the world's own processes go on)
 
 
 def _mem_procs() -> int:
     """How many render processes this container's memory allows next to what it uses now (cgroup v2 memory.max -
-    memory.current - MEM_KEEP, over PROC_MEM); PROCS_MAX without a limit to read."""
+    memory.current - MEM_KEEP, over PROC_MEM; core 0.5.35: the inactive page cache of memory.stat, which the kernel
+    gives back first, e.g. the episode just written, is not counted as used); PROCS_MAX without a limit to read."""
     cands = [Path("/sys/fs/cgroup")]
     try:                                         # this process's own cgroup (a scope under the host's view: apptainer)
         rel = next((x[3:] for x in Path("/proc/self/cgroup").read_text().splitlines() if x.startswith("0::")), "")
@@ -291,13 +436,21 @@ def _mem_procs() -> int:
             mx = (cg / "memory.max").read_text().strip()
             if mx == "max":
                 continue
-            free = int(mx) - int((cg / "memory.current").read_text().strip()) - MEM_KEEP
+            used = int((cg / "memory.current").read_text().strip())
+            try:
+                stat = dict(x.split() for x in (cg / "memory.stat").read_text().splitlines() if len(x.split()) == 2)
+                used -= int(stat.get("inactive_file", 0))
+            except (OSError, ValueError):
+                pass
+            free = int(mx) - used - MEM_KEEP
             return max(1, int(free // PROC_MEM))
         except (OSError, ValueError):
             continue
     return PROCS_MAX
-PROC_PIDS = 16           # tasks (threads) one render process may hold: itself and its few Python threads, llvmpipe's
+PROC_PIDS = 12           # tasks (threads) one render process may hold: itself and its few Python threads, llvmpipe's
 #                          LP_NUM_THREADS, ffmpeg with one encoder thread; the world container's pids limit is 256
+#                          (core 0.5.35: 12 processes of one llvmpipe thread held 130 tasks with their parent;
+#                          16 before)
 PIDS_KEEP = 48           # left for the world's own processes
 
 
@@ -332,6 +485,7 @@ def render_env(procs: int) -> dict:
     """The render processes' environment (core 0.5.26): llvmpipe's threads LP_NUM_THREADS = this process's CPUs over
     the processes (at least 1; the parallelism is the processes'), and IMAGEIO_FFMPEG_EXE resolved once here, so no
     process has to find (run) ffmpeg on its own while its siblings start."""
+    from . import taskspec
     try:
         ncpu = len(os.sched_getaffinity(0))
     except (AttributeError, OSError):
@@ -339,7 +493,7 @@ def render_env(procs: int) -> dict:
     out = {"LP_NUM_THREADS": str(max(1, ncpu // max(1, procs)))}
     try:
         import imageio_ffmpeg
-        out["IMAGEIO_FFMPEG_EXE"] = os.environ.get("IMAGEIO_FFMPEG_EXE") or imageio_ffmpeg.get_ffmpeg_exe()
+        out["IMAGEIO_FFMPEG_EXE"] = taskspec.setting("IMAGEIO_FFMPEG_EXE") or imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:  # noqa: BLE001  (the render then fails loudly, with the library's own message)
         pass
     return out
@@ -368,10 +522,10 @@ def _copy_state(st, small: bool = False):
 _W: dict = {}                # a render process's renderer (set once by _init_worker)
 
 
-def _init_worker(scene, name, cam, tag, fps):
+def _init_worker(scene, name, cam, tag, fps, opts=None):
     import renderers
     from renderers.base import CameraDef
-    _W.update(R=renderers.load(name)(scene), cd=CameraDef.from_dict(cam), tag=tag, fps=fps)
+    _W.update(R=renderers.load(name)(scene, **(opts or {})), cd=CameraDef.from_dict(cam), tag=tag, fps=fps)
     if tag is not None:
         from renderers.label import stamp
         _W["stamp"] = stamp
@@ -383,10 +537,14 @@ def _draw_segment(job):
     i, states, path = job
     w = imageio.get_writer(str(path), fps=_W["fps"], codec="libx264", quality=7, macro_block_size=8,
                            output_params=["-threads", "1"])     # one encoder thread: the processes are the parallelism
+    prev = img = None
     try:
         for st in states:
-            img = _W["R"].render(st, [_W["cd"]])[0]
-            w.append_data(_W["stamp"](img, _W["tag"]) if "stamp" in _W else img)
+            if img is None or st is not prev:    # core 0.5.35: a turn's held frame (the same state again) drawn once
+                img = _W["R"].render(st, [_W["cd"]])[0]
+                img = _W["stamp"](img, _W["tag"]) if "stamp" in _W else img
+                prev = st
+            w.append_data(img)
     finally:
         w.close()
     return i
@@ -397,26 +555,23 @@ RENDER_ENV = ("LP_NUM_THREADS", "IMAGEIO_FFMPEG_EXE")
 
 def render_video(plugin: str, data: Path, fps: float | None = None, hold_s: float = 1.0, environ=None) -> dict:
     """_render_video with this process's render variables (render_env) put back afterwards."""
-    saved = {k: os.environ.get(k) for k in RENDER_ENV}
+    from . import taskspec
+    saved = taskspec.process_snapshot(RENDER_ENV)
     try:
         return _render_video(plugin, data, fps, hold_s, environ)
     finally:
-        for k, v in saved.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
+        taskspec.process_restore(saved)
 
 
 def _render_video(plugin: str, data: Path, fps: float | None = None, hold_s: float = 1.0, environ=None) -> dict:
     """Replay data/episode.jsonl and draw the spectator camera -> data/replay.mp4 (+ video.json).
 
-    Core 0.5.24 (SERIESFEED, Chi 11-04: a persistent series shows each seat a broadcast video of its previous match):
+    Core 0.5.24 (a persistent series shows each seat a broadcast video of its previous match):
     the frames recorded live (StateLog), else a replay that keeps the spectator state of every frame (one pass, no
     image yet), are drawn by RO_VIDEO_PROCS spawned processes, segments of SEGMENT frames taken in match order, each
     into its own part, joined without re-encoding.
 
-    Core 0.5.25 (Chi 11-04: the broadcast video is the platform's output and always complete): every frame of the
+    Core 0.5.25 (the broadcast video is the platform's output and always complete): every frame of the
     whole match at the set frame rate, or no replay.mp4 at all; never the start of a match, never a lower frame rate.
     The joined file is checked before it is kept: its frame count is the frames drawn, and the regular frames run from
     the match's first steps to its last step (final.json `steps`) without a gap (realtime: at most `every` control
@@ -494,8 +649,9 @@ def _render_video(plugin: str, data: Path, fps: float | None = None, hold_s: flo
     t_replay = time.monotonic() - t0
     from renderers.label import frame_label
     procs = max(1, min(vs["procs"], len(states) or 1))
-    os.environ.update(render_env(procs))             # before any renderer is built here or in a spawned process
-    R = renderers.load(name)(scene)
+    taskspec.process_update(render_env(procs))       # before any renderer is built here or in a spawned process
+    ropts = video_render_opts(decl)                 # core 0.5.35: the picture unchanged, drawn faster
+    R = renderers.load(name)(scene, **ropts)
     tag = frame_label(R, scene)                      # None: the default renderer on the match scene (no tag)
     R.close()
     info = {"video": False, "complete": False, "frames": 0, "fps": fps, "renderer": name,
@@ -515,7 +671,7 @@ def _render_video(plugin: str, data: Path, fps: float | None = None, hold_s: flo
     t2 = time.monotonic()
     late = f"the render ran out of its budget ({vs['budget_s']:g} s) before the whole match was drawn"
     if procs == 1:
-        _init_worker(scene, name, cam, tag, fps)
+        _init_worker(scene, name, cam, tag, fps, ropts)
         try:
             for j in jobs:
                 if deadline is not None and time.monotonic() > deadline:
@@ -529,7 +685,7 @@ def _render_video(plugin: str, data: Path, fps: float | None = None, hold_s: flo
     else:
         import multiprocessing as mp
         ctx = mp.get_context("spawn")                # never fork: the renderer's threads (llvmpipe) hang a forked child
-        pool = ctx.Pool(procs, initializer=_init_worker, initargs=(scene, name, cam, tag, fps))
+        pool = ctx.Pool(procs, initializer=_init_worker, initargs=(scene, name, cam, tag, fps, ropts))
         try:
             it = pool.imap_unordered(_draw_segment, jobs)
             for _ in jobs:
@@ -615,7 +771,7 @@ def check_video(path: Path, n_frames: int, ks: list, k_end: int | None, every: i
         return {"why": "no regular frame of the match", "facts": facts}
     if k_end is not None and not (0 <= k_end - ks[-1] < max(1, every) if realtime else ks[-1] == k_end):
         # core 0.5.26: the match's own last step (final.json `steps`, an early end included); a recording from before
-        # its last frame was forced may stop within one frame interval of it (nothing a 10 fps video could show)
+        # its last frame was forced may stop within one frame interval of it (nothing the video's frame grid could show)
         return {"why": f"the video ends at step {ks[-1]}, the match at step {k_end}", "facts": facts}
     if realtime:
         if ks[0] > every:

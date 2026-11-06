@@ -1,12 +1,22 @@
 # drone: drone racing (FAI F9U)
 
-Revision 21 (`drone-race-21+core-0.2`, 2026-11-03, DRONEINT; Chi 11-03 D1-D3): the default practice player is the
+Revision 22 (`drone-race-22+core-0.2`, 2026-11-05, DRONENAMES; approved in the review of PR #704, Q3 and Q4): every collision name
+a flight's result reports (`hit`) carries the gate's own number, 1-based like `gates_passed`, `next_gate` and the number
+plate, and the part: `gate_3_left`, `gate_3_right`, `gate_3_top`, `gate_3_bottom` (left / right as seen flying through
+the gate), `gate_3_stand_left` / `_right`, `gate_3_tag`, `shutter_3`, `panel_1`. Before, the frames, stands and plates
+used a 0-based index (`gate_2_1` was gate 3's left post) while the shutters used the gate number. `[spec] flight_end`
+lists the names. The standing (observation `standing`, final.json `event.standings`) gains `course_progress`, the best
+flight's course progress (the racing score), next to `finished`; pages show the racing score as "course progress"
+(sport.toml `[score] label`) with the finished flights beside it (`series_stats.score_label`). Physics, rules
+of play, scores and actions unchanged.
+
+Revision 21 (`drone-race-21+core-0.2`, 2026-11-03, DRONEINT; 11-03 D1-D3): the default practice player is the
 practice racer (`practice_player/racer.py` + `racer_v1.npz`, PPTRAIN: an RL racing policy, acro every 3 steps, on its
 declared truth: its own drone's true state, the true course and the other drones' true state; frozen weights, newer ones
 only as a new revision); it flies every other drone in duel, match, heat and race practice worlds; the scripted pilot of
 revision 19 is the variant `practice_pilot` (scene `practice_player` strong / fair / moderate). Practice only.
 
-Revision 20 (`drone-race-20+core-0.2`, 2026-11-02, DRONEMULTI2; numbered after PRACTICEMAX's 19; Chi: this release
+Revision 20 (`drone-race-20+core-0.2`, 2026-11-02, DRONEMULTI2; numbered after PRACTICEMAX's 19; decision: this release
 ships the multi-drone races): format `heat` (three drones; DRONEMULTI's revision-14 work, PR #520) and the final (`race`)
 release-ready. The event (time trial -> snake-seeded heats of three -> four-drone final; heat thirds 5th / 6th) is
 `framework/competition` `heats_final@1`; it seats each heat in seeding order and format heat breaks a points tie by
@@ -15,14 +25,14 @@ drones down; in a contact the drone slow in a gate's opening or up to 3 m past i
 course (`loitering_s`: within 1 m of one point beyond what waiting on its pad or before a shutter gate allows), is at
 fault (obstructing); hovering 5 s while a drone not ahead is held up behind it within 6 m for 3 s is obstruction (stopped, last, warned);
 contacts between the start line and gate 1 are start incidents (nobody at fault, restart once); a cut-in (`_cut_in`,
-Chi 11-02 D3: over the 0.75 s before the contact a drone moved 0.3 m or more into the line of a drone beside or behind
+11-02 D3: over the 0.75 s before the contact a drone moved 0.3 m or more into the line of a drone beside or behind
 it that kept its line) is at fault (merging); formats heat and race call only correcting, obstructing and merging
-(every other contact is incidental). Waiting before a shutter gate is no hovering for up to 5 of its periods (Chi 11-02
+(every other contact is incidental). Waiting before a shutter gate is no hovering for up to 5 of its periods (11-02
 D1). The reference (and the match's L1, L2) pass a slower drone beside it away from
 gates and panels (`Reference._overtake`); in heats and finals its copies leave 3 s apart (`MULTI_GAP_S`, 1 s before:
 most mid-air contacts were in the queue at the first shutter gate). Practice: heat and race worlds against practice players on every other drone.
 
-Revision 18 (`drone-race-18+core-0.2`, 2026-11-02, DRONEGATES; numbered after SPECLEAK's revision 17; Chi: a program
+Revision 18 (`drone-race-18+core-0.2`, 2026-11-02, DRONEGATES; numbered after SPECLEAK's revision 17; decision: a program
 that misses a gate should not fly blind): in flight the observation carries the referee's count of the gates passed in
 order, `gates_passed` (a gate missed, passed out of order or backwards is not counted, so the count stays until the
 missed gate is passed), and the number of the gate to pass next, `next_gate` (`plugin.IN_FLIGHT_TIMING = "count"`).
@@ -31,7 +41,7 @@ reported in flight: the other gates' times (`gate_times`, after the flight), any
 The camera reference (and the match's L1 and L2, the same program) use the referee's count instead of their own
 (`PassCounter`, kept as the fallback when an observation has no count). World, rules, score and interface unchanged.
 
-Revision 16 (`drone-race-16+core-0.2`, 2026-11-02, DRONESCORE; Chi: keep the difficulty, rank the flights that do not
+Revision 16 (`drone-race-16+core-0.2`, 2026-11-02, DRONESCORE; decision: keep the difficulty, rank the flights that do not
 finish): the racing score is the best round's course progress (`race.course_progress`, F9U C.6.3 Option 1): a finished
 round 1 + (180 s - its time) / 180 s as before, an unfinished one (its gate crossings in order + 0.5 x (180 s - the time
 at the last of them) / 180 s) / (3 N + 1), below 1; it was the number of finished rounds. The success line (a score of
@@ -43,7 +53,7 @@ lights (`CeilingVO`), the heading from the light tubes' direction, gate-edge tra
 over its gates at the loop closure, guarded gate-pass counting (`PassCounter`) and slower gate passages in wind. The
 world, the rules, the observation and the interface are those of revision 14.
 
-Revision 14 (`drone-race-14+core-0.2`, 2026-11-01, DRONEREAL; Chi: release the Engineer track, follow real autonomous
+Revision 14 (`drone-race-14+core-0.2`, 2026-11-01, DRONEREAL; decision: release the Engineer track, follow real autonomous
 racing): the telemetry is a real flight controller's (`race.IMU`, `race.AHRS`, /spec `sensors_onboard`): no position
 and no velocity; a 6-axis IMU (gyro and accelerometer, one 10 ms sample per control step with datasheet noise,
 vibration and per-round biases; the last 32 samples in each observation), the flight controller's own Mahony attitude
@@ -54,8 +64,8 @@ the IMU, the vehicle's drag model and gate fixes from the camera; `PassCounter`)
 platform's own controllers (the high level's `fly`, the fly diagnostic), the RL opponent L3 (declared DP2) and the
 practice player (declared, `[devworld.practice_player] truth_state`) read the true state.
 
-Drone racing on the v0.2 framework (docs/framework_zh.md §4.2, §8). Revision 9 (`drone-race-9+core-0.2`, race.py
-`drone-race/8.0`, 2026-10-21; `docs/screening/drone.md` §12): the match's opponent is a **peer pilot** (`opponent_pilot.PeerPilot`:
+Drone racing on the v0.2 framework (docs/ARCHITECTURE.md §2, §7). Revision 9 (`drone-race-9+core-0.2`, race.py
+`drone-race/8.0`, 2026-10-21; the internal screening notes): the match's opponent is a **peer pilot** (`opponent_pilot.PeerPilot`:
 the camera reference with the player's observation, action level and act timing, planned in its own process
 through `Match.platform_commands`, levels by pace); the low level's **failsafe** (no acro command in force for 1.5 s:
 disarmed, flight over); declared safe actions, termination bounds and camera latency; practice worlds for the duel
@@ -64,8 +74,8 @@ robot control at the low level. Revision 7 (`drone-race-7+core-0.2`, race.py
 `drone-race/7.0`, 2026-10-15): the duel, the new 4-drone race and the new match against a scripted pilot fly one
 shared airspace (the pilots see each other; mid-air collisions with a referee's fault call). Revision 6 (2026-10-14:
 the fly limit from the vehicle, the venue look) and revision 5 (the same day) replaced the legacy 0.35 kg quadrotor and its open course with a realistic vehicle and
-F9U-sized circuits (the realism study: review-notes `screening/dronereal_zh.md`); the screening report is
-`docs/screening/drone.md`.
+F9U-sized circuits (the realism study: internal design notes); the screening report is
+the internal screening notes.
 
 **Rules**: FAI Sporting Code Section 4, Volume F9 Drone Sports, 2026, class F9U, with the deviations D1-D11 of
 `sport.toml`. A 5-inch racing quad (0.752 kg, thrust to weight 4.6, identified-quad parameters) flies 3 laps of a
@@ -80,7 +90,7 @@ a first-order lag and an inflow loss, ground effect, drag torque, spin-up and gy
 voltage sags under load; rotor drag and body drag on the airspeed; a seeded wind with gusts; a Betaflight-like acro
 flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz physics, 10 ms control.
 
-**Two modes** (docs/framework_zh.md §6.3):
+**Two modes** (docs/ARCHITECTURE.md §4):
 
 | Level | The player sends | The platform does |
 |---|---|---|

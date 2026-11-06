@@ -26,7 +26,7 @@ if [ "${RO_MODEL_LOCK_IN_UNIT:-0}" != 1 ]; then
 fi
 python3 "$root/tools/ci/check-robot-limits.py" || rc=1            # robot library: limits with sources, one limit / servo path (bodies/README.md)
 python3 "$root/tools/ci/check-skilleval.py" || rc=1               # two modes: [modes.high] / [modes.low], toolkit sha256, hidden requests (framework/skilleval/README.md)
-# v0.2 framework (docs/framework_zh.md §9): core purity, sport isolation, one part per PR (needs RO_PR_BASE), no host
+# v0.2 framework (docs/ARCHITECTURE.md §6): core purity, sport isolation, one part per PR (needs RO_PR_BASE), no host
 # paths or secrets in the v0.2 parts, shared metering copies + the generator's check mode (tools/generate.py check:
 # tasks/ is what it writes) + the players list
 for c in check-core-purity check-sport-isolation check-pr-scope check-no-host-paths check-v02-shared check-hidden-seeds; do
@@ -44,6 +44,15 @@ python3 "$root/tools/ci/check-core-env.py" "$root" || rc=1
 # Protocol v1.0 task conventions (README, task.toml, tests/test.sh as tools/task_conventions.py writes them; also a
 # step of .github/workflows/static-checks.yml, kept here so a local run catches it)
 if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/task_conventions.py" --check "$root"/tasks/*/ || rc=1; else python3 "$root/tools/task_conventions.py" --check "$@" || rc=1; fi
-# Protocol v1.0: `legacy:` rules (image move, docs/PROTOCOL.md §7) warn; all other rules fail. RCB_PROTOCOL_STRICT=1 fails on legacy too.
+# Protocol v1.0: `legacy:` rules (image move, the task protocol v1.0) warn; all other rules fail. RCB_PROTOCOL_STRICT=1 fails on legacy too.
 if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/ci/check-protocol-v1.py" || rc=1; else python3 "$root/tools/ci/check-protocol-v1.py" "$@" || rc=1; fi
+# public-release hygiene (tools/ci/check-public-clean.py): CJK, site/person names (tools/ci/public_denylist.txt), public
+# IPs, secret-shaped tokens, credential files; verbatim attributions in tools/ci/public_allowlist.txt. A failing check
+# (any finding fails); RO_PUBLIC_CLEAN_STRICT=0 makes it report-only for a local look. Bodies over 2 MiB (recorded
+# episodes) are skipped here.
+if [ "${RO_PUBLIC_CLEAN_STRICT:-1}" = 1 ]; then
+  python3 "$root/tools/ci/check-public-clean.py" --max-mb 2 || rc=1
+else
+  python3 "$root/tools/ci/check-public-clean.py" --max-mb 2 --summary --report-only || true
+fi
 [ $rc -eq 0 ] && echo "all checks passed"; exit $rc

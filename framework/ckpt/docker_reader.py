@@ -271,16 +271,19 @@ def start_watcher(plan, seat_cids: dict, homes: dict, images: dict, world_cid=No
     """The docker backends' controller snapshots of a Run (framework.ckpt.Watcher), started; None when off.
     seat_cids {seat: container id}, homes {seat: the seat user's home}, images {seat: the seat image's identity};
     gpu_cids {seat: [container id]}: the containers whose GPU processes are the seat's (default: its seat container)."""
-    from . import Watcher, rules_for  # noqa: PLC0415
+    from . import Watcher, rules_for, team_path  # noqa: PLC0415
     cfg = getattr(plan, "controllers", None)
     if not cfg:
         return None
-    seats = {}
+    seats, team = {}, {}
     for s, cid in seat_cids.items():
         if not cid:
             continue
         rules = rules_for(cfg, (plan.snapshot_paths or {}).get(s), homes.get(s) or "/root")
         seats[s] = (DockerReader(cid, rules), rules, images.get(s))
+        tp = team_path(getattr(plan, "task", None), s)
+        if tp:                                      # the seat's team workspace copy, kept at the end (snap.team_copy)
+            team[s] = (DockerReader(cid, snap.Rules([tp])), tp)
     clock = (lambda: world_steps(world_cid)) if world_cid else None
     meter = None
     try:                                            # the seats' measured GPU use next to the snapshots (gpu.py)
@@ -288,4 +291,4 @@ def start_watcher(plan, seat_cids: dict, homes: dict, images: dict, world_cid=No
                           log=log)
     except Exception as e:  # noqa: BLE001  (a diagnostic: never in the match's way)
         (log or print)(f"gpu usage sampler off: {type(e).__name__}: {e}")
-    return Watcher(plan.run_dir, cfg, seats, clock=clock, log=log, gpu=meter).start()
+    return Watcher(plan.run_dir, cfg, seats, clock=clock, log=log, gpu=meter, team=team).start()

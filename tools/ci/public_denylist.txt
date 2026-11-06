@@ -1,0 +1,55 @@
+# Denylist for tools/ci/check-public-clean.py: patterns that must not appear in a public checkout.
+#
+# Format, one rule per line:   <category>  <severity>  <regex>  <hints>
+#   category   a free label used in the counts (host, institution, user, person, cluster, allocation, cloud, path, email)
+#   severity   high (always wrong in a public repo) or review (often wrong; a human decides, e.g. common words)
+#   regex      Python regex (no literal spaces: write \s or \x20); prefix (?i) for case-insensitive
+#   hints      comma-separated lowercase substrings, at least one of which every match contains: a file whose
+#              lower-cased text holds none of them skips the rule (keeps the scan of 100 MB episodes fast)
+# Blank lines and lines starting with '#' are ignored. A line of a scanned file that carries the marker
+# "public-clean: allow" is skipped (use it for deliberate fake values in tests, never for real ones).
+#
+# This file holds names and patterns only, never secret values. Site-specific entries can also live outside the
+# repository: check-public-clean.py --denylist FILE (repeatable) or RO_PUBLIC_DENYLIST=FILE1:FILE2 adds more lists.
+
+# --- generic: personal directories (container paths such as /home/user, /root, /srv, /app are fine)
+path     high    /home/(?!user/|runner/|agent/|ubuntu/|appuser/|node/|vscode/|seat/|USER/|\$USER|<)[A-Za-z0-9_.-]+/    /home/
+path     high    /Users/(?!user/|USER/|<)[A-Za-z0-9_.-]+/    /users/
+path     review  /scratch/[A-Za-z0-9_.-]+/    /scratch/
+path     high    /projects/p\d{5}\b    /projects/p
+
+# --- this project's hosts, institution and accounts
+host         high    (?i)\bmll-4090-\d\b    mll-4090
+host         review  (?i)\b(?:lab-)?4090-[123]\b    4090-
+host         high    (?i)\bmll-[a-z0-9-]*\.cs\.    mll-
+institution  high    (?i)\bnorthwestern\.edu\b    northwestern.edu
+institution  review  \bNorthwestern\b    northwestern
+user         high    (?i)/data/user\b    /data/user
+user         high    (?i)\bguichi\b    user
+user         review  \bCHIGUI0\b    chigui0
+user         high    (?i)\bchigui(?!0)\w*    user
+user         high    (?i)\bxzy0627\b    clusteruser
+user         review  \bJamesKrW\b    jameskrw
+person       review  \b(?:Kangrui|Pingyue|Changhe|Manling|Qineng|Ruohan)\b    kangrui,pingyue,changhe,manling,qineng,ruohan
+person       review  \bChi(?:'s)?\b(?![-_])    chi
+
+# --- clusters and allocations (cluster names are common words: review)
+cluster      high    (?i)\bssh\s+(?:quest|delta|babel)\b    ssh
+cluster      review  \b(?:cluster A|cluster C)\b    quest,babel
+cluster      review  \bDelta\b(?![-_\x20]?[vVtTxX]\b)    delta
+cluster      high    (?i)\bdt-login\d+\b    dt-login
+cluster      high    (?i)\bncsa\.illinois\.edu\b    ncsa.
+cluster      high    (?i)\bquest\.(?:northwestern|it)\b    quest.
+cluster      high    (?i)\bmi2104x\b    gpu-partition
+cluster      review  \bAMD\s+(?:cluster|node|server|box|machine)s?\b    amd
+allocation   high    \bp52999\b    p00000
+allocation   high    (?i)\bbg(?:ym|zp)\b    acct1,acct2
+
+# --- cloud projects and our VMs
+cloud        high    (?i)\bthematic-axle-\d+(?:-[a-z0-9]+)?\b    gcp-project
+cloud        high    (?i)\bolympics-chi-[a-z0-9-]+    olympics-chi
+cloud        high    (?i)\brtx6000pro-\d+\b    rtx6000pro
+cloud        review  (?i)\bproject=olympics\b    project=example
+
+# --- e-mail addresses (example/noreply/placeholder domains are fine)
+email        review  (?i)(?<![\w.%+-])[A-Za-z0-9._%+-]+@(?!example\.|users\.noreply\.github\.com|noreply\.|anthropic\.com\b|github\.com\b)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|org|net|edu|gov|io|ai|dev|app|co|me|us|uk|cn|de|jp|ca|info)\b    @

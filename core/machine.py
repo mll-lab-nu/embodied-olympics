@@ -1,4 +1,4 @@
-"""The official match machine (Chi 10-31, "one cap for every sport"): the one place for the world container's vCPUs and
+"""The official match machine ("one cap for every sport"): the one place for the world container's vCPUs and
 their fixed inner split. One vCPU is one hardware thread. Standard library only (tools/generate.py imports it).
 
     machine        one match per machine of MACHINE_VCPU (a g4-standard-48: L3_DOMAINS L3 cache domains of

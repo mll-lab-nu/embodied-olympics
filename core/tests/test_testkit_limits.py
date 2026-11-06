@@ -34,7 +34,7 @@ PLUGIN_TURN = str(Path(__file__).resolve().parent / "fixture_turn" / "plugin.py"
 REALTIME = SimpleNamespace(name="rt", protocol="realtime")
 TURN = SimpleNamespace(name="tn", protocol="turn")
 DECL = {"modes": {"action_levels": ["high", "low"]},
-        "formats": {"single": {"seats": ["A"]}, "duel": {"seats": ["A", "B"], "first": ["A", "B"]}}}
+        "formats": {"solo": {"seats": ["A"]}, "duel": {"seats": ["A", "B"], "first": ["A", "B"]}}}
 
 
 def test_seed_spread():

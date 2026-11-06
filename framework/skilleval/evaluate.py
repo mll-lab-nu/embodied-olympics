@@ -1,4 +1,4 @@
-"""The post-match evaluator of a low-level skill (docs/framework_zh.md §6.3.7, §9 robot and mode rule 10). It runs in
+"""The post-match evaluator of a low-level skill (robot and mode rule 10). It runs in
 the evaluation container that tools/skill_eval.py starts (no network, read-only, the skill mounted read-only at
 /app/output/skill, the simulator readable by root only, the skill in its own process as `nobody`):
 

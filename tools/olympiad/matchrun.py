@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""The MatchRun record of a match (fw-v1; framework_arch_zh.md "版本与身份", review-notes/handoff/fw_code_design_zh.md
-"MatchRun 清单"): what this match was played with (TaskSpec, each seat's AgentEntry, seed, seats and first, host,
+"""The MatchRun record of a match (fw-v1; the version-and-identity record of a framework Run): what this match was played with (TaskSpec, each seat's AgentEntry, seed, seats and first, host,
 resource pools, Harbor job and trial, the start barrier t0), how it ended, and the failure class with the Harbor
 layer's failures merged in. The run scripts call it when they exit (v02_run.sh matchrun_at_exit), also after a failed
 Harbor run, so every attempt leaves one; it only reads files and writes jobs/<job>/<trial>/matchrun.json (or
