@@ -19,7 +19,8 @@ Each changed path (added, deleted or modified; renames count as a delete and an 
              simulator pieces copied into every sim (players/metering/think_proxy.py, the broadcast log,
              framework/skilleval/), the golden tooling (tools/golden.py, sportlib.py, docker_limits.py, tools/ci/runner/,
              this file, testmap.py, already_tested.py, fw-ci.yml), the images (tools/images/, any Dockerfile) and the toolchain (requirements*.txt,
-             lock files, pyproject.toml), and every path this file does not know
+             lock files, pyproject.toml), any other sports/_<helper>/ directory (not a sport: SPORT_NAME), and every
+             path this file does not know
   sport      a path under sports/<sport>/ that is not text: that sport's golden replays
   generator  tools/generate.py, tools/gen_package.py, framework/task/ (what a sim and a seat get): code without golden
              replays, but every sport's world smoke
@@ -63,7 +64,8 @@ TEXT_TOP = frozenset({"LICENSE", "NOTICE"})
 
 GENERATED_TASK = re.compile(r"tasks/([a-z0-9_]+)-")                        # sport names may hold "_" (soccer_hsl)
 PLUGIN_FACTS = re.compile(r"framework/task/plugin_facts/([a-z0-9_]+)\.json$")
-SPORT_NAME = re.compile(r"[a-z0-9_]+$")
+SPORT_NAME = re.compile(r"[a-z0-9][a-z0-9_]*$")   # sports/_kit/, _kit_offline/, _retest_templates/, ...: helper
+                                                  # directories, never a sport (no sport.toml)
 
 
 def generated_sport(path: str) -> str | None:
@@ -112,7 +114,8 @@ def classify(path: str, old: str | None = None, new: str | None = None) -> tuple
         return "generated", generated_sport(path), "generated (tools/generate.py check verifies it)"
     parts = path.split("/")
     if is_text(path):                                   # prose anywhere, also core/README.md or a sport's RULES.md
-        return "text", parts[1] if parts[0] == "sports" and len(parts) > 2 else None, "prose"
+        sport = parts[1] if parts[0] == "sports" and len(parts) > 2 and SPORT_NAME.match(parts[1]) else None
+        return "text", sport, "prose"
     if path in ALL_FILES or path.startswith(ALL_PREFIXES):
         return "all", None, "shared by every sport's world, replay or seat"
     if TOOLCHAIN.search(path):

@@ -77,6 +77,19 @@ class Classify(unittest.TestCase):
             with self.subTest(p):
                 self.assertEqual(self.cls(p)[0], "text")
 
+    def test_helper_dirs_under_sports_are_no_sport(self):
+        # sports/_kit_offline/, sports/_retest_templates/ (any sports/_*/): no sport.toml, so never a sport (a sport
+        # here made static run `tools/generate.py check _retest_templates`, which crashed: integration run 42193287913)
+        for p in ("sports/_retest_templates/baseball_g1.toml", "sports/_kit_offline/throwing/boss.py",
+                  "sports/_new_helper/x.py"):
+            with self.subTest(p):
+                self.assertEqual(self.cls(p), ("all", None))
+        self.assertEqual(self.cls("sports/_kit_offline/README.md"), ("text", None))
+        r = run([("sports/_retest_templates/baseball_g1.toml", "a = 1\n", "a = 2\n"),
+                 ("sports/_kit_offline/README.md", None, None)])
+        self.assertEqual((r["golden"], r["static"]), ("all", "all"))
+        self.assertEqual(scope.static_scope([("sports/_kit_offline/README.md", "text", None, "prose")]), "all")
+
     def test_generated(self):
         self.assertEqual(self.cls("tasks/soccer_hsl-match-standard/instruction.md"), ("generated", "soccer_hsl"))
         self.assertEqual(self.cls("tasks/dataset.toml"), ("generated", None))
