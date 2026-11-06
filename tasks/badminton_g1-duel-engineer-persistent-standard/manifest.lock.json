@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e23818856034428fa4ef3cbe6b2dae896b02ffa28d860344a0702797c0eddf51",
+   "digest": "sha256:3cff0efd0e5ce9d2ba383697ab30f9cfc88b67ae708d4d10c652f02923105fdd",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:8fa77d376c8a464440ec4116b94dd3c7104dae77270b357a1aea14f6ed0a58d8",
+   "digest": "sha256:673fe0eecf860518458c4eccadcc2f924f5eb5a02b55d715ee70cded8b994147",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:135413d5656c378c4b57b3df654c21c8d26b2ce13ccbc52451e804c80f819026",
+   "digest": "sha256:d92bc6e807bd9431d8cbba76e91c22b63406da455522b5e144d89057f800c62d",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:0237bf10951a586d99c2eacd02e8b0306289498778d650a4003f86cfe4ca3294",
+   "digest": "sha256:6ad642a79124e2af80cd9bbb8c8de29667c35b2c4df4c04a54d56193e9522d8e",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:737a9a14fc6cdc91a14bfbbc556595ca798618a863144e208da2e8d3cee6713b",
+   "digest": "sha256:9b3143538bc42afab12a2b207f8b4e7e2b39bf6271753209a60e621517387ad1",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

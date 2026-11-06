@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c2ab4ac1bf2d19b34ad6d49b55a4c39832a0112f8adfafa9305a03c9ac00c20d",
+   "digest": "sha256:6137ecad9a5ee60df2449e0cb02912cf01cb95cc9f423157fd8211b5c69826e9",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:74d0bcb6caded4cfd2d35f8d5993577ab80eee336c22f241962a7621ff1b4772",
+   "digest": "sha256:c6fa4b1335a841676dc69310e45bf27d5c722576e8f1a2f4115be79a1e4bec29",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3c1f7cd0bc9f394bc80936fcc50c7b31f94e44aa4aadf67077e3cf67c3f411c2",
+   "digest": "sha256:2acff984cc35308b527e017773e7c737943246fbdf662916754abff02549d22d",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:d4373df5285e41ea8b920a2b1dd009a1b3aa8ba476bc9189018aa8c7b2af5480",
+   "digest": "sha256:09fb43004af28e68553ed80b03cbd9a65fb3fae04261300697b0eeb50afb8f93",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e0d9f74cefd725456208293b4f5e9798c60ad9a78801b2dc7e1dba2b4569aef7",
+   "digest": "sha256:281f56b8439571c083af517d363975d9611db0ab613c2e1a6588cd2ea79ea132",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

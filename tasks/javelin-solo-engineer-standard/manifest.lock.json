@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:17b4b18297fed8b853d43cdfa0ccd84dd8de61c453f942095093f0d55a94e522",
+   "digest": "sha256:1bad9d9a1fa62a3fa5c7d33b433829c39df47c5946143cab81dd8ab4943a2a01",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:c3322fe54e91bdb6356845842ab46eb0a46eec4df91e1ed4ee49fa3a744aac38",
+   "digest": "sha256:87b9eaab915f06e88e7bf134ae4dfd980729f795bf3fae63e25c963b233a9df2",
    "ref": "javelin-judge@javelin-24"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:83dab819c39560c554bac963a202a719aa7b249dd2143fc4b12d9ce14fe08660",
+   "digest": "sha256:3a9a6af450dc0082b2351d769931ddcb5eb909a3c30b83e8b5384318c064959c",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-24"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-24"
   },
   "practice_world": {
-   "digest": "sha256:5541e0976d39915fe591385f6ab40e5ba4d7ec748d8c56997616ce27f7e95e97",
+   "digest": "sha256:610bb8af90ed3dcb440469bb9a8c4667a7179ba0648ba6c69fb73ab471ba90da",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-24"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:7607d6564b319dc7705d9d72c918ccdeeedc1300ff9f52002f7b35b4f95e67fd",
@@ -44,7 +44,7 @@
    "ref": "javelin-solo-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a3e5077ff01b021f240cb9568b633348d83d3cce021e2876cad5f8b383071cb2",
+   "digest": "sha256:da9fdca2499ec5b822b59bd7c62a945ce3a0ab509399cf47a30cbc36fa0e2719",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -74,7 +74,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

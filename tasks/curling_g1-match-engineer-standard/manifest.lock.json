@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:00a317588128951bf00fc0ab483d279d5d549922ae4e5f5f5ff525ca633224d9",
+   "digest": "sha256:e146da9ce3c51c4d3059c630d381d4b6d103b8cb2b5ee4f32ebaac49e4412381",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:ed3a18d772bfbb4f27a79f3223e2adebd36debc269962e47c059c46ecdd3362a",
+   "digest": "sha256:961cf32b6c928b0de0d79bc612bb9b22c9a002771d2ce75630198c435a3ef3a3",
    "ref": "curling_g1-judge@curling_g1-14"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0450a31449ee87c739dcdf8d0cfce0ff26156ff6c63c679075c97ce972501e19",
+   "digest": "sha256:7163805144ad3b973909d7fcf8d33127b3d10df888204d72987de3902d196f30",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-14"
   },
@@ -24,14 +24,14 @@
    "ref": "curling_g1-practice-player@curling_g1-14"
   },
   "practice_world": {
-   "digest": "sha256:7175b532760b0821760123f9a1a27720d0dc35ecf0fc92ecd28ae480c25b829f",
+   "digest": "sha256:deaabf3299df5b5700ef7505de89443f6cc893e4e05ee1debb12d8118eb0ee24",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-14"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f8238588fbf0248ccce983140daaebd7bcfd2718a09316a5fccf36e462b71ce6",
+   "digest": "sha256:3886004acc1a8a03bb7066a35a1413d65377a79d840b87f92bb82ced31f3d46b",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:efcb03cbfe22acd8d9c350a4a2aae19bd101528139c29e345ade844502c7afdb",
+   "digest": "sha256:fd183492fb7cf6cd808468eae8b3b394120250b53e1e5d5adff35635e617c950",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:6143f76fdbcfe11b6358abdbabaaaddd6a8a7e36cc325e48b6a9fc4592647d39",
+   "digest": "sha256:b70f668ac86e2b9f0934cf5797e46c1e7f25f89be3b25ead56801145a1631938",
    "ref": "billiards_g1-judge@billiards_g1-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:200043b5fdc6bba5c224588073bca2b85af47c0ef433b986b151f1b0c8cc1f28",
+   "digest": "sha256:186b751ffd6f451680ca8945908886e797761db5bd213fd7958c252fad41b0b9",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-10"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:7607d6564b319dc7705d9d72c918ccdeeedc1300ff9f52002f7b35b4f95e67fd",
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:38e3a1bcb3874a86b5b11d3645ab4a499ae8ede1cd91c06b9c9e178b88949811",
+   "digest": "sha256:603f7e7546545bfd27f6be35afd1500a484841091507f5cd6252d51daaf8a528",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:4a63cd77f71522529f82319f161bae44533bbb12170972d82072f062feef9cd4",
+   "digest": "sha256:9487352e8bff68ee5350089293248a1feca28468ffa46426d8a9ed4e221f6ffa",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8bc7136dc1d42a9a407c9905318a6db0151a760ae4a0c191d3ba23d5749cb85e",
+   "digest": "sha256:6ebfda18cb5e984b501485c1250fcf675603f613b44cac2b6cad7cd8eb0c1d92",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:3faf52a0991d94abfad4c265a29249d9e9a59556fbcd8f888bb57ba80fd94114",
+   "digest": "sha256:64fc2ec9f4f4a77d6c4b2e044b625ba5120072cb22fc63fd15bbee66a89a0c53",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:88d923bb8eaf68059066d6b5930f44553b71b6b21a3951cee1681b6b6f031cb9",
+   "digest": "sha256:5f13d97ec876175294b8a678a25890291d592a250e6e38ed590a2da3a8e92e94",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

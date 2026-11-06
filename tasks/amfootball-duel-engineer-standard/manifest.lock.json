@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1fbafe7c66e71fd05e91f8007fc743d116dfa4df8cb438e4ebe2a854904051c0",
+   "digest": "sha256:47dbf83236d048b1d4b7e1bec41c489b36ad3f2b4b93a519af83a2c6a4efe378",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:bb0e6413189c29fd17b34c8a60dcca974cb307b75d7ef5c54aab9b88aeaac9c8",
+   "digest": "sha256:d0c600251872a657074a3fc60c8ea2db0f46d452bf326fbac554191461fdb387",
    "ref": "amfootball-judge@amfootball-1+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:9fb75e60531f80e0a99937e87774d65769f97576d5d73613e73f377630a7d1a1",
+   "digest": "sha256:f3e3d0d069a44aa0ec87ee7a75c791aa71fe365734a7b1b66e905bc22746c462",
    "in": "seat_runtime",
    "ref": "amfootball-practice@amfootball-1+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "amfootball-practice-player@amfootball-1+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:15253fdf8073a8da1d17ea203fb32cd32bf532f6ca95c2ec18e52fd1ef047856",
+   "digest": "sha256:ac6669bc8b51674bcdcc5fb61a64597901999301eeb258187bb35159885e7726",
    "in": "official_runtime",
    "ref": "amfootball-practice-world@amfootball-1+core-0.2"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:82232e46988398feac9d8735094a5223197c426c4e282f5589173ccf6b25696b",
@@ -44,7 +44,7 @@
    "ref": "amfootball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:055d51bdd9216c9fb230ca0ed10628f386e2818eb8f71b0c4ed896ddad71cfd5",
+   "digest": "sha256:c65b9d9e9ec360f4bd2d446592699e2058f723298a70fc1e4a5f1ecceb5422d4",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -74,7 +74,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

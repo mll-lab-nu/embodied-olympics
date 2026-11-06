@@ -295,6 +295,49 @@ def test_practice_player_images_every():
                 taskspec.reset()
 
 
+class _PairPP:
+    """A practice player for the fixture that drives both of its entities with one batch {"acts": [...]} at every call."""
+    second = {"type": "move", "v": -0.5, "entity": "e1"}
+
+    def __init__(self, spec, seat, seed):
+        pass
+
+    def act(self, view):
+        return {"acts": [{"type": "move", "v": -1, "entity": "e0"}, dict(self.second)]}
+
+
+class _PairOutOfRangePP(_PairPP):
+    second = {"type": "move", "v": 5, "entity": "e1"}          # the layer refuses this act alone
+
+
+class _PairTwicePP(_PairPP):
+    second = {"type": "move", "v": -0.5, "entity": "e0"}       # e0 twice: the whole batch is refused
+
+
+def test_practice_player_batch_in_a_stepped_world():
+    """core 0.5.40: in a stepped (/step) world the practice player may answer with a batch {"acts": [...]} (one act per
+    entity), taken as in-process play and the match take it (core/local.py receive): its acts queued together, an
+    act the layer refuses refused alone, a malformed batch refused whole. Counts are per act. Before, pp_step parsed
+    the body as one act and refused every batch."""
+    from core import taskspec
+    # every = 2: it decides at steps 0 and 2; n = 4 steps of e0 at -1 and e1 at -0.5 from step 0
+    for cls, acts, refused, b in (("_PairPP", 4, 0, -6.0), ("_PairOutOfRangePP", 2, 2, -4.0),
+                                  ("_PairTwicePP", 0, 2, 0.0)):
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = _pp_fixture(Path(tmp))
+            os.environ["PRACTICE_PLAYER_LOCAL"] = f"test_practice:{cls}"
+            taskspec.reset()
+            try:
+                w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "practice_player", 0)
+                got = w.step({"acts": [], "n": 4})["practice_player"]
+                assert (got["acts"], got["refused"], got["faults"]) == (acts, refused, 0), (cls, got)
+                assert w.m.scores()["B"] == b, (cls, w.m.scores())
+                w.close()
+            finally:
+                os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+                taskspec.reset()
+
+
 _CAM_PLUGIN = '''
 
 class CamWorld(World):

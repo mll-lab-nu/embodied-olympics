@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e4e8950e0ec4f04d2ad5ddd22a05a64df670f5f58b4e241cf104aea83b4424b4",
+   "digest": "sha256:2d2996152cd263992570c21b2d8893bbc326190084911890c0d08528adb8102e",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:6b2ff0f183994ba7771d31c0f9e043707ef11267e9fe933ce3ed864941b36e26",
+   "digest": "sha256:1cfaca9e68d89c88d4b3edef45db27b19aeefed9f80bf6816794f525b4130edc",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:11b797caea2ad7b630b8d1b9effce06e99de00b13566bed9b7c991c3c4c8ee5e",
+   "digest": "sha256:43c796856965edfa6090a049278829860e3d4eb8e0b099f1941d0b21d31a8990",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,14 +24,14 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:c5e004fa4aefd551e2e30d829fac88b7e8334f008e4627c850417dca32bfcadb",
+   "digest": "sha256:d7312b452116235b3ef98537c0552bda3e8e1d9d7e95a24e9a337ec0e179052b",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:fc9c18f92329cbb7b90ee6bde61111dfd5356b4eb1ec125db1ee666f8a320eae",
@@ -44,7 +44,7 @@
    "ref": "athletics-100m-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5023702371294c20f831d2bebb7b166396413d05823e9ab21b3a2157d5d3ca39",
+   "digest": "sha256:880a7c092ec88d05da6e638d092e4522c74ed7a19ce0e9995a3ae614ea5f4dd1",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
