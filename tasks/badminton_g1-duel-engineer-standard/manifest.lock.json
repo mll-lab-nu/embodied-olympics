@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:41a440a76913513d4b383ebd09691c2fc122c074f8a6d185331e47eaa649e489",
+   "digest": "sha256:5f77fd10ce0aa2fd35e082945f9ec03e1d46dd6e6f2e782a2b5a25cb5d8daa42",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6d03167bfce1ef3c90201483c814a201fe851b5a74479b0b808b901e3a21d44b",
+   "digest": "sha256:95ff0af73248f299a8abe301dce2984d9ec7ffb3aa55ddad77c11e2ff1493034",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:913e51669916a2869d9ce3e7e6b85ce11c088efbc59d90545780ff209ea39c98",
+   "digest": "sha256:5fe660af1b8e8392a7624e03bede0151437719795a48229dfa60e573c8e1c1fa",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aa6c15013aa7fe44690ddff0d4069eda5653a607376040182331af6bc28dfb69",
+   "digest": "sha256:c3f2b770ebcec430bd8b33648888fd3f5a67dab082fea5317a4fcacaa2aca8fe",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-12+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:bb8f22577e6135430b56a591de1068a80d47a16611ee186aeba7e90a07f22f75",
+   "digest": "sha256:196c1f11af92ff956140365ed421650cd462545418ae768965249ffc7ea80b70",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-12+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:b4d8f931857bc290e46ac6221a6ff7cdbea7aeec584a7f56feb3d0314fbd8317",
+   "digest": "sha256:7cafdacbd3f92e71f0407a404aca2d441389f2591f7355339b0dcf52b02bbb52",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-12+core-0.4"
   }
@@ -117,7 +117,7 @@
   "legacy_task_id": "badminton_g1-duel-engineer-standard",
   "plugin_facts": {
    "source": "sha256:fc6f2b25ed9a7aefaf63cbbc82e441497822380c5e8a78c88adee93827644e2f",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "badminton-g1-12+core-0.4"
@@ -125,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:111b6fd31626d974a6b3d1cc34e86162256c816fc7d12030f2cf96baeb640d13",
+  "digest": "sha256:219edbf0e3d9807a9e70ec0cb473bb25a96192f7ed5c9c450f5c6ab950f32e7f",
   "path": "taskspec.json"
  }
 }

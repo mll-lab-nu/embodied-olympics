@@ -361,7 +361,9 @@ realtime_images = false                # in a realtime practice world it gets it
                                        # its declared truth; its seat's frames are not drawn: core 0.5.23)
 every = 1                              # a call every control step (10 ms); one call p99 about 2 ms on a CPU
 files = ["contact.py"]                 # the public impact law it imports
-resources = { cpus = 2, memory = "2g", pids = 64 }   # its own CPUs
+resources = { cpus = 1, memory = "2g", pids = 64 }   # its own CPU (MIGLOAD 11-05: 0.03 core each under full load on
+                                       # g4-standard-48, a call p99 about 2 ms; 1 vCPU each puts the duel's machine
+                                       # line at 48/48, as in soccer_hsl; before: 2)
 platform_levels = [21, 22]             # retest-only levels of format match (tools/sportlib.retest_levels): never offered
                                        # to a seat (not in [formats.match] or [official] levels); the platform's own
                                        # growth re-test runs set them (RCB_LEVEL); README.md, the practice player
