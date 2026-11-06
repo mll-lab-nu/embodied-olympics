@@ -100,6 +100,7 @@ from . import lend as lend_mod
 from . import practice_player as pp_mod
 from . import practicelog
 from .diaglog import view_steps
+from .local import receive
 from .service import Views
 from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 
@@ -615,7 +616,8 @@ class PracticeWorld(Views):
     def pp_step(self):
         """At a boundary: every pp_every steps each practice player seat with nothing in flight observes and may act (its act
         queued with the match's timing, planned synchronously as the seat's are); its acts due take effect before it
-        observes (an act whose effect step is this boundary is no longer in flight) and after (L = 0)."""
+        observes (an act whose effect step is this boundary is no longer in flight) and after (L = 0). Core 0.5.40: its
+        answer is one act or a batch {"acts": [...]} of one act per entity, taken as in-process play takes it (receive)."""
         self.pp_sched.apply_due(self.m, tick=False)
         if self.m.k % self.pp_every == 0 and self.m.phase().state == "playing":
             images = self.pp_images_every > 0 and self.m.k % self.pp_images_every == 0
@@ -626,20 +628,24 @@ class PracticeWorld(Views):
                     continue
                 if body is None:
                     continue
-                try:
-                    cmd = parse_action(self.pp_layer, s, body, self.m, {})
+                try:                            # core 0.5.40: one act or a batch, as in-process play (receive)
+                    cmds, bad = receive(self.pp_layer, s, body, self.m)
                 except Refused:
                     self.pp_info["refused"] += 1
                     continue
-                job = self.pp_layer.snapshot(s, cmd, self.m, self.pp_info["acts"] + 1)
-                prepared = None
-                if job is not None:
-                    prepared = (self.workers["plan", s].call(job, wait=True) if self.pp_layer.worker
-                                else self.pp_layer.prepare(job))
-                self.pp_info["acts"] += 1
-                self.pp_sched.submit([{"seat": s, "entity": cmd.get("entity"), "cmd": cmd, "prepared": prepared,
-                                        "unit": self.m.unit(), "arrived": time.monotonic(), "entry": {},
-                                        "seen": self.m.k, "now": False, "received": self.m.k}])
+                self.pp_info["refused"] += len(bad)     # a batch's acts the layer refuses alone
+                items = []
+                for cmd in cmds:
+                    job = self.pp_layer.snapshot(s, cmd, self.m, self.pp_info["acts"] + 1)
+                    prepared = None
+                    if job is not None:
+                        prepared = (self.workers["plan", s].call(job, wait=True) if self.pp_layer.worker
+                                    else self.pp_layer.prepare(job))
+                    self.pp_info["acts"] += 1
+                    items.append({"seat": s, "entity": cmd.get("entity"), "cmd": cmd, "prepared": prepared,
+                                  "unit": self.m.unit(), "arrived": time.monotonic(), "entry": {},
+                                  "seen": self.m.k, "now": False, "received": self.m.k})
+                self.pp_sched.submit(items)     # a batch's acts together, as the match queues them
         lay_tick = getattr(self.pp_layer, "tick", None)
         if lay_tick is not None:
             for s in self.pp_seats:

@@ -6,6 +6,15 @@ versioned separately by the `revision` in its `sport.toml`; match results record
 or score changes" means a match plays, replays and scores exactly as before. Some version numbers were never released
 and are missing.
 
+## 0.5.40
+- A stepped practice world (`/step`) takes the practice player's batch `{"acts": [act, ...]}` (one act per entity), as
+  in-process play, the realtime practice world (`/rt`) and the match already did: its acts are queued together, an act
+  the action layer refuses is refused alone, and a malformed batch (an act without its entity, an entity twice) is
+  refused whole. Before, every batch was refused whole, and a practice player that drives several robots with one
+  answer did nothing in a stepped world. A single act is taken as before. A stepped world's `practice_player.acts` and
+  `refused` count acts, not answers.
+- Practice only; no match, replay or score changes.
+
 ## 0.5.39
 - Stepped (synchronous) practice worlds honour the practice player's `realtime_images` / `realtime_images_scene`
   declaration, as realtime worlds already did: a practice player that reads no images in the world's mode gets none
