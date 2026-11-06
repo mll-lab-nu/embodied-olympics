@@ -1,27 +1,27 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9cb96e21df1d8b098cd0cc82b1b42d75b7da7ddc28efd8aa1e00bda5e5693832",
+   "digest": "sha256:f64aa7c18e5db70224dcd55f57d19af2c6d3bb2c33f76336cc4565be3e4bc4ad",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:4bb8737094fb33dd92187de2881db1f64505fbc66398efc49019757c82e5ca83",
-   "ref": "basketball3x3-judge@basketball3x3-low-18+core-0.5.37"
+   "digest": "sha256:154ccc5a4e31145969429d4dce869ae566a08a83cf42539f8ebc95592eae43a7",
+   "ref": "basketball3x3-judge@basketball3x3-low-19+core-0.5.37"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ff690aaf7355128c4df147b610dbfc4b30577db55001a8175fc0f616bd9d1080",
+   "digest": "sha256:14dc9ad02438d374f556c3fd0942483b7bb5c639c9122b54e05917b0e1b881a9",
    "in": "seat_runtime",
-   "ref": "basketball3x3-practice@basketball3x3-low-18+core-0.5.37"
+   "ref": "basketball3x3-practice@basketball3x3-low-19+core-0.5.37"
   },
   "practice_player": {
-   "digest": "sha256:63369b8cf1640a885e05beddaa0433b7eaef8660e4b3382a9a0de06950f271d2",
+   "digest": "sha256:c21bcef2235d86478fb4de163f49e5c6794f445fe2901de539ea5e6a71d7bdd4",
    "in": "official_runtime",
-   "ref": "basketball3x3-practice-player@basketball3x3-low-18+core-0.5.37"
+   "ref": "basketball3x3-practice-player@basketball3x3-low-19+core-0.5.37"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
@@ -34,28 +34,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:bea6dd5dc4f6fa9d97f3711c38ce3e1bb8004a8a2da8db733c27a402604044ba",
+   "digest": "sha256:da376f48e9495e486b65c05aabb269acb3d75cf4a4af1a90eeeb5cc0d3acaaab",
    "in": "seat_runtime",
    "ref": "basketball3x3-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7dd5a84fe9a5bc1420c20005add1acc0c78b87d8d7afc36dd404b1a7a33e8da5",
+   "digest": "sha256:6ebe363214de1732cc1fcde8574b3918d0c5795421bac7c018fcf3174dd5d11d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:e4d7d08a855119796e5060b2593d30621f4faa59845c5657d7b1759e16bd6896",
+   "digest": "sha256:bda450b77451e60ddbf06478044143e288204f752f8343137641ff41738b1698",
    "in": "seat_runtime",
-   "ref": "basketball3x3-toolkit@basketball3x3-low-18+core-0.5.37"
+   "ref": "basketball3x3-toolkit@basketball3x3-low-19+core-0.5.37"
   },
   "world_decl": {
-   "digest": "sha256:ffcfcf9c9a184420b5dac4d87968093db5bf64bff635016edf85473a3219bd99",
+   "digest": "sha256:33f556c5ea9ed78e4689e7f961e7a25fae151d6a69dae3dd634d46d7c5a483d3",
    "in": "official_runtime",
-   "ref": "basketball3x3-world-decl@basketball3x3-low-18+core-0.5.37"
+   "ref": "basketball3x3-world-decl@basketball3x3-low-19+core-0.5.37"
   },
   "world_plugin": {
-   "digest": "sha256:69e160282264b6f9d437f2718e4b76c8abee5cd5af2a39bde001b8a7252309aa",
+   "digest": "sha256:3a7bbfdd2509eff28d5a1f4126341364261f66ab85e10842d676bd8d07d50c64",
    "in": "official_runtime",
-   "ref": "basketball3x3-world@basketball3x3-low-18+core-0.5.37"
+   "ref": "basketball3x3-world@basketball3x3-low-19+core-0.5.37"
   }
  },
  "compat": {
@@ -115,16 +115,16 @@
   },
   "legacy_task_id": "basketball3x3-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:a18fb824ab50470d526eda47dda3e1cb474cfaa3b3003900929399ab97f21ac6",
+   "source": "sha256:b2bcd2361809bae85824384af3387ef45b22d4f60fc19468a7b275c23953dd6a",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "basketball3x3-low-18+core-0.5.37"
+  "sport_revision": "basketball3x3-low-19+core-0.5.37"
  },
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-duel-engineer",
  "taskspec": {
-  "digest": "sha256:3cbc2650dd2420697a84d5559220abb7ecacd6b4acae17918924791c5b1e1375",
+  "digest": "sha256:71a9ca8634a427ca025013710c84d7e8a533462d9b3d090b51c01ee8b6e39625",
   "path": "taskspec.json"
  }
 }
