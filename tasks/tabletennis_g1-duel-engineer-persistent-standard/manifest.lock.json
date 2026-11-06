@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.39"
   },
   "judge": {
-   "digest": "sha256:d53377b22ea6d3d7c1d8e1399a9b816445a4c47668cd21c5e93300002a783fb5",
+   "digest": "sha256:f99619f65ef646bea5ad334f6636876018bca67cf080eea53e3c1e75f284a414",
    "ref": "tabletennis_g1-judge@g1tt-12+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d3b514a58a50457164460bc11151fed3a3380f60986747a6a209213e15ecc3cf",
+   "digest": "sha256:8161d2d5e5b832b0ddd513d9d172cbd3879f66f0d4591f908a0cff194b2de6c1",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-12+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-12+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:46d5f8cbd37d770dab4f7ebfc90cf9f4aa13aac87006e4cc73e29de5259380fb",
+   "digest": "sha256:226eba917a22060c8e90b35071f212f3b3f6774f9c638c09b9be054879ceffce",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-12+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "tabletennis-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a6e013dd4770b3a5130237708104ee8419f2af07d84da753a24fcfefc18f2587",
+   "digest": "sha256:8eb2c27e01d935af28b997e8f32c6b7243c33af971d5a092b40ef94b461acbae",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tabletennis_g1-toolkit@g1tt-12+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:00f9944640b801e8c6500e9e8b8014b5326b96f7775759f6bcefdd9929d72cd8",
+   "digest": "sha256:f1bc293f6e5d7a96215350c3cd2a942480781d70ee00fcf262c52cccc5c4168d",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-12+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:efda93c4a01cc85e978424a100135c605f6d33fe85224365ee933b0b9fdb1780",
+   "digest": "sha256:d244f2f6c8e28bd73a66c0a54c859cadd133a7b034951ccbdb4a82fb9c7a00eb",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-12+core-0.5"
   }
@@ -77,10 +77,10 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:47f0a8307daa8431994b3f82edb3c97e327bb95dcd87ee305148c5aad7da5ab8",
+    "published": "sha256:e3e01e292784bf11e48ee0b688e145b82c335cdbff280e05ed04d2431adb2b8f",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:61bcac398dab63b676859b6ebbc156be152ec589df3c1396de1ca394cf77b561",
+   "digest": "sha256:59b8347d93cd08f458719f44aa8e50574d810b90a18b06c83a06a8f8ca8689ce",
    "ref": "private://tabletennis_g1/hidden-seeds"
   }
  },
@@ -117,7 +117,7 @@
   "legacy_task_id": "tabletennis_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
    "source": "sha256:33131b6d08f4d03f4be32a2c8f07613f11245ae814e0d27f77ce6a6094d40c3b",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "g1tt-12+core-0.5"
