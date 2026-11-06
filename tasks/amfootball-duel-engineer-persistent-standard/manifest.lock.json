@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:9707531055bafea8c8ce99dd882441ac0596d4a7d16774be8eb0fc779d5e1dc5",
+   "digest": "sha256:6f844f82a5cf0cea526849eb3111894e528ccf7ce8b03ae57249ff80ac1ef9b4",
    "in": "seat_runtime",
    "ref": "amfootball-practice@amfootball-2+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:9f885b3bfc56b67a0d411007c30e0171f4e13afa5107a5191e05099be31cb9d7",
+   "digest": "sha256:191a931be8033807fa1a737a7e2b3f05c963febae1c9a9f0c5b2992db4b2fe3d",
    "in": "official_runtime",
    "ref": "amfootball-practice-player@amfootball-2+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:2295b4d9aa4f5c662a9ee150f49a7a110536cceffa0e49fa69eb6e89fae26326",
+   "digest": "sha256:6183b87da7315db3b1d53ccc88a1ac75ed56a2f956c21694fe8753e82022a767",
    "in": "official_runtime",
    "ref": "amfootball-practice-world@amfootball-2+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "amfootball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:06f7b504446fb54612097ba8dec5dbb5f8ea0972aefa8f11f5b49b4da94754fa",
+   "digest": "sha256:4694e077407bdf1cb121fcae134c30924fbf01e3a6827b85fa3738b00c88c775",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "amfootball-toolkit@amfootball-2+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:0c3a9a0da01293597e30e2d1aafeef489ea3114ee791db22ab13192ad9c6df36",
+   "digest": "sha256:3a922cf1cf2981c988796fc601cc2e4d5da1e7b762cb71aec0404e38ce76b772",
    "in": "official_runtime",
    "ref": "amfootball-world-decl@amfootball-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ac085490a8b8dfd2c3fd5454d2ea93eb04d682667f3be79300cddc5d8021209d",
+   "digest": "sha256:eb3aa9113013d3945ba36bc4130aebaf8df51b13402c14e94270ddc428a17530",
    "in": "official_runtime",
    "ref": "amfootball-world@amfootball-2+core-0.2"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "amfootball-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:1b812c171c2e66c2ac10d1a7cca2519ea6e279f05a0db118001d33fbb52e5c83",
+   "source": "sha256:0a7abdff69729e9a86689327eebab3415d20aa892d61e38edd1711e53b1f8893",
    "stale": null
   },
   "resolver": "framework.task.lock",

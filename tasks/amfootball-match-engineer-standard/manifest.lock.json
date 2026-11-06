@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:8f9e7db402b96511a6cceb2bc5dea9c4cde4ff127b176207d68a7fa19297d10c",
+   "digest": "sha256:435d0772d6094aaf2ec5266c02f2e79349cea5042f7f0d7ce23cd3ac8e305d43",
    "in": "seat_runtime",
    "ref": "amfootball-practice@amfootball-2+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:9f885b3bfc56b67a0d411007c30e0171f4e13afa5107a5191e05099be31cb9d7",
+   "digest": "sha256:191a931be8033807fa1a737a7e2b3f05c963febae1c9a9f0c5b2992db4b2fe3d",
    "in": "official_runtime",
    "ref": "amfootball-practice-player@amfootball-2+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:91377912d3fb3f54ddccfccfff2bf118ab4e64653064baa4258956a5332831f5",
+   "digest": "sha256:ce66509615f6ed1488f588d863a619584915bdae01bf7eee20e99bae3529c835",
    "in": "official_runtime",
    "ref": "amfootball-practice-world@amfootball-2+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "amfootball-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:92457a9489b8f1afef9fbcaec7684e8ebd1a761bc8f2b022cc128cba77de294f",
+   "digest": "sha256:052a859f0895511252f1afba75e98e1dc8390cf53d4c4d796da15df56cdb6b16",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "amfootball-toolkit@amfootball-2+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:f2e3f3ca34613a16bb3816883b41bf69d98bf8b982a04514970d597f1e803378",
+   "digest": "sha256:731d1e31c3f92cf9ec4d2ff90630541f798f8cf70dbcf8427588b4dcc478db0e",
    "in": "official_runtime",
    "ref": "amfootball-world-decl@amfootball-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ac085490a8b8dfd2c3fd5454d2ea93eb04d682667f3be79300cddc5d8021209d",
+   "digest": "sha256:eb3aa9113013d3945ba36bc4130aebaf8df51b13402c14e94270ddc428a17530",
    "in": "official_runtime",
    "ref": "amfootball-world@amfootball-2+core-0.2"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:1da52879388f4c79601f31aae17612b8b276caeed7498909c40a99276280ae02",
+   "digest": "sha256:ac1417aa5c186918b460d95d8d05480900a9131212b9e6de5fa188ee9d2e779d",
    "ref": "private://amfootball/opponent"
   }
  },
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "amfootball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:1b812c171c2e66c2ac10d1a7cca2519ea6e279f05a0db118001d33fbb52e5c83",
+   "source": "sha256:0a7abdff69729e9a86689327eebab3415d20aa892d61e38edd1711e53b1f8893",
    "stale": null
   },
   "resolver": "framework.task.lock",
