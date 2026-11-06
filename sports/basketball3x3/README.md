@@ -10,6 +10,24 @@ an IK library, a practice simulator), the GPU training kit and the twin, on half
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## low-18 (the owner 11-05 / 11-06: the levels' robots play off the ball)
+
+Revision `basketball3x3-low-18+core-0.5.37`: no physics change (the throw data's world marker moved to low-18: the
+low-12 table, walk-in data and B9 throws carry over). Only the scripted levels' play off the ball changed; the
+attack, the reference, the practice world and every seat's interface are as in low-17.
+
+* **The levels' robots play off the ball** (`coach.LEVEL_STYLE`, one row per level; "The scripted levels" below;
+  agent VB): L1's and L2's mates walk to the spacing spots on offence instead of standing where the referee placed
+  them; on defence robot 1 presses and robots 2 and 3 slide to the ball's side; L3 slides the same way and its
+  presser raises its arms. The practice player is L3's program, re-vendored (`screen/pp_vendor.py`).
+* **L3's press at 1.075 m, backing off to 1.2 m after a foul** (the owner 11-06): closer than the reference's 1.2 m,
+  so L3's presser blocks and knocks balls loose; after a foul on L3's team it keeps 1.2 m for the rest of the check
+  ball and its replays (no foul loop). L1 / L2 press at 1.2 m with no back-off.
+* **Seat memory 40g** (the owner 11-06): the four tasks keep `pool = { memory = "40g", gpus = 1, split = { practice
+  = "12g" } }` (player 28g), a raise of the framework's 32g Engineer seat (`framework/task/defaults.toml [seat.memory]`:
+  raise only), as amfootball (40g) and soccer_hsl (36g). Two practice worlds may be open at once (`[devworld]
+  max_worlds = 2`): two camera-on self worlds need about 2 x 5.4 GiB.
+
 ## low-17 (the maintainer 11-05: x1 at the 20 ms world step; agent BM)
 
 Revision `basketball3x3-low-17+core-0.5.34` (main merged on 11-05: aa35717a0, #693 with #686 / #629, #706, core
@@ -1201,7 +1219,13 @@ a preview); before, it played the generic loop and its throw was refused.
     the ball between it and the ring, hands open, 0.15 m tolerance) and robots 2 and 3 slide to the ball's side
     (`coach.OnTime.defence_spot`: 3.5 m from the ring on the ball's bearing +-0.75 rad, 0.6 m towards the ball on
     its side, a 0.25 m dead-band, 0.21-0.5 m/s, from each robot's own ball estimate); no pick-up, chase or crash.
-    L3: the same slide instead of the reference's defence spots under the ring, and its presser's arms up (ARMS_UP).
+    L3: the same slide instead of the reference's defence spots under the ring, and its presser's arms up (ARMS_UP),
+    1.075 m from the ball (`press_gap`), backing off to 1.2 m for the rest of a check ball and its replays once the
+    referee has called a foul on L3's team (`press_gap_after_foul`; the owner 11-06); L1 / L2 stay at 1.2 m with no
+    back-off. Agent VB's screens of L3's press (in process, seeds 1-6, the reference against L3): 1.2 m: the
+    reference's made per check ball 0.69, point share 0.429; 1.05 m: 0.46 with up to 4 fouls by L3 in one check
+    ball (each foul replays it); 1.05 m backing off: 0.40; 1.075 m backing off: 0.54, share 0.400, blocks and
+    knocked-loose balls 0.33 per check ball, fouls by L3 0.17 per check ball and at most 1 in a check ball.
     Agent VB, in process (stage 5's match, seeds 1-3): on defence L1 / L2's robot 1 walks 18.5 m a minute (0.5 in
     low-17), robots 2 and 3 10-14 (0.5); L3's 2 and 3 12-16, towards the ball (17-18 in low-17, back to the ring).
 
@@ -1227,7 +1251,7 @@ a preview); before, it played the generic loop and its throw was refused.
   team touched it last); so possessions alternate and each team's walk-in success decides, with the first possession
   (against L3, both near certain: the oracle won 5 of 10 when it had the first check ball, 2 of 10 when not).
   Shot-clock violations: L1 0.75 a game (14 of its throws touched nothing, so the clock ran on), the others 0.05.
-  L3's press does not reach the walk-in: it keeps PRESS_GAP 1.2 m from the ball, so the holder's least distance to
+  L3's press does not reach the walk-in: it keeps PRESS_GAP 1.2 m from the ball (up to low-17; low-18: 1.075 m), so the holder's least distance to
   a defender (median 1.04 m) is larger than to L1's and L2's standing defender (0.75 m); 9 of 109 walk-ins touched a
   defender (8 made), the others 97 of 100; no steal, no foul, no walk deflected by more than 0.1 m. Falls are the
   shooter's own about 1.2 s after its release (the throw's recovery).
