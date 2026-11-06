@@ -1,0 +1,27 @@
+<mujoco model="hand_tennis_racket_junior">
+  <!-- A junior tennis racket (23 in) rigidly on the G1's wrist mount, as tennis_racket.xml (the butt at the flange,
+       the shaft along +z, the face normal = local +x). ITF Rules of Tennis 2026 Appendix VIII recommends rackets up to
+       23 in (58.4 cm) with the stage 3 (red) ball; the Babolat (Pure) Drive Junior 23 is sold for players 47-52 in
+       (1.19-1.32 m) tall (the G1: 1.32 m).
+       Sizes: 23 in (0.584 m), 98 sq in strung area (Babolat Drive Junior 23: 630 cm^2; the ellipse 0.247 x 0.326 m),
+       the frame 15 mm wide outside the strings.
+       Mass properties: 215 g unstrung, balance 285 mm unstrung (Babolat Pure Drive Junior 23, tennisnuts.com listing
+       1050296; Drive Junior 23 2025: 215 g, 630 cm^2, tenniswarehouse-europe.com BDJ23R); strung ESTIMATE +15 g: 0.230 kg,
+       centre of mass 0.29 m from the butt; inertia ESTIMATE (not published): the adult racket's normalised
+       distribution scaled to this mass and length: 0.0080 kg m^2 about the centre of mass across the face
+       (swingweight about 163 kg cm^2, range 150-200), 0.0085 about the face normal, 0.0010 about the shaft. -->
+  <worldbody>
+    <body name="hand">
+      <inertial pos="0 0 0.29" mass="0.230" diaginertia="0.0085 0.0080 0.0010"/>
+      <geom name="grip" type="capsule" fromto="0 0 0 0 0 0.16" size="0.014" mass="0" rgba="0.1 0.1 0.12 1" group="2"/>
+      <geom name="throat" type="capsule" fromto="0 0 0.16 0 0 0.23" size="0.010" mass="0" rgba="0.85 0.85 0.9 1"
+            group="2"/>
+      <geom name="frame" type="ellipsoid" pos="0 0 0.406" size="0.011 0.138 0.178" mass="0" rgba="0.85 0.85 0.9 1"
+            group="2"/>
+      <geom name="strings" type="ellipsoid" pos="0 0 0.406" size="0.004 0.1235 0.163" mass="0"
+            rgba="0.92 0.92 0.75 0.7" group="2"/>
+      <site name="center" pos="0 0 0.406" size="0.005" group="4"/>
+      <site name="tip" pos="0 0 0.584" size="0.005" group="4"/>
+    </body>
+  </worldbody>
+</mujoco>

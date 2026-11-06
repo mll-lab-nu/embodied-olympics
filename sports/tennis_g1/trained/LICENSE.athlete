@@ -1,0 +1,26 @@
+Permission notice - tennis_g1's trained G1 tennis controllers
+(this directory's C1.npz, C2.npz, C3.npz, F1.npz, F2B.npz, F3.npz, S1C2.npz; their manifest weights.toml)
+
+These weights are derived from ATHLETE's released G1 tennis policy m14_11 (arXiv 2610.13572; the authors'
+repository, deploy/policies/m14_11/model_36499.onnx): fine-tuned by us with RL (PPO) in our MuJoCo Warp environment on
+our G1 model (bodies/unitree_g1) with ATHLETE's racket. Only the weights derive from ATHLETE's; the forward pass
+(g1policy.py), the players (g1player.py) and the ball estimator (camball.py) are this repository's code (meta.json:
+the joint order, default pose, action scale and gains read from m14_11's ONNX metadata).
+
+ATHLETE's authors gave written permission (email to the owner, Changhe, 2026-11-03) to redistribute these fine-tuned
+weights with this benchmark. There are no further conditions.
+
+Please cite ATHLETE when you use these weights:
+
+  Zhihao Tian, Zifan Wang, Enzheng Zhu, Xun Yang, Jialong Qin, Mengbo Wang, Junwei Liang. "ATHLETE: Learning
+  Reactive Humanoid Tennis via Trajectory-Guided Motion Matching." arXiv:2610.13572 [cs.RO], 2026.
+
+  @misc{tian2026athlete,
+    title         = {ATHLETE: Learning Reactive Humanoid Tennis via Trajectory-Guided Motion Matching},
+    author        = {Tian, Zhihao and Wang, Zifan and Zhu, Enzheng and Yang, Xun and Qin, Jialong and Wang, Mengbo and
+                     Liang, Junwei},
+    year          = {2026},
+    eprint        = {2610.13572},
+    archivePrefix = {arXiv},
+    primaryClass  = {cs.RO}
+  }

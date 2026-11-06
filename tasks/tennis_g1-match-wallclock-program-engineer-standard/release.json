@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "tennis-g1-match-engineer/ae8b788bf58b",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:47e5eb5928fc89564e235774ee8467c373e0a49e34e27fb5201b32d2f56d61bc",
+  "lock": "sha256:13704722cbc523d34b006605fcd2b3261d947fce5687cb4de35fde139e311230",
+  "taskspec": "sha256:2e78c5d94467a751fbb7372a8b79c97ebaa621baa4cf723e0574b9c71d5a1c88"
+ },
+ "release": "sha256:ae8b788bf58bbc9daff3750bab5f075a09166a400d5f77b90b782a3be6d89735",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "tennis-g1-match-engineer"
+}
