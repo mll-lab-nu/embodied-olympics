@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cd496c79a3fa8deb4ea96ca37322e45e26c38cfb84edd1a35db6c0b54b0ce13d",
+   "digest": "sha256:53bac900ee4d0e8fbcdd59df5b6f73452b145c097958be48f07c6f1b3490df29",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:8fa77d376c8a464440ec4116b94dd3c7104dae77270b357a1aea14f6ed0a58d8",
+   "digest": "sha256:3a94c3dde85f9840dc7d73ae0cea40d4637941811664388b87f5af0b1b6a8742",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4d8b246c3077790d79b575498cd3632c96af2fe03f2d4c54783ec95c89e8d3a2",
+   "digest": "sha256:fb38b4f8b39b3e9b222e53a118c518532f64e0bf225ad264eae0ab68ea14604b",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:debd274fac49b7f76aae887fb4c23e8eb5f1df13e656a4ba4187781f8b77c04c",
+   "digest": "sha256:6172ac932c5854628a8de72fd2c0bb8107380b8bd75151f6a839380020e0351c",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ae061062dec77e880f67ee5874f26f4902cf27f1f84b915a9c646a868f9567ae",
+   "digest": "sha256:282d7512c750dbd98e443adec5ad22c66111c88e071f90b5497217c7512c09d7",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

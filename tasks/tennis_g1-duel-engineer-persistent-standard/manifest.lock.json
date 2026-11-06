@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:07073f5029dcb91570ee052d48c37117b440d98309fd41d613264c5017569028",
+   "digest": "sha256:2e09ef9cfaada86eedae4073f9c11ee274d2acd7ba21c2dc44697131e6e75b62",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:57195be250bd624fc203ea7f018a9cd62b9c371d31bc3170be049a547e087ff7",
+   "digest": "sha256:59ef575712194af8beb1c63a8900a27251847e2b5fd946d26f120dcf55c05105",
    "ref": "tennis_g1-judge@tennis_g1-10+core-0.5.34"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:669c78063eb4793166eef280af4d92ecd56c000d1cb12e7fe2c0a8903a0b8cef",
+   "digest": "sha256:c2def3483929123bed080384bb793eeb48c484323fae39afcb90339c8495f7ed",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-10+core-0.5.34"
   },
@@ -24,14 +24,14 @@
    "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5.34"
   },
   "practice_world": {
-   "digest": "sha256:e61190986f59fa0c4520db2bc3b7c590987c2cb03a6c0d459a756532082d4507",
+   "digest": "sha256:3fd17ffc82b5999e9f84a8b9a32944cde6743697cbbc4179f8d36ae806daac6c",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5.34"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:c55ac504c7b8dabac60d492d4b7184f70a698b5b82638ae1ad59ca498777c7f8",
@@ -44,7 +44,7 @@
    "ref": "tennis-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2f6e2c76d30ecfe8791dbf6cb96a1a31466688823ea73aa949e8bec35e0fd748",
+   "digest": "sha256:d9ca799344742602e8633299ea2136852752c48392441f98a3f94e8c07fb3a7a",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -74,7 +74,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

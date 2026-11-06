@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:17b4b18297fed8b853d43cdfa0ccd84dd8de61c453f942095093f0d55a94e522",
+   "digest": "sha256:2b3def4bae7778af8cf82953cfe9f7d09a9dc4e996c498ef0f5e042ff7efc17d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:c3322fe54e91bdb6356845842ab46eb0a46eec4df91e1ed4ee49fa3a744aac38",
+   "digest": "sha256:94e7076ca6b123850ffda7fa80e6e2448a426768c346a685ab0ee6fda03f12b0",
    "ref": "javelin-judge@javelin-24"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:83dab819c39560c554bac963a202a719aa7b249dd2143fc4b12d9ce14fe08660",
+   "digest": "sha256:c6df81c5e13eeedf36b24a801968aeee47f9c890ca301e0a20a0cd5d951fd611",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-24"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-24"
   },
   "practice_world": {
-   "digest": "sha256:5541e0976d39915fe591385f6ab40e5ba4d7ec748d8c56997616ce27f7e95e97",
+   "digest": "sha256:d4f007c64fe73cf8d05d742f0db28f87dc4e2ad8a10668b4a96b6982844a8571",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-24"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:7607d6564b319dc7705d9d72c918ccdeeedc1300ff9f52002f7b35b4f95e67fd",
@@ -44,7 +44,7 @@
    "ref": "javelin-solo-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a3e5077ff01b021f240cb9568b633348d83d3cce021e2876cad5f8b383071cb2",
+   "digest": "sha256:876bbe9d2ab098a4fb555da0795342dccc8f7db9aac677e292141629a91cbf1e",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -74,7 +74,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

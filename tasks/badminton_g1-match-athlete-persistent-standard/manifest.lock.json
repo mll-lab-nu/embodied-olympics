@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8c12ff0bb54813b61d445c862d4f091da6b04e59a70d66c8e337517b2ca50403",
+   "digest": "sha256:02d06508a1b0a441b52f13c33ccc6b83a7d289e6f421ad3c5a491a92c67b5d12",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:33a0933f36d67d5162dda7467d2f6de0b18123161436adbce62decd3a0ad0d76",
+   "digest": "sha256:40ec74ad541e3542b731358cfba69d04b944ae4f93348bee161d698b1979e484",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:61f6880080aa4fcb939f02f714915c0db5085a1f7871135a1b480aa8ffed3903",
+   "digest": "sha256:751362f98a2c7c59aff27f52d2b024aad110bb9984f9e38bb5dd245ea6b08f7f",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,9 +24,9 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:355a99739dd8b55d02b877893db2bef59026102e29531d2a90f8169cc669cd61",
+   "digest": "sha256:d8b0c4eb1925fab1b2c4029b2ffed09c880655c4051bbb8b276eb2aa11416f2f",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

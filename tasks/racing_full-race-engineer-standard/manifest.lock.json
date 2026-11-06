@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:96f5d3f6ec4cd38008df76010e6966104f0f893a02b336110062c26ef80ac21d",
+   "digest": "sha256:4453ab49f9a29524016aca58fd691b150305e304e4f1d0defa699dbd092c0851",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:ccd116db3f9a38b0959cef6b5723435d9ca6ef1b3043bfce26cebd2536577072",
+   "digest": "sha256:ba825aef22c7487c33453099fee88242d3e1ed66d75b431aecea1360ca553c13",
    "ref": "racing_full-judge@racing-full-5.2+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6a471bd6c9375c3d06be40dd6d32111566cf54ce50a8043039f0cb7779a6f38b",
+   "digest": "sha256:dedb3847d03d979636f933bc283252e73ff87f35c60d7b5d35626dbc377a0e4d",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.2+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "racing_full-practice-player@racing-full-5.2+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:ece8ca7f7aecfb10c15c6dbc7559330b908f987e97c686569a209bcc4fe6517e",
+   "digest": "sha256:388958e55b3ff1a881f463194a9b530f05d9ec6c184d038356270575a9ee5aee",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5.2+core-0.5"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "racing-full-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d849a340a9391f4743b8d24de918a8a1cddbf3b65fa2c1d62d3622e46886d0e5",
+   "digest": "sha256:b4301a197db71ef00fe133e4de6d13e909163cee8a3b9fd7912c4d7763268e77",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c8f93b48e2822506b8264aa194a599763a6887defcb6ed6a9d33982baa83cb8c",
+   "digest": "sha256:5f7a6c5cb1c0696729d47af78ab14eadb1856d913737140d713140ae17c4d086",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:bdd685c6a4b5b6b288f02f63f5a525c1787f742e66430f513fcd3f19fe544f22",
+   "digest": "sha256:35be861bf0cb03d89022e27837728924996e2e004562c766989954c67d529134",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4d98b8f1acfef7f69e4c272d4a1799c3ef7aa303e4fe40813485af37c8154a10",
+   "digest": "sha256:d6702cd3c010e126203e0d97886f9295278080ed7f9424bcd42ae103a0f77eff",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,14 +24,14 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:7787adff9c4f1c3fc6f49d3e6d7f7f152cf4e0568b80d40fe25eb5e20fd15345",
+   "digest": "sha256:abfd2a0030d89a15c79c177733741d3d749f513aafd7c9d971457e3424a734ec",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:fc9c18f92329cbb7b90ee6bde61111dfd5356b4eb1ec125db1ee666f8a320eae",
@@ -44,7 +44,7 @@
    "ref": "athletics-100m-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e4273f7c761cf1a5cc01bc4d00de15f2ac29a15b31aac284ab2f107a527133aa",
+   "digest": "sha256:877c4bb8aef67cd77331ed33429319f5ae8d1a59b9e7f9398868c82b0ab2e304",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

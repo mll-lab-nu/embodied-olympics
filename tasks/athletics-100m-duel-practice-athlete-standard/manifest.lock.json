@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2addc2a8928a3fc1390ced3d50c490f196d96dd01c9b5696cb013558d6cb5bff",
+   "digest": "sha256:39e5642de953083a74c34b489dd6c8237579b480e9707c78afd693eabbadea60",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:a5ce0045631c21bf87497225b599eb2d76cb1d8e1a444c48f31f114a72ed700c",
+   "digest": "sha256:bdff4aaa65a8c364fc36f2b890159c726d217618b294435438e0de9b54f8a44f",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:96fded5510178790840f3a5b746b7bd9fc23cb75431020ecf36bf8f9e08443fa",
+   "digest": "sha256:d068de2685929540d12d11920c95d70dc9c96c4fb3375fe33ea6534b14b564e5",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,9 +24,9 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:fc9c18f92329cbb7b90ee6bde61111dfd5356b4eb1ec125db1ee666f8a320eae",
@@ -39,7 +39,7 @@
    "ref": "athletics-100m-duel-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e15e9bab4ef76c0939ad126a115f27960e0cb141730a9b053d56f923d2310892",
+   "digest": "sha256:3273124bb001d802fe841fcf5ca64fe18d74b27e4ed2ac9b730d49709579075b",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

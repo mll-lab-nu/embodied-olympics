@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5a91003b8e5ed30e679f2cb0520810c144ca3f2b5fa0834abdbb93028d4a67d3",
+   "digest": "sha256:6651d9b3d711ab10a53878c9353e7d9151e73722dfb9d62700ef0e3e5349a2c2",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:dad1bebbe62dcd906e73a65380de668f05fa0aef94aea2e406df4289c43877a1",
+   "digest": "sha256:ec92b63a3fc8814acec8aaa57f5864ffda369ec0aeea388f09b63b73f01ea642",
    "ref": "soccer_ssl-judge@soccer_ssl-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:cdf1d5c39eea8b7b56b014fd5b18722988fc08b85d1844e231ebac8bde52823f",
+   "digest": "sha256:28fb8f9b064bdd35286d46864c54190184bf6179b16871cbeb713a243a0a6a97",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-13"
   },
@@ -28,14 +28,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "practice_world": {
-   "digest": "sha256:4fe2791dbce0aa3e7d243dd6258a4f992ee167908653080c5c340aa2ad3dfd62",
+   "digest": "sha256:daa8937862dd5b488f4837cda50a475dcfa95105035379066d659b91ab3fff03",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-13"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:eafdaad75c81c5d12f30aa0240055dcd71829cb6998b53e9de5045e02a87eb77",
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c85ed178c6d79109b86a935810cfa12ef7e94f488019e4d03838613dc14db75a",
+   "digest": "sha256:054aa1b68298b9658add2a781d516cc576e817fc3fb968dbbc29957717d2b130",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -93,7 +93,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:027fd0ae0a655510ff2f98812f325d017f11f51a538e883ca969efdd89794ec4",
+   "digest": "sha256:bcff684d92e506f8e76744831634bf1dcd31e6afdd62d37f5b42486f40a4513d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:731a0fe0569bdde80405a9726fd8475770d8688ab4f7ec7cda13732deb8cfaba",
+   "digest": "sha256:5d3ceff04611370c2275e72e385df40b730380cc5f27e10998dec444b6a400de",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9ad22644e04aa6cce049c5486178784eacc47e627f0592207fc9aed59a8cba93",
+   "digest": "sha256:3c357da435551ce9d0c06284316b6acbb429ff5d52d096a7d793c7252f0d93ed",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:fea5620c8e2e7e578c2cfc6ec74f37c7cd53dbead41c741893a2cd7b46773e93",
+   "digest": "sha256:ccba88b5022f1f53e67d2ea4ecc7c703288d951429eba2188f583b4c50f37754",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:44129210d918b0645e8feded81d9508ab79d16168aabac77b17c91d04f585f02",
+   "digest": "sha256:07618c0966b782d2c72f6af099808b34f343f1bb75a9b6999ed564bc0163635b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

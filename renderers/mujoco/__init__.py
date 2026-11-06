@@ -73,6 +73,33 @@ def load_spec(scene: Scene):
     return mj.MjSpec.from_string(scene.xml, assets=dict(scene.assets or {}))
 
 
+def add_markers(scn, markers) -> int:
+    """Draw a state's visual-only markers (the render state's optional "markers" key) into a built MjvScene: each a
+    dict {"type": "capsule", "from": [x, y, z], "to": [x, y, z], "radius": r, "rgba": [r, g, b, a]} in world
+    coordinates (a translucent rgba is drawn in MuJoCo's transparent pass). They never touch the model or the
+    physics; markers beyond the scene's free geom slots are dropped. Returns how many were drawn."""
+    if not markers:
+        return 0
+    import mujoco as mj
+    n = 0
+    eye = np.eye(3).ravel()
+    for mk in markers:
+        if scn.ngeom >= scn.maxgeom:
+            break
+        if mk.get("type", "capsule") != "capsule":
+            continue
+        p0 = np.asarray(mk["from"], dtype=np.float64)
+        p1 = np.asarray(mk["to"], dtype=np.float64)
+        rgba = np.asarray(mk.get("rgba", (1.0, 1.0, 1.0, 0.5)), dtype=np.float32)
+        g = scn.geoms[scn.ngeom]
+        mj.mjv_initGeom(g, mj.mjtGeom.mjGEOM_CAPSULE, np.zeros(3), np.zeros(3), eye, rgba)
+        mj.mjv_connector(g, mj.mjtGeom.mjGEOM_CAPSULE, float(mk["radius"]), p0, p1)
+        g.rgba[:] = rgba
+        scn.ngeom += 1
+        n += 1
+    return n
+
+
 class MujocoRenderer(Renderer):
     name = "mujoco"
     title = "MuJoCo"
@@ -213,6 +240,7 @@ class MujocoRenderer(Renderer):
                 if self._vis_on:
                     self.m.geom_group[:] = self._visible(cam)
                 r.update_scene(self.d, camera=cid)
+                add_markers(r.scene, state.get("markers"))
                 out.append(self.post(np.array(r.render(), dtype=np.uint8, copy=True), cam))
         finally:
             if self._vis_on:
