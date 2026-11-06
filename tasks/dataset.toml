@@ -257,3 +257,15 @@ digest = "sha256:58a4ba6139c2fe4d3c9ff5396db02d150d467a77bde6670195d0e66f858bb7d
 name = "robot-coding-bench/racing_full-race-wallclock-program-standard"
 digest = "sha256:6228ac87f7134c0b30f22df6e2f35132b0a8c6682703a3a49d066d89ef01dba8"
 
+[[tasks]]
+name = "robot-coding-bench/amfootball-duel-wallclock-program-lowlevel-persistent-standard"
+digest = "sha256:f31cbbd8d2788f54f74c4a65a33a1557b206af8f70ec812c642da7dfd131be76"
+
+[[tasks]]
+name = "robot-coding-bench/amfootball-duel-wallclock-program-lowlevel-standard"
+digest = "sha256:dfbd204f45660c95c32b08ee1075c1b087014aba775c842635d35e7719d6e38d"
+
+[[tasks]]
+name = "robot-coding-bench/amfootball-match-wallclock-program-lowlevel-standard"
+digest = "sha256:b7ac4529669d9af497822d4c498c49624eea21c38351d18dba95a63038f67a4d"
+
