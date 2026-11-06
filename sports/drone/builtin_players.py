@@ -2784,7 +2784,7 @@ def led_clusters(mask):
 
 
 def follow_factor(v, pos, others, stop=2.5, dec=5.0, clear=1.5, reach=20.0, gate=None):
-    """Revision 14 (DRONEMULTI): the factor (0..1) on the forward part of a planned velocity v that keeps a drone
+    """Revision 14: the factor (0..1) on the forward part of a planned velocity v that keeps a drone
     seen on its way (within `clear` m, widening 0.1 m per metre, of the line along v) far enough to stop behind it:
     the speed towards it at most what brakes at `dec` m/s^2 to `stop` m from it, plus half its own estimated speed
     away (a camera range is coarse, so its speed counts only half). A follower thus keeps a time gap that grows with
@@ -2828,7 +2828,7 @@ def follow_factor(v, pos, others, stop=2.5, dec=5.0, clear=1.5, reach=20.0, gate
 
 class Traffic:
     """Shared airspace (spec other_drones): the other drones from the FPV image and the traffic rule the reference
-    keeps. Revision 14 (DRONEMULTI): the LED pixels of a dim, distant drone count too (LED_HSV, no minimum size; a
+    keeps. Revision 14: the LED pixels of a dim, distant drone count too (LED_HSV, no minimum size; a
     drone is seen to about 10-12 m instead of 4-6 m), the pieces of one drone are merged (led_clusters), the range is
     taken from LED_SIZE_M (short rather than long), a track's velocity is smoothed, a drone that drops out of view is
     remembered MEMORY_S, and the rule is follow_factor: on the forward part of the command only (the pull back onto
@@ -3130,7 +3130,7 @@ class Reference:
             v = v - float(v @ lat) * lat          # decimetres off, it drifted into a drone abreast in the 11-02 runs)
         return v
 
-    # revision 20 (DRONEMULTI2): passing. A slower drone ahead on its way (within PASS_REACH_M ahead, less than
+    # revision 20: passing. A slower drone ahead on its way (within PASS_REACH_M ahead, less than
     # PASS_LAT_M to the side, closing faster than PASS_CLOSE) is passed on the side away from it, PASS_LAT_M off its
     # line at up to PASS_V sideways, when the passing lane is clear: no gate within PASS_GATE_M of its way to
     # PASS_AFTER_M beyond that drone, no panel within PASS_PANEL_M of the lane, the lane inside the hall. Otherwise

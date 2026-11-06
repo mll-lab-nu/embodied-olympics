@@ -16,14 +16,14 @@ persistent_key_suffix = "persistent"
 layer_delay = "action_layer"       # L = the action layer's delay_steps (plugin facts; 0 for every sport today)
 in_flight = "L+1"                  # actions in flight per robot (core 0.5.0: e = r + L, so L + 1 open at most)
 
-[integrity]                        # decision 4 and FWSPEC-4 (the lead, 10-21): abort at the first breach of a maximum
+[integrity]                        # decided 10-21: abort at the first breach of a maximum
 abort = "at_breach"                # or cumulative reading (world lag spike, model access lost); p99s and fractions after
 world_lag_p99_s = 0.5              # two tiers (10-21): the world's lag behind its schedule, p99 (s), judged after
 world_lag_max_s = 2.0              # and a single spike (s), an abort at once. Until each sport's full-load calibration
 late_step_p99_s = 0.05             # (the legal full-load test) these are the decided defaults
 render_miss_fraction = 0.01
-render_miss_floor = 2              # a miss fraction breaches only above this many late items too (MAINPORT 10-21, the
-plan_miss_fraction = 0.01          # decided 10-21; 1 late act of 65 had voided a duel): late >
+render_miss_floor = 2              # a miss fraction breaches only above this many late items too (decided
+plan_miss_fraction = 0.01          # 10-21; 1 late act of 65 had voided a duel): late >
 plan_miss_floor = 2                # max(fraction x total, floor), i.e. at least 3 late and over 1 %
 model_access_min_s = 300           # model access lost (floor 300 s): a seat may
 model_access_match_fraction = 0.05 # lose up to max(min_s, match_fraction x the session's duration: preparation +
@@ -66,7 +66,7 @@ window_s = 240                     # final_program = post_match, the default): a
 token_budget = 20000               # replies ask for controller.toml (framework/task/instruction.py post_match_text);
 file = "/app/output/controller.toml"   # window_s fits inside timing.grace_s (spec.validate); token_budget: the output
                                    # tokens the request names (not enforced; the record counts the calls after the end)
-diagnosis_file = "/app/output/DIAGNOSIS.md"   # a persistent Task only (PERSISTIMPL 11-02, mechanism B): in the
+diagnosis_file = "/app/output/DIAGNOSIS.md"   # a persistent Task only (mechanism B): in the
                                    # post-match window the seat reviews the whole match into this file; it carries over
 persistent_window_s = 600          # a persistent Task's post-match window (controller.toml + DIAGNOSIS.md),
                                    # time only: no token budget is named
@@ -77,10 +77,10 @@ user = "player"                    # design review D5: the seat runs as this non
 uid = 1000
 disk = "40GiB"                     # the draft's seat disk; no quota is enforced today (always a gap)
 game_call_ms = 15                  # the measured wall time of one `game` command (a new process each call; the
-                                   # instruction's high-frequency control line, 10-30): CLIFAST (#471) on the official
+                                   # instruction's high-frequency control line, 10-30): measured (#471) on the official
                                    # CPU tier, p50 12.7-13.9 ms (observe / status / act), p99 about 14-15 ms. 0 = not
                                    # measured: the line states no number
-game_loop_calls_per_s = 70         # a shell loop of `game status` + `game act`: about 70-75 calls/s (CLIFAST, #471);
+game_loop_calls_per_s = 70         # a shell loop of `game status` + `game act`: about 70-75 calls/s (#471);
                                    # 0 = not stated
 client_doc = "python3 -m pydoc ro_client"   # where the seat reads the client library's documentation
 
@@ -105,7 +105,7 @@ engineer = 8192                    # same for every sport (raise only, as memory
                                    # container keep their own (256 / 64). Athlete: the sport's [pool] pids (512 when
                                    # it names none), else 128
 
-[seat.min_cpus]                    # the minimum stable seat for outside users (SEATCPU): informational,
+[seat.min_cpus]                    # the minimum stable seat for outside users: informational,
 athlete = 4                        # never the official seat (TaskSpec machine.min_seat, the task README); a sport may
 engineer = 8                       # declare its own: sport.toml [machine] min_seat_vcpu (a number or a table by
                                    # "<track>", "<format>.<track>", default)
@@ -123,9 +123,9 @@ seats_over = 2                     # c4d-highcpu-96 class: 6 L3 domains x 16 vCP
 vcpu = 96                          # whole domain), the world its 12; duels and single-seat formats stay on the 48-vCPU
 class = "c4d-highcpu-96"           # machine (core/machine.py). tools/generate.py machine(): a task with more than
 l3_domains = 6                     # seats_over player seats gets machine_vcpu = vcpu, machine_class = class, and fits
-gpu_class = "g4-standard-96"       # TEAMHSL 11-04: such a task with GPU seats: 96 vCPU + 2 RTX PRO 6000
+gpu_class = "g4-standard-96"       # such a task with GPU seats: 96 vCPU + 2 RTX PRO 6000
 gpu_halves = 4                     # = 4 MIG 2g.48gb halves (one per seat; the team_match's 3 fit)
-gpu_class_large = "g4-standard-192"  # TEAMDUEL 11-04: GPU seats beyond gpu_halves (the team duel's 6): 192 vCPU
+gpu_class_large = "g4-standard-192"  # GPU seats beyond gpu_halves (the team duel's 6): 192 vCPU
 gpu_halves_large = 8               # + 4 RTX PRO 6000 = 8 MIG halves, the whole machine for one match
 vcpu_large = 192
                                    # against it; its compose has no default cpusets (tools/pool_alloc.py places the

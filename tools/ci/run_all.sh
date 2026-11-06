@@ -41,6 +41,8 @@ if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then bash "$root/tools/ci/chec
 # core 0.4.0: core/taskspec.py is the one reader of the process environment (no other core module touches os.environ;
 # every name read is declared in taskspec.ENV)
 python3 "$root/tools/ci/check-core-env.py" "$root" || rc=1
+# every RO_ / RCB_ / EO_ environment variable the code reads or sets has a row in docs/ENV.md, and no row is stale
+python3 "$root/tools/ci/check-env-doc.py" || rc=1
 # Protocol v1.0 task conventions (README, task.toml, tests/test.sh as tools/task_conventions.py writes them; also a
 # step of .github/workflows/static-checks.yml, kept here so a local run catches it)
 if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/task_conventions.py" --check "$root"/tasks/*/ || rc=1; else python3 "$root/tools/task_conventions.py" --check "$@" || rc=1; fi

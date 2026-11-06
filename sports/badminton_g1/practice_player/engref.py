@@ -1,4 +1,4 @@
-"""badminton_g1's x1 Engineer reference program (G1ENG 10-31): the joint layer with nothing given, at real time. It walks
+"""badminton_g1's x1 Engineer reference program: the joint layer with nothing given, at real time. It walks
 to the shuttle on the platform's trained walking policy (walker_g1.py, rl/g1_walk.npz: trained on the official GPU
 twin, the platform's weights, never in a player seat) and hits it with the joint reference's canned forehand
 (builtin_players.CANNED, scheduled to the step by canned_rows). sport.toml [modes.low] oracle_class.
@@ -9,8 +9,8 @@ twin, the platform's weights, never in a player seat) and hits it with the joint
               through the head's height of a stroke option (rl/g1_strokes.json: the canned stroke at time scales
               0.8-1.25 x contact rows, measured on the walking G1) whose return (the impact law, the flight) lands
               in the far court, at least MIN_LEAD_S ahead; the pelvis target = contact - the option's head offset
-              (turned by the pelvis's yaw); shots predicted to land out are let go. The other's serve (G1FIX
-              11-02): its toss is tracked before it (TossTrack: a straight fall, the toss point from the rays), the
+              (turned by the pelvis's yaw); shots predicted to land out are let go. The other's serve: its
+              toss is tracked before it (TossTrack: a straight fall, the toss point from the rays), the
               serve's start is the toss at the heard serve (else the service law's prior: the server's spot, below
               1.15 m), its frames count from 2 steps after the hit and the first fit takes 2 frames; until that
               first plan the receiver stays at its spot
@@ -37,7 +37,7 @@ import time
 
 import numpy as np
 
-import g1kit as BP                               # its own helpers (G1FIX: as builtin_players had them)
+import g1kit as BP                               # its own helpers (as builtin_players had them)
 import contact as CT                             # the impact law (the toolkit's /opt/ro/lib/contact.py)
 import walker_g1 as WK
 
@@ -217,7 +217,7 @@ class FlightFit:
         if not np.isfinite(rms) or not np.all(np.isfinite(x)):
             self.est = None
             return None
-        if dh is not None and self.PRIOR.get("drag"):          # G1FIX: a serve's fit keeps its start within 3
+        if dh is not None and self.PRIOR.get("drag"):          # a serve's fit keeps its start within 3
             v = x[3:]                                          # spreads of the launch prior (else it is no fit)
             acc = -K_DRAG * float(np.linalg.norm(v)) * v + np.array([0.0, 0.0, -GRAV])
             start = x[:3] - v * dh + 0.5 * acc * dh * dh
@@ -229,7 +229,7 @@ class FlightFit:
 
 
 class TossTrack:
-    """G1FIX 11-02: the other's toss before its serve, from our cameras. A toss leaves the server's hand with no
+    """The other's toss before its serve, from our cameras. A toss leaves the server's hand with no
     horizontal speed (court.toss: straight up at most 0.5 m, or released from rest), so the cork falls straight down
     under gravity and drag; its rays over the fall fix the toss point (the fall's angular speed against g gives the
     distance), and so where the serve starts: the toss's position at the heard serve. Unknowns: the toss point (3) and
@@ -395,7 +395,7 @@ class Eye:
     LAND_CORR = (-0.8, -0.48)                    # m: the returns land this much left and short of the impact model
                                                  # with the table's head state (200 hits of 8 drills, 10-31)
     MAX_RMS = 0.03
-    # G1FIX 11-02 (receive planned earlier): a serve's flight starts at the server's racket, and where that is follows
+    # the receive planned earlier: a serve's flight starts at the server's racket, and where that is follows
     # from the service law (the server's feet stay at its spot, the shuttle is hit below 1.15 m) and the G1's reach;
     # with that prior at the heard time the first fit needs fewer frames and its depth (along the cameras' view, the
     # worst-seen direction of a serve coming at the receiver) is held from the first frame on
@@ -822,9 +822,9 @@ RECV_PATH = os.environ.get("ENGREF_RECV_LIB") or os.path.join(os.path.dirname(WK
 
 
 class RecvLib:
-    """rl/g1_recv.npz (G1RECV 11-02, decision D-g1reach-a): short receive swings of the waist and right arm from the still
-    stance, 0.14-0.44 s from the ready posture to the contact. Built offline from G1REACH's demonstrated returns of
-    legal serves (screening/g1reach_1102: the swing searched on the robot's own model, joint-space iterative learning
+    """rl/g1_recv.npz : short receive swings of the waist and right arm from the still
+    stance, 0.14-0.44 s from the ready posture to the contact. Built offline from demonstrated returns of
+    legal serves (the swing searched on the robot's own model, joint-space iterative learning
     and a task-space correction of the contact pose, then checked with the shuttle live); per swing: the rows (targets
     and velocities, from a few hold rows before the swing to 0.5 s after the contact), the row in force at the
     contact, the shuttle's point and velocity at the contact (from the pelvis, robot frame: facing +y; z absolute),
@@ -925,7 +925,7 @@ class RecvLib:
             return None
         sc = -d[cand] / 0.03 - 0.3 * np.linalg.norm(vin - self.vin[cand], axis=1) - 0.5 * np.abs(lands[:, 0]) / c.X + \
             self.W_NET * np.minimum(z_net - c.NET_TOP - net_margin, 0.3)   # returns clearing the net well (the
-                                                 # model's net height runs up to 0.2 m high: drills, G1RECV)
+                                                 # model's net height runs up to 0.2 m high: drills)
         sc[~good] = -1e9
         m = int(np.argmax(sc))
         i = int(cand[m])
@@ -1013,7 +1013,7 @@ def stroke_plan(scale, k_now, k_contact, row, u0=0.0, max_warp=1.4, base="fh"):
 # ---------------------------------------------------------------------------------------------- the player
 class EngReference:
     every_s = 0.02
-    SERVE_AIM = os.environ.get("ENGREF_SERVE", "random")   # random (G1FIX / D-exg1-a, 11-02: each point a legal
+    SERVE_AIM = os.environ.get("ENGREF_SERVE", "random")   # random (each point a legal
                                                  # serve drawn from its set - the canned serve and the measured legal
                                                  # ones of the court, normal and hardest - seeded by the match seed,
                                                  # so a seat cannot memorise one serve) | canned (the joint reference's
@@ -1071,23 +1071,23 @@ class EngReference:
                                                  # table's contact row (drills, the shuttle's true flight, 10-31), at
                                                  # the time scale 1.7 (in proportion to the scale)
     STROKE_SHIFT0 = float(os.environ.get("ENGREF_SHIFT0", "0"))      # and this many more at every scale (-2.5: worse)
-    HOLD_SERVE = os.environ.get("ENGREF_HOLD_SERVE", "1") == "1"   # G1FIX: no walk home before a serve's first plan
-    # G1RECV (11-02, D-g1reach-a/b): the other's serve is received with a short swing from a still, stiff stance
+    HOLD_SERVE = os.environ.get("ENGREF_HOLD_SERVE", "1") == "1"   # no walk home before a serve's first plan
+    # the other's serve is received with a short swing from a still, stiff stance
     # (RecvLib) chosen per service court (the stance command, Law 9.1.3); the walker and the canned strokes when no
     # swing of the library fits the flight
     RECV = os.environ.get("ENGREF_RECV", "1") == "1"
     RECV_STANCE = os.environ.get("ENGREF_RECV_STANCE", "0.15,0.3;-0.05,0.0")   # m: the pelvis from the spot, right
-                                                 # court; left court: the stances near G1REACH's per-court ones
+                                                 # court; left court: the stances near the demonstrated per-court ones
                                                  # (right +0.15 / +0.2, left -0.15 / 0: its left foot on the side
                                                  # line) from which the library meets the most of the 13 match, 7
-                                                 # flat and 30 reference serves (G1RECV stancepick: 22/22, 28/28)
+                                                 # flat and 30 reference serves (stance search: 22/22, 28/28)
     RECV_COMMIT = int(os.environ.get("ENGREF_RECV_COMMIT", "4"))   # steps: the swing is sent once its first moving
                                                  # row is this close (until then later fits may choose again)
     RECV_GIVEUP_K = int(os.environ.get("ENGREF_RECV_GIVEUP", "40"))   # steps after the serve: no swing fits by then
                                                  # -> the walker and the canned strokes
     RECV_HANDOVER = int(os.environ.get("ENGREF_RECV_HANDOVER", "8"))   # steps after the contact: the walking
                                                  # policy takes the legs and waist (-1: after the swing's rows,
-                                                 # standing stiff: most of G1REACH's swings whip the waist and the
+                                                 # standing stiff: most demonstrated swings whip the waist and the
                                                  # robot then spins about its feet and falls 0.6-0.9 s after the
                                                  # contact; the policy keeps it up: camera drills 17 -> 0 falls)
     RECV_RECOVER_K = int(os.environ.get("ENGREF_RECV_RECOVER", "30"))   # then it stands (no walking target) this long
@@ -1262,7 +1262,7 @@ class EngReference:
             self.stand_q = None
             return BP.stand_plan(robot.get("joints") or [])
         if self.recv_lib is not None and not self.stance_sent and self.placed is not None:
-            self.stance_sent = True              # G1RECV: where it stands to receive (once, the decision after its
+            self.stance_sent = True              # where it stands to receive (once, the decision after its
             return self.stance_act()             # first stand: sent before it, the stand came 2 steps late and the
                                                  # first serve of 12 of 24 duels faulted, a foot lifted 3.3 cm)
         serve = st.get("serve") or {}
@@ -1273,7 +1273,7 @@ class EngReference:
             if bs in ("coming to you", "going to the opponent"):                 # delivered: walk from now on
                 sk0 = self.shot_key(st)
                 if self.recv_lib is not None and self.stand_q is not None and sk0 is not None and \
-                        self.serve_court(st) is not None:                         # G1RECV: the other's serve: stand
+                        self.serve_court(st) is not None:                         # the other's serve: stand
                     self.mode = "recv"                                            # still, receive with a short swing
                     self.recv = {"key": sk0[0], "k_serve": k, "sent": None, "n": 0}
                     self.stats["recv_serves"] += 1
@@ -1305,10 +1305,10 @@ class EngReference:
         pl = self.plan if (key is not None and self.plan and self.plan.get("key") == key) else None
         tgt = np.asarray(self.HOME, float)
         t_rem = 1.0
-        if k < self.recover_until:              # G1RECV: just after a receive swing: stand (the policy balances)
+        if k < self.recover_until:              # just after a receive swing: stand (the policy balances)
             tgt = me.copy()
         elif pl is None and key is not None and ((self.HOLD_SERVE and self.serve_court(st) is not None) or self.HOLD_RALLY):
-            tgt = me.copy()                     # G1FIX: receiving a serve, no plan yet: stay at the spot (home is up
+            tgt = me.copy()                     # receiving a serve, no plan yet: stay at the spot (home is up
                                                 # to 0.8 m off it; the first plan comes about 0.1 s after the serve)
         if pl is not None and pl.get("k_c") is not None and pl.get("in", True):
             q = ((robot.get("joint_layer") or {}).get("imu") or {}).get("quat") or [1, 0, 0, 0]
@@ -1350,7 +1350,7 @@ class EngReference:
         r15 = [round(float(x), 5) for x in row15]
         return {"type": "plan", "groups": ["legs", "waist", "arms"], "q": [r15 + list(a) for a in arms]}
 
-    # -------------------------------------------------------------- the serve's receive (G1RECV)
+    # -------------------------------------------------------------- the serve's receive
     def stance_act(self):
         """The stance command: the pelvis per service court (RECV_STANCE from the spots of /spec)."""
         (rx, ry), (lx, ly) = [tuple(float(v) for v in part.split(",")) for part in self.RECV_STANCE.replace("|", ";").split(";")]
@@ -1400,7 +1400,7 @@ class EngReference:
                 pl.get("rel") is not None and pl.get("contact") is not None:
             # the walking receive has time to spare (the eye's lateness: the walk to the stroke's stance at the
             # walker's speeds + 0.45 s against the time to the contact): the walker and the canned strokes, which
-            # return the slow high serves to the right court more often than the stance's swings (drills, G1RECV)
+            # return the slow high serves to the right court more often than the stance's swings (drills)
             dx = abs(pl["contact"][0] - pl["rel"][0] - me[0])
             dy = abs(pl["contact"][1] - pl["rel"][1] - me[1])
             late = 0.45 + max(dx / Eye.SPEED[0], dy / Eye.SPEED[1]) - (int(pl["k_c"]) - k) * DT
@@ -1707,13 +1707,13 @@ class EngReference:
                                                  # wait up to this long (the timing varies; the flight does not: the
                                                  # contact follows the toss). The contact-step scatter (K) is off by
                                                  # default: in the practice world (called every 2 steps) +-1 step made
-                                                 # 8-10 % of serves fault (G1FIX round 3, practice serve runs rp4s / rp5k)
-                                                 # D-g1fix-d: each serve's toss point scattered by this (m, 1 sigma)
+                                                 # 8-10 % of serves fault (practice serve runs)
+                                                 # each serve's toss point scattered by this (m, 1 sigma)
                                                  # and its contact step by up to this many steps (the same serve flies
                                                  # a little differently every time)
     SERVE_MARGIN = 0.10                          # m: random serves land at least this far inside the lines (two
                                                  # measured serves 6 cm and 1 cm inside faulted 36 % of the time
-                                                 # in the x1 duels, G1FIX 11-02)
+                                                 # in the x1 duels)
 
     def serve_random(self, right):
         """D-exg1-a: a legal serve drawn at random (serve_rng) from the court's set: the canned one (None) and the
@@ -1827,7 +1827,7 @@ class EngReference:
                 ob = v.get("observation") or {}
                 sk = self.shot_key(now)
                 tk = self.toss_key(now)
-                if tk is not None and ob.get("image_png_b64"):         # G1FIX: the other's toss
+                if tk is not None and ob.get("image_png_b64"):         # the other's toss
                     ks, cams = ob.get("view_steps") or [], ob.get("view_cameras") or []
                     if ks and cams:
                         q_in.put(("toss", int(ks[-1]), ob["image_png_b64"], cams[-1], tk[0], tk[1]))

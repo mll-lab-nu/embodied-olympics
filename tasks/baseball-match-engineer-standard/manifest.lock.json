@@ -1,0 +1,134 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:43e0dd3a5f0485ad524c8c0a0e10db1eb53383c9ca3dd9dc6562cb8218942617",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.37"
+  },
+  "judge": {
+   "digest": "sha256:96b593df45e53aeef73403c3cc3f574e66f87c09960c81f9dc003b576597117f",
+   "ref": "baseball-judge@baseball-g1-13+core-0.5"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:a2f11e54c07e02660f0eb25a90184948b268f27ebae3c548eec580fc7b74d9f6",
+   "in": "seat_runtime",
+   "ref": "baseball-practice@baseball-g1-13+core-0.5"
+  },
+  "practice_player": {
+   "digest": "sha256:c3dc9a4ab0d37f09eaae56e46e739b32ba9847b081765ae1e0dffb04c02518bd",
+   "in": "official_runtime",
+   "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
+  },
+  "practice_world": {
+   "digest": "sha256:66915e953a7cc30d5a4d8ec52bd56ec54e35bc2392fd1afbb21c80c2efec0b37",
+   "in": "official_runtime",
+   "ref": "baseball-practice-world@baseball-g1-13+core-0.5"
+  },
+  "renderer": {
+   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "in": "official_runtime",
+   "ref": "renderers@0.5.37"
+  },
+  "robot_assets": {
+   "digest": "sha256:c55ac504c7b8dabac60d492d4b7184f70a698b5b82638ae1ad59ca498777c7f8",
+   "in": "official_runtime",
+   "ref": "unitree_g1"
+  },
+  "rules": {
+   "digest": "sha256:e12186c6505fda25948ec4884b8c75c1c4dcc9ef5321b3543c60206f0c7cbd10",
+   "in": "seat_runtime",
+   "ref": "baseball-match-engineer-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:cac1579cb3769a4685ab856ac58e08ed34535975182495583bbbe4798e611a44",
+   "ref": "build:environment"
+  },
+  "toolkit": {
+   "digest": "sha256:daa119a462745fe4f074007c420417a560914c85df0d1c1f93af12e89cb4e505",
+   "in": "seat_runtime",
+   "ref": "baseball-toolkit@baseball-g1-13+core-0.5"
+  },
+  "world_decl": {
+   "digest": "sha256:76728b9f644a616d73c3792eb0a82ffc169000bb352754a5f9743b60c5ef09ad",
+   "in": "official_runtime",
+   "ref": "baseball-world-decl@baseball-g1-13+core-0.5"
+  },
+  "world_plugin": {
+   "digest": "sha256:b0d7be287c9d7472e877a61cfb8a9f282099db3b71b23f959794048266f589f0",
+   "in": "official_runtime",
+   "ref": "baseball-world@baseball-g1-13+core-0.5"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:2c03a5e3617caa5fa145b242bb5021b233479309b04eba9800880a8df5c496ce",
+  "path": "instruction.md"
+ },
+ "private": {
+  "opponent": {
+   "digest": "sha256:d01d99af79b11fb892d42e379e5e5dfcf9b4be52f7334266e9dc831e6d2a58df",
+   "ref": "private://baseball/opponent"
+  }
+ },
+ "provenance": {
+  "core": "0.5.37",
+  "declared": [
+   {
+    "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/baseball/fullload.json: ADHOC-20261104T182755-85aea7/run-4 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)"
+   },
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
+  "gaps": [
+   {
+    "path": "slots.sides[B].controller.level",
+    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+   },
+   {
+    "path": "private.seed_pool",
+    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "baseball-match-engineer-standard",
+  "plugin_facts": {
+   "source": "sha256:d7195cfaabf219adbf952bba63a76b652381f44a0af4f12f420b7a8bf9afc7cb",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "baseball-g1-13+core-0.5"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "baseball-match-engineer",
+ "taskspec": {
+  "digest": "sha256:b59605e6e89244bae8a81cc5ba98d5231d9e274b6a89b4c98dece02ac631b2cd",
+  "path": "taskspec.json"
+ }
+}

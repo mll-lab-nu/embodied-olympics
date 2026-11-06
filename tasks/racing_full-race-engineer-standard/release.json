@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "racing-full-race-engineer/bf6c8bce3bcb",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:9f845e2166acb6fef0ee501142109b6207e66fc491439e957c5274163f9fc1e9",
+  "lock": "sha256:fd6034fd8380cb8c3b117b40208364cc5c872ea252a514015e18356d756270dd",
+  "taskspec": "sha256:e875048828f8ea075b97c49dbef7b8c2819a53b3d7165bb707507bc0f1da7133"
+ },
+ "release": "sha256:bf6c8bce3bcb3b114fc6fa3d579a6a7b47757da86b7c23103e0e7398cb24a9d4",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "racing-full-race-engineer"
+}

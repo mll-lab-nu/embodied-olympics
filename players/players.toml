@@ -177,8 +177,8 @@ account_env = ["OPENROUTER_API_KEY"]
 route = "openrouter"
 config_version = "3"
 
-# luna-minish / astra-minish: GPT-6 Luna and GPT-6 Astra in the minimal shell agent (players/harnesses/minish.py; FWTEST2
-# test branch, generality acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
+# luna-minish / astra-minish: GPT-6 Luna and GPT-6 Astra in the minimal shell agent (players/harnesses/minish.py; a
+# test harness, generality acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
 # proxy (OpenAI Responses API) like every other harness. Same models, routes and credentials as luna / astra; Luna on
 # Azure: LUNA_ROUTE=azure with run_solo.sh, as for luna.
 [[player]]
@@ -269,7 +269,7 @@ account_env = []
 route = "none"
 config_version = "1"
 
-# stub-load: the legal full-load test seat (tools/fullload.py; EVALPREP 11-03): stub-stay, and from the kick-off on
+# stub-load: the legal full-load test seat (tools/fullload.py): stub-stay, and from the kick-off on
 # every CPU the seat may use and its GPU busy (burners at nice 19, half the container's memory touched); no model.
 [[player]]
 id = "stub-load"
@@ -287,7 +287,7 @@ config_version = "1"
 # stub-practice / stub-load-practice: stub-stay (resp. stub-load) that, from the start of its session (the
 # preparation) to the end of the match, also plays practice worlds against the practice player (soccer_ssl: Sumatra) with no acts
 # of its own (stub_agent.py STUB_PRACTICE; record /logs/agent/practice/practice.json): the platform check that the
-# practice player begins and plays in the official path, and what it costs the seat's slot (SSLCHAMP 11-03).
+# practice player begins and plays in the official path, and what it costs the seat's slot.
 [[player]]
 id = "stub-practice"
 model = ""
@@ -348,11 +348,12 @@ config_version = "1"
 # Versions: the vendor's latest stable release on 2026-11-03; install pins: npm exact versions (registry sha512
 # integrity), Antigravity / Muse: the release artifact's URL + sha512 / sha256 in their adapters (RELEASES).
 
-# Kimi K3.1 Pro in Kimi Code CLI 2.4.1. Efforts low | high | max (default max): high.
+# Kimi (Moonshot API model kimi-31-pro-nuvora: 1,048,576-token context, image input) in Kimi Code CLI 2.4.1.
+# Efforts low | high | max (default max): high (the proxy caps every request at high).
 [[player]]
 id = "kimi"
 vendor = "moonshot"
-model = "moonshot/kimi-k3.1-pro"
+model = "moonshot/kimi-31-pro-nuvora"
 harness = "kimi-code"
 harness_version = "2.4.1"
 agent_import_path = "players.harnesses.kimi_think:KimiThink"
@@ -362,7 +363,7 @@ agent_kwargs = { version = "2.4.1", reasoning_effort = "high", disallowed_tools 
 disabled_tools = ["WebSearch", "FetchURL", "CronCreate", "CronDelete", "CronList"]
 account_env = ["MOONSHOT_API_KEY"]
 account_scope = "seat"
-config_version = "1"
+config_version = "2"
 
 # Grok 4.7 in Grok Build 1.0.70. Efforts low | medium | high | xhigh (default high): high.
 [[player]]
@@ -435,7 +436,7 @@ account_scope = "seat"
 config_version = "2"
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Self-hosted open-weight models (SELFHOST, 2026-11-05 meeting: release entrants). Two models served by a lab partner
+# Self-hosted open-weight models (release entrants). Two models served by a lab partner
 # behind Anthropic-Messages fronts (one shared key, Bearer): each plays in its vendor's own coding agent where a
 # first-party headless one exists (DeepSeek: DeepSeek Harness), else in Claude Code (GLM: Z.ai's only first-party agent,
 # ZCode, is a desktop app with no headless CLI or base-URL setting; Z.ai points its Coding Plan users at Claude Code).

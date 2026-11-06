@@ -303,7 +303,7 @@ def credential_sources(seat: str, ev, env_file: str | None, explicit: list | Non
 
 # The variables a seat's gateway (players/metering/think_proxy.py, the seat's sidecar in the world) reads for the model
 # API the seat's Entry calls are listed by the players list (players/players.py GATEWAY_CREDENTIALS, per route): with one
-# of them empty the gateway answers every model call with 500 "<VAR> ... not set in the sidecar" (GPUPROMPT 10-29: a
+# of them empty the gateway answers every model call with 500 "<VAR> ... not set in the sidecar" (once: a
 # mistyped --credential source, 11 failed calls per seat, the match voided by hand after 34 min). The pre-start check
 # refuses the match unless each of them resolves to a non-empty value; the Entry's other declared variables are
 # optional (a second account the legacy run scripts select, a failover pool).

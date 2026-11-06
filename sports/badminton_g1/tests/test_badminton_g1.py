@@ -23,7 +23,7 @@ import world as W  # noqa: E402
 
 DATA = Path(__file__).resolve().parent / "data"
 import sys  # noqa: E402
-sys.path.insert(0, str(Path(PLUGIN).parent / "practice_player"))   # the Engineer reference (G1FIX: the practice player)
+sys.path.insert(0, str(Path(PLUGIN).parent / "practice_player"))   # the Engineer reference (the practice player)
 
 
 def cfg(fmt="match", level="high", seed=1, first="A"):
@@ -174,7 +174,7 @@ def test_exploit_no_reach_over_or_double_hit():
 
 
 def test_strings_are_the_frames_oval():
-    """The hittable area is the strings' oval inside the frame (RACKET 11-04): half axes contact.HEAD_W across the face
+    """The hittable area is the strings' oval inside the frame: half axes contact.HEAD_W across the face
     and HEAD_H along the shaft, the strings geom an ellipsoid of the same half axes inside the frame's ellipsoid. A
     shuttle crossing the string plane 0.09 m across the face or at (0.07, 0.07) (both inside the old 0.10 m circle)
     passes; one 0.095 m along the shaft is hit."""
@@ -380,7 +380,7 @@ def test_practice_partner_world():
     assert n.seats == ("A",) and n.level is None
     assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "L1", 3, None))
     assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "self", 3, None))
-    # G1FIX: the first server alternates with the practice seed (you on even seeds), or /new's "first"
+    # the first server alternates with the practice seed (you on even seeds), or /new's "first"
     assert c.first == "B" and SPORT.practice_config(cfg("match"), "A", "practice_player", 4, None).first == "A"
     assert SPORT.build(c).g.first == 1
     assert SPORT.practice_config(cfg("match"), "A", "practice_player", 3, None, first="you").first == "A"
@@ -391,7 +391,7 @@ def test_practice_partner_world():
 # ---------------------------------------------------------------------------------------------- nothing given (10-30)
 def test_joint_layer_nothing_given():
     """10-30: the Engineer track's robot has no walking policy, walking service, hold service or get-up; the
-    platform's robots (the reference opponent) keep FALCON, the practice player (the Engineer reference, G1FIX) is at the joint layer; robot B of the practice machine at the
+    platform's robots (the reference opponent) keep FALCON, the practice player (the Engineer reference) is at the joint layer; robot B of the practice machine at the
     joint layer is a prop; a joint-layer world never asks FALCON's module for its weights."""
     import robot as RB
     import bodies.unitree_g1.falcon as FM
@@ -410,7 +410,7 @@ def test_joint_layer_nothing_given():
     pn = SPORT.practice_config(cfg("match", level="low"), "A", "none", 3, None)
     assert SPORT.build(pn).g.modes == ("joint", "absent")       # robot B off the field (10-30)
     pp = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
-    assert SPORT.build(pp).g.modes == ("joint", "joint")      # G1FIX: the practice player is the Engineer reference
+    assert SPORT.build(pp).g.modes == ("joint", "joint")      # the practice player is the Engineer reference
     hp = SPORT.practice_config(cfg("match", level="high"), "A", "practice_player", 3, None)
     assert SPORT.build(hp).g.modes == ("falcon", "joint")     # (the joint layer) on either track
     real = FM.Falcon
@@ -581,7 +581,7 @@ def test_joint_practice_machine_world():
 
 
 def test_planners_run_on_the_platform_seat_cpus():
-    """PLATSEAT (11-02): format match declares a platform seat of its measured size (sport.toml [platform_seat]
+    """Format match declares a platform seat of its measured size (sport.toml [platform_seat]
     cpus = 2); the reference G1's planning processes pin themselves to its CPUs (RO_PLATFORM_CPUS), which the world's
     other threads leave; without them they keep the CPUs they inherited."""
     import concurrent.futures as cf
@@ -610,7 +610,7 @@ def test_planners_run_on_the_platform_seat_cpus():
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
-# ---------------------------------------------------------------------------------------------- G1FIX (11-02)
+# ------------------------------------------------ serves, receives, Law 9.1.3 / 13 calls, the practice player
 def _toss_rays(p_toss, ts, cams=((0.27, -1.6, 1.25), (0.32, -1.6, 1.25)), noise=0.0, seed=0):
     """Rays (t, origin, direction) of a cork released from rest at p_toss (straight down, the real drag) seen by
     two cameras, at the times ts after the release."""
@@ -632,7 +632,7 @@ def _toss_rays(p_toss, ts, cams=((0.27, -1.6, 1.25), (0.32, -1.6, 1.25)), noise=
 
 def test_engref_toss_track_fixes_the_serve_start():
     """The Engineer reference tracks the other's toss (a straight fall from rest) and finds where the serve starts
-    to about a centimetre from a few frames (G1FIX: the serve receive planned earlier)."""
+    to about a centimetre from a few frames (the serve receive planned earlier)."""
     import engref as E
     p = np.array([-0.9, 0.95, 1.2])
     tt = E.TossTrack((1, 100), 1.0)
@@ -676,7 +676,7 @@ def test_practice_player_toss_and_serve_timing():
 
 
 def test_referee_net_post_and_service_positions():
-    """G1FIX / D-exg1-d (11-02): a shuttle crossing the net plane outside the posts does not pass over the net
+    """A shuttle crossing the net plane outside the posts does not pass over the net
     (BWF Law 13.3.2), and at the ready step both robots must stand in their service courts (Law 9.1.3)."""
     c = C.COURT
     x = C.net_cross((c.POST_X + 0.05, -0.05, 0.8), (c.POST_X + 0.05, 0.05, 0.8))
@@ -698,7 +698,7 @@ def test_referee_net_post_and_service_positions():
 
 
 def test_shuttle_touching_a_body_is_that_sides_fault():
-    """G1FIX (11-02, BWF Law 13): a shuttle that meets a robot's body (any link but the racket) stops there and
+    """BWF Law 13: a shuttle that meets a robot's body (any link but the racket) stops there and
     the point goes to the other side; a planning copy's shuttle (rehearsals) does not check bodies."""
     g = M.G1Match(first=0, modes=("falcon", "falcon"))
     while g.k < g.leg["ready"] + 5:
@@ -779,7 +779,7 @@ def test_hard_serve_practice_player_variant():
 
 
 def test_practice_player_is_the_engineer_reference():
-    """G1FIX (11-02): the practice player is the Engineer reference (practice_player/refpartner.py) at the joint
+    """The practice player is the Engineer reference (practice_player/refpartner.py) at the joint
     layer, in its own directory with no official import; it serves (toss, then a plan) in a practice world."""
     import ast
     d = Path(PLUGIN).parent / "practice_player"
@@ -852,7 +852,7 @@ def dataclasses_replace(c, **kw):
 
 
 def test_practice_set_drills_50_receives():
-    """G1FIX (11-02): /set in the practice world (opponent none, the shuttle machine) queues receive scenes: the
+    """/set in the practice world (opponent none, the shuttle machine) queues receive scenes: the
     opponent's serve of a kind (high, flick, drive, short) to a service court or a landing, or any shuttle state (a
     mid-rally shot), with the seat's robot at a stance; a scripted seat (a joint-level stand) drills 50 of them through
     core/practice.py, one point each, without serving or playing whole points; the time per drill is printed."""
@@ -900,7 +900,7 @@ def test_practice_set_drills_50_receives():
 
 
 def test_receiver_chooses_its_stance():
-    """G1RECV (11-02, D-g1reach-b; BWF Law 9.1.3: the receiver stands anywhere within its service court): the
+    """BWF Law 9.1.3 (the receiver stands anywhere within its service court): the
     stance command, at both layers, sets the pelvis point where a side is placed when it receives in each service
     court (at once when that side receives in that court this point and the serve opens >= 0.5 s later, else from the
     next point it receives there); points outside the service court are refused; the feet are judged at the ready
@@ -949,8 +949,8 @@ def test_receiver_chooses_its_stance():
 
 
 def test_engref_receives_serves_with_short_swings():
-    """G1RECV (11-02, D-g1reach-a): the Engineer reference receives the other's serve standing still at its chosen
-    stance with a short swing of its library (rl/g1_recv.npz: G1REACH's demonstrated swings, 0.14-0.55 s), timed to the
+    """The Engineer reference receives the other's serve standing still at its chosen
+    stance with a short swing of its library (rl/g1_recv.npz: demonstrated swings, 0.14-0.55 s), timed to the
     flight (here the true flight given as its fit), and returns it into the other court without falling; it asks for
     its stance with the stance command."""
     import engref as E
@@ -1115,7 +1115,7 @@ def test_practice_world_draws_the_match_camera():
     import os
     from PIL import Image
     from core import practice, taskspec
-    ts = Path(PLUGIN).parents[2] / "tasks" / "badminton_g1-duel-program-lowlevel-standard" / "taskspec.json"
+    ts = Path(PLUGIN).parents[2] / "tasks" / "badminton_g1-duel-engineer-standard" / "taskspec.json"
     old = os.environ.get("RO_TASKSPEC")
     os.environ["RO_TASKSPEC"] = str(ts)
     taskspec.reset()
@@ -1149,7 +1149,7 @@ def test_practice_world_draws_the_match_camera():
         taskspec.reset()
 
 
-# ---------------------------------------------------------------------------------------------- GROWTH2 (11-04)
+# -------------------------------------------------------------------------------- retest-only opponent levels
 def _retest_point(m, serve=None, n=900):
     """Play one point of a retest-level match (the platform's commands as the Host gives them); serve: (p, v) of a
     serve A delivers 10 steps after the point's ready step (A's frame). -> the point."""
@@ -1186,7 +1186,7 @@ def _retest_match(level, server, action_level="high", seed=1):
 
 
 def test_retest_levels_play_the_practice_player():
-    """GROWTH2 (11-04): format match's retest-only levels 21 / 22 put the practice player (the truth practice player /
+    """Format match's retest-only levels 21 / 22 put the practice player (the truth practice player /
     twinstroke, opponent.PARTNERS) on robot B at the joint layer, as its practice world runs it: it reads its own
     seat's view with the shuttle's true state (never A's), serves legally and returns A's serve; at the Engineer
     track (the seat's L 0) its commands carry their decision step and take effect at once."""
@@ -1220,7 +1220,7 @@ def test_retest_levels_play_the_practice_player():
 
 
 def test_retest_levels_are_never_offered():
-    """GROWTH2 (11-04): the retest-only levels are declared for the platform only (sport.toml [devworld.practice_player]
+    """The retest-only levels are declared for the platform only (sport.toml [devworld.practice_player]
     platform_levels: the simulator directory then holds practice_player/, a private_official directory): not in format
     match's levels, the official ladder, the hidden seed cells or a seat's /spec; the duel refuses them; level 1 is the
     reference G1 as before."""
@@ -1244,7 +1244,7 @@ def test_retest_levels_are_never_offered():
 
 
 def test_retest_opponent_in_real_time():
-    """GROWTH2 (11-04): in a real-time world (slowdown set, the core never waits for the platform) the retest
+    """In a real-time world (slowdown set, the core never waits for the platform) the retest
     opponent runs in one process of its own (on the platform seat's CPUs where the deployment reserves them), started
     before t0; its acts come back while the world runs and take effect at the first boundary after they are back."""
     import time as _time

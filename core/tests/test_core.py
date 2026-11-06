@@ -1826,7 +1826,7 @@ def test_replay_video_appears_only_when_complete():
 
 
 def test_video_live_frames_parallel_and_budget():
-    """core 0.5.24 (SERIESFEED): with the video on, StateLog records the video's frames during the match and
+    """core 0.5.24: with the video on, StateLog records the video's frames during the match and
     render_video draws them without a replay (source live, the same frames as the replay path, the record removed once
     drawn); RO_VIDEO_PROCS spawned processes draw contiguous parts joined in order. Core 0.5.25 (always the
     whole match): every frame or no video; a bounded render out of budget, before or while drawing, leaves no
@@ -1948,7 +1948,7 @@ def test_video_default_fps_25_and_held_frames_drawn_once():
 
 
 def test_video_render_processes_fit_the_pids_limit():
-    """core 0.5.26 (TEST1104): the render processes fit the world's pids limit: llvmpipe's threads per process =
+    """core 0.5.26: the render processes fit the world's pids limit: llvmpipe's threads per process =
     CPUs / processes, ffmpeg found once before they start (IMAGEIO_FFMPEG_EXE), the processes capped by pids.max -
     pids.current; render_video puts this process's variables back."""
     from core import spectator
@@ -2016,7 +2016,7 @@ def test_state_log_records_the_services_forced_end():
 
 
 def test_state_log_header_carries_the_scene():
-    """core 0.5.28 (LIVEPROD): the StateLog header carries the spectator scene, the broadcast camera at the video's
+    """core 0.5.28: the StateLog header carries the spectator scene, the broadcast camera at the video's
     size and the renderer, so a render host draws the frames without the seed (scene_from_header gives back the same
     scene; assets over the inline limit come back by content from a checkout, or nothing); RCB_RENDER_VIDEO=live
     records the StateLog without a video; a scene that cannot be made only drops its key."""
@@ -2715,7 +2715,7 @@ def _scan_channel_reads(ch, seat, k, dt, since):
 
 
 def test_team_channel_indexed_reads_equal_the_scan():
-    """core 0.5.20 (TEAMFIX): the channel's reads come from per-side and per-reader indexes; on random 3v3 traffic
+    """core 0.5.20: the channel's reads come from per-side and per-reader indexes; on random 3v3 traffic
     (sends refused and accepted, reads at the current and earlier steps, with and without a read mark, small pages)
     every read equals the scan of the whole log, the limits of say are unchanged, and a read costs O(log n + the
     messages returned): with 24 000 messages in the log (each of six seats sent 4000) a read takes well under 0.1 ms."""
@@ -2758,7 +2758,7 @@ def test_team_channel_indexed_reads_equal_the_scan():
 
 
 def _message_heavy_3v3_lag():
-    """core 0.5.20 (TEAMFIX): a 3v3 at x1 whose six seats each observe about twice a step (half with a read mark,
+    """core 0.5.20: a 3v3 at x1 whose six seats each observe about twice a step (half with a read mark,
     half without) and send a message every 0.2 game s, with a log that already holds 24 000 messages (each seat sent
     4000, as late in a 20-minute HSL match): the world's lag p99 and max (final.json integrity)."""
     plugin = fixture_with_timing()
@@ -2799,7 +2799,7 @@ def _message_heavy_3v3_lag():
 
 
 def test_team_channel_message_heavy_3v3_keeps_x1():
-    """core 0.5.20 (TEAMFIX): a 3v3 at x1 whose six seats each observe about twice a step (half with a read mark,
+    """core 0.5.20: a 3v3 at x1 whose six seats each observe about twice a step (half with a read mark,
     half without) and send a message every 0.2 game s, with a log that already holds 24 000 messages (each seat sent
     4000, as late in a 20-minute HSL match), keeps the world on its schedule: lag p99 < 10 ms (3-8 ms measured; 39 ms
     before core 0.5.20, when every read scanned the whole log under the world lock: 0.9 ms at 24 000 messages, and a
@@ -2813,7 +2813,7 @@ def test_team_channel_message_heavy_3v3_keeps_x1():
 
 
 def test_team_channel_frozen_world_rule_and_side_budget():
-    """core 0.5.30 (TEAMHSL): with freeze_min_interval_s declared, a frozen world's messages (preparation, a review)
+    """core 0.5.30: with freeze_min_interval_s declared, a frozen world's messages (preparation, a review)
     follow the wall-clock rule (one per interval, freeze_max_messages per seat and freeze), outside the match's
     budget; without it one per seat per freeze (game time); side_max_messages caps a side's messages in play."""
     from core.channel import TeamChannel
@@ -2843,7 +2843,7 @@ def test_team_channel_frozen_world_rule_and_side_budget():
 
 
 def test_team_space_syncs_until_the_kick_off_then_each_copy_is_its_own():
-    """core 0.5.30 (TEAMHSL): core/teamspace.py syncs the seats' copies of a side (create, change, delete, folders,
+    """core 0.5.30: core/teamspace.py syncs the seats' copies of a side (create, change, delete, folders,
     symlinks copied as links and never followed, the other side never), freezes at the kick-off (copies read-only,
     manifests in team_space.json, identical), and shares nothing after it."""
     from core import teamspace

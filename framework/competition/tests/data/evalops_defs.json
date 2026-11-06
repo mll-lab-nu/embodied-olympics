@@ -1941,7 +1941,7 @@
     "core": "0.5.25",
     "declared": [
      {
-      "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+      "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
       "path": "integrity.tolerance",
       "source": "sports/drone/fullload.json: ADHOC-20261103T170835-bec87d/run-1 on gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45) at b6c3dfa1af42 (stub-load seat, dev seed 1)"
      },
@@ -1967,7 +1967,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
      }
     },
-    "legacy_task_id": "drone-racing-wallclock-program-lowlevel-persistent-standard",
+    "legacy_task_id": "drone-racing-engineer-persistent-standard",
     "plugin_facts": {
      "source": "sha256:075ef41adb11ac1c893188946c29fbdb35bb3def3aa8be8c8f356c7a204627ac",
      "stale": null
@@ -2640,7 +2640,7 @@
     "core": "0.5.25",
     "declared": [
      {
-      "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+      "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
       "path": "integrity.tolerance",
       "source": "sports/flagfootball/fullload.json: ADHOC-20261104T011717-626928/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at e9ac15ece30d (stub-load seats, dev seed 1)"
      },
@@ -3170,7 +3170,7 @@
     "core": "0.5.25",
     "declared": [
      {
-      "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+      "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
       "path": "integrity.tolerance",
       "source": "sports/flagfootball/fullload.json: ADHOC-20261104T015613-059184/run-11 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at e9ac15ece30d (stub-load seats, dev seed 1)"
      },
@@ -3625,7 +3625,7 @@
     "core": "0.5.25",
     "declared": [
      {
-      "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+      "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
       "path": "integrity.tolerance",
       "source": "sports/badminton_g1/fullload.json: ADHOC-20261103T074803-26531a/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at ec68935ee + #595 (stub-load seats, dev seed 1)"
      },
@@ -3651,7 +3651,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
      }
     },
-    "legacy_task_id": "badminton_g1-duel-program-lowlevel-standard",
+    "legacy_task_id": "badminton_g1-duel-engineer-standard",
     "plugin_facts": {
      "source": "sha256:ffd63ed7cbf0d0172abba746390c9ef30235263088c559ef78897e8432d89ad4",
      "stale": null
@@ -4081,7 +4081,7 @@
     "core": "0.5.25",
     "declared": [
      {
-      "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+      "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
       "path": "integrity.tolerance",
       "source": "sports/badminton_g1/fullload.json: ADHOC-20261103T150332-8d950c/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at 8dbbee337c82 (stub-load seats, dev seed 1)"
      },
@@ -4107,7 +4107,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
      }
     },
-    "legacy_task_id": "badminton_g1-duel-program-lowlevel-persistent-standard",
+    "legacy_task_id": "badminton_g1-duel-engineer-persistent-standard",
     "plugin_facts": {
      "source": "sha256:ffd63ed7cbf0d0172abba746390c9ef30235263088c559ef78897e8432d89ad4",
      "stale": null
@@ -4576,7 +4576,7 @@
     "core": "0.5.25",
     "declared": [
      {
-      "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+      "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
       "path": "integrity.tolerance",
       "source": "sports/soccer_hsl/fullload.json: ADHOC-20261103T062321-55ea22/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at ec68935ee + #595 (stub-load seats, dev seed 1)"
      },
@@ -4601,7 +4601,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
      }
     },
-    "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
+    "legacy_task_id": "soccer_hsl-duel-engineer-standard",
     "plugin_facts": {
      "source": "sha256:d99639f6ffe90a71823c618fd067e42b62587db9370325d66c775ceadb661ded",
      "stale": null
@@ -5070,7 +5070,7 @@
     "core": "0.5.25",
     "declared": [
      {
-      "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+      "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
       "path": "integrity.tolerance",
       "source": "sports/soccer_hsl/fullload.json: ADHOC-20261103T070402-9bbab2/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at ec68935ee + #595 (stub-load seats, dev seed 1)"
      },
@@ -5095,7 +5095,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
      }
     },
-    "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard",
+    "legacy_task_id": "soccer_hsl-duel-engineer-persistent-standard",
     "plugin_facts": {
      "source": "sha256:d99639f6ffe90a71823c618fd067e42b62587db9370325d66c775ceadb661ded",
      "stale": null
@@ -5634,7 +5634,7 @@
       "source": "sport.toml [formats.<format>] perception"
      },
      {
-      "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+      "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
       "path": "integrity.tolerance",
       "source": "sports/soccer_ssl/fullload.json: ADHOC-20261103T171458-69a600/run-1 on gcp c4d-highcpu-96 slot (3 L3 domains, 48 vCPU, AMD EPYC 9B45) at 0c47cc8780f6 (stub-load-practice seats: full load + Sumatra practice on both seats, dev seed 1; SSLKEEPER 11-03)"
      },
@@ -5664,7 +5664,7 @@
       "tag": "eao-internal/ssl-tigers:0.1.0"
      }
     },
-    "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-standard",
+    "legacy_task_id": "soccer_ssl-duel-engineer-standard",
     "plugin_facts": {
      "source": "sha256:717c5d3a7b26a3c74b340ffafcd4b9feadeb2a1c5f898c332fa3a72c227db57a",
      "stale": null
@@ -6203,7 +6203,7 @@
       "source": "sport.toml [formats.<format>] perception"
      },
      {
-      "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+      "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
       "path": "integrity.tolerance",
       "source": "sports/soccer_ssl/fullload.json: ADHOC-20261103T055316-f30c91/run-1 on gcp c4d-highcpu-96 slot (3 L3 domains, 48 vCPU, AMD EPYC 9B45) at ec68935ee595 (stub-load seats, dev seed 1)"
      },
@@ -6233,7 +6233,7 @@
       "tag": "eao-internal/ssl-tigers:0.1.0"
      }
     },
-    "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard",
+    "legacy_task_id": "soccer_ssl-duel-engineer-persistent-standard",
     "plugin_facts": {
      "source": "sha256:717c5d3a7b26a3c74b340ffafcd4b9feadeb2a1c5f898c332fa3a72c227db57a",
      "stale": null
@@ -6618,7 +6618,7 @@
     "core": "0.5.25",
     "declared": [
      {
-      "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+      "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
       "path": "integrity.tolerance",
       "source": "sports/stuntcar/fullload.json: ADHOC-20261104T082926-86148a/run-1 on gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45) at 6104e95dc (stub-load seat, dev seed 1)"
      },
@@ -6644,7 +6644,7 @@
       "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
      }
     },
-    "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard",
+    "legacy_task_id": "stuntcar-trickopen-engineer-persistent-standard",
     "plugin_facts": {
      "source": "sha256:1f04c6df7675dbcd04236171cb78ee88d73157abf3056a71a416ae194a2f2b25",
      "stale": null

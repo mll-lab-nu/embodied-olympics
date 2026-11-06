@@ -8,7 +8,7 @@
                               (tests/grade.py + tests/sport_grade.py + tests/contract.json) decides which seeds are
                               official for a format, level and slowdown
 
-Nothing here keeps a copy of a sport's configuration. run_round.py, monitor.py, live_board.py and run_solo.sh read
+Nothing here keeps a copy of a sport's configuration. run_round.py and run_solo.sh read
 it through this module; tools/generate.py names the tasks (task_id).
 
 The plan of round r (rounds 1-3): for every format kind of a sport (single = one seat, duel = two, team = two sides of

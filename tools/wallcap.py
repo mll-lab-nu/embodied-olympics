@@ -77,8 +77,10 @@ def agent_limit(task: Path) -> tuple[float | None, str]:
     root = root if (root / "sports").is_dir() else root.parent if (root.parent / "sports").is_dir() else REPO
     st = root / "sports" / sport / "sport.toml"
     if st.exists():
+        sys.path.insert(0, str(REPO))
+        from framework.task import spec  # noqa: PLC0415  (the directory name of a [[tasks]] entry)
         for t in tomllib.loads(st.read_text()).get("tasks") or []:
-            if t.get("id") == task.name:
+            if spec.task_dir(sport, t.get("format"), t.get("track"), t.get("continuity") or "fresh") == task.name:
                 return float(t.get("agent_timeout_s", 7200)), "sport.toml"
     return None, ""
 

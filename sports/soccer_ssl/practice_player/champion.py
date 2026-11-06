@@ -233,7 +233,7 @@ def geometry_proto(geo: dict, field_extra: dict) -> bytes:
 
 # ------------------------------------------------------------------------------------------------ Sumatra itself
 BOT_PARAMS_CHOICES = ("tigers", "ours", "shipped")
-BOT_PARAMS_DEFAULT = "tigers"           # the robot model the held-out level 4 was measured with (SSLREAL 11-01)
+BOT_PARAMS_DEFAULT = "tigers"           # the robot model the held-out level 4 was measured with
 
 
 def config_dir(root: str, colour: str, ports: dict, sync_s: float = SYNC_DEFAULT_S,

@@ -1,0 +1,387 @@
+{
+ "action": {
+  "batch": true,
+  "in_flight_per_robot": 1,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "safe_action": {
+   "on_exit": "park",
+   "on_silence": "hold_last",
+   "text": "If your program sends nothing, the last drive command stays in force (throttle, brake, steering angle and gear as you last sent them; before your first command the car stands on full brake). There is no timeout and no automatic braking: a silent program keeps driving its last command until the referee retires the car (stopped, the barrier). If you leave the race, your car is taken off the circuit at once (retired, as a car recovered by the marshals) and the other cars race on."
+  }
+ },
+ "action_layer": "joint",
+ "continuity": "persistent",
+ "deliverables": {
+  "final_program": "post_match",
+  "post_match": {
+   "diagnosis_file": "/app/output/DIAGNOSIS.md",
+   "file": "/app/output/controller.toml",
+   "text": "The match is over and its result is final: nothing you do now changes it. Two last steps, never scored (within 10 minutes for both; skip what you cannot do):\n\n1. Write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead.\n2. This is a persistent series: review the whole match you just played and write `/app/output/DIAGNOSIS.md`, which carries over to your next match. For each weakness you saw: the evidence (the match time of each moment, and what happened), what you suspect causes it, and what you would test next.\n\nDo not change or restart the program you fielded: this match's program stays as it played. Then end your session.",
+   "window_s": 600.0
+  }
+ },
+ "format": "multi",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 300,
+    "prep_giveback_max_s": 600
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "machine": {
+  "fits": true,
+  "format_size": {
+   "decided": "11-05: the six-car race with 8-vCPU seats, 28 GiB seats and a 16-vCPU world on one c4d-highcpu-96 (6 x 8 + 16 + 2 = 66 of 96 vCPU; 6 x 28 + 8 = 176 of 180 GB); the persistent series needs at least 200 GB of disk",
+   "seat_memory": "28g",
+   "seat_vcpu": 8,
+   "world_vcpu": 16
+  },
+  "machine_class": "c4d-highcpu-96",
+  "machine_rule": "formats with more than 2 player seats use one 96-vCPU machine (c4d-highcpu-96 class, 6 L3 domains x 16 vCPU; with GPU seats the g4-standard-96 class, 2 RTX PRO 6000 = 4 MIG halves; more than 4 GPU seats the g4-standard-192 class, 4 cards = 8 halves); every seat keeps its 16 vCPU, the world its 12; duels and single-seat formats use the 48-vCPU machine",
+  "machine_vcpu": 96,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
+  "min_world": {
+   "render": {
+    "procs": 1,
+    "threads": 2,
+    "workers": 3
+   },
+   "status": "measured",
+   "vcpu": 12
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 6,
+   "vcpu_each": 0
+  },
+  "seats": {
+   "count": 6,
+   "l3_domain": false,
+   "vcpu_each": 8
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 66,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 14,
+   "vcpu": 16
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "open",
+  "sandbox": {
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
+  },
+  "sidecar": {
+   "exposes": "public_and_practice_player",
+   "max_worlds": 2,
+   "opponents": [
+    "none",
+    "practice_player",
+    "self"
+   ],
+   "realtime_rehearsal": true
+  }
+ },
+ "protocol": "realtime",
+ "review": {
+  "after": "unit",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "wake": {
+   "after_window_s": 120.0,
+   "max_calls": 24,
+   "max_wakes": 16,
+   "max_wall_s": 600.0,
+   "on": [
+    "review",
+    "full_time"
+   ]
+  },
+  "why_max_chars": 2000,
+  "window_s": 300.0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "pace_score",
+   "range": [
+    0.0,
+    1.5
+   ]
+  },
+  "hook": "judge",
+  "points": [
+   25,
+   18,
+   15,
+   12,
+   10,
+   8
+  ],
+  "result": "ranking"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 8,
+  "disk": "20GiB",
+  "gpu_class": null,
+  "gpu_slice": null,
+  "gpus": 0,
+  "memory": "28GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 8192,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "race",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 270,
+    "history": 1,
+    "id": "front",
+    "latency_steps": 2,
+    "rate_hz": 100.0,
+    "width": 480
+   }
+  ],
+  "delivery": "every_step",
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A"
+   ],
+   "meaning": "nothing to choose: the grid is drawn by lot from the match seed (in races 2 and 3 of the persistent series: the previous race's finishing order); game spec config.field gives every car's grid slot"
+  },
+  "robots": [
+   {
+    "body": "racing_full-robot",
+    "id": "r1"
+   },
+   {
+    "body": "racing_full-robot",
+    "id": "r2"
+   },
+   {
+    "body": "racing_full-robot",
+    "id": "r3"
+   },
+   {
+    "body": "racing_full-robot",
+    "id": "r4"
+   },
+   {
+    "body": "racing_full-robot",
+    "id": "r5"
+   },
+   {
+    "body": "racing_full-robot",
+    "id": "r6"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "id": "B",
+    "kind": "entrant",
+    "robots": [
+     "r2"
+    ],
+    "seats": [
+     {
+      "id": "B",
+      "robots": [
+       "r2"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "id": "C",
+    "kind": "entrant",
+    "robots": [
+     "r3"
+    ],
+    "seats": [
+     {
+      "id": "C",
+      "robots": [
+       "r3"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "id": "D",
+    "kind": "entrant",
+    "robots": [
+     "r4"
+    ],
+    "seats": [
+     {
+      "id": "D",
+      "robots": [
+       "r4"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "id": "E",
+    "kind": "entrant",
+    "robots": [
+     "r5"
+    ],
+    "seats": [
+     {
+      "id": "E",
+      "robots": [
+       "r5"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "id": "F",
+    "kind": "entrant",
+    "robots": [
+     "r6"
+    ],
+    "seats": [
+     {
+      "id": "F",
+      "robots": [
+       "r6"
+      ]
+     }
+    ],
+    "team_channel": false
+   }
+  ]
+ },
+ "sport": "racing_full",
+ "task_key": "racing-full-race-engineer-persistent",
+ "termination": {
+  "max_sim_s": 1300,
+  "max_unit_sim_s": 1300,
+  "max_units": 1,
+  "rule": {
+   "ref": "racing_full/race@racing-full-5.2+core-0.5",
+   "text": "Race: the classification decides every place: the finished cars by laps, then race time plus time penalties; then the cars still running at the end, by laps and distance; then the retired cars; the disqualified last. Points by place to the classified cars (at least 90 % of the winner's laps, not disqualified): 25, 18, 15, 12, 10, 8."
+  },
+  "wall_bound_s": 5200.2
+ },
+ "timing": {
+  "clock_s": null,
+  "control_dt_s": 0.01,
+  "grace_s": 660,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": 0.01,
+  "prepare_s": 3600.0,
+  "slowdown": 1.0,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 5461.0
+ },
+ "title": "Full-size autonomous racing · Field of 6 · Engineer",
+ "tools": {
+  "policies": [],
+  "tier": "baseline"
+ },
+ "track": "engineer",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "race"
+  }
+ }
+}

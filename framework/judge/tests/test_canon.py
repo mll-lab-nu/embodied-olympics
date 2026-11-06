@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The platform's one canonical JSON form (framework/judge/canon.py, re-exported by framework/canon.py): RFC 8785
-number and key order vectors, and every package's canon module producing the same bytes (FWINT2 10-20).
+number and key order vectors, and every package's canon module producing the same bytes.
 
     python3 framework/judge/tests/test_canon.py
 """

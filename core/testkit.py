@@ -56,7 +56,7 @@ Tests (each one result row {name, ok, detail}):
                      than the seat fails in every gate mode); while core/parity.py GATE is "warn" the other failures are
                      warnings; handicaps are listed
 
-Time limits (core 0.5.8, TKHANG 11-01): the run has a budget ($RO_TESTKIT_BUDGET_S, which tools/check sets to the
+Time limits (core 0.5.8): the run has a budget ($RO_TESTKIT_BUDGET_S, which tools/check sets to the
 stage's limit; else sport.toml [check] stage_timeout_s, else 3600 s) and each test a limit ($RO_TEST_TIMEOUT_S, else
 sport.toml [check] test_timeout_s, else what is left of the budget). A test past its limit fails with the traceback
 taken at the limit (faulthandler) and the next test runs; once the budget is spent the remaining tests fail unrun; a
@@ -158,7 +158,7 @@ SEED_POOL = (1, 2, 3, 4)     # the seeds no_draw and mirror_symmetry spread over
 
 
 def test_seeds(decl, sport) -> int:
-    """core 0.5.8 (TKHANG 11-01): how many seeds of SEED_POOL each combination of no_draw (format x action level x
+    """core 0.5.8: how many seeds of SEED_POOL each combination of no_draw (format x action level x
     first side x check player) and of mirror_symmetry (format x action level) plays: sport.toml [check] test_seeds,
     else every seed of the pool for a turn-based sport (a match takes seconds) and one for a realtime sport (a full
     match of camera players takes 10-25 CPU minutes: the pool's four seeds for every combination made stage 2 of one
@@ -542,7 +542,7 @@ def json_numbers(x, path: str = "", out: dict | None = None) -> dict:
 
 
 def seat_reads(sport, cfg, truth, plugin=None, names=None, steps=300, every=10, seat=None, players=None):
-    """SPECLEAK (core 0.5.15): what a seat can read while it plays, against the true state. Plays `steps` control steps
+    """core 0.5.15: what a seat can read while it plays, against the true state. Plays `steps` control steps
     of built-in players (core/local.play; names: seat -> player name, default the [players] check policy, else
     "reference"; or players: seat -> an object with act(view), e.g. a scripted mover) and at every `every`-th act of `seat` (default the first) records its /spec (local.seat_spec, the
     function GET /spec serves) and its whitelisted observation (what /observe and /status give) as
@@ -850,7 +850,7 @@ def t_world_seed(sport, plugin, decl, steps=40):
     return out
 
 
-# ------------------------------------------------------------------ core 0.5.8: time limits (TKHANG 11-01)
+# ------------------------------------------------------------------ core 0.5.8: time limits
 BUDGET_ENV = "RO_TESTKIT_BUDGET_S"     # the run's whole budget in seconds (tools/check: the stage's limit)
 TEST_TIMEOUT_ENV = "RO_TEST_TIMEOUT_S"  # one test's limit (else sport.toml [check] test_timeout_s)
 DEFAULT_BUDGET_S = 3600.0              # sportlib.stage_timeout's default: a run without a budget

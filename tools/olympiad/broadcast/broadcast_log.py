@@ -2,7 +2,7 @@
 
 The sim service appends one line per drawn frame (every EVERY control steps of game time, plus the last state of every
 point) and one line per match event (start, run, point, review pause, end) to /data/broadcast.jsonl. A renderer OUTSIDE
-the sim (tools/olympiad/broadcast.py) tails the file, rebuilds the MuJoCo state from the same scene and draws the
+the sim (the season-1 live broadcast, no longer in this repository) tails the file, rebuilds the MuJoCo state from the same scene and draws the
 broadcast camera. Nothing in the sim reads this file back: the replay, the grader and the match result do not depend on
 it, and any failure here only switches the log off (`RCB_BROADCAST=0` switches it off from the start).
 

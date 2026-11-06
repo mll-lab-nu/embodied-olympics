@@ -1,4 +1,4 @@
-"""Tests of core 0.5.1 (core/floatmode.py, REPLAYDIV 10-29): the episode header records the world's float mode, the
+"""Tests of core 0.5.1 (core/floatmode.py): the episode header records the world's float mode, the
 replay refuses another one, and `python -m core.episode` restarts itself under the recorded settings, so an offline
 replay of a portable match on an AVX-512 host no longer diverges (a humanoid team match had: step 2, the scripted team's
 joint targets, 1 ulp; its robots fell at ~1100 and the replay stopped at a goal the match never had). The fixture

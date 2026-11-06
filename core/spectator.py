@@ -33,7 +33,7 @@ Live frames and parallel drawing (core 0.5.24): with the video on, Broadcast als
 (StateLog -> /data/spectator_states.pkl); render_video draws them without replaying the match, in RO_VIDEO_PROCS
 processes (render_video's docstring).
 
-The StateLog for a live channel (core 0.5.28, LIVEPROD): RCB_RENDER_VIDEO=live records the StateLog without the
+The StateLog for a live channel (core 0.5.28): RCB_RENDER_VIDEO=live records the StateLog without the
 post-match video (nothing is drawn, the record stays in /data). The StateLog header carries what a render host needs
 to draw the frames without the match's seed or a replay: `scene` (the spectator scene the video would draw: its MJCF,
 its assets inline up to SCENE_INLINE_MAX bytes, else their sha256 digests, which scene_from_header resolves from a
@@ -103,7 +103,7 @@ def frame_every(sport, m, fps: float) -> int:
 
 
 class StateLog:
-    """The video's frames recorded live (core 0.5.24, SERIESFEED; RCB_RENDER_VIDEO=1): every `every` control steps
+    """The video's frames recorded live (core 0.5.24; RCB_RENDER_VIDEO=1): every `every` control steps
     (realtime; a turn match: every broadcast frame) the spectator state the video draws (Match.spectator_state() or
     render_state(), arrays as float32) plus the sport's event frames, appended to /data/spectator_states.pkl (a pickle
     stream: a header, (k, kind, state) per frame, an end mark). render_video then draws the frames without replaying
@@ -168,7 +168,7 @@ class StateLog:
 
 
 def header_scene(sport, plugin: str, cfg, m, decl, environ=None) -> dict:
-    """The StateLog header's scene keys (core 0.5.28, LIVEPROD): {"scene": scene_record(...), "camera": the [broadcast]
+    """The StateLog header's scene keys (core 0.5.28): {"scene": scene_record(...), "camera": the [broadcast]
     camera at the video's size, "renderer": the video's renderer}, each left out when it cannot be made (no camera,
     no scene, any failure). `cfg` is the world's (with the world seed): the scene is the one the video draws."""
     out: dict = {}
@@ -377,7 +377,7 @@ VIDEO_RENDER_OPTS = ("plane_grid", "cull")   # core 0.5.35: the renderer options
 
 
 def video_render_opts(decl: dict) -> dict:
-    """sport.toml [broadcast] render = {plane_grid, cull} (core 0.5.35, VIDEO25): the video's renderer options that
+    """sport.toml [broadcast] render = {plane_grid, cull} (core 0.5.35): the video's renderer options that
     leave its picture as it is and draw it faster (renderers/mujoco: a floor plane's render grid, e.g. the 0.05 m
     default grid of a full-size pitch is ~0.8 M triangles a frame; geoms wholly outside the view not sent). Never the
     players' other camera-only simplifications (no multisampling, coarse meshes): the video is the competition
@@ -416,7 +416,7 @@ def video_settings(decl: dict, cam: dict, environ=None) -> dict:
 
 PROCS_MAX = 16           # render processes at most (core 0.5.35: 8 before; the world has 12 vCPUs, core/machine.py)
 PROC_MEM = 0.45 * 2**30  # one render process's memory: 12 processes of one llvmpipe thread each drew HSL at 848x480
-#                          with a peak of 5.39 GiB, their parent and the page cache included (11-05, VIDEO25; 0.7 before)
+#                          with a peak of 5.39 GiB, their parent and the page cache included (0.7 before)
 MEM_KEEP = 1.0 * 2**30   # left free in the container (the world's own processes go on)
 
 
@@ -500,7 +500,7 @@ def render_env(procs: int) -> dict:
 
 
 STALL_S = 600.0          # a complete render whose processes finish no segment for this long gives up the attempt (a
-#                          pool that keeps restarting workers that die at start never raises: TEST1104 repro)
+#                          pool that keeps restarting workers that die at start never raises)
 MARGIN_S = 20.0          # of a bounded render's budget: kept for the concatenation and the process's own exit
 SEGMENT = 300            # frames per work unit: the processes take segments in match order
 
@@ -586,7 +586,7 @@ def _render_video(plugin: str, data: Path, fps: float | None = None, hold_s: flo
     from . import taskspec
     sport = load_plugin(plugin)
     decl = spec_mod.load(plugin)
-    rows = EpisodeRows(Path(data) / "episode.jsonl")     # core 0.5.16: streamed, as the replay check (REPLAYOOM)
+    rows = EpisodeRows(Path(data) / "episode.jsonl")     # core 0.5.16: streamed, as the replay check
     cfg = header_cfg(_first(rows, lambda r: r["ev"] == "header"))
     m0 = sport.build(cfg)
     complete = taskspec.setting("RO_VIDEO_COMPLETE", environ=environ) == "1"

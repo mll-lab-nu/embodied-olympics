@@ -59,7 +59,7 @@ def settings(api_key_mode: bool, model: str | None) -> dict:
 class AntigravityThink(SeatThink, AntigravityCli):
     SESSION_PROBE = "ls -t $HOME/.gemini/antigravity-cli/conversations/*.db 2>/dev/null | head -1; true"
     # how a session ended (session_end.py; the preparation wake): agy exits 0 when Gemini's filter blocks a
-    # reply (GEMRERUN 11-05), so its stream's `result` event tells; appended over the runs (`tee -a`)
+    # reply, so its stream's `result` event tells; appended over the runs (`tee -a`)
     END_STREAM = ("/logs/agent/antigravity.jsonl", "antigravity", True)
 
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):

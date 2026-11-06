@@ -1,4 +1,4 @@
-"""Screening (HEADLOOK 10-31, D6): the camera reference's ball perception frame by frame against the replay's truth.
+"""Screening: the camera reference's ball perception frame by frame against the replay's truth.
 
 Input: a match's data directory (episode.jsonl) and the reference's per-frame log (REF_DIAG_LOG=PATH in the seat:
 builtin_players.Reference.perceive writes one line per perceived frame: the frame's step k, each own robot's ball

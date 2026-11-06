@@ -1,4 +1,4 @@
-"""minish: the minimal shell agent as a Harbor installed agent (FWTEST2 test harness; generality acceptance 2,
+"""minish: the minimal shell agent as a Harbor installed agent (a test harness; generality acceptance 2,
 fwspec example A `luna-minish@v1`). Players luna-minish and astra-minish (players/players.toml), harness "minish"
 (players/adapters.toml). Test branch only.
 
@@ -11,7 +11,7 @@ run      as every adapter: the model guard in front of the seat's metering proxy
          bearer: no credential ever enters the seat; the proxy holds it, routes it (openrouter / azure, the seat's
          THINK_OPENAI_ROUTE) and locks the model (THINK_MODEL).
 
-    tools/olympiad/run_solo.sh --task badminton_g1-match-program-standard --agent luna-minish --level 1
+    tools/olympiad/run_solo.sh --task badminton_g1-match-athlete-standard --agent luna-minish --level 1
     LUNA_ROUTE=azure tools/olympiad/run_solo.sh ... --agent luna-minish      # Luna on the Azure deployments
 """
 from __future__ import annotations
@@ -87,7 +87,7 @@ class Minish(GuardedModelRequests, BaseInstalledAgent):
 
     def version(self) -> str | None:
         v = self._version or VERSION              # Harbor parses --seat-kwarg version=1 as the int 1; AgentInfo
-        return None if v is None else str(v)      # takes a string only (FWTEST2 row 8 failed at setup, 10-20)
+        return None if v is None else str(v)      # takes a string only (else it fails at setup)
 
     def get_version_command(self) -> str | None:
         return f"{INSTALL_DIR}/bin/minish {INSTALL_DIR}/minish_agent.py --version"

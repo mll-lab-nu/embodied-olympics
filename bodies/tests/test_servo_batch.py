@@ -1,5 +1,5 @@
 """bodies/servo.py PlanarBase.step_many and bodies/ssl_robot RatePlanarBase.vel_references (the batched setpoint
-generators of a world of many robots, SSLX1 10-31) are bit for bit the generators' own step() / vel_reference(),
+generators of a world of many robots) are bit for bit the generators' own step() / vel_reference(),
 robot by robot: random states and references (zero acceleration, zero and tiny speeds, exact rest, the brake, the
 velocity guard, moving references), compared as bytes. The floating-point kernels differ between CPUs and float
 modes (core/floatmode.py: AVX-512 on or off, the BLAS core type), so run this on every host and mode a world runs

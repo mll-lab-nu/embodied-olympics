@@ -143,7 +143,7 @@ STAT_KEYS = {key: name for key, name in ROBOT_FIELDS}
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, 11-04), an allow-list: the
+    """The part of final.json sport_fields the seat sees, an allow-list: the
     match's public summary (score, goals, stoppages, shoot-out, how it ended) and the per-robot counts: every count of
     this seat's robots, the public ones (OPPONENT_FIELDS) of the other side's. A new world field reaches no seat
     until it is listed here."""

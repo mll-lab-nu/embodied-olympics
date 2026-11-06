@@ -1,4 +1,4 @@
-"""The seat's spec (IMPL-CORE item 7; eo-seat/1 9.8, instruction_design_1020.md §6): `game spec` names the opponents
+"""The seat's spec (eo-seat/1 9.8): `game spec` names the opponents
 and teammates by the fixture's anonymous pseudonyms only (RO_FIXTURE `codes`, else RO_SEAT_CODES; empty when the
 Run gives none), never a model or harness (versions.players is gone), and a platform opponent by its category;
 `game rules` prints the seat's RULES.md (RO_RULES, default /opt/rules/RULES.md) without the network; `game resign`.

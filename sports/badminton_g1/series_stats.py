@@ -47,7 +47,7 @@ SHOT_PUBLIC = ("k", "point", "serve", "side")              # another side's shot
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED, 11-04): the referee's public facts (score,
+    """The part of final.json sport_fields the seat sees: the referee's public facts (score,
     points and how each ended, hits, falls, the court), this seat's own entries (its refused acts, control mode, self
     collisions, foot travel per point) and every shot of its own in full; another side's shots only as when and
     whose (no racket speed, contact point or offset); never the platform opponent's decisions."""

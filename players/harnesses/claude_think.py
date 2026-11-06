@@ -58,11 +58,11 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
         # gateway_auth: how the seat's Claude Code authenticates to its proxy (a placeholder either way; the proxy
         # holds the real credential). "oauth" (default): a Claude subscription token, as the Anthropic route expects;
         # "api_key": ANTHROPIC_AUTH_TOKEN (Bearer), Claude Code's API-key mode, for a non-Anthropic Messages backend
-        # behind a vendor route (the self-hosted models, SELFHOST 11-05): no subscription flags, no claude.ai calls
+        # behind a vendor route (the self-hosted models): no subscription flags, no claude.ai calls
         self._gateway_auth = str(kwargs.pop("gateway_auth", "") or "oauth").strip().lower()
         if self._gateway_auth not in ("oauth", "api_key"):
             raise ValueError(f"gateway_auth must be oauth or api_key, got {self._gateway_auth!r}")
-        # context_window / auto_compact_window (SELFHOST 11-05): Claude Code 2.1.318 assumes a 200k window for a model
+        # context_window / auto_compact_window: Claude Code 2.1.318 assumes a 200k window for a model
         # its catalog does not know (effective window 180k, compaction at ~167k) and caps CLAUDE_CODE_AUTO_COMPACT_WINDOW
         # by that window, so a non-Anthropic model needs both: CLAUDE_CODE_MAX_CONTEXT_TOKENS (its real window) and
         # CLAUDE_CODE_AUTO_COMPACT_WINDOW (the effective window is that minus 20k output reserve; compaction starts

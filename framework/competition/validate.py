@@ -211,15 +211,15 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         if lines not in PERSISTENT_LINES:
             rep.error(f"continuity.persistent lines {lines[0]!r} with one_seat_per_side {lines[1]!r}: per_entrant with "
                       "true (one seat per side, decided 10-21) or per_entrant_seat with false (several seats per side, "
-                      "one line per seat position; TEAMDUEL 11-04)")
-        for t in comp.tasks:          # decided 10-21: one seat per side; TEAMDUEL 11-04: or one line per seat position
+                      "one line per seat position)")
+        for t in comp.tasks:          # decided 10-21: one seat per side; or one line per seat position
             info = tasks.get((t.get("ref") or {}).get("key"))
             multi = [s.id for s in (info.entrant_sides if info is not None else []) if len(s.seats) > 1]
             if multi and lines != ("per_entrant_seat", False):
                 rep.error(f"task {info.key}: side(s) {multi} have several seats; with one_seat_per_side true persistent "
                           "is only for formats with one seat per side (a coach match, one seat commanding all of its "
                           "side's robots, is one seat; decided 10-21, fwspec decision 13); a team format takes "
-                          "lines per_entrant_seat, one_seat_per_side false (TEAMDUEL 11-04)")
+                          "lines per_entrant_seat, one_seat_per_side false")
             if info is not None and not multi and lines == ("per_entrant_seat", False):
                 rep.error(f"task {info.key} has one seat per side: lines per_entrant, one_seat_per_side true")
         cap = disk.get("cap")

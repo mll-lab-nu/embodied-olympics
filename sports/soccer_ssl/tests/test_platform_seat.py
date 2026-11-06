@@ -1,4 +1,4 @@
-"""The scripted team as a player seat (core 0.5.6, core/platform_seat.py; SCRIPTSEAT, 10-31): in format match the
+"""The scripted team as a player seat (core 0.5.6, core/platform_seat.py): in format match the
 scripted yellow team's program (plugin.ScriptedSeat) runs in a process of its own and its commands come back through
 the core's act path. Without a wall clock (core/local.py) every reply is received at its observation's step, so the
 match is the in-world decision's match: the same yellow commands at the same steps and the same state. The episode
@@ -60,7 +60,7 @@ def test_seat_is_the_in_world_match_and_replays():
     assert log_seat and log_seat == log_old, "the scripted team's commands differ"
     assert seat["digest"] == old["digest"] and seat["k"] == old["k"] == STEPS
     rows = read_rows(data / "episode.jsonl")
-    # the sport's measured size (sport.toml [platform_seat] cpus, PLATSEAT 11-01: 2 for L1-L3), not the track's 16
+    # the sport's measured size (sport.toml [platform_seat] cpus: 2 for L1-L3), not the track's 16
     import tomllib
     decl = tomllib.loads(Path(SPORT, "sport.toml").read_text())
     assert rows[0]["cfg"]["platform_seat"]["cpus"] == decl["platform_seat"]["cpus"] == 2

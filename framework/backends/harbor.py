@@ -175,7 +175,7 @@ class HarborHandle:
 class HarborBackend(Backend):
     kind = "harbor"
     version = "harbor-backend 0.1.0"
-    delivers_series_feed = False     # PERSISTFEED: no series feed here, so its Runs neither draw nor wait for its video
+    delivers_series_feed = False     # no series feed here, so its Runs neither draw nor wait for its video
 
     def __init__(self, backend_id: str | None = None, harbor: str | None = None, env_file: str | None = None,
                  log=None, certification: str | None = None, render_video: bool | None = None):
@@ -254,7 +254,7 @@ class HarborBackend(Backend):
     def provision(self, plan: Plan) -> HarborHandle:
         task = plan.task
         events = EventLog(plan.run_dir / "platform" / "events.jsonl")
-        if plan.series_feed:                 # PERSISTFEED: delivered by the compose, apptainer and fake backends only
+        if plan.series_feed:                 # delivered by the compose, apptainer and fake backends only
             events.add("series_feed_skipped", seats=sorted(plan.series_feed), why="not delivered by the harbor backend")
         jobs = plan.run_dir / "platform" / "harbor"
         jobs.mkdir(parents=True, exist_ok=True)

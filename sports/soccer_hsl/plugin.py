@@ -181,7 +181,7 @@ def _has_nat_gait(variant=None) -> bool:
 
 
 # the practice player's modes (scene practice_player; practice_player/team.py) and those whose team walks on the
-# scripted levels' nat gait (PRACTICEMAX soccer-rc-14: strong; PPTRAIN 11-02: tactic)
+# scripted levels' nat gait (soccer-rc-14: strong; tactic)
 PRACTICE_MODES = ("tactic4", "tactic3", "tactic2", "tactic", "strong", "loco", "camera")
 NAT_MODES = ("tactic4", "tactic3", "tactic2", "tactic", "strong")
 # PPTRAIN-HSL2: a mode's own practice-world gait (rl/scripted/<body>/loco_nat_<variant>.npz; nat_gait.nat_path), used
@@ -189,7 +189,7 @@ NAT_MODES = ("tactic4", "tactic3", "tactic2", "tactic", "strong")
 PRACTICE_GAIT = {"tactic2": "pp2", "tactic3": "pp3", "tactic4": "pp3"}
 PRACTICE_DEFAULT = "tactic4"                      # soccer-rc-23 (PPTRAIN-HSL3 11-04); -20: tactic3; soccer-rc-17 (PPTRAIN-HSL3 11-03); -16: tactic2; -15: tactic; -14: strong
 
-# soccer-rc-24 (GROWTH2 11-04): the retest-only platform levels (sport.toml [devworld.practice_player] platform_levels,
+# soccer-rc-24: the retest-only platform levels (sport.toml [devworld.practice_player] platform_levels,
 # tools/sportlib.retest_levels): off the official ladder (in no format's levels, no seed cell, nothing a seat is told),
 # accepted only by format match with its platform seat. At such a level team B is the practice player at its default
 # mode (PRACTICE_DEFAULT, whichever that is), playing as it plays a practice world: the high level, its declared true
@@ -232,7 +232,7 @@ def head_camera(m, d, robot: str) -> dict:
 
 
 def head_mount(m, c: int, robot: str) -> dict:
-    """soccer-rc-12 (SPECLEAK 11-02): where the head camera sits on its robot, the only pose /spec gives of it (core
+    """soccer-rc-12: where the head camera sits on its robot, the only pose /spec gives of it (core
     0.5.15 drops the world pose of a camera with a `mount`; before, /spec gave the camera's true world pose, i.e. the
     robot's exact pose, also in the formats without exact self-localization)."""
     import mujoco
@@ -311,7 +311,7 @@ class SoccerMatch(MatchBase):
         # the practice service's opponent "none" (core/practice.py, Soccer.practice_config): team B is off the field
         # (World absent: out of the world, no contacts, in no state; no scripted coach); never set by a match
         self.no_opponent = pr.get("opponent") == "none" and self.single
-        # soccer-rc-24 (GROWTH2): a retest-only platform level (PP_PLATFORM_LEVELS): team B is the practice player at
+        # soccer-rc-24: a retest-only platform level (PP_PLATFORM_LEVELS): team B is the practice player at
         # its default mode, in format match only and only as its platform seat (never a duel, a practice world or the
         # world's own coach)
         self.pp_mode = None
@@ -337,12 +337,12 @@ class SoccerMatch(MatchBase):
         if self.pp_mode:
             self.levels["B"] = "high"                     # the practice player's level (its acts: SoccerMatch.apply)
         joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
-        # core 0.5.6 (SCRIPTSEAT, 10-31; core/platform_seat.py): with MatchConfig.platform_seat the scripted team
+        # core 0.5.6 (core/platform_seat.py): with MatchConfig.platform_seat the scripted team
         # plays as a player seat: its coach decides in a process of its own (Soccer.platform_program, coach.CoachProgram)
         # from the world's snapshot of every step (platform_observe), its commands received like a seat's acts and
         # applied through apply(OPP, ...); the world never asks its coach (World remote). A replay builds the same.
         self.seat_mode = bool(getattr(cfg, "platform_seat", None)) and self.single and not self.no_opponent
-        # soccer-rc-14 (PRACTICEMAX 11-02): the strong practice player's team walks on the scripted teams' gait (the
+        # soccer-rc-14: the strong practice player's team walks on the scripted teams' gait (the
         # nat gait, the official levels' walking skill; 10-30 approved it for the practice player, kept off then
         # only because the camera practice team needed the camera head hold); where the gait is not in the tree (an
         # Engineer seat's own /opt/practice: weights isolation) it stays on Loco
@@ -359,7 +359,7 @@ class SoccerMatch(MatchBase):
         # full time ends the match as a draw, no shoot-out (HSL Law 14's shoot-out stays for every other fixture)
         self.w.draws = bool(getattr(cfg, "draws", None))
         self.dt = S.CONTROL_DT
-        self._ev_n = len(self.w.events)                  # step()'s event cursor (REVSOC 11-05)
+        self._ev_n = len(self.w.events)                  # step()'s event cursor
         # core 0.4.7 (10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
         # the seat's act timing (e = k + L; L = 0 here) and its camera model at the seat's camera latency (10
         # steps; it was 5, the screening's)
@@ -395,7 +395,7 @@ class SoccerMatch(MatchBase):
 
     # ---------------------------------------------------------------- world
     def step(self):
-        # REVSOC 11-05: the events since the last step, also any an act raised between two steps (World.command runs
+        # The events since the last step, also any an act raised between two steps (World.command runs
         # in apply, before advance); before, only advance's events were returned (the same fix as flagfootball's,
         # where the episode missed every snap and the fouls at the snap)
         n = min(getattr(self, "_ev_n", 0), len(self.w.events))
@@ -456,7 +456,7 @@ class SoccerMatch(MatchBase):
         return _coach.snapshot(self.w, "B", c.lv["every"])
 
     def pp_view(self, k):
-        """soccer-rc-24 (GROWTH2): what the practice player sees at step k, as a practice world gives it (core/practice.py
+        """soccer-rc-24: what the practice player sees at step k, as a practice world gives it (core/practice.py
         pp_view): every PP_EVERY steps of play, team B's `now` (the core keys and the match's whitelisted observation
         of team B, its seat's) with the declared true state (referee.practice_truth); no images (sport.toml
         [devworld.practice_player] realtime_images = false). The first view also carries its /spec (pp_spec)."""
@@ -647,7 +647,7 @@ class SoccerMatch(MatchBase):
                                **({"robot": self.rname(team, st["robot"])} if st.get("robot") else {})}
         pr = (self.cfg.params or {}).get("practice") or {}
         if pr.get("opponent") == "practice_player" and seat[0] == "B":   # it plays team B (you: A)
-            # practice only (PRACTICEMAX 11-02, declared: sport.toml [devworld.practice_player] truth_state): the
+            # practice only (declared: sport.toml [devworld.practice_player] truth_state): the
             # black-box practice player's seat (the team you do not play) reads the true state, the ball and every
             # robot in its team's frame; your seat never does
             out["referee"] = dict(out["referee"], practice_truth=practice_player_truth(w, team))
@@ -733,7 +733,7 @@ class RobotLayer(SchemaLayer):
 
 NO_REVIEW_STOPS = ("pso_kick", "global_game_stuck", "ball_out")   # stoppages without a review (the play goes on at once;
                                                                   # ball_out stops only over the boards: a dropped ball)
-# soccer-rc-28 (FIX705B 11-05: review1105soccer Q1 option A): a row value outside the joint ranges is clipped by
+# soccer-rc-28: a row value outside the joint ranges is clipped by
 # the world (soccer.World._joint_targets), as rule D13, the interface text, the seat's robot_sim.limit_row and the GPU
 # twin (bodies/gpu/twin.py limit) say; up to soccer-rc-27 |value| > 3.3 refused the whole command (HTTP 400: THS-F01
 # Terra's get-up rows, 72 474 refusals). Only a value that is not a finite number is refused.
@@ -823,14 +823,14 @@ def scene_xml():
 
 
 # The joint level's own texts for the /spec keys that sport.toml [spec] writes for the high level (the joint-level
-# pilot v3, SOCJV3 2026-10-14: v1/v2 showed the walk / stand / kick text and the camera-only observation here).
+# pilot v3: v1/v2 showed the walk / stand / kick text and the camera-only observation here).
 BODY_TITLE = S.BODY.decl["body"]["title"]
 ROW_RULE = "no per-step rate limit on the leg joints' targets (10-27: no mainstream framework has one; smoothness comes from the action-rate penalties of training; the torque and speed limits of the motor curves and the vendor's safety stops stay); arm joints would keep their vendor controller's limits where a body declares them (Franka / KUKA style): the Booster T1 and T2 publish none for their arms, so none apply"
 SIM_TEXT = ("mujoco 3.3.7 (5 ms physics, 20 ms control steps); six %s robots (bodies/%s revision %s: the vendor's "
             "official model, joint ranges, armature and torque-speed curves; the platform's fixed PD from the armature "
             "every 5 ms behind a 20 ms action latency)" % (BODY_TITLE, S.BODY_NAME, S.BODY.revision))
 # The joint level's own texts for the /spec keys that sport.toml [spec] writes for the high level (the joint-level
-# pilot v3, SOCJV3 2026-10-14: v1/v2 showed the walk / stand / kick text and the camera-only observation here).
+# pilot v3: v1/v2 showed the walk / stand / kick text and the camera-only observation here).
 JOINT_SPEC_TEXT = {
     "actions": ("the joint level (Agent as Robotics Engineer): per robot (entity = its number) {\"type\": \"joints\", \"q\": "
                "[%d joint targets, rad]} for the next 20 ms control step, {\"type\": \"traj\", \"k0\": K, \"q\": [[%d], "
@@ -900,7 +900,7 @@ class Soccer:
 
     def practice_config(self, cfg, seat, opponent, seed, scene):
         import dataclasses
-        if cfg.format not in ("match", "duel", "team_match", "team"):  # TEAMHSL / TEAMDUEL 11-04: a seat of a format
+        if cfg.format not in ("match", "duel", "team_match", "team"):  # a seat of a format
             raise Refused(f"no practice worlds for the {cfg.format} format")   # with one seat per robot gets all three
                                                                                # robots of team A (its side's, in A's frame)
         seed = int(seed)
@@ -934,7 +934,7 @@ class Soccer:
 
     def practice_scene(self, match, seat, scene):
         """/new scene: already applied by practice_config ({first}, {practice_player}: part of the world's config).
-        PRACTICEMAX 11-02: without this hook core/practice.py refused every scene, {first} included."""
+        Without this hook core/practice.py refused every scene, {first} included."""
         return None
 
     def practice_seats(self, cfg_practice, seat):
@@ -1032,7 +1032,7 @@ class Soccer:
         out = self._spec(cfg, seat, m)
         pr = (cfg.params or {}).get("practice") or {}
         if pr.get("opponent") == "practice_player" and seat[0] == "B":   # it plays team B (you: A)
-            # practice only (PRACTICEMAX 11-02): the practice player's seat learns its mode (scene practice_player)
+            # practice only: the practice player's seat learns its mode (scene practice_player)
             out["practice_player"] = {"mode": pr.get("mode") or PRACTICE_DEFAULT}
         if m.overhead:
             out["camera"] = {
@@ -1307,7 +1307,7 @@ class Soccer:
                                                  "touching the ball" % S.PUSH_GAP_S, "penalty": None}},
         }
         if m.is_joint(seat):
-            out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level (SOCJV3 2026-10-14)
+            out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level
             # the skill layer (walk, kick, ball skills, their weights' paths) is not described to an Engineer seat:
             # its robots have none, and it holds nothing of the platform's skills its toolkit does not give (10-30)
             out["robot"] = {k: v for k, v in out["robot"].items()
@@ -1322,7 +1322,7 @@ class Soccer:
 
 
 class PracticePlayerProgram:
-    """soccer-rc-24 (GROWTH2): the practice player (practice_player/team.py Practice, its mode from the spec the first
+    """soccer-rc-24: the practice player (practice_player/team.py Practice, its mode from the spec the first
     view carries: PRACTICE_DEFAULT) as the platform seat's program at a retest-only platform level: each view of
     SoccerMatch.pp_view in, its act body (one robot's command, or none) out as the command."""
 

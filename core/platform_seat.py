@@ -231,7 +231,7 @@ class PlatformSeats:
                 # two threads per side: the feeder sends the observations to the program in order and reads its
                 # replies; the receiver takes the world's lock to stamp them (every reply waiting then, at once). A
                 # feeder that waited for the lock itself (it is held through each world step) answered at most about
-                # one observation per step: a backlog never drained (SCRIPTSEAT-SSL smoke, 10-31: up to 51 steps)
+                # one observation per step: a backlog never drained (an SSL smoke test: up to 51 steps)
                 self.queues[side] = queue_mod.SimpleQueue()
                 self.replies.setdefault(side, queue_mod.SimpleQueue())
                 for fn, nm in ((self._loop, "feed"), (self._recv_loop, "recv")):

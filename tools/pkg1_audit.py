@@ -132,7 +132,7 @@ def harness_markers(path=ADAPTERS) -> tuple:
     try:
         if tomllib is not None:
             d = tomllib.loads(Path(path).read_text())
-        else:                                   # FWTEST 10-19: players.py's TOML subset reader (CI keeps it = tomllib)
+        else:                                   # players.py's TOML subset reader (CI keeps it = tomllib)
             sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "players"))
             import players as player_list  # noqa: PLC0415
             d = player_list.adapters(Path(path))
@@ -340,7 +340,7 @@ def main(argv=None):
     ap.add_argument("--copy-every", type=float, default=60)
     ap.add_argument("--out")
     ap.add_argument("--seat", help="the seat to audit (default: the first; a duel runs one audit per seat, output "
-                                   "TRIAL/audit/<seat>/; FWDUELX 10-20)")
+                                   "TRIAL/audit/<seat>/)")
     ap.add_argument("--timeout-s", type=float, default=6 * 3600)
     a = ap.parse_args(argv)
     harness_markers()                           # players/adapters.toml: fail now, not at the summary

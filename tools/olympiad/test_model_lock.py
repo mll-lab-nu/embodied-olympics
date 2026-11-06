@@ -233,7 +233,7 @@ def main() -> int:
 
     def run_single_sets_the_lock():
         n = 0
-        cases = [("badminton_g1-match-program-standard", {}), ("javelin-solo-program-lowlevel-standard", {})]
+        cases = [("badminton_g1-match-athlete-standard", {}), ("javelin-solo-engineer-standard", {})]
         for (task, extra), agent in itertools.product(cases, SINGLE_PLAYERS):
             rc, calls = run(tmp, repo, "run_solo.sh", "--task", task, "--agent", agent, "--level", "1",
                             "--seed", "1", extra_env=extra)
@@ -244,7 +244,7 @@ def main() -> int:
 
     def run_duel_sets_the_lock():
         n = 0
-        for task in ("badminton_g1-duel-program-standard", "curling_g1-duel-program-lowlevel-standard"):
+        for task in ("badminton_g1-duel-athlete-standard", "curling_g1-duel-engineer-standard"):
             for a, b in itertools.product(DUEL_PLAYERS, DUEL_PLAYERS):
                 rc, calls = run(tmp, repo, "run_duel.sh", "--task", task, "--a", a, "--b", b)
                 assert rc == 0 and len(calls) == 1, (task, a, b, rc, calls)

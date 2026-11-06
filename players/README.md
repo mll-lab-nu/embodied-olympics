@@ -21,7 +21,7 @@ only channel to a match is the sim container's HTTP service, every model call go
 (`tools/generate.py check` keeps the copies identical), as it copies `nocode/nocode_audit.py` into every task's `tests/`.
 
 The old import path `harbor_agents.<module>` is gone (its shims were removed in the root tidy-up); use
-`players.harnesses.<module>:<Class>` (`tools/repath.py` rewrites old mentions).
+`players.harnesses.<module>:<Class>`.
 
 ## Model lock
 

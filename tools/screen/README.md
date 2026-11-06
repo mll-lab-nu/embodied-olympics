@@ -79,4 +79,4 @@ lines (`from reference_hook import hook`; `match = hook("hooks.py", camera=..., 
 sport's `[players] reference_class` alone); `summary()` may also return `scores` ([ours, theirs]) and `report`
 ({name: [count, of]}), which the hook passes to stage 5. Without a truth variant the camera variant plays the truth
 matches and the hook says so: stage 5 prints a NOTE, and FAILS once the sport is frozen (`[official.hidden_seeds]`).
-Tests: `python3 tools/screen/test_reference_hook.py` (also run by `tools/test_check.py`, which CI runs).
+Tests: `python3 tools/screen/test_reference_hook.py` (also run by `tools/tests/test_check.py`, which CI runs).

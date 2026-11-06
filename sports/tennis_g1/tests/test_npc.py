@@ -491,7 +491,7 @@ def test_strong_plays_practice_world():
         taskspec.reset()
 
 
-# ---------------------------------------------------------------------------------------------- GROWTH2 (11-04)
+# ---------------------------------------------------------------------------------------------- growth re-test levels
 def test_retest_level_plays_the_practice_player():
     """The retest-only level 21 of format match ([devworld.practice_player] platform_levels; sim/platform_side.py
     RETEST): robot B is the practice player (StrongPartner) on its seat's view with the ball's true state (never A's),

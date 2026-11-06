@@ -1,4 +1,4 @@
-"""G1ENG: the canned forehand's racket at contact, measured in the CPU match world on a G1 that stands on the
+"""The canned forehand's racket at contact, measured in the CPU match world on a G1 that stands on the
 platform's walking policy (walker_g1.py, zero command): for each time scale of the stroke (its rows resampled) and
 each row around its contact, the head centre relative to the pelvis (court frame, the robot facing +y), the face
 normal and the head velocity, averaged over a few placements. Writes the stroke table engref.py loads
@@ -16,7 +16,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference (G1FIX 11-02)
+sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference
 ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
 for p in (SPORT, ROOT, os.path.join(ROOT, "framework"), HERE):
     if p not in sys.path:
@@ -86,7 +86,7 @@ def main():
     ap.add_argument("--out", default=os.path.join(SPORT, "rl", "g1_strokes.json"))
     ap.add_argument("--stand", action="store_true", help="the serve's stiff stance (rl/g1_serves.json)")
     ap.add_argument("--before", type=int, default=30, help="rows before the contact row kept (engref's reach check)")
-    ap.add_argument("--scales", default=None, help="G1FIX: only these time scales (comma list), e.g. 0.6,0.7")
+    ap.add_argument("--scales", default=None, help="only these time scales (comma list), e.g. 0.6,0.7")
     a = ap.parse_args()
     table = {"schema": "g1strokes/1", "policy_sha": None, "scales": {}}
     import hashlib

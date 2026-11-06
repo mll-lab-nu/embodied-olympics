@@ -423,7 +423,7 @@ on_silence = "hold_last"              # holds the last drive command until a new
 on_exit = "stop"                      # one seat: a side that leaves ends the match (forfeit)
 text = "If your program sends nothing, the last drive command stays in force (throttle, brake, steering angle and gear as you last sent them; before your first command the car stands on full brake). There is no timeout and no automatic braking: a silent program keeps driving its last command until the referee ends the run or attempt. If you leave the match, it ends."
 
-[termination]                         # racing-full-3: finite termination bounds (decided 10-21, FWSPEC-1 option A; framework/task/spec.py):
+[termination]                         # racing-full-3: finite termination bounds (decided 10-21; framework/task/spec.py):
                                       # two units (runs or attempts), each ended by its rules or at the latest by world.MAX_RUN_S /
                                       # MAX_ATTEMPT_S (hard caps above the rule time limits for any plan lap up to 60 s; 200 circuits: 45.6-54.4 s)
 max_units = 2
@@ -485,20 +485,17 @@ episodes = "golden"
 
 [[tasks]]
 track = "engineer"                # one action layer: throttle, brake, steering, gear (the actuator interface) -> Engineer (decided 10-21, fwspec decision 5)
-id = "racing_full-time_trial-wallclock-program-standard"
 format = "time_trial"
 action_level = "low"
 agent_timeout_s = 5500                 # >= 1.15 x termination.wall_bound_s (racing-full-4.1, x1, 1 h prep: 4700.2 s)
 [[tasks]]
 track = "engineer"                # one action layer: throttle, brake, steering, gear (the actuator interface) -> Engineer (decided 10-21, fwspec decision 5)
-id = "racing_full-passing-wallclock-program-standard"
 format = "passing"
 action_level = "low"
 agent_timeout_s = 5800                 # >= 1.15 x termination.wall_bound_s (racing-full-4.1, x1, 1 h prep: 4960.2 s)
 
 [[tasks]]
 track = "engineer"                # racing-full-5 (11-03): the six-car race, fresh (each entrant's work starts anew)
-id = "racing_full-race-wallclock-program-standard"
 format = "race"
 action_level = "low"
 options = { "practice.package" = "open" }   # package 1 for the race (the import boundary holds: tools/gen_package.py)
@@ -508,7 +505,6 @@ pool = { split = { player = "23g" } }  # racing-full-5.2 (11-05): the 28 GiB sea
 [[tasks]]
 track = "engineer"                # racing-full-5: the persistent release, a series of three races (each entrant's program,
                                   # the previous race's feed and its own diagnosis carried from race to race)
-id = "racing_full-race-wallclock-program-persistent-standard"
 format = "race"
 action_level = "low"
 options = { "practice.package" = "open" }   # package 1 for the race (the import boundary holds: tools/gen_package.py)

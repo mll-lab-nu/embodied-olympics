@@ -1,10 +1,10 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:6c45f742c0d2d7752c425e7d32cf748aa662a3d3e3590653049613fcad109e2c",
+ "source": "sha256:d7195cfaabf219adbf952bba63a76b652381f44a0af4f12f420b7a8bf9afc7cb",
  "sport": "baseball",
  "tasks": {
-  "baseball-duel-program-lowlevel-persistent-standard": {
+  "baseball-duel-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
@@ -173,7 +173,7 @@
     }
    }
   },
-  "baseball-duel-program-lowlevel-standard": {
+  "baseball-duel-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
@@ -342,7 +342,7 @@
     }
    }
   },
-  "baseball-match-program-lowlevel-persistent-standard": {
+  "baseball-match-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
@@ -418,7 +418,7 @@
     }
    }
   },
-  "baseball-match-program-lowlevel-standard": {
+  "baseball-match-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,

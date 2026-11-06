@@ -1,4 +1,4 @@
-"""G1ENG round 2: how long a shuttle-machine shot stays in the G1's head-camera view, for camera / body options
+"""How long a shuttle-machine shot stays in the G1's head-camera view, for camera / body options
 (geometry only: the shuttle's true flight, the cameras' frustum, no occlusion). The robot stands at its receive spot
 for the first half second and then at the pelvis target of its contact (the reference walks there).
 
@@ -14,7 +14,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference (G1FIX 11-02)
+sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference
 for p in (SPORT, os.path.join(SPORT, "..", ".."), os.path.join(SPORT, "..", "..", "framework")):
     sys.path.insert(0, os.path.abspath(p))
 import numpy as np  # noqa: E402

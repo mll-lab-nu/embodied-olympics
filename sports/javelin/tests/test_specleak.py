@@ -1,4 +1,4 @@
-"""SPECLEAK (11-02, core 0.5.15): nothing seat A reads during play gives a true pose the observation withholds. The
+"""Spec leak check (core 0.5.15): nothing seat A reads during play gives a true pose the observation withholds. The
 javelin seat is granted its own robot's sensors while it is on turn (observe.body: joint encoders, the pelvis IMU, no
 position) and the head camera's frames; the robot's position on the runway and the javelin's in flight are not given.
 /spec `cameras` gives the head camera's mount on torso_link and its intrinsics (kit.throwing.sport.robot_camera_spec,

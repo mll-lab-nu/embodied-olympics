@@ -1,4 +1,4 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04), as flagfootball.
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...), as flagfootball.
 # Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 # Pass lines are first values (WS5 11-05, from the design measurements and flagfootball's tree); re-set them once the
 # ladder and the first model matches give amfootball-1 numbers.
@@ -22,7 +22,7 @@ node = [
 ]
 
 [retest]
-task = "amfootball-match-wallclock-program-lowlevel-standard"   # the frozen program = team A (8 T1) vs the platform team
+task = "amfootball-match-engineer-standard"   # the frozen program = team A (8 T1) vs the platform team
 plays_as = "A"
 score = "points"                    # score share = own points / all points
 seeds = [9101, 9102, 9103, 9104]

@@ -1,4 +1,4 @@
-"""The platform's G1 walking policy at the joint layer (G1ENG 10-31): runs the trained policy (rl/g1_walk.npz, trained
+"""The platform's G1 walking policy at the joint layer: runs the trained policy (rl/g1_walk.npz, trained
 on the official GPU twin by diag/train_walk.py) with numpy only, from a joint-layer seat's state. It is the
 platform's skill code (sport.toml [package] skill_code): the Engineer reference program and the practice player may
 use it; an Engineer seat never holds it (10-30, "nothing given").

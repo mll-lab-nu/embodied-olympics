@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Unit tests of the series feed of a persistent series (framework/run/series_feed.py, PERSISTFEED 11-02, SERIESFEED
-11-04): the statistics builder on a synthetic Run (result, score timeline, per-robot public events, removals and their
+"""Unit tests of the series feed of a persistent series (framework/run/series_feed.py): the
+statistics builder on a synthetic Run (result, score timeline, per-robot public events, removals and their
 durations, this seat's programs / reviews / invalid acts / usage, nothing of the opponent's seat), the match's files
 (the broadcast video, always complete and checked: never a feed without it; the referee's event log, the seat's own
 rows; never another seat's commands, a seed or the full state), the library of earlier matches, which previous match
@@ -194,7 +194,7 @@ class Stats(unittest.TestCase):
         self.assertAlmostEqual(sf._Pass(rd, self.tmp / "out2").dt, 1.0 / 2500)
 
     def test_match_files_hold_nothing_of_the_other_seat(self):
-        """SERIESFEED: the referee's log, the seat's own rows and the video; never the other seat's
+        """The referee's log, the seat's own rows and the video; never the other seat's
         commands or acts, a seed (dev or hidden), or a recording a world could be rebuilt from."""
         for hidden in (False, True):
             rd = synthetic_run(self.tmp / f"h{int(hidden)}", hidden=hidden)
@@ -320,7 +320,7 @@ class Stats(unittest.TestCase):
         self.assertIn("more in stats.json", "\n".join(sf.md_block({"x": "y" * 50}, budget=20)))
 
     def test_solo_result_line(self):
-        """PERSIST4 (11-03): a one-side event (a time trial, a trick show) has no opponent: the result line gives the
+        """A one-side event (a time trial, a trick show) has no opponent: the result line gives the
         seat's score alone."""
         st = {"match": 1, "result": {"you": "finished", "score_you_opp": [1.674282, None], "how": "match_over",
                                      "end_t": 77.77, "solo": True},
@@ -620,7 +620,7 @@ class RunnerFeed(Base):
         self.assertEqual(be.calls, [])                                     # nothing started
 
     def test_every_other_match_records_its_statelog(self):
-        """LIVEPROD (11-04): a match without the series video (a fresh Open Arena match) records its StateLog for the
+        """A match without the series video (a fresh Open Arena match) records its StateLog for the
         live channel (RCB_RENDER_VIDEO=live: core 0.5.28, no post-match video); off with the Runner option statelog
         off, and left to the backend's own value when it draws every match's video (its `video` option)."""
         from framework.run import runner  # noqa: PLC0415
@@ -640,7 +640,7 @@ class RunnerFeed(Base):
         self.assertNotIn("RCB_RENDER_VIDEO", be.seen_env[0])
 
     def test_a_check_match_is_no_series_match(self):
-        """TEST1104: the post-match playable check (and a controller or growth re-test) plays a one-match persistent
+        """The post-match playable check (and a controller or growth re-test) plays a one-match persistent
         line of its own; it is never held to the series video (no video variables, no wait, no series_video.json) and
         never refused for a missing previous video; the check runner turns the feed off as well."""
         from framework.ckpt import replay  # noqa: PLC0415

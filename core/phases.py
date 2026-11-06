@@ -594,7 +594,7 @@ class PhaseRules:
     # ------------------------------------------------------------------ what final.json says
     def no_session_seats(self) -> list:
         """With the lock held: the seats of a no_show that never opened their session while the start barrier was on
-        (FWTEAM 10-20; the coordinator's decision of 10-19, the verifier's no_session): the harness or its container
+        (no_session): the harness or its container
         never came up, a platform failure. The trial is void (write_final), the seat infra_failure, no side forfeits."""
         if self.reason != "no_show" or self.t0_source not in ("barrier", "barrier_timeout"):
             return []

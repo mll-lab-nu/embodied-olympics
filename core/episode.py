@@ -110,7 +110,7 @@ class Episode:
         self.path = Path(path)
         self.lock = threading.Lock()
         self.t0 = time.monotonic()
-        # core 0.5.16 (REPLAYOOM): no list of the replayed rows (an 11 v 11 match: 400 000-700 000 command rows of
+        # core 0.5.16: no list of the replayed rows (an 11 v 11 match: 400 000-700 000 command rows of
         # ~1.4 kB, several GB in the world's process); their count, the digest and the reaction report's four fields
         self.n_commands = 0                  # the replayed rows written (header excepted)
         self._sha = hashlib.sha256(b"[")     # sha_json(the replayed rows) without its closing "]"
@@ -371,7 +371,7 @@ def replay(sport, rows, observer=None, on_cmd=None, decl: dict | None = None,
     Core 0.5.1: a header that records its float mode (`numeric`) is replayed only in that mode (ValueError otherwise:
     a 1-ulp difference turns a humanoid match into another game); float_check=False when the caller made sure.
 
-    Core 0.5.16 (REPLAYOOM): `rows` is a list of rows or anything that gives them afresh at each iteration in the
+    Core 0.5.16: `rows` is a list of rows or anything that gives them afresh at each iteration in the
     file's order (EpisodeRows: streamed from the file, the replayed rows only). The rows are walked, never held: a
     first pass finds the end row, the last step and whether the steps never go back; the second applies each row at
     its step and folds it into commands_sha and the reaction report as it goes. Rows whose steps go back (never
@@ -530,7 +530,7 @@ _PREFIX = '{"ev": "'                     # how Episode.write begins every line (
 
 class EpisodeRows:
     """The replayed rows of an episode file (REPLAYED: the header, cmd, resume, forfeit, retire, end), read from the
-    file at every iteration, one line at a time (core 0.5.16, REPLAYOOM: read_rows held the whole text, its lines and
+    file at every iteration, one line at a time (core 0.5.16: read_rows held the whole text, its lines and
     every row, the diagnostic rows too: a 2 GB episode of a 2 500 s SSL match took more than the world's 8 GiB). The
     other rows are skipped from their first bytes without being parsed; a line that does not begin as Episode.write
     begins it is parsed to find its kind. A background Episode of this process writing the file is flushed first, as
@@ -606,7 +606,7 @@ def main(argv):
         print(json.dumps({"reply": n, "image": str(d / f"reply_{n}.png"), "tiles": len(img["tiles"])}))
         return
     sport = load_plugin(plugin)
-    rows = EpisodeRows(d / "episode.jsonl")          # core 0.5.16: streamed, never held (REPLAYOOM)
+    rows = EpisodeRows(d / "episode.jsonl")          # core 0.5.16: streamed, never held
     out = replay(sport, rows, decl=spec_mod.load(plugin), float_check=False)
     out["numeric"] = {**floatmode.current(), "recorded": want and want.get("source")}
     hid = _first(rows, lambda r: r["ev"] == "header").get("seed_hidden")

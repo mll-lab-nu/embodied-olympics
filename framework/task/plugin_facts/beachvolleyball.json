@@ -4,7 +4,182 @@
  "source": "sha256:cbb339f26fae42e9255147256d55160c6675e32cdf239bf9c739a726498d3d93",
  "sport": "beachvolleyball",
  "tasks": {
-  "beachvolleyball-duel-program-lowlevel-standard": {
+  "beachvolleyball-duel-athlete-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "high",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "beachvolleyball-6",
+   "seats": {
+    "A": {
+     "actions": [
+      "move",
+      "hit",
+      "toss"
+     ],
+     "cameras": [
+      {
+       "focal_px": 243.5464469616422,
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head1",
+       "width": 360
+      },
+      {
+       "focal_px": 243.5464469616422,
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head2",
+       "width": 360
+      },
+      {
+       "focal_px": 216.0451614205418,
+       "fovy_deg": 64.0,
+       "height": 270,
+       "name": "sideline",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2"
+     ],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "air_density_kg_m3",
+      "ball",
+      "body",
+      "cameras",
+      "cap_points",
+      "court",
+      "duel_format",
+      "falls",
+      "field",
+      "flight",
+      "format",
+      "gravity_m_s2",
+      "head_camera",
+      "images",
+      "impact",
+      "intents",
+      "net",
+      "play",
+      "protocol",
+      "rally_cap_s",
+      "revision",
+      "robot",
+      "rows",
+      "rules",
+      "seat",
+      "serve_attempt",
+      "service",
+      "service_order",
+      "set_points",
+      "side",
+      "situation",
+      "skill_contract",
+      "switch_every",
+      "team_format",
+      "tiebreaks",
+      "walker",
+      "walking",
+      "wind",
+      "wind_max_m_s",
+      "windsock_full_speed_m_s",
+      "windsocks",
+      "world"
+     ]
+    },
+    "B": {
+     "actions": [
+      "move",
+      "hit",
+      "toss"
+     ],
+     "cameras": [
+      {
+       "focal_px": 243.5464469616422,
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head1",
+       "width": 360
+      },
+      {
+       "focal_px": 243.5464469616422,
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head2",
+       "width": 360
+      },
+      {
+       "focal_px": 216.0451614205418,
+       "fovy_deg": 64.0,
+       "height": 270,
+       "name": "sideline",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2"
+     ],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "air_density_kg_m3",
+      "ball",
+      "body",
+      "cameras",
+      "cap_points",
+      "court",
+      "duel_format",
+      "falls",
+      "field",
+      "flight",
+      "format",
+      "gravity_m_s2",
+      "head_camera",
+      "images",
+      "impact",
+      "intents",
+      "net",
+      "play",
+      "protocol",
+      "rally_cap_s",
+      "revision",
+      "robot",
+      "rows",
+      "rules",
+      "seat",
+      "serve_attempt",
+      "service",
+      "service_order",
+      "set_points",
+      "side",
+      "situation",
+      "skill_contract",
+      "switch_every",
+      "team_format",
+      "tiebreaks",
+      "walker",
+      "walking",
+      "wind",
+      "wind_max_m_s",
+      "windsock_full_speed_m_s",
+      "windsocks",
+      "world"
+     ]
+    }
+   }
+  },
+  "beachvolleyball-duel-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -189,7 +364,7 @@
     }
    }
   },
-  "beachvolleyball-duel-program-standard": {
+  "beachvolleyball-match-athlete-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -279,92 +454,10 @@
       "windsocks",
       "world"
      ]
-    },
-    "B": {
-     "actions": [
-      "move",
-      "hit",
-      "toss"
-     ],
-     "cameras": [
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head1",
-       "width": 360
-      },
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
-      }
-     ],
-     "entities": [
-      "1",
-      "2"
-     ],
-     "side": "B",
-     "skills_available": [],
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "air_density_kg_m3",
-      "ball",
-      "body",
-      "cameras",
-      "cap_points",
-      "court",
-      "duel_format",
-      "falls",
-      "field",
-      "flight",
-      "format",
-      "gravity_m_s2",
-      "head_camera",
-      "images",
-      "impact",
-      "intents",
-      "net",
-      "play",
-      "protocol",
-      "rally_cap_s",
-      "revision",
-      "robot",
-      "rows",
-      "rules",
-      "seat",
-      "serve_attempt",
-      "service",
-      "service_order",
-      "set_points",
-      "side",
-      "situation",
-      "skill_contract",
-      "switch_every",
-      "team_format",
-      "tiebreaks",
-      "walker",
-      "walking",
-      "wind",
-      "wind_max_m_s",
-      "windsock_full_speed_m_s",
-      "windsocks",
-      "world"
-     ]
     }
    }
   },
-  "beachvolleyball-match-program-lowlevel-standard": {
+  "beachvolleyball-match-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -462,100 +555,7 @@
     }
    }
   },
-  "beachvolleyball-match-program-standard": {
-   "camera_job": false,
-   "control_dt": 0.01,
-   "layer_delay_steps": 0,
-   "layer_level": "high",
-   "protocol": "realtime",
-   "reply_views": false,
-   "revision": "beachvolleyball-6",
-   "seats": {
-    "A": {
-     "actions": [
-      "move",
-      "hit",
-      "toss"
-     ],
-     "cameras": [
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head1",
-       "width": 360
-      },
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
-      }
-     ],
-     "entities": [
-      "1",
-      "2"
-     ],
-     "side": "A",
-     "skills_available": [],
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "air_density_kg_m3",
-      "ball",
-      "body",
-      "cameras",
-      "cap_points",
-      "court",
-      "duel_format",
-      "falls",
-      "field",
-      "flight",
-      "format",
-      "gravity_m_s2",
-      "head_camera",
-      "images",
-      "impact",
-      "intents",
-      "net",
-      "play",
-      "protocol",
-      "rally_cap_s",
-      "revision",
-      "robot",
-      "rows",
-      "rules",
-      "seat",
-      "serve_attempt",
-      "service",
-      "service_order",
-      "set_points",
-      "side",
-      "situation",
-      "skill_contract",
-      "switch_every",
-      "team_format",
-      "tiebreaks",
-      "walker",
-      "walking",
-      "wind",
-      "wind_max_m_s",
-      "windsock_full_speed_m_s",
-      "windsocks",
-      "world"
-     ]
-    }
-   }
-  },
-  "beachvolleyball-team-program-standard": {
+  "beachvolleyball-team-athlete-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,

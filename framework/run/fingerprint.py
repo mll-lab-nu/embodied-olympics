@@ -19,7 +19,7 @@ NUMERIC_KEYS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "L
                 "PYOPENGL_PLATFORM", "NPY_DISABLE_CPU_FEATURES", "OPENBLAS_CORETYPE", "MKL_CBWR")
 
 # The Runner's float mode: a run setting (Runner option float_mode, `eo run --float-mode`, $EO_FLOAT_MODE), default
-# portable (rlopp_l5check_1020.md D4 is the lead's decision; FWINT2 10-20 turns it on for now). portable = numpy's
+# portable (decided 10-20). portable = numpy's
 # AVX-512 kernels off, OpenBLAS pinned to the Haswell kernel, MKL's conditional bitwise reproducibility COMPATIBLE: the
 # same image then plays and replays bit-identically on AMD and Intel CPUs with and without AVX-512 (8 full
 # humanoid matches with the released walking policy, which runs through MKL, on 4 CPU types). The world, its replay

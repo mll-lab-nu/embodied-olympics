@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""curling_g1's retest-only level 21 (GROWTH, as badminton_g1 #665): in format match the red team is the practice
+"""curling_g1's retest-only level 21 (as badminton_g1 #665): in format match the red team is the practice
 player (plugin.RetestMatch: practice_player/ Player, mode strong, its own true state); never a level a seat is offered;
 refused in the duel. python3 sports/curling_g1/tests/test_retest_level.py"""
 from __future__ import annotations

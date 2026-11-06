@@ -84,7 +84,7 @@ def seed_warning(seeds) -> str | None:
 
 
 def sim_image(sport: str, d: dict) -> str:
-    """The sport's simulator image by its pinned digest (sportlib.image: tools/images/digests.json, IMPL-TASK); the tag of
+    """The sport's simulator image by its pinned digest (sportlib.image: tools/images/digests.json); the tag of
     sport.toml when this tree has no pins."""
     return sportlib.image(sport) if hasattr(sportlib, "image") else d["sport"]["image"]
 
@@ -186,7 +186,7 @@ def task_info(task: Path):
     meta = tomllib.loads((task / "task.toml").read_text())["metadata"]
     sport = meta["family"].rsplit("_", 1)[0]
     base = task.name.split(generate.VARIANT_SEP, 1)[0]     # an experiment arm TID__<key>-<value>: its base task
-    for tid, t in generate.tasks_of(sport):               # (FWDUELX 10-20; the arm's options are in the task dir)
+    for tid, t in generate.tasks_of(sport):               # (the arm's options are in the task dir)
         if tid == base:
             return sport, sportlib.decl(sport), t
     raise SystemExit(f"{task.name} is not a task of sports/{sport}/sport.toml")
@@ -197,7 +197,7 @@ def player_image(task: Path, given: str | None) -> str:
         return given
     ctx = task / "environment"
     if (ctx / "seat" / "Dockerfile").is_file():     # a multi-seat task: the players run in the seat image (`main` only
-        ctx = ctx / "seat"                          # idles: bare Python, no client, no robot files; FWDUELX 10-20)
+        ctx = ctx / "seat"                          # idles: bare Python, no client, no robot files)
     h = hashlib.sha256()
     for p in sorted(x for x in ctx.iterdir() if x.is_file()):
         h.update(p.name.encode() + p.read_bytes())

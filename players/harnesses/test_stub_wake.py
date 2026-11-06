@@ -299,6 +299,17 @@ def test_load_burners_report_their_cpu_time():
                         os.kill(pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
+                for pid in plan["pids"]:                 # gone before the directory is removed (a burner still
+                    try:                                 # writing its report made the cleanup fail: errno 39)
+                        os.waitpid(pid, 0)
+                    except ChildProcessError:            # already reaped or not our child: wait until it is gone
+                        t_gone = time.time() + 10
+                        while time.time() < t_gone:
+                            try:
+                                os.kill(pid, 0)
+                            except ProcessLookupError:
+                                break
+                            time.sleep(0.05)
         finally:
             os.environ.pop("STUB_LOAD_DIR", None)
             os.environ.pop("STUB_LOAD_MEM_FRACTION", None)

@@ -16,20 +16,20 @@
 # (P0, P1 and P5 name no drill: badminton_g1 and curling_g1 declare no training-ground drill, offline_eval --drill.)
 
 [case.P0]                     # badminton (G1), skill level (Athlete), one seat against the platform's reference G1
-task = "badminton_g1-match-program-standard"
+task = "badminton_g1-match-athlete-standard"
 sport = "badminton_g1"
 checks = ["ready", "obs", "deploy", "manifest", "numeric", "golden"]
 set = { serve = "high", land = [0.4123, -2.4517], stance = [0.3, -1.6], repeat = 3 }   # the shuttle machine's scenes
 
 [case.P1]                     # badminton (G1), joint level (Engineer), the duel: lifecycle, barrier, pool, deploy, obs
-task = "badminton_g1-duel-program-lowlevel-standard"
+task = "badminton_g1-duel-engineer-standard"
 sport = "badminton_g1"
 checks = ["ready", "barrier", "obs", "deploy", "pool", "manifest", "golden"]
 set = { serve = "flick", land = [-0.3517, -2.3061], stance = [-0.2, -1.6], repeat = 3 }
 barrier_gap = 20
 
 [case.P3]                     # beach volleyball, low level, single (two robots of one seat)
-task = "beachvolleyball-match-program-lowlevel-standard"
+task = "beachvolleyball-match-engineer-standard"
 sport = "beachvolleyball"
 checks = ["ready", "obs", "manifest", "numeric", "golden"]
 drill = "receive"
@@ -38,7 +38,7 @@ opponent = "none"                                          # gen-2: the sidecar 
 set = { serve = { depth = [1.5, 2.8], apex = [4.0, 4.6], seed = 3 } }
 
 [case.P4]                     # drone racing, low level: the rate at x10, request idempotency, the pool
-task = "drone-racing-wallclock-program-lowlevel-standard"
+task = "drone-racing-engineer-standard"
 sport = "drone"
 checks = ["rate", "idempotency", "pool", "manifest", "numeric", "golden"]
 drill = "trial"
@@ -48,7 +48,7 @@ rate = { act = { type = "noop" }, entities = [], modes = ["separate"], seconds =
 idempotency = { act = { type = "noop" } }
 
 [case.P5]                     # curling (G1), joint level (Engineer), turn-based: the match against the scripted team
-task = "curling_g1-match-program-lowlevel-standard"
+task = "curling_g1-match-engineer-standard"
 sport = "curling_g1"
 checks = ["ready", "obs", "manifest", "numeric", "golden"]
 set = { stones = [{ team = "opponent", x = 0.1234, y = 38.3011 }, { team = "opponent", x = -0.6123, y = 36.0417 }], hammer = "you" }

@@ -2,7 +2,7 @@
 
 A world's numbers depend on numpy's SIMD kernels and the BLAS kernel as well as on the image: on a CPU with AVX-512 the
 same image gives results 1 ulp apart with and without NPY_DISABLE_CPU_FEATURES, and a humanoid match amplifies that
-into a different game within a few hundred steps (REPLAYDIV 10-29: a humanoid team match played portable, replayed
+into a different game within a few hundred steps (a humanoid team match played portable, replayed
 natively on the same host, diverged at step 2 in the scripted team's joint targets; its robots fell at step ~1100 and
 the replay stopped at a goal the match never had). The Runner sets the float mode of every world (framework/run/
 fingerprint.py float_env, default portable); the world records it in its episode header (`numeric`), and the replay

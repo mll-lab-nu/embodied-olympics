@@ -1,4 +1,4 @@
-"""G1TWIN (11-03): a receive policy trained on the GPU twin with the shuttle (diag/twin_receive_train.py), played in the
+"""A receive policy trained on the GPU twin with the shuttle (diag/twin_receive_train.py), played in the
 official world: the practice world in process (core/practice.py: the match's own simulator, referee and shuttle),
 robot A runs the policy (numpy, twin_receive_train.NumpyActor) on the same observation function as in the twin
 (twin_receive_train.obs_actor) with the shuttle's true state (no cameras: the twin example's perception), robot B is the

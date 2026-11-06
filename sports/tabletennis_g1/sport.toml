@@ -392,21 +392,18 @@ typical_units = 18                    # the table above's
 # 12493.2 / 13118 / 14370)
 [[tasks]]
 track = "engineer"
-id = "tabletennis_g1-match-wallclock-program-engineer-standard"
 agent_timeout_s = 20460
 format = "match"
 action_level = "low"
 play = "program"
 [[tasks]]
 track = "engineer"
-id = "tabletennis_g1-duel-wallclock-program-engineer-standard"
 agent_timeout_s = 20460
 format = "duel"
 action_level = "low"
 play = "program"
 [[tasks]]
 track = "engineer"
-id = "tabletennis_g1-match-wallclock-program-engineer-persistent-standard"
 agent_timeout_s = 20460
 format = "match"
 action_level = "low"
@@ -414,7 +411,6 @@ play = "program"
 continuity = "persistent"
 [[tasks]]
 track = "engineer"
-id = "tabletennis_g1-duel-wallclock-program-engineer-persistent-standard"
 agent_timeout_s = 20460
 format = "duel"
 action_level = "low"
