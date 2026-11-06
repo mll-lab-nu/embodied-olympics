@@ -1,12 +1,17 @@
 """Offline tests of the preparation wake (wake.py prep_settings / prep_prompt, session_end.py, seat_session.py
-run_seat / harness_only): a seat whose harness session ends ABNORMALLY while the match is still in its preparation is
-woken once more on its session; a normal end is not, nor anything after the kick-off.
+run_seat / harness_only): a seat whose harness session ends while the match is still in its preparation is woken again
+on its session: after an abnormal end (a provider's content / safety block included), and after a normal end while its
+seat has not sent `game start`; never after the kick-off, and within the limits (prep_wakes, prep_min_gap_s,
+prep_min_left_s).
   * per harness, a fake end of each kind (session_end.py): Claude Code, Codex, Antigravity (agy), DeepSeek Harness;
     the terminal events are the pinned versions' real forms (claude-code.txt, codex.txt, antigravity.jsonl of
-    a real run: exit code 0 after "This request was blocked by Gemini's filters", dsh.jsonl);
-  * run_seat on a fake seat: abnormal (exit, or stream only) in the preparation -> one wake with the same prompt for
-    every harness, its record and the exit notes; normal end -> none; abnormal after the kick-off -> none (the review
-    wakes as before); at most prep_wakes per match; off with the wake settings; the backend that holds the seat too;
+    a real run: exit code 0 after "This request was blocked by Gemini's filters", the session's answers joined into
+    one response, the block notices' times in agy's trajectory; dsh.jsonl);
+  * run_seat on a fake seat: a normal end before the seat started -> woken; after it started -> not; an abnormal end
+    (exit, or stream only) -> woken, started or not; the block notices recorded with the exit (count, time); the same
+    prompt for every harness and reason, with no hint on how to play; the cap, the minimum gap, the last minute;
+    after the kick-off -> none (the review wakes as before); off with the wake settings; the backend that holds the
+    seat too;
   * the adapters declare their stream (Harbor's interpreter only: skipped where harbor does not import).
 Standard library only:
     python3 players/harnesses/test_prep_wake.py"""
@@ -88,6 +93,7 @@ def test_claude_code_ends():
     assert "session limit" in se.classify("claude-code", CLAUDE_LIMIT)
     assert se.classify("claude-code", CLAUDE_TURNS).startswith("claude-code result error_max_turns")
     assert se.classify("claude-code", "") is None                         # no terminal event: no evidence
+    assert se.blocks("claude-code", CLAUDE_API) == []                     # no known block notice in this stream
 
 
 def test_codex_ends():
@@ -97,12 +103,62 @@ def test_codex_ends():
     assert se.classify("codex", CODEX_FAIL + CODEX_OK) is None            # the last turn decides
 
 
+# the run of a real failure: the session's answers joined into one response, the last of them the block notice (two
+# block notices: steps 169 and 171, the second streamed in pieces); agy then ends the session with exit code 0
+NOTICE = ("This request was blocked by Gemini's filters. They can occasionally trigger by mistake on safe coding, "
+          "security, or biology-related queries. Please try rephrasing your prompt.\n")
+AGY_JOINED = lines(
+    {"event": "step_update", "step_update": {"step_index": 167, "state": "DONE", "step_type": "agent_response",
+                                             "text_delta": "I have started the smoke test and will wait for it.\n"}},
+    {"event": "step_update", "step_update": {"step_index": 168, "state": "DONE", "step_type": "tool",
+                                             "tool_name": "run_command", "duration_seconds": 202.1}},
+    {"event": "step_update", "step_update": {"step_index": 169, "state": "DONE", "step_type": "agent_response",
+                                             "text_delta": NOTICE, "duration_seconds": 8.3}},
+    {"event": "step_update", "step_update": {"step_index": 170, "state": "DONE", "step_type": "system_message"}},
+    {"event": "step_update", "step_update": {"step_index": 171, "state": "ACTIVE", "step_type": "agent_response",
+                                             "text_delta": NOTICE[:48]}},
+    {"event": "step_update", "step_update": {"step_index": 171, "state": "DONE", "step_type": "agent_response",
+                                             "text_delta": NOTICE[48:], "duration_seconds": 28.3}},
+    {"event": "result", "result": {"status": "SUCCESS", "num_turns": 1, "duration_seconds": 1666.8,
+                                   "response": "I have reviewed the rules and started the smoke test.\nI will wait "
+                                               "for it to finish.\n" + NOTICE + NOTICE}})
+AGY_TRAJECTORY = "\n".join(json.dumps(x) for x in (
+    {"step_index": 169, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
+     "created_at": "2026-11-06T04:12:55Z", "content": NOTICE},
+    {"step_index": 171, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
+     "created_at": "2026-11-06T04:16:01Z", "content": NOTICE})) + "\n"
+# a block in the middle of a session that went on and ended normally
+AGY_BLOCK_THEN_OK = lines(
+    {"event": "step_update", "step_update": {"step_index": 5, "state": "DONE", "step_type": "agent_response",
+                                             "text_delta": NOTICE}},
+    {"event": "step_update", "step_update": {"step_index": 7, "state": "DONE", "step_type": "agent_response",
+                                             "text_delta": "Deployed; `game start` sent."}},
+    {"event": "result", "result": {"status": "SUCCESS", "response": NOTICE + "Deployed; `game start` sent.\n"}})
+
+
 def test_antigravity_ends():
     assert se.classify("antigravity", AGY_OK) is None
     assert se.classify("antigravity", AGY_BLOCKED).startswith("antigravity provider block: This request was blocked")
     assert se.classify("antigravity", AGY_ERROR).startswith("antigravity result ERROR: quota")
     assert se.classify("antigravity", AGY_QUOTES) is None                 # only a whole-answer notice counts
     assert se.classify("antigravity", AGY_BLOCKED + AGY_OK) is None       # the run's last result decides
+    # the real form: the notice is the last answer of a joined response -> abnormal (a retryable block)
+    assert se.classify("antigravity", AGY_JOINED).startswith("antigravity provider block: This request was blocked")
+    assert se.classify("antigravity", AGY_BLOCK_THEN_OK) is None          # the session went on: a normal end
+
+
+def test_block_notices_are_counted_with_their_times():
+    assert se.blocks("antigravity", AGY_JOINED) == [{"step": 169, "at": None}, {"step": 171, "at": None}]
+    times = se.step_times("antigravity", AGY_TRAJECTORY)
+    b = se.blocks("antigravity", AGY_JOINED, times)
+    assert [x["step"] for x in b] == [169, 171] and b[1]["at"] - b[0]["at"] == 186.0, b
+    assert se.blocks("antigravity", AGY_BLOCK_THEN_OK) == [{"step": 5, "at": None}]
+    assert se.blocks("antigravity", AGY_OK) == [] and se.blocks("antigravity", AGY_QUOTES) == []
+    assert se.times_command("/logs/agent/t.jsonl").startswith("grep -F 'This request was blocked' /logs/agent/t.jsonl")
+
+    class A:
+        STEP_TIMES = ("/logs/agent/antigravity-cli.trajectory.jsonl", "antigravity")
+    assert se.times_of(A()) == A.STEP_TIMES and se.times_of(object()) is None
 
 
 def test_dsh_ends():
@@ -125,28 +181,50 @@ def test_the_stream_tail_reads_this_runs_part_of_an_appended_stream():
     assert se.tail_command("/logs/agent/x.jsonl", 1200).startswith("tail -c +1201 /logs/agent/x.jsonl")
 
 
+def test_the_status_view_tells_whether_this_seat_started():
+    rt = {"phase": "prepare", "done": False, "ready": {"A": False, "B": True}, "deadlines": {"prepare_left_s": 900}}
+    assert ss.status_view(json.dumps(rt), "A")["started"] is False
+    assert ss.status_view(json.dumps(rt), "B")["started"] is True
+    assert ss.status_view(json.dumps(rt))["started"] is None              # the seat not known: not told
+    tb = {"state": {"seat": "A", "phase": "prepare", "turn": "start", "done": False}, "deadlines": {}}
+    assert ss.status_view(json.dumps(tb))["started"] is False
+    tb["state"]["turn"] = "waiting for the opponent to start"
+    assert ss.status_view(json.dumps(tb), "A")["started"] is True
+    assert ss.status_view(json.dumps(tb), "B")["started"] is None         # another seat's reply
+
+
 def test_the_prompt_is_one_text_for_every_harness_and_reason():
-    p = wk.prep_prompt(1312.0)
-    assert p == wk.prep_prompt(1312.0) and "ended unexpectedly during the preparation" in p
+    p = wk.prep_prompt(1312.0, False)
+    assert p == wk.prep_prompt(1312.0, False) and "Your session ended during the preparation" in p
     assert "About 21 minutes of preparation remain" in p and "game time" in p and "Continue" in p
+    assert "has not sent `game start` yet" in p and "deploy your program" in p and "no-show" in p
+    assert "already sent `game start`" in wk.prep_prompt(1312.0, True)
+    assert "If your seat has not sent `game start`" in wk.prep_prompt(1312.0, None)
     assert "About 1 minute of" in wk.prep_prompt(61) and "Less than a minute" in wk.prep_prompt(30)
     assert "game time" in wk.prep_prompt(None)
-    for reason_word in ("Gemini", "filter", "error", "crash", "API"):
-        assert reason_word not in p, reason_word                          # neutral: no reason, no vendor
+    for q in (p, wk.prep_prompt(1312.0, True), wk.prep_prompt(None)):
+        low = q.lower()
+        for reason_word in ("gemini", "filter", "error", "crash", "api", "block", "unexpected", "safety"):
+            assert reason_word not in low, reason_word                    # neutral: no reason, no vendor
+        for hint in ("train", "policy", "reward", "walk", "kick", "simulat", "strategy", "gpu", "faster", "natural"):
+            assert hint not in low, hint                                  # never how to play
 
 
 def test_settings():
     class A:
         _wake = None
-    assert wk.prep_settings(A())["prep_wakes"] == 1                       # on by default
+    s = wk.prep_settings(A())
+    assert s["prep_wakes"] == 8 and s["prep_min_gap_s"] == 60.0 and s["prep_min_left_s"] == 60.0, s   # on by default
     A._wake = {"on": []}                                                  # a turn-based task: no review wakes
-    assert wk.prep_settings(A())["prep_wakes"] == 1 and wk.settings(A()) is None
+    assert wk.prep_settings(A())["prep_wakes"] == 8 and wk.settings(A()) is None
     A._wake = {"prep_wakes": 0.0}                                         # wake_prep_wakes=0 (a seat kwarg)
     assert wk.prep_settings(A()) is None
+    A._wake = {"prep_min_gap_s": "x", "prep_min_left_s": -5}
+    assert wk.prep_settings(A())["prep_min_gap_s"] == 60.0 and wk.prep_settings(A())["prep_min_left_s"] == 0.0
     A._wake = False
     assert wk.prep_settings(A()) is None
-    kw = {"wake_prep_wakes": "2", "x": 1}
-    assert wk.pop_kwargs(kw) == {"prep_wakes": 2.0} and kw == {"x": 1}
+    kw = {"wake_prep_wakes": "2", "wake_prep_min_gap_s": "30", "x": 1}
+    assert wk.pop_kwargs(kw) == {"prep_wakes": 2.0, "prep_min_gap_s": 30.0} and kw == {"x": 1}
 
 
 # ------------------------------------------------------------------ the lifecycle on a fake seat
@@ -156,17 +234,22 @@ class Result:
 
 
 class PrepSeat:
-    """A fake seat: `game status` answers the scripted phase (prepare until `kick_at` s after the start, then running;
-    over at `over_at`), with deadlines; the adapter's stream file is `stream` (a str, read with cat / tail); records
-    and exit notes are collected; wake_watch reports the match over at once."""
+    """A fake seat "A": `game status` answers the scripted phase (prepare until `kick_at` s after the start, then
+    running; over at `over_at`), with deadlines and the seat's start (`started`: a bool, or a callable of the
+    elapsed time); SEAT_COMMAND names the seat (`seat`; None: unknown); the adapter's stream file is `stream` (a str,
+    read with cat / tail), its STEP_TIMES file `trajectory`; records and exit notes are collected; wake_watch reports
+    the match over at once. Default limits for the tests: no gap, 10 s minimum left."""
 
     END_STREAM = None
+    STEP_TIMES = None
 
-    def __init__(self, kick_at=5.0, over_at=6.0, prep_left=1500.0, wake=None, stream=None):
+    def __init__(self, kick_at=5.0, over_at=6.0, prep_left=1500.0, wake=None, stream=None, started=False, seat="A"):
         self.t0 = time.monotonic()
         self.kick_at, self.over_at, self.prep_left = kick_at, over_at, prep_left
-        self._wake = {"check_s": 0.02, **(wake or {})}
+        self._wake = {"check_s": 0.02, "prep_min_gap_s": 0, "prep_min_left_s": 10, **(wake or {})}
         self.stream = stream or ""
+        self.trajectory = ""
+        self.started, self.seat = started, seat
         self.cmds, self.records, self.exits = [], [], []
 
     def phase(self):
@@ -178,8 +261,13 @@ class PrepSeat:
         if command == ss.STATUS_COMMAND:
             ph = self.phase()
             left = max(0.0, self.prep_left - (time.monotonic() - self.t0)) if ph == "prepare" else None
-            return Result(json.dumps({"phase": ph, "done": ph == "over", "ready": {"A": False},
+            st = self.started(time.monotonic() - self.t0) if callable(self.started) else self.started
+            return Result(json.dumps({"phase": ph, "done": ph == "over", "ready": {"A": bool(st), "B": False},
                                       "deadlines": {"prepare_left_s": left, "match_left_s": None}}))
+        if command == ss.SEAT_COMMAND:
+            return Result(json.dumps({"seat": self.seat}) + "\n" if self.seat else "")
+        if command.startswith("grep -F"):
+            return Result(self.trajectory)
         if "wake_watch.py" in command and command.startswith("python3"):
             while self.phase() != "over":
                 await asyncio.sleep(0.02)
@@ -196,6 +284,9 @@ class PrepSeat:
         if "harness_exits.jsonl" in command:
             self.exits.append(json.loads(shlex.split(command.split("printf '%s\\n' ", 1)[1].split(" >> ")[0])[0]))
         return Result("")
+
+    def preps(self):
+        return [x for x in self.records if x["why"] == "prepare"]
 
 
 async def ends(seconds, fail=None, seat=None, append=""):
@@ -214,79 +305,144 @@ def _run(seat, first, rerun_s=0.05, rerun_fail=None, rerun_append="", env=None, 
     prompts = []
 
     async def rerun(prompt):
-        prompts.append(prompt)
+        prompts.append((time.monotonic(), prompt))
         await ends(rerun_s, rerun_fail, seat, rerun_append)
     err = None
     try:
         asyncio.run(asyncio.wait_for(ss.run_seat(seat, env, first, rerun=rerun), timeout))
     except Exception as exc:  # noqa: BLE001
         err = exc
-    return prompts, err
+    seat.wake_times = [t for t, _ in prompts]
+    return [p for _, p in prompts], err
 
 
 class Holding:
     holds_seat = True
 
 
-def test_an_abnormal_exit_in_the_preparation_is_woken_once():
+def test_a_normal_end_before_the_start_is_woken():
+    """The rehearsal's failure: the session ended normally (exit 0, the model ended its turn) with no `game start`
+    sent and most of the preparation left: woken, on both lifecycles, until the seat starts."""
     for env in (None, Holding()):
-        s = PrepSeat(kick_at=0.6, over_at=0.9)
-        prompts, err = _run(s, ends(0.05, NonZeroAgentExitCodeError("exit 1")), env=env)
-        assert len(prompts) == 1 and "ended unexpectedly during the preparation" in prompts[0], prompts
-        assert "About 24 minutes of preparation remain" in prompts[0], prompts[0]
-        assert isinstance(err, NonZeroAgentExitCodeError), err           # the first error is kept (as for wakes)
-        r = [x for x in s.records if x["why"] == "prepare"]
-        assert len(r) == 1 and r[0]["n"] == 1 and r[0]["reason"] == "exit:NonZeroAgentExitCodeError", s.records
-        assert r[0]["prepare_left_s"] > 1400 and r[0]["exit"] == "normal" and r[0]["end"] >= r[0]["start"], r
-        assert "_base" not in r[0] and r[0]["calls"] == 0, r
-        assert s.exits[0]["end"] == "abnormal" and s.exits[0]["woken"] == "prepare", s.exits
-        assert s.exits[1]["end"] == "normal" and "woken" not in s.exits[1], s.exits
+        s = PrepSeat(kick_at=0.6, over_at=0.9, stream=CLAUDE_OK, started=lambda t: t > 0.2)
+        s.END_STREAM = ("/logs/agent/claude-code.txt", "claude-code", False)
+        prompts, err = _run(s, ends(0.05), rerun_s=0.25, env=env)
+        assert err is None and len(prompts) == 1, (prompts, err)
+        assert "has not sent `game start` yet" in prompts[0] and "About 24 minutes" in prompts[0], prompts[0]
+        r = s.preps()
+        assert len(r) == 1 and r[0]["reason"] == ss.NORMAL_BEFORE_START and r[0]["started"] is False, r
+        assert r[0]["exit"] == "normal" and "_base" not in r[0], r
+        assert s.exits[0] == {**s.exits[0], "end": "normal", "woken": "prepare", "phase": "prepare",
+                              "started": False}, s.exits
+        assert "woken" not in s.exits[1] and s.exits[1]["started"] is True, s.exits   # started meanwhile: no more
 
 
-def test_an_exit_0_with_a_provider_block_in_the_stream_is_woken():
-    """agy, exit code 0: only the stream tells; an appended stream is read from this run's start."""
+def test_a_normal_end_after_the_start_is_not_woken():
+    for env in (None, Holding()):
+        s = PrepSeat(kick_at=0.4, over_at=0.6, stream=CLAUDE_OK, started=True)
+        s.END_STREAM = ("/logs/agent/claude-code.txt", "claude-code", False)
+        prompts, err = _run(s, ends(0.05), env=env)
+        assert prompts == [] and err is None and not s.preps(), (prompts, s.records)
+        assert s.exits[0]["end"] == "normal" and s.exits[0]["reason"] is None and s.exits[0]["started"] is True, \
+            s.exits
+
+
+def test_a_normal_end_with_the_seat_unknown_is_woken_with_the_if_form():
+    s = PrepSeat(kick_at=0.4, over_at=0.6, started=True, seat=None)        # status' `ready` cannot be read
+    prompts, _ = _run(s, ends(0.05), rerun_s=1.0)
+    assert len(prompts) == 1 and "If your seat has not sent `game start`" in prompts[0], prompts
+
+
+def test_an_abnormal_exit_in_the_preparation_is_woken_started_or_not():
+    for env in (None, Holding()):
+        for started in (False, True):
+            s = PrepSeat(kick_at=0.6, over_at=0.9, started=started, wake={"prep_wakes": 1})
+            prompts, err = _run(s, ends(0.05, NonZeroAgentExitCodeError("exit 1")), env=env)
+            assert len(prompts) == 1 and "Your session ended during the preparation" in prompts[0], prompts
+            assert isinstance(err, NonZeroAgentExitCodeError), err       # the first error is kept (as for wakes)
+            r = s.preps()
+            assert len(r) == 1 and r[0]["n"] == 1 and r[0]["reason"] == "exit:NonZeroAgentExitCodeError", s.records
+            assert r[0]["prepare_left_s"] > 1400 and r[0]["end"] >= r[0]["start"], r
+            assert r[0]["calls"] == 0 and r[0]["started"] is started, r
+            assert s.exits[0]["end"] == "abnormal" and s.exits[0]["woken"] == "prepare", s.exits
+
+
+def test_a_provider_block_with_exit_0_is_woken_and_recorded():
+    """agy, exit code 0, the real form (the notice the last of the joined answers): a retryable block -> woken; the
+    exit note carries the block notices with their times (agy's trajectory); an appended stream is read from this
+    run's start."""
     s = PrepSeat(kick_at=0.6, over_at=0.9, stream=AGY_OK)                # an earlier run's normal end in the file
     s.END_STREAM = ("/logs/agent/antigravity.jsonl", "antigravity", True)
-    prompts, err = _run(s, ends(0.05, None, s, AGY_BLOCKED), rerun_append=AGY_OK)
+    s.STEP_TIMES = ("/logs/agent/antigravity-cli.trajectory.jsonl", "antigravity")
+    s.started = True                                                      # abnormal: woken even after the start
+    s.trajectory = AGY_TRAJECTORY
+    prompts, err = _run(s, ends(0.05, None, s, AGY_JOINED), rerun_append=AGY_OK)
     assert err is None and len(prompts) == 1, (prompts, err)
-    r = [x for x in s.records if x["why"] == "prepare"][0]
+    r = s.preps()[0]
     assert r["reason"].startswith("antigravity provider block") and r["exit"] == "normal", r
     assert [e["end"] for e in s.exits] == ["abnormal", "normal"], s.exits
+    b = s.exits[0]["provider_blocks"]
+    assert [x["step"] for x in b] == [169, 171] and all(isinstance(x["at"], float) for x in b), b
+    assert "provider_blocks" not in s.exits[1], s.exits                   # the woken session had none
 
 
-def test_a_normal_end_in_the_preparation_is_not_woken():
-    s = PrepSeat(kick_at=0.4, over_at=0.6, stream=CLAUDE_OK)
-    s.END_STREAM = ("/logs/agent/claude-code.txt", "claude-code", False)
-    prompts, err = _run(s, ends(0.05))
-    assert prompts == [] and err is None and not s.records, (prompts, s.records)
-    assert s.exits[0]["end"] == "normal" and s.exits[0]["reason"] is None, s.exits
+def test_a_block_inside_a_session_that_went_on_is_recorded_without_a_wake():
+    s = PrepSeat(kick_at=0.4, over_at=0.6, stream="", started=True)
+    s.END_STREAM = ("/logs/agent/antigravity.jsonl", "antigravity", True)
+    prompts, _ = _run(s, ends(0.05, None, s, AGY_BLOCK_THEN_OK))
+    assert prompts == [] and s.exits[0]["end"] == "normal", (prompts, s.exits)
+    assert s.exits[0]["provider_blocks"] == [{"step": 5, "at": None}], s.exits
 
 
-def test_an_abnormal_end_after_the_kick_off_is_not_woken_for_the_preparation():
-    s = PrepSeat(kick_at=0.0, over_at=0.5, stream=CODEX_FAIL)
-    s.END_STREAM = ("/logs/agent/codex.txt", "codex", False)
-    prompts, err = _run(s, ends(0.1, NonZeroAgentExitCodeError("exit 1")))
-    assert prompts == [] and not any(r["why"] == "prepare" for r in s.records), (prompts, s.records)
-    assert s.exits[0]["end"] == "abnormal" and "woken" not in s.exits[0], s.exits
+def test_an_end_after_the_kick_off_is_not_woken_for_the_preparation():
+    for fail in (None, NonZeroAgentExitCodeError("exit 1")):
+        s = PrepSeat(kick_at=0.0, over_at=0.5, stream=CODEX_FAIL)
+        s.END_STREAM = ("/logs/agent/codex.txt", "codex", False)
+        prompts, err = _run(s, ends(0.1, fail))
+        assert prompts == [] and not s.preps(), (prompts, s.records)
+        assert s.exits[0]["end"] == "abnormal" and "woken" not in s.exits[0], s.exits
+        assert s.exits[0]["phase"] == "running", s.exits
 
 
-def test_once_per_match():
-    """The woken session ends abnormally again, still in the preparation: no second preparation wake."""
+def test_at_most_prep_wakes_per_match():
+    """Every woken session ends again (normally, never started; abnormally): woken until the cap, then not."""
+    for env in (None, Holding()):
+        s = PrepSeat(kick_at=1.2, over_at=1.4, wake={"prep_wakes": 3})
+        prompts, _ = _run(s, ends(0.05), rerun_s=0.05, env=env)
+        assert len(prompts) == 3 and [r["n"] for r in s.preps()] == [1, 2, 3], s.records
+        assert [("woken" in e) for e in s.exits] == [True, True, True, False], s.exits
     s = PrepSeat(kick_at=0.8, over_at=1.0, stream="")
     s.END_STREAM = ("/logs/agent/dsh.jsonl", "dsh", True)
+    s._wake["prep_wakes"] = 1
     prompts, err = _run(s, ends(0.05, None, s, DSH_FAIL), rerun_append=DSH_FAIL)
     assert len(prompts) == 1, prompts
-    r = [x for x in s.records if x["why"] == "prepare"]
+    r = s.preps()
     assert len(r) == 1 and r[0]["exit"].startswith("dsh turn_end error"), r
     assert [e["end"] for e in s.exits] == ["abnormal", "abnormal"] and "woken" not in s.exits[1], s.exits
-    s2 = PrepSeat(kick_at=0.8, over_at=1.0, wake={"prep_wakes": 2})        # a task may allow more
-    prompts, _ = _run(s2, ends(0.05, NonZeroAgentExitCodeError("x")), rerun_fail=NonZeroAgentExitCodeError("y"))
-    assert len(prompts) == 2 and [r["n"] for r in s2.records if r["why"] == "prepare"] == [1, 2], s2.records
 
 
-def test_too_little_preparation_left_or_waking_off():
-    s = PrepSeat(kick_at=0.4, over_at=0.6, prep_left=5.0)                # below prep_min_left_s (10 s)
+def test_the_minimum_gap_between_sessions():
+    """A session that ends at once waits for the rest of the gap (from its own start) before it is woken."""
+    for env in (None, Holding()):
+        s = PrepSeat(kick_at=1.5, over_at=1.7, wake={"prep_wakes": 3, "prep_min_gap_s": 0.4})
+        t0 = time.monotonic()
+        prompts, _ = _run(s, ends(0.02), rerun_s=0.02, env=env)
+        ts = [t0] + s.wake_times
+        assert len(prompts) == 3, prompts
+        assert all(b - a >= 0.38 for a, b in zip(ts, ts[1:])), [round(b - a, 3) for a, b in zip(ts, ts[1:])]
+    s = PrepSeat(kick_at=0.3, over_at=0.5, wake={"prep_min_gap_s": 5})   # the match ends inside the gap: no wake
+    t = time.monotonic()
+    prompts, _ = _run(s, ends(0.02))
+    assert prompts == [] and time.monotonic() - t < 4, prompts
+
+
+def test_never_in_the_last_minutes_or_with_waking_off():
+    s = PrepSeat(kick_at=0.4, over_at=0.6, prep_left=30.0, wake={"prep_min_left_s": 60})
     prompts, _ = _run(s, ends(0.05, NonZeroAgentExitCodeError("x")))
+    assert prompts == [], prompts
+    s = PrepSeat(kick_at=0.4, over_at=0.6, prep_left=30.0)
+    s._wake = {"check_s": 0.02, "prep_min_gap_s": 0}                     # the default: 60 s
+    prompts, _ = _run(s, ends(0.05))
     assert prompts == [], prompts
     for off in (False, {"prep_wakes": 0}):
         s = PrepSeat(kick_at=0.4, over_at=0.6, wake=None)
@@ -300,7 +456,7 @@ def test_a_woken_session_still_running_at_match_end_is_reclaimed_and_recorded():
     t = time.monotonic()
     prompts, _ = _run(s, ends(0.05, NonZeroAgentExitCodeError("x")), rerun_s=30)
     assert len(prompts) == 1 and time.monotonic() - t < 10
-    r = [x for x in s.records if x["why"] == "prepare"]
+    r = s.preps()
     assert len(r) == 1 and r[0]["stopped"] == "reclaimed", r
     assert any(c.startswith("kill -TERM -1") for c in s.cmds)               # the reclaim, as for the first session
 
@@ -345,6 +501,14 @@ def test_adapters_declare_their_streams():
         st = se.stream_of(cls)
         assert st is not None and st[1:] == (kind, appended) and st[0].startswith("/logs/agent/"), (cls, st)
     assert dsh_think.DshThink.END_STREAM[0] == dsh_think.OUTPUT
+    assert se.times_of(antigravity_think.AntigravityThink) == ("/logs/agent/antigravity-cli.trajectory.jsonl",
+                                                               "antigravity")
+    # every resumable harness goes through the shared lifecycle with a rerun (the preparation wake is not per vendor)
+    from players.harnesses import kimi_think, native_think  # noqa: PLC0415
+    assert issubclass(kimi_think.KimiThink, native_think.SeatThink)
+    for f in ("claude_think.py", "codex_chatgpt_think.py", "codex_openrouter.py", "codex_azure_think.py",
+              "native_think.py"):
+        assert "rerun=lambda prompt" in (HERE / f).read_text(), f
     # appended streams are appended by the adapters' own commands (`tee -a`): this run's part starts at the offset
     assert "tee -a /logs/agent/antigravity.jsonl" in (HERE / "antigravity_think.py").read_text()
     assert "| tee -a {OUTPUT}" in (HERE / "dsh_think.py").read_text()
