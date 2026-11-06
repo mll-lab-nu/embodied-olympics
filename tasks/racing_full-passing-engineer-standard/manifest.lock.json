@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4dc7a549976cdb3af1e1dbbf925497ebf2fe056ad2d8446a2ad3d79152b77592",
+   "digest": "sha256:e687d1efda2f1abc375c23caf553df2844c3a01aeb7713b653ab25a1620397a4",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:42348ecd3843e74cc9c2cade2cd2bf3bb4671f7d143db7a1ddb5db50450ee535",
+   "digest": "sha256:de6ea7d892237a3ce4955a0c594f7aa4ce2929f42cedf638ec988d5bfd33596d",
    "ref": "racing_full-judge@racing-full-5.2+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:279d8efc44e3850cc6c8ae7e4e5c640365114da3b0a3e47b0d0e066b8397bdb9",
+   "digest": "sha256:89fbef21a1ba1c8977c4571f089e5e77fff77d707bb38abb5c83ca9ed5872809",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.2+core-0.5"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

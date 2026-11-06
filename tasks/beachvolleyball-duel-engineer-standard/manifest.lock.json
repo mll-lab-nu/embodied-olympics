@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f2c355c5c5b7979dd219cdfc9cd9e60336581aa97fed3f29e2d3be85e8ac5781",
+   "digest": "sha256:35526083fce8772b77fa23bcf2c8b31b3fe592cbe2e502f96cebd935d6083707",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:11c857836ac088e58f3b160539cfd467c497faa3b53ac1762987b54ffda6f805",
+   "digest": "sha256:10648e85bde6a35f8613a7e4daa806d23beac3ee7b6f651cc9026deee853850b",
    "ref": "beachvolleyball-judge@beachvolleyball-34"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:44c363889107681bab7c63551361ee8445a73d5b946c7a2312d2e64963fc8e51",
+   "digest": "sha256:70a180fc9ca290c13403859dff5179a4672472bc29d51d590feed84706b5a34b",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-34"
   },
@@ -24,14 +24,14 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-34"
   },
   "practice_world": {
-   "digest": "sha256:720a22db1e634ae951a75fbf6125bcb67ded2190becbe3c01d8d6a0872b68de1",
+   "digest": "sha256:caf76c2b39978dc2dbb7a147e10e8c01db6648a55ab864680558468cb0264345",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-34"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:36ca12eb9c9afca10e64748cc2f544978fb95b5fa7ff91af9a3bfe82014e9446",
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f66e05ff442cbcfffef56e943f830c7cdf0f80a42f5e2b5f8afc82d018f80972",
+   "digest": "sha256:51bc43309d23f2d5b442c2a88d69abb2fa33dd6ce4fa2c7ce14915530be6e676",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

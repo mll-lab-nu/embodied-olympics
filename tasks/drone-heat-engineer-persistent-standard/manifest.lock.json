@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:14b768d38d3f7aa241ac911e1ef3cfbc4a52fc60608dfc2c7cb531fd337135e7",
+   "digest": "sha256:4d27846f27232cce50f1ad395f9d67ef0fd59c6865b1cd21b0020d13e5658b0a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:1cd45871b5edf19e7b1e2a03b83508ddd2771efa03c07a4c4d9b74120e4f47cf",
+   "digest": "sha256:d9e5504dae8053fc710c3d5a9ddee21771a3ecf93281d39b677e17495a00d532",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1380245578260fee133f896a96d7fc1d85a89a292e36e82cbbf80bb73feecff0",
+   "digest": "sha256:7ed8ed0b07247411fe9564c38ec090e0db08973a24b51774d522eada053dddf2",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:7f7aba0eace3dee655063e0b8719a63d4d00f309968fe1e622e33494498b7486",
+   "digest": "sha256:ec26c2d878adccc1282a54e27430773a36dc960b742e8e91d4028c08d76166e2",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-heat-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:dbe5c51db8e6c8f0ba3af0549c80e74bc3a3f608fac842b2be6c8571e1863e60",
+   "digest": "sha256:e41c29cb300fe1225c9e101b404b0be6964a2c2940c278098c94b772ac3d9617",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f2a2a8e9e4c6ad9013a22d5ba5e77954577880075088443326c28e3521443c7a",
+   "digest": "sha256:22b7b354a96c0094ee94a9f86a07a260eaee87e6904466d8133200c1daf4112f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:b843ed5f6273d681d79240d57061330699ce0ce29bccac2c3597db747690fb48",
+   "digest": "sha256:17b27ba3d4c27e6c8d81ad95aa828b3f45dcc73a85e37058cbac659f9c2b32c7",
    "ref": "baseball-judge@baseball-g1-14+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ed3a7bbe93aa501f8091cc41f9e2616f672d4ee742d8f8bc7986d96eeaefe8d5",
+   "digest": "sha256:ede5702d6d9290923c6340b019cdf604cca2850776a0e51b4ce2936f51b9e6e8",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-14+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "baseball-practice-player@baseball-g1-14+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:572b781e1209cf8d308f30d7791ad0b0666dca59b2f9ac20287bbc8f56cb2248",
+   "digest": "sha256:cf347bb6fdaf1768fb26c1a707215a9ec320a599be61f7259f5288072321809e",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-14+core-0.5"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:36ca12eb9c9afca10e64748cc2f544978fb95b5fa7ff91af9a3bfe82014e9446",
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d5d055e9281ac1a3d9d4d6ddebb8fd4f62c71bf154210d5d7e845b62a069b099",
+   "digest": "sha256:b6bcb50ce739cfc280faade53f8674e7ef7d5e00f3ab5afc785462ad92f7931d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

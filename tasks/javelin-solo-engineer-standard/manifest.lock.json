@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1c130a36851e79aaa40873cb6c7092d89342b8ae453b5fa443aacb7a5d9a2883",
+   "digest": "sha256:b2027f7d28691e305dcfbf9fc45873b58bcda344565d367713922ac0b3177a4d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:d0686288e430b11c45944274cb9974c26a2c2e4cf6e7485de54eeb80456691e8",
+   "digest": "sha256:8958f1d0c5a33180b386379c2437db574843dddde8f9580d82d41ace62fe03e4",
    "ref": "javelin-judge@javelin-24"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:cee21d8d137cebc7c3132f8e8c33b7651881cdc28478d97cdf76ddd44db70871",
+   "digest": "sha256:0600cf9d90301b9666da0a16320d9e687118d2a8b39698a2d96494b12ffd8e47",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-24"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-24"
   },
   "practice_world": {
-   "digest": "sha256:b41ecf6115d06cfb1445b60b8e4825fa72ac83aeae99bcbd8336a596977db073",
+   "digest": "sha256:72f76858d825e778837439f1be9b85f13575a39fbd1841cbd9d00a75d90f7edc",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-24"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:4230da5e618206432f3bee66284a0698ebfb20176aa9152fe68abdba1d0915dc",
@@ -44,7 +44,7 @@
    "ref": "javelin-solo-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:da05398064d7b05db2b40862190f44b40ebef47c2831e13597061f63f0b94815",
+   "digest": "sha256:6ded9cb41398cf0332810dab6ebe5001c7f488d51148182a5355459585c52a36",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

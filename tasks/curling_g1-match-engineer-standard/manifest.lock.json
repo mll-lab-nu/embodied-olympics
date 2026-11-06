@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b6194b8c46affeb08f5036d1c739e7c172f3050363c6efd882dd34bb4a683798",
+   "digest": "sha256:ebe66165a9fb5b5e0ff38a4ddbf7f3513a32bdacbac0f9ed560199c21ef4f02f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:68a6dcfdba42f7e0c69d3ccf9ed01d9928a2f23d5a5ccbadfdcda219ba084122",
+   "digest": "sha256:dbe8ffc6b60d92ea2bcc5d2f835d6d9d9f372428691e480495df7c5c1af7918f",
    "ref": "curling_g1-judge@curling_g1-15"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9f2d1553d504675174220e09e6adc40c1931b375dc7129260d525c54f618dedc",
+   "digest": "sha256:582a063d8ddc5d6652fcb89439589a0dab2ce355facf6718414e1123fed71bea",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-15"
   },
@@ -24,14 +24,14 @@
    "ref": "curling_g1-practice-player@curling_g1-15"
   },
   "practice_world": {
-   "digest": "sha256:8ced14d69af238af43db221c0889474b0b22de6f40243c992c5bb9f71f1175f9",
+   "digest": "sha256:ebd71dd4d489be6ce1cde12814fc596ef20214bee86c8379578cc649f9e380c3",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-15"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4a8083c1928710ac01aee621da8b748134b33bd1491c7c7fb5194b15e4796719",
+   "digest": "sha256:730846ace53fbbf079a6ff5ca989c6a1a73af939db1f3c1b52b26f5670007698",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "per turn: one image of the world as it stands for each observation the seat asks for (the world waits for the seat's act, so no frame rate, no camera latency and no render miss apply)",

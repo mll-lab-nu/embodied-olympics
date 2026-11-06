@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:22270c5cc97e45accab3401fc8c044281e4c4d29b7d85e88ff2127b1165a440c",
+   "digest": "sha256:97720dbdf0859ceb64cee3d4df17444b16bfbb888d5a883c5216cd20c5abbe87",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:e14f53f82617098a077a3a57515e1dc34da1fd94239008f5e43fac4e0723026d",
+   "digest": "sha256:757c426b7174c07e1be6d06d92c1541bde0002aeac676fa4e908f4033f0d1111",
    "ref": "racing_full-judge@racing-full-5.2+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0532ec44b09484b641bf5c91893bce79a14367cabe049635f2a4de4df0749282",
+   "digest": "sha256:4fda8a94e1e74c71061ccd581e36bbdd04b722f75379fce9e61563134fb9f2f1",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.2+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "racing_full-practice-player@racing-full-5.2+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:f2d56a887411fd7f54492efdd0f02e25e4f2a0ec46be8d56ec5272fd20b427c1",
+   "digest": "sha256:794594f92755b13a136d5916b71fcc0c1c374e0dff28fb66749125469b674536",
    "in": "official_runtime",
    "ref": "racing_full-practice-world@racing-full-5.2+core-0.5"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "racing-full-race-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:57d1c57f4fc1dfeb3c63030b4584434d1fa3c35783ba18b53ed5c0fe3de32c80",
+   "digest": "sha256:9eeb58ed0f6e94e2738b24d9df4fce1d8b042bb7a13ac7d8aba0161e56969ebd",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cc2d54023d48d784e14efcb358a2a55d708e590dc53db372b99b93e491cdf7fb",
+   "digest": "sha256:eb4eb7d755d400a6f540a71a11214a34e47c683deaf608fb55bd6dac145fa47f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:6aff0d0bf6356713712b425c26e44835410b986833c0533293b0a3f97626bfa4",
+   "digest": "sha256:c8925c6110b4ec729435efa0f4a5efd85c70fdce1b950e51a405ff3751bb6531",
    "ref": "javelin-judge@javelin-24"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f6eeaa28df18aa3dd32042b4ea3c9b26202f5586c4669d6ecaeffe31d7402585",
+   "digest": "sha256:fd74da00b29b9806840a5e7f2b2bd169a35878c2a3a1e7eb0bf2663bcaa4ea9e",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-24"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-24"
   },
   "practice_world": {
-   "digest": "sha256:8b45752a61a2d8303941b7c39ccfb7728b181bc405e574947b338be813727211",
+   "digest": "sha256:1833daf6a1b1503c5fff1099b3e4002a2d5b1bb4117f45138ca64a372e0bcc03",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-24"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:4230da5e618206432f3bee66284a0698ebfb20176aa9152fe68abdba1d0915dc",
@@ -44,7 +44,7 @@
    "ref": "javelin-solo-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:54dc790d39ed0caca64c2eb53d243e8958334cd7431ea6481008c3a954430478",
+   "digest": "sha256:2d389891af67d2a42707b65c9d61dc4a548f2ffeb0c3caafb4ef567226b3093c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d1b520d48c044b733ec4fe8a00e4e164cd206552d99a85a68da4ff72a15d494b",
+   "digest": "sha256:6c74c263f2df1ddc31280aec056800d388183464f401f807bab5c489d387da45",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:532e677bcf5e741878c8fc546536f5d146b1ed136a9cfc986d6575b594dfde79",
+   "digest": "sha256:b57bd7eeffca3a1b9acfa7f6c5a3cdfbecab08ec1d0e44156dec5ac740581c44",
    "ref": "tabletennis_g1-judge@g1tt-12+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e98c024208c27b058a5ae9ed410082c1069d4adbbf442fe16fda14a2f463ea8b",
+   "digest": "sha256:8781ab71e7f82ca698d5bd109900facf0e39bdd620c5490bbc5b15ba429dfc89",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-12+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "tabletennis_g1-practice-player@g1tt-12+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:efa2ea45c210062bb31e506a1b2ab4d23446207394f7185e6b452a4643113db6",
+   "digest": "sha256:6aaa12fcbbf88a5b261812fd9c80195fc94eae94cf083c57b45f495e0e1e4eee",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-12+core-0.5"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:aba4cf3236f29edc09d09cb425fcf37e83c220bd3a41ff4916235ed9bf786e83",
@@ -44,7 +44,7 @@
    "ref": "tabletennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:006a1edb16f188fe9b843de4a14ae8c0022439d46a1ae68920a04f9402382804",
+   "digest": "sha256:7e25459caacf894e1fc724c64b3825ef606437628e2ad355345ccfea2121129a",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

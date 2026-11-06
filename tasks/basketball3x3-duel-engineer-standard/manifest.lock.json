@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:bcd67994f9647b589451557c6e5e63536af4eea8cc4bc3063612d07d10ad9ef8",
+   "digest": "sha256:42cafa39cabbd182aaf49b3f9a895caa73c6773ecbe2874043b015297ba7e6da",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:5ec7b54216d060ecc3cdd44da98c8a665977dc061994cb4ea6eac21e68d0e02e",
+   "digest": "sha256:7b49d6ef46b9179b5d8e5641b0188a928e43893718b96c73500d052e05dae7fd",
    "ref": "basketball3x3-judge@basketball3x3-low-18+core-0.5.37"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3274e09c61975994877651bf3d47a84674d143b14c07b482aa95476bc967725b",
+   "digest": "sha256:896e570a7577720df62b9fa7961932a18b1fa3c6f704313879626170c10558db",
    "in": "seat_runtime",
    "ref": "basketball3x3-practice@basketball3x3-low-18+core-0.5.37"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

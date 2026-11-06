@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9f1d8237e3aee4f23ed3d6948268552981bbf65e8ccab6a09f6087d0809ecaab",
+   "digest": "sha256:b29d6035408071c993b4bd4bbd7d9af1ed23bd250a86c747f1c4a83bd5bde60b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.39"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:4dede78141ed49d90f7b413100cb1b69fabc6190cc2f0dfedcb79b8f97932527",
+   "digest": "sha256:5956fa59a749f04ac7ca8d3f57ea9df6be1ec06533c1ad859f2b926012e261ca",
    "ref": "billiards_g1-judge@billiards_g1-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:9ae9dd2193506e391769a26a486360b5bb907b34dbd1e2b7e149d38017ee5505",
+   "digest": "sha256:f508d6e2a3e1113adc653d6befd16d2d415b03ae6f7aaa7f02e933d8c71554f3",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-11"
   },
@@ -24,14 +24,14 @@
    "ref": "billiards_g1-practice-player@billiards_g1-11"
   },
   "practice_world": {
-   "digest": "sha256:da86f014b7a429981d7360430318701174ec36ec4c0c5ab144408a908a96be25",
+   "digest": "sha256:969e16b25453c1b7f185c96bb3f837e786bff2e6b004bdddf86c5b39c66e29bf",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-world@billiards_g1-11"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.39"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:4230da5e618206432f3bee66284a0698ebfb20176aa9152fe68abdba1d0915dc",
@@ -44,7 +44,7 @@
    "ref": "billiards-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f5163b85056a57b2adaee987938b5a26a37790353220ed3de3b4a822f334d64f",
+   "digest": "sha256:10ba77e56f69da7be0fa4b560a5b5dfa51772595b49cab6983004b67d23c656a",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.39",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "per turn: one image of the world as it stands for each observation the seat asks for (the world waits for the seat's act, so no frame rate, no camera latency and no render miss apply)",
