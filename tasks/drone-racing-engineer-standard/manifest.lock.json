@@ -111,8 +111,8 @@
   },
   "legacy_task_id": "drone-racing-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:8d99217ccba7e9e6cb802dc96302b551491e32437bf650994b60f6aabb350dbc",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:85fd73977cbaf74eb5a484818522be79853a0efca7983dd5365ed78f72765bea",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-22+core-0.2"

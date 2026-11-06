@@ -103,55 +103,55 @@ digest = "sha256:2a764c7317121bc7634fd69dc3c2564341357975d6e9fd345cec9cf3fb8d1aa
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-athlete-standard"
-digest = "sha256:5d426516ae7a5a4dffc2cdeb4629b05f217a8998e5b4074c02c17eb0719175c8"
+digest = "sha256:8dc90a061a574fbfcf5b35f7b899fe9ff634f53fed8e9f47affa1be8344d2210"
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-engineer-standard"
-digest = "sha256:388908d0b1274ad1295698110f6d18ad71f494d47aa3960328aea8630a29ab91"
+digest = "sha256:34ec819fb8ffcd76fe419cad92eec19a37057d34cd8687e5ce5262159ecb2847"
 
 [[tasks]]
 name = "robot-coding-bench/drone-heat-athlete-standard"
-digest = "sha256:0335ea24d1c5db1b69670c1962078f8276522d41ca7e1424b584c0260f7c4d7f"
+digest = "sha256:7772531f37c79b1e9255c835ca769ae627ffc1af71c1f7286d8b60709f0df363"
 
 [[tasks]]
 name = "robot-coding-bench/drone-heat-engineer-persistent-standard"
-digest = "sha256:30680e3e44ffb862c3b4ebaba2bd5c90229bf22d8a0b8173de70ca004063788f"
+digest = "sha256:6ee1f7431c69e9fe65b0e8df53acbd21c3640ff738e97e0b9c5fb7334bf85fe2"
 
 [[tasks]]
 name = "robot-coding-bench/drone-heat-engineer-standard"
-digest = "sha256:2947f5003250fec61afc753f3201052e90b48b42bcc62e37e21d870239928f05"
+digest = "sha256:efd2f099d85118a09a5d8faca1682e974388dda1f211d2a42e829dff96f483d0"
 
 [[tasks]]
 name = "robot-coding-bench/drone-match-athlete-standard"
-digest = "sha256:25a557e9834e805a94dd9f456d0caa591bf344c113fdd1bb7a8bf791af7e8b53"
+digest = "sha256:aac9c8bac8b59d7e94dc24eba0fa570547da8efc7d0f1eaa91db54f30c193305"
 
 [[tasks]]
 name = "robot-coding-bench/drone-match-engineer-standard"
-digest = "sha256:85e1aab4b687c707afa26d9827704f84e98b8c9fd5c19b6a576e0a563bfc7504"
+digest = "sha256:9bfc0ab9097f66e4e526e88d23560ef8a988d7d1127c5ca6365eed4ac38e6c52"
 
 [[tasks]]
 name = "robot-coding-bench/drone-race-athlete-standard"
-digest = "sha256:9946a1ba599236e3202ad119fb244506f04f4e0dcf212a99e463b380cbb19878"
+digest = "sha256:682054d8afef92b2e8c095f4b0d6d0b32741539cc795a81ca513c6716ca19ddd"
 
 [[tasks]]
 name = "robot-coding-bench/drone-race-engineer-persistent-standard"
-digest = "sha256:f8c8cfb4246771308389f2f1a108a03346b0922b232ebf6cf969a920083fd698"
+digest = "sha256:3275b8cf1c97f6b4681d75a0cddf3a874aaef73174d5d022a7b8791cabe955bf"
 
 [[tasks]]
 name = "robot-coding-bench/drone-race-engineer-standard"
-digest = "sha256:d1ac28fdc8368848b76f7b0521cfd0d9450a164ea6373a5fd77873fac3de15cb"
+digest = "sha256:356094e427346260f9b393ad1e9df726503479085610ad4ae4b055ad476a5fd1"
 
 [[tasks]]
 name = "robot-coding-bench/drone-racing-athlete-standard"
-digest = "sha256:f1b5f22efc55eff15fe9699d4af9713f49793d02dcebf283894084f86793fc6f"
+digest = "sha256:3bdc0c513edc6fae667605d07fcdf44898347ad63b20b5aec174eecbe6d9df19"
 
 [[tasks]]
 name = "robot-coding-bench/drone-racing-engineer-persistent-standard"
-digest = "sha256:119e8d571c2751411d3133f76cec44d9660ac69d3cb04eef7b23c1d1671f7eee"
+digest = "sha256:0802049350f9fbb1eb691dd4c03aee3b90c66f324e22d1860f9c80bef218c877"
 
 [[tasks]]
 name = "robot-coding-bench/drone-racing-engineer-standard"
-digest = "sha256:7ccbafed66fb0b387e66bf0f3fa2c98ebef965c13eb36c35083b127b0d539a31"
+digest = "sha256:6ab2730fb6085b0b261495fca13c163627221e986069f2eaa1707c6c1142d5fe"
 
 [[tasks]]
 name = "robot-coding-bench/javelin-solo-engineer-persistent-standard"
