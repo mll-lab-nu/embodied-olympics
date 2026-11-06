@@ -24,8 +24,8 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 | `athletics-110mh-engineer-standard` | `110mh` | low: ten 0.08 m hurdles; the mean time of three attempts (a failed attempt counts 150 s) |
 | `athletics-100m-engineer-persistent-standard` | `100m` | low: a series of meetings, the program and notes carried |
 | `athletics-110mh-engineer-persistent-standard` | `110mh` | low: a series of meetings, the program and notes carried |
-| `athletics-100m-duel-engineer-standard` | `100m-duel` | low: A and B in lanes 4 and 5; the first to win two races |
-| `athletics-110mh-duel-engineer-standard` | `110mh-duel` | low |
+| `athletics-100m-duel-engineer-standard` | `100m-duel` | low: A and B in lanes 4 and 5; the first to win two races (preview since athletics-11, not in the release) |
+| `athletics-110mh-duel-engineer-standard` | `110mh-duel` | low (preview since athletics-11, not in the release) |
 | `athletics-100m-practice-athlete-standard` | `100m-practice` | high (practice, not in the release) |
 | `athletics-100m-duel-practice-athlete-standard` | `100m-duel-practice` | high (practice, not in the release) |
 

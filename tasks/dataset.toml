@@ -279,33 +279,33 @@ digest = "sha256:45175d9fbe463f52ff08632dfed615792f66be7240444d7f269aee9b0395298
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-duel-engineer-standard"
-digest = "sha256:15aff92ea838292404466d7edad454ba5fe2911eee09433f0048aa3a6061090e"
+digest = "sha256:a63f4fadeb606ab7657f50af483f0548fccfb5e47f1a85fc022a3d43f1ef8f11"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-duel-practice-athlete-standard"
-digest = "sha256:eed34d6c33feee050b729c0df081c50939824b35485dd0514e207db1d39fc9d1"
+digest = "sha256:a9916c7ff6967101da6728e01cf29a70767de27e6bc8087011cc87c3ba351513"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-engineer-persistent-standard"
-digest = "sha256:a34b11ec79c1cae86d58f6e9efc2597f90f41744a78f0d32d280b150b57d4ecb"
+digest = "sha256:3afac6b537ca36a389d2352a97f77d92a2b92969237cfd059b4f7b89d5a97d1c"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-engineer-standard"
-digest = "sha256:17269106affec19faf89eafe66c5116e31c1ce62fe12d6a387ba06f30a12365a"
+digest = "sha256:7c3eea29dc46d9480eca18f3977fc0f07d5f2cedb3124eddc21bd22abee63c67"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-practice-athlete-standard"
-digest = "sha256:f793c9bc1bf58439e90cae2b3c6588e791f25dc6c538fe594633f806273f851a"
+digest = "sha256:a14a156e98d40994187460af37cb8cd6b66409de55a651fc6fa8a42801cee052"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-duel-engineer-standard"
-digest = "sha256:84f1ab2a4fe2851df3aa77ff93037aefc45a721670f573c64f1e5653224cc5fd"
+digest = "sha256:7648b45f044065238b82f9194eaaf621c31d1de95a21fb4a73e496b4350bf1a2"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-engineer-persistent-standard"
-digest = "sha256:56a25a55c31f276c93e4d0f05406f5e72219b173f3d46710d7c8e5ec7e0553c2"
+digest = "sha256:8a214184cb657c4f929927e38f71a3de0f9110f22781371a624b34ca3c27c09e"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-engineer-standard"
-digest = "sha256:f1d6b39887b359660dc3d1ceb85d66ea28319980a4909e97d9bf25425991400a"
+digest = "sha256:1a9ac78f724f831a5989ca0a39bb2fa0518f815e96932cad9e83caba0e856c3b"
 
