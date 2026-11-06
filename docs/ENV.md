@@ -386,6 +386,12 @@ Read by tests only.
 | `RCB_SSL_SMOKE_HALF_S` | `300` | Smoke test: length of a half in seconds. | sports/soccer_ssl/tests/test_smoke.py |
 | `RCB_SSL_SMOKE_OUT` | unset | Smoke test: directory for its JSON results. | sports/soccer_ssl/tests/test_smoke.py |
 
+### tennis_g1
+
+| Variable | Default | Meaning | Read in |
+|---|---|---|---|
+| `RO_TENNIS_TILES_CPUS` | unset | CPU list (e.g. `4-7`) for the camera-tile render workers; unset: the core's worker placement (core/workers.py affinity). | sports/tennis_g1/sim/tilepool.py |
+
 ### Throwing events (sports/_kit/throwing: javelin and others)
 
 | Variable | Default | Meaning | Read in |
