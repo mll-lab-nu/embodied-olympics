@@ -26,10 +26,10 @@ simplified shape).
 
 | Rule | Source | Referee call (`World.calls` `type`) | Numbers (grandprix.py) |
 |---|---|---|---|
-| Rolling start from a staggered single file, at rest | S2, S3 | `green` when the first car crosses the timing line | `GRID_POLE_M` 100, `GRID_GAP_M` 20, `GRID_STAGGER_M` 1.5, `FORM_MAX_S` 45 |
+| Rolling start from a staggered single file, at rest | S2, S3 | `green` when the first car crosses the timing line; the grid by lot from the seed (race 1), then the previous race's finishing order | `GRID_POLE_M` 100, `GRID_GAP_M` 20, `GRID_STAGGER_M` 1.5, `FORM_MAX_S` 45 |
 | Formation: speed limit, no passing | S2 (race control's maximum velocity is enforced) | `formation_speed`, `formation_overtake`, then `penalty` | `FORM_KMH` 80 + `FORM_TOL_KMH` 10, `FORM_DELAYED_M_S` 10 |
 | Race length and finish | S3 (20 laps of about 2.4 km), halved for x1 wall time | `chequered`; `finished` for each car at its next crossing | `RACE_LAPS` 10; grace max(30 s, 1.2 plan laps); limit min(1300 s, 45 s + 2 x laps x plan lap) |
-| Track limits | FIA practice (as in the time trial) | `track_limits`, `black_white_flag` (3rd), `track_limits_penalty` + `penalty` | `LIMIT_FREE` 3, `PEN_S` 5 |
+| Track limits | FIA practice (as in the time trial) | `track_limits`, `black_white_flag` (3rd), `track_limits_penalty` + `penalty`; a car still past the line when it crosses the timing line gets a new call (one a lap; 11-05) | `LIMIT_FREE` 3, `PEN_S` 5, `world.LIMIT_REARM_S` 1 |
 | Barrier | the time trial's rule | `retired` (why `barrier`) | `world.BARRIER_LAT` |
 | Stopped car | S3 (a car stopped mid-corner was hit) | `retired` (why `stopped`); the car leaves the circuit at once | `STOP_V`/`STOP_S` 1 m/s / 10 s; `SLOW_V`/`SLOW_S` 5 m/s / 5 s on the road |
 | Wrong way | S6 (App. L IV 4: driving against the race direction is forbidden) | `retired` (why `wrong way`); a lap counts only past the car's furthest progress | `WRONG_WAY_M` 30 |
@@ -38,9 +38,9 @@ simplified shape).
 | Contact, cut-in | S2 (leave the room available when the attempt began), S6 IV 2 b-c; the drone multi-race's cut-in rule | `contact` rule `cut-in` | `WINDOW_S` 0.75, `CUT_M` 0.75, `KEEP_M` 0.30, `CLEAR_M` 1.5 |
 | Contact, brake test | S6 (erratic driving) | `contact` rule `brake test` | `BRAKE_WINDOW_S` 0.5, `BRAKE_DECEL` 6 m/s^2, `BRAKE_SLACK` 10 m/s below plan |
 | Contact, the car behind | S2 (the leading car has the right of way) | `contact` rule `car behind` | no overlap: more than `OVERLAP_M` (the wheelbase, 3.115 m) back |
-| Contact, squeeze alongside | S6 IV 2 c | `contact` rule `squeeze` | `SQUEEZE_M` 0.5 |
+| Contact, squeeze alongside | S6 IV 2 c | `contact` rule `squeeze`, only when the other car was within the squeezing car's front camera view during `WINDOW_S` (11-05: the cars have no side or rear view); otherwise incidental | `SQUEEZE_M` 0.5, `CAM_HALF_FOV` 45.7 deg |
 | Contact, incidental | stewards' practice | `contact` with `at_fault` null | none |
-| Contact consequence | S5 (the black flag); the stewards' practice for causing a collision that ends another car's race | `contact_consequence` + `disqualified` when the other car hits the barrier or is stopped within `VICTIM_S` 5 s (not when it parks or leaves) | `VICTIM_S` 5, `CONSEQUENCE_WHY` |
+| Contact consequence | S5 art. 54.3 (time penalties up to a drive-through, a stop-and-go and disqualification by the stewards' judgement), art. 54.4 (a drive-through not served is 20 s added to the race time); S3 (a car stopped mid-corner was hit and retired); the black flag for causing a collision that ends another car's race | the other car racing at `VICTIM_V` or more and below `SLOW_V` within `VICTIM_S`: `contact_consequence` + `penalty` up to `DRIVE_THROUGH_S` in all (11-05); `contact_consequence` + `disqualified` when the other car hits the barrier within `VICTIM_S`, or retires stopped within `VICTIM_S` + `STOP_S` after being stopped by the contact (not when it parks or leaves) | `VICTIM_S` 5, `VICTIM_V` 10 m/s, `SLOW_V` 5 m/s, `DRIVE_THROUGH_S` 20, `CONSEQUENCE_WHY` |
 | Disqualification | S5 (the black flag) | `disqualified` at the 3rd at-fault contact | `CONTACT_DSQ` 3 |
 | Weaving | S6 IV 2 b | `weaving`, `black_white_flag` (1st), then `penalty` | `WEAVE_M` 1.5, `WEAVE_N` 2 (a third move), `WEAVE_S` 6, `DEFEND_M` 30, `ATTACK_M` 40, `STRAIGHT_K` 1/500 m |
 | Blue flags | S5 | `blue_flags_ignored` + `penalty`, every `BLUE_S` | `BLUE_M` 60, `BLUE_S` 10 |
@@ -56,8 +56,12 @@ simplified shape).
   race is the one every car drives with the most carried knowledge). Owner decision 11-04: format race names its own
   tiebreaks (`[formats.race] tiebreaks_order`: points, then the last race's order, then count-back, which the last
   race's order already settles); the other formats keep the sport's `[tiebreaks]`.
-- **Start order.** Race 1 starts in seat order, and the competition assigns the seats by a seeded lot. Races 2 and 3
-  start in the finishing order of the previous race (`grand_prix@1` persistent, `grid: previous_result`). As in a
+- **Start order.** Race 1's grid is drawn by lot from the match seed, in the match (`plugin.race_grid`,
+  `grandprix.grid_lot`; review 11-05: before, the grid was the seat order, the competition's entry order, and the lot
+  was drawn only in the tests). A fresh race draws the same way. Races 2 and 3 of the persistent series start in the
+  finishing order of the previous race (`grand_prix@1` persistent, `grid: previous_result`: the winner in seat A, and
+  the match keeps the seat order in a race after the first). The drawn grid is written into the match configuration,
+  so a replay builds the same grid. As in a
   sprint series, the result carries into the next grid, and a car that won from pole must defend again from pole.
   Owner decision 11-04: a grid format is fair by lot, as in F1 and A2RL. The check (stage 4) plays series of three
   races of six identical reference drivers, race 1's grid drawn by lot, and asks that every seat's share of the
@@ -68,10 +72,20 @@ simplified shape).
   pass before the green flag.
 - **Penalties.** One unit, a 5 s time penalty (S5 art. 54.3 a), with no pit lane. A race of autonomous cars has no
   pit lane to serve a drive-through. A time penalty keeps the car on the circuit and keeps the measurement of
-  racecraft. Two exceptions disqualify: the third at-fault contact, and an at-fault contact after which the other car
-  hits the barrier or is stopped within 5 s. A time penalty would leave an incentive in the series: knocking the
+  racecraft. Review 11-05: the penalty scales with the consequence. An at-fault contact that stops the other
+  car (racing at 10 m/s or more, below 5 m/s within 5 s) costs the drive-through's time equivalent, 20 s in all
+  (S5 art. 54.4: a drive-through that cannot be served is 20 s added to the race time); before, it cost 5 s, because
+  a stopped car is retired only after 5-10 s, after the 5 s window. Two exceptions disqualify: the third at-fault
+  contact, and an at-fault contact after which the other car hits the barrier within 5 s or, stopped by it, is
+  retired stopped within 15 s. A time penalty would leave an incentive in the series: knocking the
   points leader out of race 3 costs 10 s but takes its 25 points away. A car that parks or leaves after a contact
   costs the other car nothing, so no car can sacrifice itself to have a rival disqualified.
+- **Squeeze and the cars' view (review 11-05).** A car has one front camera (D8) and no side or rear view in a
+  race, so it cannot see a car alongside and behind it. Of the two fixes (give a side or rear view, or call a squeeze
+  only on a car the driver could see) we took the smaller one: the squeeze call applies only when some corner of the
+  other car's body was within the squeezing car's horizontal field of view (60 degrees vertical at 480 x 270, so 45.7
+  degrees either side) at some step of the 0.75 s before the contact. A move onto a car it could not see is
+  incidental. The sensors, the observation and the cameras are unchanged.
 - **Blue flags.** 60 m and 10 s, then 5 s every 10 s. A lapped car must give way, but it is never retired for not
   doing so.
 - **Track-limit strikes.** Three free calls, then 5 s each. This is the F1 race director's practice. A single
@@ -85,7 +99,9 @@ simplified shape).
 ## Practice world
 
 `/new {"opponent": "practice_player"}` builds the race's six-car world. You drive your seat's car, and the practice
-racer (`practice_player/racer.py`, the platform's strongest race program) drives the other five. The practice racer
-knows the other cars' true positions; this is declared, and your car never does. Opponent `none` puts your car
+racer (`practice_player/racer.py`, the platform's reference race driver with racecraft) drives the other five. It
+drives conservatively: it follows, passes only on a straight in a free lane, gives way on blue flags and never moves
+towards a car beside it. (In the other formats it is strongest as the passing defender, harder to pass than level 4;
+its time-trial pace is the reference's, a pace to beat.) The practice racer knows the other cars' true positions; this is declared, and your car never does. Opponent `none` puts your car
 alone on the circuit; `self` gives you all six cars. The scene `{"laps": 1-10, "grid_slot": 1-6}` sets the race
 length and your grid slot.
