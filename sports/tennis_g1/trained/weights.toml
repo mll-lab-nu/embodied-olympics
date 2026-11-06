@@ -1,0 +1,58 @@
+# tennis_g1: the trained G1 tennis controllers (numpy actors, np.load(allow_pickle=False)). The ONE place the weights
+# are named: code loads them only through this manifest, so a later swap (e.g. to weights trained without ATHLETE's)
+# changes this file and the .npz files, nothing else (the loader: g1policy.py).
+# Licence (LICENSE.athlete): fine-tuned from ATHLETE's released m14_11 (arXiv 2610.13572); ATHLETE's authors gave
+# written permission to redistribute them with this benchmark (email to the owner, 2026-11-03), no further conditions.
+schema = "tennis_g1-weights/1"
+licence = "permission of the ATHLETE authors (2026-11-03), cite arXiv 2610.13572 (LICENSE.athlete)"
+architecture = "the ATHLETE actor (arXiv 2610.13572: a transformer over the proprioceptive and ball history), our numpy forward pass (eo/train/harness/np_actor.py); the joint order, default pose, action scale and gains come from ATHLETE's m14_11 ONNX metadata (eo/train/harness/athlete_policy.py)"
+derived_from = "ATHLETE's released G1 tennis policy m14_11 (deploy/policies/m14_11/model_36499.onnx), fine-tuned with RL (PPO) in our MuJoCo Warp environment with OUR G1 (bodies/unitree_g1 g1-4: Unitree's motor torque-speed curves and URDF limits, 544 self-collision pairs with ATHLETE's racket), owner-approved 2026-10-22"
+training_log = "eo/train/WORKLOG.md (the training session's log; outside the repository)"
+
+[[weights]]
+id = "rally_c1"
+file = "C1.npz"
+sha256 = "b42e3e72b8c6f7135c803bfaece98b02cb1e4a73b88e7874ee16f9b74dcbead8"
+role = "rally policy, training stage 1 (run R1, iteration 1234, 0.77 eq-GPU-h)"
+
+[[weights]]
+id = "rally_c2"
+file = "C2.npz"
+sha256 = "5d81d11d78875a2ba2df4ca9e0c982fe93140a2703099c9a1b494afc7d1cf167"
+role = "rally policy, training stage 2 (run R1, iteration 3039: + serve returns from the serve bank, corners)"
+
+[[weights]]
+id = "rally_c3"
+file = "C3.npz"
+sha256 = "ea1d3a79022cdccf36c6cfae1dccfa5a011cf2a3796226b67c6806056c02ace0"
+role = "rally policy, training stage 3, the best (run R1: + the world's ball law on serve returns, self-contact penalty); the court ladder and B9 (tests/b9_record.json)"
+
+[[weights]]
+id = "serve_s1c2"
+file = "S1C2.npz"
+sha256 = "305a36da7ed972455c245b49040a295234e6233d2c60b334532ce372a2f74975"
+role = "the drop serve (D13; run S1, iteration 3682, 2.30 eq-GPU-h): released from rest 1.3 m high, 0.30 m ahead and 0.50 m right of the pelvis, bounced once behind the baseline, struck; the court ladder and B9"
+
+[[weights]]
+id = "rally_f1"
+file = "F1.npz"
+sha256 = "1e4e62815385ff3291aa8c2d8b879c8c963ec07a8e0b65e06b4f189c656650de"
+role = "level 1 (L1): rally network F1, a fine-tune of rally_c1 (run F1, iteration 1634, curriculum held at 0.82) with a random command delay of 0-3 extra rows and Unitree's per-motor armature (PR #403)"
+
+[[weights]]
+id = "rally_f2b"
+file = "F2B.npz"
+sha256 = "bc11e187d24ae5de17f88ab80b2bc5a44d4224a64856c7cce8a84effd885ee26"
+role = "level 2 (L2): rally network F2b, run R1's checkpoint at iteration 3200 (rally_c2 + 160 iterations of training stage 3) fine-tuned by run F2b to iteration 3400 with a random command delay of 0-3 extra rows, Unitree's per-motor armature (PR #403) and 10 % of the episodes from the serve (owner 2026-10-29)"
+
+[[weights]]
+id = "rally_f3"
+file = "F3.npz"
+sha256 = "db833d28e3a981dc782b7249a608b44b6a566a3af24cd1f443566b42c2d240af"
+role = "level 3 (L3; and the BOSS until tennis_g1-9, the start of rally_c8): rally network F3, a fine-tune of rally_c3 (run F3, iteration 4502) with a random command delay of 0-3 extra rows and Unitree's per-motor armature (PR #403)"
+
+[[weights]]
+id = "rally_c8"
+file = "C8.npz"
+sha256 = "4e16590a299fa9c36b0af47d654254f5d883f93e3d0917aca2cd51b2607d8266"
+role = "level 4 (L4) and the practice player since tennis_g1-10 (the maintainer, 2026-11-05): rally network c8, a receive fine-tune of rally_f3 (run A_w275_p50, chunk 8, iteration 16702, 2026-11-05: its MLP head trained, the encoder frozen) in our MuJoCo Warp environment on the 5.5 m court with the receiver placed at the service court's centre and the home rule, against legal serves weighted towards fast, wide and low ones, the adversarial search's serves and S1C2's; the receive of the match world's judge sets: Opus's 10 serves 10/10, the search's best 19/28 and 25/27, the physics grid 138/150, S1C2 10/10 (F3: 3/10, 6/28, 0/27, 62/150, 10/10)"

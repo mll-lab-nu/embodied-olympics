@@ -1,5 +1,5 @@
-"""stroke_gpu: the match's stroke stage on the GPU, batched with the official twin of your G1 (bodies/gpu/twin.py). An
-optional Engineer tool: the twin alone is your robot without a cue; this module adds everything of the stroke scene,
+"""stroke_gpu: the match's stroke stage, batched with the official twin of your G1 (bodies/gpu/twin.py), on the GPU if
+the machine has one, else on Warp's CPU device (much slower). An optional Engineer tool: the twin alone is your robot without a cue; this module adds everything of the stroke scene,
 built by the stroke stage's own code (stage.py: world_xml, the holds, the checks), so the model and the numbers are the
 match's: the cue in the right hand, the bridge (the hand's V block or the rest) in the left, the pool table (its bed
 down to the floor and the four rails: the robot can lean on them and bump into them) and the 16 balls. A world ends
@@ -9,7 +9,7 @@ Run it with the kit's Python (/opt/train/bin/python):
 
     import sys; sys.path.insert(0, "/opt/robot")
     import stroke_gpu as SG                          # torch first (the kit's import-order rule), then the stage
-    tw = SG.StrokeTwin("cloth", num_envs=4096)       # one bridge (and cue extender) per twin: one model
+    tw = SG.StrokeTwin("cloth", num_envs=4096)       # one bridge (and cue extender) per twin: one model (no GPU: few worlds)
     tw.place(ids, stance, pos, grip_m=None)          # the robot in CARRY at stance (x, y, yaw rad), the balls at pos
     st = tw.step(rows, qd=qd, tau=tau, kp=kp, kd=kd) # one 10 ms control step of the stroke (the stage's plan columns)
     tw.end, tw.measure, tw.touch, tw.fault           # how each world's stroke ended, the cue at contact, the fouls
@@ -151,12 +151,17 @@ def detection_model(m: mujoco.MjModel, xml: str, parts, balls) -> mujoco.MjModel
     return m2
 
 
+def default_device() -> str:
+    """The device when none is named: the GPU if the machine has one, else the CPU (Warp's CPU device, much slower)."""
+    return "cuda:0" if torch.cuda.is_available() else "cpu"
+
+
 class StrokeTwin(T.GpuTwin):
     """GpuTwin of the stroke scene (module docstring): one bridge ("cloth", "hand", "rest") and cue extender (ext_m,
-    stage.EXTENDERS) per twin; touch: detect the parts touching the balls (default True); cap_s: the stroke's time
-    (the match's 15 s)."""
+    stage.EXTENDERS) per twin; device: default_device() when none is named; touch: detect the parts touching the balls
+    (default True); cap_s: the stroke's time (the match's 15 s)."""
 
-    def __init__(self, bridge: str = "hand", ext_m: float = 0.0, num_envs: int = 1024, device: str = "cuda:0",
+    def __init__(self, bridge: str = "hand", ext_m: float = 0.0, num_envs: int = 1024, device: str | None = None,
                  chain=CHAIN, touch: bool = True, cap_s: float = 15.0, nconmax: int | None = None,
                  njmax: int | None = None, seed: int = 0, graph: bool = True):
         if bridge not in ST.BRIDGES:
@@ -165,7 +170,7 @@ class StrokeTwin(T.GpuTwin):
         self.xml = ST.world_xml(bridge, self.ext)
         m = mujoco.MjModel.from_xml_string(self.xml)
         self._ready_flag = False
-        super().__init__(m, chain, num_envs=num_envs, device=device, prefix="", nconmax=nconmax or 160,
+        super().__init__(m, chain, num_envs=num_envs, device=device or default_device(), prefix="", nconmax=nconmax or 160,
                          njmax=njmax or 1600, seed=seed, graph=False)
         m, dev, N = self.m, self.dev, self.n_envs
         L, f32 = torch.long, torch.float32

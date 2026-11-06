@@ -43,17 +43,7 @@
    "from": "sport"
   }
  },
- "private": {
-  "opponent": {
-   "kind": "opponent",
-   "ref": "private://javelin/opponent"
-  },
-  "seed_pool": {
-   "cell": "solo",
-   "kind": "seed_pool",
-   "ref": "private://javelin/hidden-seeds"
-  }
- },
+ "private": {},
  "public_closure": {
   "allow": [
    "bodies/__init__.py",
@@ -93,9 +83,6 @@
    "sports/javelin/sport.toml"
   ],
   "deny": [
-   "sports/javelin/boss.json",
-   "sports/javelin/boss.py",
-   "sports/javelin/boss_techniques.json",
    "sports/javelin/builtin_players.py",
    "sports/javelin/grade.py",
    "sports/javelin/lowlevel/boundary/throw.py",

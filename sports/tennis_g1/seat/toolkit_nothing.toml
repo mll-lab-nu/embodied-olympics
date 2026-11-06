@@ -1,0 +1,150 @@
+# tennis_g1-7 (B5: the release seat, nothing given + one GPU, as badminton_g1 3a's Engineer track, #456; built for the
+# GPU nothing-given tests of 10-30 / 11-01 on tennis_g1-6, core 0.5.7, kit 0.2.0). Toolkit manifest: tennis_g1 x the Unitree G1 with ATHLETE's racket on the
+# right wrist connector, LOW level, nothing given (schema: framework/skilleval/toolkit.py). The seat has this file as
+# /opt/robot/toolkit.toml. Changing it changes the task: bump [toolkit] version, refresh the sha256 (python3 -m
+# skilleval.toolkit check sports/tennis_g1/seat/toolkit_nothing.toml --fix). tests/test_gpu_kit.py checks it.
+
+[toolkit]
+id = "tennis_g1-g1-low-nothing"
+version = "2.3.0"   # 2.3.0 (11-05, tennis_g1-10): court.py places the receiver at the centre of the serve's service court (the referee's spots; its sha); 2.2.1 (11-04, BLACKBOX): the texts name the platform's players only as "the programs of the platform's opponents and our reference program" (not given); court.py's comments without the controller (its sha); 2.2.0 (11-03, STANDARDS C4): the twin's layers 2 and 3 (the twin with the match's ball, net, racket impact, body touch, toss device and rules: ball_gpu.py BallTwin, Rules, BallSampler, fly, advance, mirror, snapshot / restore; the simulator's own ball.py and court.py) and the kit's rl.py without the WalkTask example and its PPO script (#609; rsl_rl on the twin, no task); a plain release label (no "-test"); 2.1.0-test (11-01, tennis_g1-6 / core 0.5.7: no action latency, #417's default gains and stability bound, the joint sensors, the kit 0.2.0); 2.0.0-test (10-30, the GPU nothing-given test): the joint interface (all 29 joints, the toss device), no walking policy or walking / stand / hold / get-up service in the world or here; the GPU training kit (/opt/train, bodies/gpu) and the official twin of the G1 with its racket; 1.1.0 (seat/toolkit.toml): the robot-only simulator, kinematics, the bodies package and FALCON
+sport = "tennis_g1"
+level = "low"
+configuration = "the Unitree G1 (bodies/unitree_g1 g1-7, 29 joints) with ATHLETE's racket (seat/lib/rackets/tennis_racket_athlete.xml, 0.30 kg) rigidly on the right wrist connector; every joint (legs, waist, arms) through the match's OpenArbiter (any non-negative gains, kp clipped at the simulator's stability bound, no feed-forward; rows saturated at the ranges and speeds, the PD at 1 ms on the joint sensors' reading with its damping integrated implicitly, Unitree's torque-speed curves); no walking policy for your robot"
+definition = "Embodied Olympics Engineer track, nothing given (the owner 2026-10-30, after badminton_g1 3a, 10-30): the joint interface of all 29 joints; no learned skill (walking, standing, strokes, the serve) in the world or in this toolkit: the player builds and trains its own controllers, on one GPU per seat with the GPU training kit; every tool here is optional"
+optional = true
+
+[[tools]]
+name = "joint_interface"
+kind = "interface"
+api = ["act joints {q: 29 joint targets (all) or 17 (waist and arms), one row or rows (one per 10 ms control step, <= 300; the last row held), kp / kd (one number or one per column, any non-negative values; a kp above interface.pd.kp_max, the simulator's stability bound, is clipped), qd (velocity targets)}: targets saturated at the ranges and speed limits from the previous step's target (game spec action_low)",
+       "act toss {pos, height}: the service's toss device (rule D2; the drop serve D13: height 0)",
+       "observe: your robot (joints, motor torques, targets and gains in force, the pelvis IMU, the pelvis's pose and velocity, the racket's pose, reflex / fall status), the referee's information (+ the cameras)"]
+rate = "a command takes effect at the first 10 ms control step after it arrives (no reaction delay since core 0.5; the G1's action latency is 0); rows every 10 ms; the PD at 1 kHz"
+checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; a kp above the stability bound clipped and reported; feed-forward refused; malformed commands refused; walk refused (nothing given)",
+          "reflexes (sport rule G2): a joint above 1.05 x its speed or the robot pressing on the net or a post with > 20 N stops it for 1 s (commands refused); a fall lasts until the point ends"]
+servo = "tau = kp (q_target - q) + kd (qd_target - qd) at your gains (default: the legs at Unitree's deployment PD 100 100 100 150 40 40 / 2 2 2 4 2 2, the waist at 300 / 3, the arms at 100 100 50 50 20 20 20 / 2 2 2 2 1 1 1: the body's default gains, Unitree's walking deployment), q and qd the joint sensors' reading (encoder quantum, noise), the damping integrated implicitly, no gravity compensation; then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
+
+[[tools]]
+name = "twin_model"
+kind = "model"
+file = "/opt/robot/g1_tennis_robot_only.xml"
+source = "seat/g1_tennis_robot_only.xml"
+sha256 = "3f9b48130d59a4310082e7ad164a5fb9e053d4073247cfc7b9da6906e4647e4c"
+api = ["MJCF of your robot exactly as the match models it (seat/lib/g1_robot_sim.py robot_xml: the G1 with ATHLETE's racket on the right wrist connector on a flat floor, the sport's self-collision pairs, 1 ms implicit-fast; collision meshes inline), written by seat/make_twin.py"]
+license = "BSD-3-Clause (Unitree G1 model, MuJoCo Menagerie; bodies/unitree_g1/LICENSE)"
+
+[[tools]]
+name = "execution_chain"
+kind = "data"
+file = "/opt/robot/g1_tennis_chain.json"
+source = "seat/g1_tennis_chain.json"
+sha256 = "490c0020b6d9ebc15671dcc78212a74700f6e566f6c4f920535223ca79bd5074"
+api = ["the match's execution chain of the joint interface as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): rows of all 29 joints through the match's OpenArbiter (10 ms rows saturated at the ranges and speed limits, the default gains, kp up to the stability bound, velocity targets, no feed-forward, no gravity compensation, the joint sensors' model, the damping implicit), Unitree's torque-speed curves, no action latency; nothing held; written by seat/make_twin.py"]
+
+[[tools]]
+name = "gpu_twin"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/twin.py"
+source = "../../bodies/gpu/twin.py"
+sha256 = "874cf8ea33308254f061765fd2d89d67687008c71899d4464fadbf30e50d2067"
+version = "0.2.0"
+api = ["GpuTwin('/opt/robot/g1_tennis_robot_only.xml', '/opt/robot/g1_tennis_chain.json', num_envs).reset(...) / .step(rows, n, qd, tau, kp, kd) / .state()", "throughput(twin)"]
+module = "bodies.gpu.twin"
+class = "GpuTwin"
+
+[[tools]]
+name = "gpu_ball"
+kind = "library"
+file = "/opt/robot/lib/ball_gpu.py"
+source = "seat/ball_gpu.py"
+sha256 = "724dc5553380a530a6ca43293499967ec1a0984a2decff28145ed4aff3f2fde0"
+version = "1.0.0"
+api = ["BallTwin('/opt/robot/g1_tennis_robot_only.xml', '/opt/robot/g1_tennis_chain.json', num_envs): GpuTwin with, in every world, the match's ball (ball.py's flight, court bounce, net cord and net, float64), the net and posts as solid bodies, the racket-ball impact with the robot's effective mass and the reaction on the racket, the ball touching the robot's body, the toss device and the referee's rules on the ball: .launch(ids, p, v, w, at_step, by) / .toss(ids, pos) / .hold / .clear / .place(ids, role, half) / .start_point(ids, server, half) / .step(rows, ...) / .events, .hit, .ret, .rules, .fallen",
+       "Rules: the referee's rules on one world's ball as data (state, decision, loser, reason)",
+       "BallSampler(device, seed).serves(n, half) / .rally(n) / .sample(n, serve_share) / .from_arrays(p, v, w): legal incoming balls in your frame, every range an argument",
+       "fly(p, v, w), advance(p, v, w, n), flight_step(p, v, w): balls alone in the match's 1 ms steps (float64, Warp); impact / racket_impact: ball.py's impact laws on tensors",
+       "snapshot(ids) / restore(ids, snap): the worlds' state read and written; mirror(x): the other half's frame; .launch(..., at_step=k) with .hit['p_out'|'v_out'|'w_out'|'time']: cross-world state transfer"]
+module = "ball_gpu"
+class = "BallTwin"
+
+[[tools]]
+name = "ball_physics"
+kind = "library"
+file = "/opt/robot/lib/ball.py"
+source = "sim/ball.py"
+sha256 = "f2d2c2ad7f886cae2a88a67e7d3e4d5f9bf9c0cce94d696a621c4b80970aba45"
+version = "1.0.0"
+api = ["the match's ball, the simulator's own file (numpy): ball_advance (one 1 ms step: drag, Magnus lift, the court bounce, the net cord, into the net), impact / racket_impact (the impact laws), predict / first_landing (a ball's flight alone), in_box / in_court (the court's areas), toss_vz (the toss device)"]
+
+[[tools]]
+name = "venue"
+kind = "library"
+file = "/opt/robot/lib/court.py"
+source = "sim/court.py"
+sha256 = "a76b8f96800792f24cfcb9ae1ce67461929f652fec1cd92f9f65037ec29b9adb"
+version = "1.1.0"
+api = ["the venue, the simulator's own file: the court's lines, the net's heights and posts, the ball (mass, radius, drag, restitutions, friction), the racket's strung area, the referee's spots of a point"]
+
+[[tools]]
+name = "gpu_twin_chain"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/chain.py"
+source = "../../bodies/gpu/chain.py"
+sha256 = "3d6ec6be0e200a6f93341770aec789aa4b1265dc2b9505a8998585c913c4cfa7"
+version = "0.2.0"
+api = ["Chain.from_json(path)", "CpuChain(model, chain): the robot-only simulator: the same chain on MuJoCo C (the match's MuJoCo 3.3.7 with the system python3, float64) for one robot: reset / step / state"]
+
+[[tools]]
+name = "gpu_rl"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/rl.py"
+source = "../../bodies/gpu/rl.py"
+sha256 = "ca945ff4186a919c04d1e151c0e023776f26c4995a0d0fa0b94cd5655ec5d9e2"
+version = "0.2.0"
+api = ["TwinEnv(twin) (rsl_rl VecEnv; it holds no task)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
+
+[[tools]]
+name = "gpu_mjlab"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
+source = "../../bodies/gpu/mjlab_compat.py"
+sha256 = "7fc03d19879ec2a680534090be969e187946fdb64740a177968eee90ed1035cb"
+version = "0.2.0"
+api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "ChainActuatorCfg"]
+
+[[tools]]
+name = "gpu_parity"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/parity.py"
+source = "../../bodies/gpu/parity.py"
+sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
+version = "0.2.0"
+api = ["run(model, chain, cpu='chain', seconds=4.0) -> report"]
+
+[[tools]]
+name = "gpu_training_env"
+kind = "library"
+file = "/opt/train/requirements.txt"
+source = "../../tools/images/train-kit/requirements.txt"
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.2.0"
+api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA 13.0 build, NVIDIA driver >= 580; the CPU without a GPU), NVIDIA Warp 1.17.0, MuJoCo 3.11.0, MuJoCo Warp 3.11.0, mjlab 1.6.0, rsl_rl 5.4.2", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
+license = "BSD-3-Clause (PyTorch, rsl_rl), Apache-2.0 (Warp, MuJoCo, MuJoCo Warp, mjlab); /opt/train/LICENSES.md"
+
+[limits]
+source = "bodies/unitree_g1/body.toml (g1-7): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves; no gain caps, only the simulator's stability bound on kp (bodies/gainbound.py, #417)"
+enforced_by = "bodies/control/opencontrol.py (OpenArbiter: saturation at the ranges and speed limits, kp clipped at the stability bound) and bodies/servo.py (Actuators: the motor curves and the URDF effort); the sport's reflexes (sim/g1world.py)"
+
+[forbidden]
+skills = ["hit: no stroke skill at this level",
+          "walk: FALCON's walking policy and the walking service - not given for your robot, not even as weights",
+          "stand, hold, release: no hold service of the platform - every joint holds your last row (at each placement: the ready pose at the default gains, under which the robot falls)",
+          "get up: no get-up skill and no lifting within a point (rule G2: a fallen robot lies until the point ends; both robots are placed for the next, rule G3)",
+          "the programs of the platform's opponents and our reference program: not given",
+          "the scripted baseline (lowlevel/baseline: the stroke planner, its ball model): not given"]
+modules = ["plugin.py", "builtin_players.py", "sim/platform_side.py", "trained/g1player.py", "trained/g1policy.py", "trained/camball.py", "lowlevel/baseline/g1bot.py", "lowlevel/baseline/ballmodel.py"]
+develop = "the robot's whole-body control (open robot control, nothing given): standing and balance, footwork, the drop serve and the strokes from joint rows of all 29 joints, seeing the ball from the head cameras, the rally's tactics"
+
+[boundary]                            # our check of these tools (rule 5)
+baseline = "lowlevel/boundary"        # standing at the spot, no stroke, no service (builtin_players.Stand)
+threshold = 0.05                      # its point share is at most this: the tools alone do not play the match

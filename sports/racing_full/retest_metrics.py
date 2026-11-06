@@ -1,9 +1,9 @@
 """racing_full (card f1full): the growth re-test's record metrics (framework/growth; retest.toml [[node]] metric names).
 
 features(final, events, seat) reads world/final.json sport_fields `results` of the time trial: one row per run (two
-runs), each with its `why` (two laps | stopped | barrier (DNF) | time limit), `laps` [{time_s, valid}], `dnf`,
-`track_limits` and `progress_m`. Run 2 has the double-yellow sector: a lap with a yellow-flag speed violation is not
-valid. Never imported by the simulator (tools/sportlib.py NOT_IN_SIM); imports nothing of the framework.
+runs), each with its `why` (two laps | stopped | barrier (DNF) | wrong way (DNF) | time limit), `laps`
+[{time_s, valid}], `dnf`, `track_limits` and `progress_m`. Run 2 has the double-yellow sector: a lap with a
+yellow-flag speed violation is not valid. Never imported by the simulator (tools/sportlib.py NOT_IN_SIM); imports nothing of the framework.
 """
 from __future__ import annotations
 

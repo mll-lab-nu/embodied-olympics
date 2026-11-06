@@ -107,8 +107,8 @@ class Thrower:
     """On each of its trials (one per round): the stance, then the plan (low level), or the throw alone (high level:
     the planner places the robot); nothing else (choose() picks the tempo, the facing (the aim at the high level) and,
     at the high level, the library entry). A new round is a
-    new trial: its trials can follow one another with no other athlete's in between (the scripted athletes throw while
-    the world is frozen; a duel's round 3 can end with the athlete who opens round 4)."""
+    new trial: its trials follow one another with no other athlete's in between (the seat throws alone; in a final of
+    two, round 3 can end with the athlete who opens round 4)."""
 
     def __init__(self, spec, seat, seed=0):
         self.spec, self.seed, self.sent, self.round, self.trial, self.parts = spec, int(seed), 0, None, None, []

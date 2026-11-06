@@ -5,8 +5,7 @@ Only the low level is judged: the high level is kept but not evaluated (its only
 library, and a fixed program equals the reference; the internal screening notes). The gates pair every variant with one
 reference, so there are two batches, each judged on its own: low (the built-in Reference: reference, baselines,
 necessity, a3, a4) and skill (the reference strategy through the reference skill: a2, the release angle it asks for).
-A player's own marks do not depend on the opponents' level (the scripted robots throw while the world is frozen), so
-the sensitivity is measured at L1 (gates.py --levels 1).
+The seat throws alone: gates.py's level is only a label here (--levels 1).
 
     python3 -m kit.throwing.validate sports/javelin/plugin.py --configs ... --screen DIR --batch low|skill
     python3 tools/screen/gates.py javelin --data DIR [--levels 1]

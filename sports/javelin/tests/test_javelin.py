@@ -30,14 +30,14 @@ from kit import aero, wind as windmod
 from bodies import load_body
 from bodies.control.arbiter import Arbiter
 from bodies import selfcollision as SC
-from kit.throwing import audit, field, library, robot, seat, sport as throwing_sport, stand, style, venue, world
+from kit.throwing import audit, library, robot, seat, sport as throwing_sport, stand, style, venue, world
 
 HERE = Path(__file__).resolve().parents[1]
 PLUGIN = str(HERE / "plugin.py")
 MESHES = Path(bodies.__file__).resolve().parent / "unitree_g1" / "meshes"   # the robot library as the simulator has it
 SPORT = load_plugin(PLUGIN)
 S = load(PLUGIN)["spec"]
-SINGLE = MatchConfig(sport="javelin", format="solo", seats=("A",), seed=1, first="A", action_level="low", level=1)
+SINGLE = MatchConfig(sport="javelin", format="solo", seats=("A",), seed=1, first="A", action_level="low")
 LOW = SPORT.action_layer("low")
 STANCE, PLAN = SPORT.ev.techniques["standing"].commands(SPORT.ev.robot)
 FORWARD = dict(hip_pitch=0.0, knee=0.0, ankle_pitch=-0.87, shoulder_pitch=-2.8)    # topples forward, stiff
@@ -67,7 +67,7 @@ def throw(m, stance, *plans):
         m.step()
     while m.phase().state == PLAYING:
         m.step()
-    rec = [t for t in m.trials if t["bib"] == m.bib[seat]][-1]          # the scripted robots throw right after it
+    rec = [t for t in m.trials if t["bib"] == m.bib[seat]][-1]
     m.resume()
     return throwing_sport.public(rec)
 
@@ -112,7 +112,7 @@ def test_exploit_bad_actions_are_refused():
 
 def test_exploit_out_of_turn():
     """A stance after the robot has moved, and any act while the world is frozen for the review of a trial, are
-    refused (HTTP 409); then the player's next trial comes (the scripted robots throw in between, at once)."""
+    refused (HTTP 409); then the player's next trial comes."""
     m = SPORT.build(SINGLE)
     seat = on_turn(m)
     m.apply(seat, LOW.parse(seat, PLAN, m, {}))
@@ -145,7 +145,7 @@ def test_exploit_no_wind_or_positions_in_observation():
 def test_exploit_images_only_on_own_turn():
     """The camera images are served only during the player's own trial: at every step with javelin's camera model
     "stream" (a request model: while its robot stands ready, on request once it moves), never while the world is
-    frozen for the review (no watching the scripted robots' throws)."""
+    frozen for the review."""
     m = SPORT.build(SINGLE)
     seat = on_turn(m)
     assert m.stream and m.cameras(seat)
@@ -162,30 +162,32 @@ def test_exploit_images_only_on_own_turn():
 
 def test_camera_warm_up_once_before_the_first_step():
     """The camera workers' warm-up (core/stream.py FrameStream warm_job, taken by core/realtime.py init_streams before
-    the world's first step): a seat off turn gets its head camera at step 0 for the job its K workers draw as they
-    start (never delivered), also after the Service's build read (core 0.5.15 spec_cameras), then nothing until its
-    own trial (the world's first frame included); never after the first step."""
+    the world's first step): a seat off turn (a practice final of two, the practice player first) gets its head camera
+    at step 0 for the job its K workers draw as they start (never delivered), also after the Service's build read
+    (core 0.5.15 spec_cameras), then nothing until its own trial (the world's first frame included); never after the
+    first step."""
     from core.service import spec_cameras
-    m = SPORT.build(MatchConfig(**{**SINGLE.__dict__, "platform_seat": {"cpus": 8, "mode": "inline"}}))
-    assert m.k == 0 and not m.on_turn("A")                              # the field throws first (seated: none yet)
+    second = SPORT.practice_config(SINGLE, "A", "practice_player", 3, None, first="opponent")
+    m = SPORT.build(second)
+    assert m.k == 0 and not m.on_turn("A")
     spec_cameras(m, "A")                                                # the Service's read as it builds the match
     assert [c["name"] for c in m.cameras("A", None)] == ["head"]        # the warm-up job (init_streams)
     assert not m.cameras("A", None)                                     # the world's first frame: none off turn
-    m2 = SPORT.build(MatchConfig(**{**SINGLE.__dict__, "platform_seat": {"cpus": 8, "mode": "inline"}}))
+    m2 = SPORT.build(second)
     m2.step()
     assert not m2.on_turn("A") and not m2.cameras("A")                  # the world moved: no warm-up any more
 
 
 def test_exploit_independent_scatter_streams():
-    """Rule 11: every athlete of the final, scripted or not, has its own gripper timing error, the stream of its bib:
-    no reading your coming error off another athlete's throw. The round's wind is every athlete's."""
+    """Rule 11: the seat's gripper timing error is the stream of its bib, one error per round; in a practice final of
+    two the practice player's is another stream: no reading your coming error off its throw."""
     m = SPORT.build(SINGLE)
     j = SPORT.ev.jitter_s
-    assert len(m.jitters) == 8 and len({tuple(e) for e in m.jitters.values()}) == 8
-    for b, errors in m.jitters.items():
-        assert errors == [float(np.clip(stream(SINGLE, f"jitter/{b}/round{n}").normal(0.0, j), -3 * j, 3 * j))
-                          for n in range(1, len(errors) + 1)]
-    assert len(m.winds) == SPORT.ev.rounds
+    assert list(m.jitters) == [1] and len(m.winds) == SPORT.ev.rounds
+    assert m.jitters[1] == [float(np.clip(stream(SINGLE, f"jitter/1/round{n}").normal(0.0, j), -3 * j, 3 * j))
+                            for n in range(1, SPORT.ev.rounds + 1)]
+    two = SPORT.build(SPORT.practice_config(SINGLE, "A", "practice_player", 3, None))
+    assert len(two.jitters) == 2 and two.jitters[1] != two.jitters[2]
 
 
 def test_exploit_spec_matches_the_simulator():
@@ -510,8 +512,8 @@ def test_a_plan_sent_ahead_waits_at_the_stand():
 
 
 def test_reference_throws_back_to_back_trials():
-    """Its trials can follow one another with nobody's in between (the scripted athletes throw while the world is
-    frozen): each round's trial starts with its stance again."""
+    """Its trials follow one another with nobody's in between (the seat throws alone): each round's trial starts with
+    its stance again."""
     bp, m = players(), SPORT.build(SINGLE)
     ref = bp.Reference(SPORT.spec(SINGLE, on_turn(m), m), "A", 1)
 
@@ -599,46 +601,6 @@ def test_exploit_self_collision_blocks_and_is_recorded():
     assert m.final_fields()["self_collision"]["A"]["robot"]["events"] >= 1
 
 
-def test_kit_practice_and_boss_hooks():
-    """The kit's opt-in hooks (javelin's: [devworld], level 4 the BOSS): practice_config's opponent none is the player's
-    final alone (no field, no platform side, no tiebreak), an official level is refused; a level whose data is absent is
-    refused; a boss level ({boss = true}) is ThrowEvent.boss's, whose throw and record entry stand."""
-    def fails(exc, fn, *args):
-        try:
-            fn(*args)
-        except exc:
-            return True
-        return False
-
-    alone = SPORT.practice_config(SINGLE, "A", "none", 3, None)
-    assert alone.seats == ("A",) and alone.platform is None and alone.level is None
-    m = SPORT.build(alone)
-    assert m.who == {1: "A"} and m.field is None and m.F is None and not m.scripted and not m.single
-    assert m.tiebreaks() == [] and len(m.observe("A")["standings"]) == 1 and m.on_turn("A")
-    assert all(fails(Refused, SPORT.practice_config, SINGLE, "A", opp, 3, None) for opp in ("L1", "self"))
-    assert SPORT.build(SINGLE).field is not None                    # the official final keeps its field
-    assert fails(RuntimeError, field.Field, dataclasses.replace(SPORT.ev, techniques={}), 1)   # no level's technique
-
-    class Boss:
-        def __init__(self, ev):
-            self.ev = ev
-
-        def options(self, world, i, n, wind, jitter_s):
-            return {"i": i}
-
-        def pick(self, world, opts, i, n, wind, jitter_s, rival):
-            return {"world": world, "parts": [(0, 0), (290, 300)]}, {"boss": [opts["i"], n, wind, jitter_s, rival]}
-    ev = dataclasses.replace(SPORT.ev, levels={**SPORT.ev.levels, "9": {"boss": True}}, boss=None)
-    assert fails(RuntimeError, field.Field, ev, 9)                  # a boss level without the sport's BOSS
-    f = field.Field(dataclasses.replace(ev, boss=Boss), 9)
-    assert f.boss.ev.boss is Boss
-    r, how = f.throw("w", 2, True, 0.5, 0.001, "r")
-    assert r["world"] == "w" and how == {"boss": [2, field.SIZE - 1, 0.5, 0.001, "r"]}
-    rep = f.parity.report()                                         # its timing (core/parity.py): one decision on
-    assert rep["decisions"] == 1 and rep["commands"] == 2 and "truth" in rep["observation_age_steps"]  # the truth
-    assert rep["action_delay_steps"]["min"] == 0 and rep["action_delay_steps"]["max"] == 10
-
-
 def test_kit_scripted_plans_wait_the_seats_lead():
     """core/parity.py: a scripted athlete's plan takes effect no sooner than a player's (World.react, the seat's
     D + L): its first part starts react steps after it is sent; World.throw records each part's (sent, effect)."""
@@ -718,23 +680,3 @@ def test_scene_variants_draw_differently_and_play_alike():
     assert (frames["arena"] != frames["stadium"]).any()
 
 
-def test_boss_table_is_the_simulators():
-    """The BOSS's table (boss.json, python3 -m kit_offline.throwing.boss) holds what the simulator gives now: a few of
-    its cells thrown again (after a change of the techniques, the specialists or the rules, regenerate it)."""
-    import boss                                   # the sport's own (private_official)
-    b, w = boss.Boss(SPORT.ev), world.World(SPORT.ev)
-    for c, i, j in ((0, 0, 0), (len(b.cands) // 2, 10, 1), (len(b.cands) - 1, 16, 2)):
-        wx, wy = b.axes[0][i], b.axes[1][j]
-        mark = throwing_sport.judge(SPORT.ev, boss.trial(w, *b.cands[c][2], (wx, wy, 0.0), 0.0))[0] or 0.0
-        assert abs(mark - b.marks[c, i, j]) < 0.005, (b.cands[c][:2], wx, wy, mark, b.marks[c, i, j])
-
-
-def test_boss_level_records_its_choice():
-    """A final at level 4: the scripted robots' trials record what the BOSS threw (technique, release shift, rehearsals);
-    seed 5 puts the player second, so one scripted robot throws before its first trial."""
-    m = SPORT.build(MatchConfig(**{**SINGLE.__dict__, "level": 4, "seed": 5}))
-    assert m.field.boss is not None and m.bib["A"] == 2
-    t = m.trials[0]
-    assert t["bib"] == 1 and set(t["boss"]) == {"technique", "shift_ms", "rehearsed", "target"} and not t.get("bold")
-    assert t["boss"]["target"] == 0.0                             # nothing of the player's yet
-    assert m.final_fields()["field_level"] == 4

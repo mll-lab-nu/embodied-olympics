@@ -126,15 +126,37 @@ def test_blame_brake_test():
     assert w.blame('A', 'B')[:2] == ('B', 'brake test')
 
 
-def test_blame_squeeze_and_incidental():
+def squeeze_setup(b_ahead_m, b_lat):
+    """A (lat 0.5) moved 0.7 m towards B over the look-back, B kept its line b_ahead_m ahead along the track (no cut-in:
+    A started 2.2 m or more off B's line); the cars stand at those places (the view check reads their poses)."""
     w = world()
-    n = int(round(GP.WINDOW_S / DT))
-    history(w, 'A', [(500.0, 1.2 - 0.7 * i / (n - 1), 30.0, 0.0) for i in range(n)]); put(w, 'A', 500.0, 0.5)
-    steady(w, 'B', 501.0, -1.0)                       # alongside, A started 2.2 m off B's line (no cut-in) and closed
+    i, ds, n = straight_index(w), w.tr.ds, int(round(GP.WINDOW_S / DT))
+    j = (i + int(round(b_ahead_m / ds))) % w.tr.n
+    place(w, 'A', i, 0.5); place(w, 'B', j, b_lat)
+    pa, pb = w.st['A']['prog'], w.st['B']['prog']
+    history(w, 'A', [(pa, 1.2 - 0.7 * k / (n - 1), 30.0, 0.0) for k in range(n)]); put(w, 'A', pa, 0.5, idx=i)
+    steady(w, 'B', pb, b_lat)
+    return w
+
+
+def test_blame_squeeze_and_incidental():
+    w = squeeze_setup(1.0, -1.7)                      # alongside, B's nose ahead: A squeezed a car it could see
     assert w.blame('A', 'B')[:2] == ('A', 'squeeze')
     w2 = world()
     steady(w2, 'A', 500.0, 1.0); steady(w2, 'B', 501.0, -1.0)
     assert w2.blame('A', 'B')[:2] == (None, 'incidental')
+
+
+def test_squeeze_needs_the_other_car_in_view():
+    """E23 (the review of 11-05, item 4): the cars see only ahead (one front camera, no side or rear view), so a car that
+    moves over onto a car beside and behind it, outside its camera's view, is not called for a squeeze (incidental);
+    the same move with the other car's nose in view is."""
+    w = squeeze_setup(-2.5, -1.7)                     # B 2.5 m back (still alongside): its nose 69 deg off A's heading
+    assert abs(w.gap('A', 'B')) < GP.OVERLAP_M and not w.in_view('A', 'B') and w.in_view('B', 'A')
+    fault, rule, nums = w.blame('A', 'B')
+    assert (fault, rule) == (None, 'incidental') and nums['other_in_view'] is False, (fault, rule, nums)
+    w = squeeze_setup(1.0, -1.7)
+    assert w.in_view('A', 'B') and w.blame('A', 'B')[:2] == ('A', 'squeeze')
 
 
 def place(w, s, idx, lat, v=0.0):
@@ -237,6 +259,43 @@ def test_exploit_taking_out_a_rival_disqualifies():
         assert w2.st['A']['status'] == 'running' and w2.penalty_s('A') == GP.PEN_S, (why, w2.st['A'])
 
 
+def test_exploit_stopping_a_rival_by_contact_costs_a_drive_through():
+    """E22 (the review of 11-05, item 3): an at-fault contact that stops the other car (racing at 10 m/s or more, below
+    5 m/s within 5 s) costs the drive-through's time equivalent, 20 s in all (it cost 5 s: a stopped car is retired
+    only after 5-10 s, too late for the 5 s window); the other car retiring stopped after it (within 15 s of the
+    contact) disqualifies the car at fault. Through the step: the contact, the stop, the call and the penalty."""
+    def hit(v_victim):
+        w = GP.RaceWorld(1, laps=1, field=('A', 'B'))
+        w.t_green, w.flag = 0.0, 'green'
+        i, n, ds = straight_index(w), w.tr.n, w.tr.ds
+        w.unit_k = 1000
+        place(w, 'A', i, 0.0, v=v_victim + 5.0)
+        place(w, 'B', (i + int(round(4.0 / ds))) % n, 0.0, v=v_victim)   # A runs into B from behind
+        steady(w, 'A', w.st['A']['prog'], 0.0, v=v_victim + 5.0); steady(w, 'B', w.st['B']['prog'], 0.0, v=v_victim)
+        ev = w._contacts()
+        assert [(e['at_fault'], e['rule']) for e in ev if e['type'] == 'contact'] == [('A', 'car behind')], ev
+        assert w.penalty_s('A') == GP.PEN_S
+        place(w, 'A', (i + int(round(200.0 / ds))) % n, 0.0, v=25.0)    # A drives on; B was spun to a stop
+        place(w, 'B', i, 0.0, v=0.0)
+        w.set_command(dict(throttle=0.3, brake=0.0, steer=0.0, gear=3), 'A')
+        w.set_command(dict(throttle=0.0, brake=1.0, steer=0.0, gear=1), 'B')
+        ev = []
+        for _ in range(int(1.0 / DT)):
+            ev += w.step()
+        return w, ev
+
+    w, ev = hit(25.0)
+    cons = [e for e in ev if e['type'] == 'contact_consequence']
+    assert len(cons) == 1 and cons[0]['car'] == 'A' and cons[0]['penalty_s'] == GP.DRIVE_THROUGH_S, ev
+    assert w.penalty_s('A') == GP.DRIVE_THROUGH_S and w.st['A']['status'] == 'running'
+    w.unit_k += int(7.0 / DT)                          # B, still stopped, is retired 8 s after the contact (> 5 s)
+    ev = w.retire('B', 'stopped')
+    assert [e['type'] for e in ev] == ['retired', 'contact_consequence', 'disqualified'], ev
+    assert w.st['A']['status'] == 'dsq' and w.points()['A'] == 0
+    w, ev = hit(3.0)                                   # a touch at walking pace (the start): the 5 s penalty only
+    assert not [e for e in ev if e['type'] == 'contact_consequence'] and w.penalty_s('A') == GP.PEN_S, ev
+
+
 # ------------------------------------------------------------------ track limits, barrier, stopped
 def test_exploit_track_limits_strikes():
     """E9: cutting over the run-off: three free calls (the third with the black-and-white flag), then 5 s each."""
@@ -256,6 +315,32 @@ def test_exploit_track_limits_strikes():
     assert [e for e in ev if e['type'] == 'black_white_flag'][0]['why'] == 'track limits'
     assert w.penalty_s('A') == 2 * GP.PEN_S
     assert w.st['A']['bw']
+
+
+def test_exploit_track_limits_judged_every_lap():
+    """E21 (the review of 11-05, item 2): a car that stays past the white line as it crosses the timing line gets a new
+    track-limit call (one a lap): driving outside lap after lap reaches the penalties as repeated cutting does."""
+    w = GP.RaceWorld(1, laps=5, field=('A',))
+    w.t_green, w.flag = 0.0, 'green'
+    L, n, ds = w.tr.length, w.tr.n, w.tr.ds
+    w.st['A']['limit_in_k'] = -10 ** 6                # (the rearm counts from the race start)
+
+    def at(m, prev, lat):                              # teleport m metres along the track, the progress continuous
+        place(w, 'A', int(round(m / ds)) % n, lat)
+        w.st['A']['prog'] = prev
+        return w.step()
+
+    ev, prev = at(-10.0, -10.0, 0.0), -10.0
+    w.st['A']['best'] = -10.0
+    for m in [6.0] + [100.0 * k for k in range(1, 200)]:
+        m = min(m, 4 * L + 6.0)
+        ev += at(m, prev, 0.0 if m < 100.0 else 9.0)   # outside the white line from 100 m on
+        prev = m
+        if m >= 4 * L + 6.0 or w.st['A']['status'] != 'running':
+            break
+    lim = [e for e in ev if e['type'] == 'track_limits']
+    assert [e['count'] for e in lim] == [1, 2, 3, 4, 5], lim   # going out, then at each of the 4 crossings
+    assert len(w.st['A']['lap_times']) == 4 and w.penalty_s('A') == 2 * GP.PEN_S, w.st['A']
 
 
 def test_barrier_retires():
@@ -385,6 +470,42 @@ def test_exploit_formation():
     w3 = GP.RaceWorld(1, laps=1)                        # A stopped (delayed): passing it is allowed
     w3.st['B']['prog'] = w3.st['A']['prog'] + 2.0
     assert not any(e['type'] == 'formation_overtake' for e in w3._formation())
+
+
+def test_race_grid_is_drawn_by_lot_in_the_match():
+    """E24 (the review of 11-05, item 5): a race match without a given grid draws it by lot from its seed (the lot was
+    drawn only in the tests; the scheduler's entry order was the grid), in the match itself: SPORT.build, the path the
+    match service takes, deterministic per seed, and written into the configuration (the episode header) so a replay
+    builds the same grid. Race 2 and later of a persistent series keep the seat order (the scheduler seats the previous
+    race's finishing order); race 1 of a series is drawn like a fresh race."""
+    import json
+    import os
+    from core import local
+    grids = {}
+    for seed in range(1, 7):
+        cfg = race_cfg(seed=seed)
+        m = SPORT.build(cfg)
+        grids[seed] = m.w.order
+        assert m.w.order == GP.grid_lot(seed) and sorted(m.w.order) == sorted(GP.SEATS)
+        assert [m.w.st[s]['slot'] for s in m.w.order] == [1, 2, 3, 4, 5, 6]
+        assert cfg.params['grid'] == list(m.w.order)          # the header's configuration carries it
+        again = SPORT.build(race_cfg(seed=seed))
+        assert again.w.order == m.w.order                      # deterministic per seed
+        field = local.seat_spec(SPORT, cfg, 'A', m=m, plugin=PLUGIN)['config']['field']
+        assert {f['seat']: f['grid_slot'] for f in field} == {s: i + 1 for i, s in enumerate(m.w.order)}
+    assert len(set(grids.values())) >= 5 and any(g != GP.SEATS for g in grids.values()), grids
+    assert SPORT.build(race_cfg(seed=1, grid=list('FEDCBA'))).w.order == tuple('FEDCBA')   # a given grid is kept
+    old = os.environ.get('RO_CONTINUITY')
+    try:
+        for position, want in ((1, GP.grid_lot(4)), (2, GP.SEATS), (3, GP.SEATS)):
+            os.environ['RO_CONTINUITY'] = json.dumps({'mode': 'persistent', 'seats': {
+                s: {'position': position, 'of': 3, 'carried': position > 1} for s in GP.SEATS}})
+            assert SPORT.build(race_cfg(seed=4)).w.order == want, position
+    finally:
+        if old is None:
+            os.environ.pop('RO_CONTINUITY', None)
+        else:
+            os.environ['RO_CONTINUITY'] = old
 
 
 def test_grid_is_staggered_single_file():

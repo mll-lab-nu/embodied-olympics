@@ -1,0 +1,128 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/olympiad/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client",
+    "toolkit"
+   ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "opponent": {
+   "kind": "opponent",
+   "ref": "private://tennis_g1/opponent"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "core/",
+   "renderers/",
+   "sports/tennis_g1/plugin.py",
+   "sports/tennis_g1/seat/ball_gpu.py",
+   "sports/tennis_g1/seat/ball_parity.py",
+   "sports/tennis_g1/seat/g1_robot_only.xml",
+   "sports/tennis_g1/seat/g1_tennis_chain.json",
+   "sports/tennis_g1/seat/g1_tennis_robot_only.xml",
+   "sports/tennis_g1/seat/lib/g1_racket.py",
+   "sports/tennis_g1/seat/lib/g1_robot_sim.py",
+   "sports/tennis_g1/seat/lib/rackets/tennis_racket.xml",
+   "sports/tennis_g1/seat/lib/rackets/tennis_racket_athlete.xml",
+   "sports/tennis_g1/seat/lib/rackets/tennis_racket_junior.xml",
+   "sports/tennis_g1/seat/make_twin.py",
+   "sports/tennis_g1/seat/toolkit.toml",
+   "sports/tennis_g1/seat/toolkit_nothing.toml",
+   "sports/tennis_g1/sim/ball.py",
+   "sports/tennis_g1/sim/court.py",
+   "sports/tennis_g1/sim/g1world.py",
+   "sports/tennis_g1/sim/nothing.py",
+   "sports/tennis_g1/sim/referee.py",
+   "sports/tennis_g1/sim/tilepool.py",
+   "sports/tennis_g1/sport.toml"
+  ],
+  "deny": [
+   "sports/tennis_g1/builtin_players.py",
+   "sports/tennis_g1/grade.py",
+   "sports/tennis_g1/lowlevel/baseline/ballmodel.py",
+   "sports/tennis_g1/lowlevel/baseline/g1bot.py",
+   "sports/tennis_g1/lowlevel/boundary/stand.py",
+   "sports/tennis_g1/sim/platform_side.py",
+   "sports/tennis_g1/trained/C1.npz",
+   "sports/tennis_g1/trained/C2.npz",
+   "sports/tennis_g1/trained/C3.npz",
+   "sports/tennis_g1/trained/C8.npz",
+   "sports/tennis_g1/trained/F1.npz",
+   "sports/tennis_g1/trained/F2B.npz",
+   "sports/tennis_g1/trained/F3.npz",
+   "sports/tennis_g1/trained/LICENSE.athlete",
+   "sports/tennis_g1/trained/S1C2.npz",
+   "sports/tennis_g1/trained/camball.py",
+   "sports/tennis_g1/trained/g1player.py",
+   "sports/tennis_g1/trained/g1policy.py",
+   "sports/tennis_g1/trained/meta.json",
+   "sports/tennis_g1/trained/weights.toml"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/unitree_g1/body.toml",
+    "name": "unitree_g1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "policies": [],
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/tennis_g1/sport.toml",
+   "name": "tennis_g1"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "tennis-g1-match-engineer"
+}

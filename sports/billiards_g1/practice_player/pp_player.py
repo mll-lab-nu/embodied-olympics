@@ -15,8 +15,8 @@ one with /new scene {"practice_player": MODE}, its view's state.practice_player.
   l1      about level 1 (the version of 11-02 3a21e5a77): the head camera's looks (pp_eyes: 6 views from both long
           sides), its own shot choice, its plain strokes
   (PP_MODE in the environment overrides the view's mode: screen/practice_player_strength.py --pp)
-Its thinking a turn: MODES wall at most (strong 600 s), or the seat's /new scene {"think_s": T} (plugin PP_THINK_S,
-20-600 s): less is faster and weaker (fewer candidates rehearsed).
+Its thinking a turn: MODES wall at most (strong 60 s), or the seat's /new scene {"think_s": T} (plugin PP_THINK_S,
+20-600 s): more is slower and stronger (more candidates rehearsed; 600 s: the retest-only level, plugin PPOpponent).
 A turn: the candidates best first, each rehearsed in the stroke stage (the cue in the V, the contact clean), its
 measured cue state played out again (pp_plan.confirm; strong: as the table will play it, pp_plan.exact) and checked as
 the arbiter checks it (stage.check_plan); the first that passes is sent; else the first rehearsed one legal (strong:
@@ -82,7 +82,7 @@ NEAR_DEG = 2.0                                      # deg: a candidate this near
 SAME_M = 0.02                                       # m: a table "still there" (each ball within this of where it was)
 MODES = {                                           # truth: the true table (else the looks); the strokes' 11-02
     "strong": dict(truth=True, hand_above=True, side=True, cue_above=K.CUE_HIGH, merge=True, bias=True, workers=4,
-                   break_rehearsals=BREAK_REHEARSALS, legal_fallback=True, rescue=True, rescue_s=RESCUE_S, wall=600.0,
+                   break_rehearsals=BREAK_REHEARSALS, legal_fallback=True, rescue=True, rescue_s=RESCUE_S, wall=60.0,
                    work=100, break_clean=True, break_cues=STRONG_BREAKS),
     "l1": dict(truth=False, hand_above=False, side=False, cue_above=K.CUE_ABOVE, merge=False, bias=False, workers=1,
                break_rehearsals=None, legal_fallback=False, rescue=False, rescue_s=RESCUE_S, wall=180.0,

@@ -1,0 +1,537 @@
+# tennis_g1: robot tennis on the Unitree G1 humanoid, real time, Engineer track only (the release of 2026-10-21: the G1
+# is the common body; tennis is one of the 16 core sports). Built on the structure of tabletennis_g1 (PR #293) and the
+# ball physics, referee and cameras of tennis_h1. The venue (sim/court.py VENUE_ID "red_g1") is the owner's decision of
+# 2026-10-27 (option A): 11.0 x 5.5 m (inside the ITF red court's range), the net 0.80 m flat, the yellow ball, the
+# drop serve (D13) on; the red, orange, athlete and full courts are switches. This file goes into the seat as it is:
+# the platform's players (the opponent's levels, the reference program, the practice player) are described here only
+# by what they see, how they act and which level they are (BLACKBOX, the maintainer 11-04); the revisions' history
+# and the players themselves: README.md, which no seat gets.
+
+[sport]
+name = "tennis_g1"
+title = "Tennis (G1)"
+summary = "robot tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a racket on a wrist connector (the ATHLETE G1 tennis robot's racket), on an 11.0 x 5.5 m court (inside the size range of the ITF's red court, the Play and Stay court for players of the G1's size; the net 0.80 m, flat) with the yellow ITF ball, in a continuous world slowed by a factor S; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains, any non-negative values as the real robot's motor command takes them; nothing is given (no walking, stand, balance or get-up service): at each placement every joint holds the ready pose by plain joint PD at the interface's default gains until commanded, under which the robot falls within about 1.2 s, and the program must keep the robot up itself) and sees the ball only through two cameras of four frames each; one tie-break game to 7 points (lead by 2; level at 10:10: in format match the platform's level wins it, in format duel a draw where the fixture allows one, else a coin toss drawn from the seed); the robots serve by the drop serve of the ITF wheelchair rules (a toss device releases the ball from rest, it bounces once behind the baseline, then it is struck); format match: you against a G1 driven by the platform (levels 1-3, the same joint interface), format duel: two players"
+protocol = "realtime"
+revision = "tennis_g1-10+core-0.5.34"  # the revisions: README.md
+physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: two Unitree G1s of the robot library (bodies/unitree_g1 g1-7: MuJoCo Menagerie's model with Unitree's armature per motor, Unitree's motor torque-speed curves and URDF limits, self-collision pairs, the PD's damping integrated implicitly, the joint sensors' model of bodies/sensing.py seeded by the match) each with the ATHLETE G1 tennis robot's racket (seat/lib/rackets/tennis_racket_athlete.xml: 0.30 kg at the head centre, on a 3D-printed wrist connector; self-collision pairs planned by the library with the racket as the arm's tool) rigidly on the right wrist, a solid net and posts; each robot through bodies/control/opencontrol.py (OpenArbiter, gains capped: any non-negative kp / kd, kp within the simulator's stability bound) with FALCON as an optional walker for the opponent's robot only (the seat's robot: no walker; plain joint PD at the interface's default gains holds it at each placement); the ball integrated beside the physics at 1 ms (drag, Magnus lift, Cross's court bounce, the net cord), struck by a swept string-plane test with a two-body impact against the robot's effective mass at the contact point and the reaction impulse applied to the racket"
+image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+status = "sport"
+publish = true                        # the release (tennis_g1-7, 11-03): the release tasks are published in tasks/
+                                      # (B5; the licence of the platform's players' files: README.md)
+category = "robotics-sports-arena"
+
+[body]                                # the robot library (bodies/README.md): the robot, its control libraries
+name = "unitree_g1"
+controllers = ["arbiter", "opencontrol", "kinematics"]
+walker = "falcon_legs"                # the legs' optional walking service (FALCON on the legs only: the arms wholly yours)
+# no library hand: the racket is the sport's own (seat/lib/rackets/, mounted by seat/lib/g1_racket.py: a new file in
+# bodies/hands would change other sports' toolkit hashes and task locks). The owner, 2026-10-21 16:20: ATHLETE's
+# connector-mounted racket (sim/court.py HAND; "tennis_racket_junior", the ITF red court's 23 in racket, and
+# "tennis_racket" (adult) are switches)
+arm = "right"
+
+[rulebook]
+name = "ITF Rules of Tennis 2026"
+version = "2026"
+url = "https://www.itftennis.com/media/7221/2026-rules-of-tennis-english.pdf"
+
+[[deviations]]
+id = "G0"
+rule = "ITF Rule 1 (the court), Rule 3 and Appendix I (the ball), Appendix VIII (10 and under courts and balls)"
+text = "the court is 11.0 x 5.5 m (the singles lines), inside the red court's range of Appendix VIII (10.97-12.80 m long, 4.27-6.10 m wide), instead of the full court (23.77 x 8.23 m); the net is 0.800 m high at the centre (Appendix VIII's red range 0.800-0.838 m) and NOT raised at the posts: flat, 0.800 m everywhere (Appendix VIII sets only the centre; a full-court net is 0.156 m higher at the posts, so near a sideline the ball clears a lower net here than on a real court); the service lines are 2.962 m from the net (estimate: Appendix VIII sets none; the full court's ratio 6.40 / 11.885); the ball is the yellow ITF ball (Appendix I type 2: 57.7 g, 6.7 cm; its court restitution 0.76 rebounds 1.354 m from 2.54 m with its drag in this simulator, ITF 1.35-1.47 m), although Appendix VIII allows only the stage balls on its courts. Why this size: the G1 is 1.32 m tall, the WHO 2007 reference median height of a boy of 9 years 0 months (132.6 cm), and the red court exists for players of that size; within its range the court is as large as a controller of this body has shown it can play: the court ladder (a G1 controller of ours on this world: B9, tests/b9_record.json) passes 11.0 x 5.5 m with this net, in rallies, serves and refereed games, and fails the red court's largest (12.8 x 6.1 m with a 0.838 m net) only in the game, so the limit is the controller's, not the body's. OPEN: the court grows (12.8 x 6.1 m, then orange) when a controller passes the gate there. Why the yellow ball: the measured G1 controllers play it better than the red ball (ATHLETE's released policy m14_11 on a red-court size: 0.88 -> 0.78 at the second shot and 0.47 -> 0.35 in steady rallies with the red ball alone). The red court of revision 1 (10.97 x 4.27 m, net 0.800 / 0.838 m, the red ball), the orange court and the full court are switches (sim/court.py VENUE_ID)"
+affects_result = true
+[[deviations]]
+id = "D1"
+rule = "ITF Rules 5-7 (score in a game, set, match)"
+text = "one standard tie-break game (Rule 5 b, Appendix V): first to 7 points with a lead of 2, scored as a tie-break game (Rule 5 b: the first server serves point 1, then each player serves two points in turn, from alternate halves, the first from the right) instead of a match of sets; at 10:10 (each player has served 10 points) the game ends level instead of going on (the owner, 2026-10-31; until tennis_g1-5 the next point won): in format match the platform's level wins it (D14, the owner 2026-11-04); in format duel, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise (last resort, not from the rulebook) a fair coin drawn from the match seed decides it; the result records the level score (final.json level_end; the core's decided_by draw or coin_toss)"
+affects_result = true
+[[deviations]]
+id = "D2"
+rule = "ITF Rule 16 (the service: release the ball by hand)"
+text = "the robot holds its racket in its right hand and its left hand cannot release a ball: a toss device on the robot makes the release (Rule 16 lets a player able to use only one arm release with the racket). The server sends toss {pos, height}: the ball rests at pos for 0.1 s, then rises height metres straight up with no spin (0 <= height <= 1.5: height 0 releases it from rest, Rule 16 'in any direction'; with the drop serve of this revision, D13, height must be 0); pos behind its baseline, 0.3-1.9 m above the court, within 0.9 m of the server's pelvis horizontally (the device's reach, estimate). The server must stand at rest (pelvis slower than 0.25 m/s) with both feet behind the baseline within its half when it sends the toss (Rule 16; else the toss is refused, not a fault). A toss that falls without a swing is tossed again within the serve clock (Rule 19 Case 1); a swing that misses it is a fault (Rule 19 b): a swing = the server's racket faster than 2 m/s while the toss is in the air"
+affects_result = true
+[[deviations]]
+id = "D3"
+rule = "ITF Rules 19 d, 24 i (the ball touching the player: the racket excepted)"
+text = "only the strings play the ball (the strung ellipse of the racket): the ball meeting the racket's frame, throat or handle loses the point for that robot's player (a service fault for the server), as touching its body does (Rule 24 i). Real tennis lets a frame shot play on; the simulator has no validated model of a frame impact"
+affects_result = true
+[[deviations]]
+id = "D5"
+rule = "ITF Rule 24 f (a deliberate double hit)"
+text = "any second touch of the ball by a player's strings before the opponent's (5 ms after a contact; one contact lasts the 4 ms dwell) loses the point, deliberate or not"
+affects_result = true
+[[deviations]]
+id = "D7"
+rule = "ITF Rule 24 g (touching the net while the ball is in play)"
+text = "as Rule 24 g: a robot or its racket touching the net, a post or the cord while the ball is in play (from the service strike) loses the point; both robots at the same physics step: a let (the point replayed). Touching the opponent's court is not judged (the net stands between the robots)"
+affects_result = true
+[[deviations]]
+id = "D8"
+rule = "- (cost limit, not from the rulebook)"
+text = "if 60 points (point replays included) are played, or 1500 s of game time pass, the game ends: the player ahead wins; at a level score (0:0 included) the game ends level, as at 10:10 (D1): in format match the platform's level wins; in format duel a draw where the fixture allows one, otherwise the coin toss drawn from the match seed (until tennis_g1-5: the winner of the last point, with no point won the player who did not serve first)"
+affects_result = true
+[[deviations]]
+id = "D9"
+rule = "ITF Rule 23 (the let), Rule 29 (continuous play)"
+text = "a point lasting 88 s of game time from its placement is a let (replayed; it counts towards D8): every point is bounded"
+affects_result = true
+[[deviations]]
+id = "D10"
+rule = "ITF Rule 29 (time between points: the code's time violations), Rule 22 (lets)"
+text = "the serve clock: each serve's toss within 8 s of its window opening (1.0 s after the placement; 0.5 s after a fault or a let), else a fault (undue delay); a player's third undue-delay fault loses it the match. The server's third service let in a point is a fault (a program could replay a net-clipping serve at will)"
+affects_result = true
+[[deviations]]
+id = "D11"
+rule = "ITF Rule 9 (choice of ends and service: the toss)"
+text = "no toss for the first service: format match - you serve first; format duel - the runner plays both orders"
+affects_result = true
+[[deviations]]
+id = "D12"
+rule = "ITF Rules 2, 13, 19 c, 25 c (permanent fixtures, the singles sticks)"
+text = "the ball meets the net and its cord but not the posts, singles sticks or anything beyond the court (no permanent fixtures: a ball that would hit one flies on); the robots do meet the posts"
+affects_result = true
+[[deviations]]
+id = "D13"
+rule = "ITF Rule 16 (the service: hit the ball before it hits the ground); ITF Rules of Wheelchair Tennis c iii"
+text = "ON in this revision (a switch: sim/referee.py DROP_SERVE): the drop serve for every serve of the match: the toss device releases the ball from rest (height 0) behind the baseline, it bounces once on the server's side behind the baseline, then it is struck; a bounce in front of the baseline or a strike before the bounce is a fault. Precedent: the ITF wheelchair rules (c iii): 'If conventional methods for the service are physically impossible for a quad player, then the player or another individual may drop the ball for such a player and allow it to bounce before it is struck. If this is the case, the same method of serving must be used for the entire match.' Why: no conventional toss-and-strike serve exists for the G1. No released G1 controller serves (ATHLETE's policy has no serve: dropped balls 0/30 in the box, it does not swing; eo/wbc/COURT_STUDY.md section 1, eo/train/WORKLOG.md); a drop serve is what a G1 controller has been shown to make on this court (B9: the court ladder's serves in the box). The toss device's limits (D2) admit such drops. A toss serve stays possible as a switch; it is not the default because nothing shows the body can make it"
+affects_result = true
+[[deviations]]
+id = "G1"
+rule = "- (embodiment, not from the rulebook)"
+text = "the player is a Unitree G1 humanoid (1.32 m; 29 joints: Unitree's URDF joint ranges, speeds and torques, the motors' torque-speed curves; physical self-collision, the racket included) holding the racket of the ATHLETE G1 tennis robot (arXiv 2610.13572) rigidly on its right wrist by a 3D-printed connector, not an ITF racket of Appendix II: 0.30 kg, all of it at the head centre (0.40 m from the wrist mount, 42 degrees off the forearm; inertia 0.006, 0.012, 0.008 kg m^2), the hitting surface an ellipse 0.24 x 0.34 m (seat/lib/rackets/tennis_racket_athlete.xml, from ATHLETE's published model). The mass at the head centre makes it heavier to swing than a real racket, whose centre of mass sits near the throat: conservative, not a shortcut. The junior 23 in racket (ITF Appendix VIII's racket for the red court; sold for players 1.19-1.32 m tall) and an adult racket are switches (sim/court.py HAND); measured: the G1's wrist pitch and yaw motors (W4010, 5 N m) cannot track a fast swing of the adult racket (errors up to 0.8 rad). Engineer track: the program commands every joint (position targets at 100 Hz, its own PD gains: any non-negative values, a kp above the simulator's stability bound clipped to it, the damping integrated implicitly; no feed-forward; saturated at the ranges and speed limits) and reads its joints through sensors as the real robot's (the encoder quantum, position and velocity noise: bodies/sensing.py); nothing is given: no walking, stand, balance or get-up service; your program keeps the robot up itself. A human player is not limited this way"
+affects_result = true
+[[deviations]]
+id = "G2"
+rule = "- (the racket sports' real-limit rules on the G1)"
+text = "joint-velocity reflex: a joint faster than 1.05 x its URDF speed stops the robot (its joints hold the pose of the trigger for 1 s, commands refused, then it holds that pose until its next command); collision reflex: the robot pressing on the net or a post with more than 20 N does the same; a fall (pelvis below 0.45 m above the court or tilted more than 60 degrees) leaves the robot lying until the point ends. Kept in revision 4 (the owner's default: drop both reflexes only if the robot library hard-enforces the vendor's joint speed limits): it does not. bodies/control/opencontrol.py saturates the commanded targets at the speed limits from the previous step's target and bodies/servo.py Actuators cut the motor torque along the motion from X1 to 0 at X2 (Unitree's curves), but X2 lies above the URDF limits (shoulder / elbow / wrist roll N5020-16 40.1 vs 37 rad/s, wrist pitch / yaw W4010 24.8 vs 22, hip pitch 35.5 vs 32, knee 22.7 vs 20) and contacts and external forces are not limited (servo.py: recorded, not prevented); the robot-realism PR #403 adds the vendor armature, not a speed clamp. The reflex is the only place the URDF speed is held at the joint; with the measured G1 controllers it never triggered (0 in 80 B9 points)"
+affects_result = true
+[[deviations]]
+id = "G3"
+rule = "ITF Rule 29 (the server's and receiver's time between points)"
+text = "every point starts with both robots placed standing still in the ready pose at their spots (the server's pelvis 0.40 m behind its baseline and 0.45 m from the centre mark on the half of the point; the receiver's 3.5 m from the net, 2.0 m inside its baseline, at the centre of the service court the serve must land in: 0.5 x the half width, 1.375 m, from its centre line towards that court (since tennis_g1-10, 2026-11-05; on the centre line before, where no G1 could reach a wide legal serve)), whatever happened in the point before (a humanoid can fall, and a walk-back costs game time); your robot's every joint is held in the ready pose by plain joint PD (the default gains of game spec interface.pd: legs kp 100 100 100 150 40 40 / kd 2 2 2 4 2 2 (hip pitch, roll, yaw, knee, ankle pitch, roll: Unitree's deployment PD), waist kp 300 / kd 3, arms kp 100 100 50 50 20 20 20 / kd 2 2 2 2 1 1 1 (shoulder pitch, roll, yaw, elbow, wrist roll, pitch, yaw: the body's default gains, Unitree's walking deployment)) until your program commands it, with no walker, stand or balance service: under these gains alone it falls within about 1.2 s, so your program must hold it up from the placement on; the opponent's walker holds its robot until its program commands it. The receiver may move anywhere on its side before the serve (only the server's position is judged)"
+affects_result = true
+
+[formats.match]                       # one seat against the platform's side (a G1 on the same joint interface)
+seats = ["A"]
+opponent = true
+opponent_name = "a G1 driven by the platform's program (the same robot, racket, joint interface and cameras as yours; levels 1-4, level 4 the strongest: see `opponent` below)"
+levels = [1, 2, 3, 4]                 # 1-3 on the cameras, 4 on the ball's true state ([[asymmetry]] TG1L4); README.md
+first_meaning = "the player who serves the first point, then the serve passes after one point and every two points after it (in this format always side A, the entrant)"
+[formats.duel]
+seats = ["A", "B"]
+first = ["A", "B"]
+first_meaning = "the player who serves the first point, then the serve passes after one point and every two points after it"
+
+[tracks]                              # the joint layer serves the Engineer track; no Athlete track
+engineer = "low"
+
+[modes]
+action_levels = ["low"]
+plays = ["program"]
+b9_test = "test_b9_feasibility_record"
+
+[modes.low]                           # Agent as Robotics Engineer: open robot control
+official = "open"
+oracle_class = "builtin_players:TrainedReference"   # our reference program (README.md)
+reference = "trained"                 # the library the oracle uses (solution/skill)
+open_note = "Timing: a command takes effect at the first 10 ms control step after it arrives (the joint layer plans nothing; the act's reply names the step) and the world does not wait while your program computes or while the command travels: that time is your program's latency (your program may also act on a schedule of its own: hold a command and send it later, or lead a joints command with rows that repeat the target in force); a joints command's rows start at that step (one row per step, the last row held). Nothing is given for your robot (no walker, stand or hold service): every point starts with its joints held in the ready pose at the default gains, under which it falls within about 1.2 s, so your program must hold it up from the placement on; if your program stops sending, your robot keeps its last targets. The twin model and chain in your toolkit (/opt/robot/g1_tennis_robot_only.xml, /opt/robot/g1_tennis_chain.json) move it exactly as the match does: on the GPU (bodies.gpu.twin.GpuTwin, thousands at once; with the match's ball, net and rules: /opt/robot/lib/ball_gpu.py BallTwin, one robot per world) and on the CPU (bodies.gpu.chain.CpuChain, the match's MuJoCo)."
+toolkit = "seat/toolkit_nothing.toml"
+toolkit_path = "/opt/robot/toolkit.toml"
+tools = ["joint_interface", "twin_model", "execution_chain", "gpu_twin", "gpu_ball", "ball_physics", "venue", "gpu_twin_chain", "gpu_rl", "gpu_mjlab", "gpu_parity", "gpu_training_env"]
+forbidden = ["hit"]                   # no task skill: no stroke and no planner is given (the twin's ball is the match's physics)
+
+[timing]
+slowdown = 1                          # real time (tennis_g1-7, the owner 11-03, D10 = C; x10 up to tennis_g1-6): a control
+                                      # step is 10 ms of wall time; the seat's requests: 135 a second (core/acts.py)
+layer_delay_steps = { joint = 0 }     # the joint layer plans nothing: an act takes effect at the first control step after
+                                      # it arrives (core 0.5.0: e = r + L, L = 0; the sport-level reaction delay D is
+                                      # gone: revisions 1-3 had D = 1, revisions 4-5 D = 2, the owner 2026-10-31 accepted
+                                      # D = 0 with the move to core 0.5; the G1's action latency is 0, bodies/unitree_g1
+                                      # body.toml [realism] action_latency_ms, Unitree's code has none)
+start_timeout_s = 1800
+ready_timeout_s = 180                 # the review window after each point (tennis_g1-10, 2026-11-05; 300 s before): the
+                                      # 4 h Opus 5.5 match of 11-04 (ADHOC-20261104T030913-57a1a7) used 19 reviews of
+                                      # 3.9-133.3 s (mean 24 s); 180 s keeps the idle seat's worst case inside the agent
+                                      # cap with 2 h of preparation ([termination], [[tasks]] agent_timeout_s)
+prepare_timeout_s = 7200              # the preparation, 2 h (tennis_g1-10: the maintainer, #598 2026-11-05, as every other
+                                      # humanoid Engineer sport; 4 h from the owner's D6 of 11-02 to tennis_g1-9; 2 h
+                                      # since 2026-10-27 before that; the match window = agent_timeout_s - this)
+failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row); every point starts with your robot's joints held in the ready pose by plain joint PD at the default gains, with no walker (alone it falls within about 1.2 s): your program must keep it up. Each serve you do not toss within 8 s is a fault, and your third such fault loses the match."
+video_timeout_s = 1200
+live_note = "Request limit: your seat may make at most 135 requests a second (every endpoint, and all your processes together; `game spec` request_limits); more are refused (HTTP 429). A loop that calls `status` and `wait` at every 10 ms control step needs about 200 a second and falls behind, and the client library paces each process on its own (to 90 % of the limit), so two processes together can still exceed it. Every reply carries the state: `wait` returns the state of the step it waited for, and an act sent with wait=True (`Seat.act(cmd)`) returns once it has taken effect, with the state after it. A `wait` and an act with wait=True every 2 control steps make 100 requests a second."   # D12 (the owner 11-03)
+replay_timeout_s = 3600               # the fresh-process replay after the match (core/service.py finalize; default 600 s, a
+                                      # replay that does not finish voids the whole match): the declared worst case is 1500 s
+                                      # of world time ([termination]); a world step costs about 1.9 x the dev host's on a
+                                      # slower CPU (the rented EPYC 7C13, 2026-10-30); soccer_hsl declares the same
+
+[termination]                         # the declared worst case (tests/test_tennis_g1.py checks the world keeps it).
+                                      # Revision 4 (the owner 2026-10-27: the standard tie-break game, about 1500 s, about
+                                      # 60 points), derived from the measured games of the platform's players (README.md):
+                                      # the longest score line was 11:10 = 21 decided points (since tennis_g1-6 at most
+                                      # 20: 11:9 or level at 10:10; the bounds kept); the slowest measured decided point
+                                      # averages 31 s and a replay (D9) lasts 88 s + placement. 21 x 31 s + 9-10 replays x 89 s
+                                      # = about 1500 s; 60 units = 21 decided points + 39 replays (a let rate up to 65 %:
+                                      # measured 3-54 %). Wall at x1 (tennis_g1-10): the framework's wall bound, an idle
+                                      # seat's worst case (framework/task/spec.py wall_bound, tools/wallcap.py: every
+                                      # review window of 180 s used in full) = 7200 + 0.2 (start lead) + 60 x 180 + 1500
+                                      # = 19 500.2 s; agent_timeout_s 22 500 ([[tasks]]: +15.4 %, within main's cap of
+                                      # 5 h + the preparation beyond 30 min = 23 400 s). tennis_g1-7..9: 4 h of
+                                      # preparation, agent_timeout_s 18 900, wall bound 33 900 s
+typical_sim_s = 240                   # the instructions' "about" (framework/task/instruction.py match_duration): a
+typical_units = 12                    # tie-break game of about 12 points of about 20 s of game time each, plus a
+                                      # minute of review per point (tennis_g1-7, as the nothing-given tests)
+max_units = 60                        # points played, replays included (D8)
+max_unit_sim_s = 90                   # a point is replayed at 88 s of game time (D9)
+max_sim_s = 1500                      # the game ends at 1500 s of game time (D8)
+
+[safe_action]                         # eo-taskspec/1 action.safe_action; Match.failsafe: a robot whose side leaves stands
+on_silence = "hold_last"              # in place on the walker (never zero torque): "hold" (core 0.4: park | hold | stop)
+on_exit = "hold"
+text = "If your program sends nothing, your robot keeps its last joint targets (a joints command's last row); every point starts with its joints held in the ready pose by plain joint PD at the default gains (no walker; alone it falls within about 1.2 s). When your side leaves, your robot holds its last joint targets by plain PD at the gains in force (never zero torque; nothing balances it)."
+
+[pool]                                # the seat's vCPUs and memory are the track's budget (framework/task/defaults.toml
+                                      # [seat.cpus] 16 and [seat.memory] 32g since main's 11-01 / 11-02; tennis_g1-6 had
+                                      # memory = "16g", 8 vCPU; was cpus = 6 here)
+
+[seat]
+pip = ["opencv-python-headless==5.0.0.93"]
+[seat.low]                            # tennis_g1-7 (B5, the owner's release scope of 11-01): nothing given + one GPU
+                                      # (the GPU training kit and the G1's twin; no preset policy, policies = []);
+                                      # tennis_g1-6's seat (the robot-only simulator, FALCON / AGILE / Unitree's walking
+                                      # policy) is gone; the test branches' [decl.nothing] made the sport's own
+files = { "/opt/robot/toolkit.toml" = "seat/toolkit_nothing.toml", "/opt/robot/g1_tennis_robot_only.xml" = "seat/g1_tennis_robot_only.xml", "/opt/robot/g1_tennis_chain.json" = "seat/g1_tennis_chain.json", "/opt/robot/lib/ball.py" = "sim/ball.py", "/opt/robot/lib/court.py" = "sim/court.py", "/opt/robot/lib/ball_gpu.py" = "seat/ball_gpu.py" }
+pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
+       "typing_extensions==4.16.0", "zipp==4.1.0"]
+note = "The Engineer image holds the GPU training kit (/opt/train: PyTorch, NVIDIA Warp, MuJoCo Warp, mjlab, rsl_rl; one GPU per seat in these tasks) and the official twin of your G1 with its racket (all 29 joints: /opt/robot/g1_tennis_robot_only.xml, /opt/robot/g1_tennis_chain.json; bodies.gpu in /opt/robot/lib) with the match's ball, net and rules (/opt/robot/lib/ball_gpu.py, on the simulator's own /opt/robot/lib/ball.py and court.py); nothing is given for your robot (no walking policy, no stand, hold or get-up service); whether your task has a GPU: /opt/train/bin/python -c 'import torch; print(torch.cuda.is_available())'"
+policies = []
+
+[seat.low.train_kit]
+twins = [{ name = "your G1 with its racket", model = "/opt/robot/g1_tennis_robot_only.xml", chain = "/opt/robot/g1_tennis_chain.json" }]
+world = ["The twin with the ball: BallTwin in /opt/robot/lib/ball_gpu.py is the official twin (the full G1, all 29 joints under the match's execution chain) plus, in every world, what the match has around your robot: the ball with the match's own physics (the simulator's own /opt/robot/lib/ball.py on the venue of /opt/robot/lib/court.py: drag, Magnus lift from the spin, gravity, Cross's court bounce with the spin, the net cord, into the net; 1 ms steps in float64, one per physics step), the net and its posts as solid bodies that your robot and racket collide with, the racket-ball impact (the ball's centre crossing the moving string plane inside the strung ellipse; the strings' restitution falling towards the frame, their friction and the spin; your robot's effective mass and the racket's velocity at the contact point; the reaction on the racket over the ball's 4 ms on the strings), the ball touching your robot's body or the racket's handle, the toss device of the drop serve (a toss checked, held 0.1 s and released as the referee does), placements at the referee's spots in the ready pose (rule G3), and the referee's rules on the ball as data: bounces in or out, the service court, the cord's let, the faults with their codes, the points with their loser and reason, the serve's and the rally's 4 s without an event, the point's 88 s cap (tw.rules; tw.events per kind of event; tw.hit and tw.ret, the hit and its ball's first bounce). One robot per world: the other player's shots are ball states (BallSampler draws the other player's legal services and rally shots, every range, spin and landing area an argument; or a shot of another world). Not in the twin: the score, the sequence of points, the serve clock, the camera images, and the real-limit rules G2 (the reflexes that stop a robot, the hold of a fallen robot: rows execute as sent; the fall test is reported as tw.fallen). The practice world runs the match's own simulator with your robot, the ball and the toss device.",
+         "The twin's neutral tools: snapshot(ids) / restore(ids, snap) read and write the whole state of worlds (robot, execution chain, ball, racket, rules) into the same or other worlds; mirror() turns a point, velocity or spin to the other half's frame; fly(), advance() and flight_step() fly balls alone in the match's 1 ms steps; launch(ids, p, v, w, at_step=k, by=...) starts a ball in any world at the beginning of its control step k, as a shot of you or of the other player (or with no rules). Cross-world state transfer: after a hit, tw.hit's p_out, v_out, w_out and time give the ball leaving the strings and its time on that world's clock, so the shot of one world can be the incoming ball of another world at the same time on its clock.",
+         "Parity of the twin's ball with the match's own code (the sport's ball parity test: the match's sim/g1world.py, sim/ball.py and sim/referee.py on MuJoCo 3.3.7 against BallTwin on the kit's MuJoCo Warp 3.11, on this task's GPU, a MIG 2g.48gb slice of an RTX PRO 6000 Blackwell; the joint sensors off on both sides): 1024 incoming services, rally shots and cord balls flown 3 s: every bounce, cord and net event (8062) in the same 1 ms step, the ball within 1e-12 m (float64 on both sides); 512 random swings of the waist and right arm meeting aimed balls with spin: the same first event (hit, frame, handle, body, bounce or none) in 100 % (204 hits in the twin, 204 in the match; 1 swing left out where the match's joint-velocity reflex stopped the robot), at a hit the ball's velocity out within 0.04 mm/s at the median and 3.4 mm/s at the 95th percentile (76 mm/s at most), its spin within 0.001 rad/s at the median, the contact point within 0.05 mm, the effective mass within 0.001 % and the racket's recoil from the reaction within 0.01 mm/s (medians; the recoil itself 0.96 m/s), each return's first bounce in or out the same (204 returns); 1024 balls held around the body: touching or not the same in 100 %, the distance within 0.05 mm outside contact; 8000 random sequences of ball events: the referee's first decision (point and loser, fault and code, let, dropped toss) the same in 100 %. With the joint sensors on (the two sides draw different noise): the same first event in 99.6 % of 256 swings, the velocity out within 10 mm/s at the median and 54 mm/s at the 95th percentile. These differences are the robot's: the twin's MuJoCo Warp 3.11 in float32 against the match's MuJoCo C 3.3.7 in float64 (the racket's path, the mass matrix); they are stated, not tuned away. Speed on this GPU: the twin with the ball, its touches and rules steps about 23 800 robot control steps a second at 1024 worlds and 58 500 at 4096 (the twin without the ball 66 800 and 122 600)."]   # TWINDEFAULT (STANDARDS C4, 11-03): the match world's twin first
+read_first = ["Nothing is given for your robot: no walking policy, no walking, stand, hold or get-up service and no stroke planner, in the match or in this image. Your program commands all 29 joints of your G1 (legs, waist, arms) and the toss device of the drop serve; standing, balance, footwork, the serve and the strokes are yours to build. A fallen robot lies until the point ends (rule G2; nobody lifts a robot within a point, on either side) and both robots are placed standing for the next point (rule G3). Your task has one GPU (half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb instance with 48 GB of GPU memory) with the training kit: the twin of the match world (BallTwin, /opt/robot/lib/ball_gpu.py: your G1 with the match's ball, net, court and rules, its defaults the match's), the robot-only GPU twin of your G1 (bodies.gpu.twin.GpuTwin, thousands of robots at once), bodies.gpu.rl (rsl_rl on the twin), mjlab, and the robot-only CPU simulator bodies.gpu.chain.CpuChain (the match's MuJoCo). Make full use of the resources you have, including your GPU, during preparation. How you prepare and what you build is up to you; nothing is required.",
+              "Only the match result counts. Your robot plays from the first point with whatever program you have deployed then. The preparation time (below) is your development time while the world waits; preparation time you do not use is not given back. Training and practice may go on during the match and in the reviews (the GPU stays yours), but the match does not wait for them.",
+              "The twin's rows command all 29 joints (Unitree's order: legs, waist, arms) exactly as the match executes them: one row per 10 ms, saturated at the joint ranges and at each joint's speed from the previous row (as in the match), any non-negative kp / kd (a kp above the simulator's stability bound is clipped, as in the match; no feed-forward torques in this sport), velocity targets, the PD at the 1 ms physics step on the joint sensors' reading (the match's sensor model: encoder quantum and noise, drawn by the twin itself) with its damping integrated implicitly and no gravity compensation, Unitree's torque-speed curves, and no action latency (a row acts from the first 10 ms step after it arrives, as in the match). The robot-only CPU simulator with the same chain is bodies.gpu.chain.CpuChain on the match's MuJoCo 3.3.7 (the system python3). With the default gains alone the placed G1 sinks and falls in about 1.2 s; one stiff row (legs kp 400, kd 8) holds it up standing still (legs kp 300, kd 6 only for about 2.9 s).",
+              "Parity with the match's MuJoCo 3.3.7 (the sport's GPU kit test on bodies.gpu.parity, on this task's GPU, a MIG 2g.48gb slice of an RTX PRO 6000 Blackwell; the strict trials with the joint sensors off on both sides): open loop (small sines, the robot falls) the pelvis within 2 mm and the joints within 0.04 rad over 4 s; pelvis held in the air, closed loop the joints within 1e-6 rad up to the first arm-to-body contact (0.49 s) and within 0.015 rad over 4 s; free, closed loop within 0.006 rad and 0.3 mm up to the first foot landing (0.24 s); after contacts single trajectories drift apart and the tracking error's statistics agree within about 3 %. The twin runs the kit's MuJoCo Warp 3.11 in float32, the match MuJoCo C 3.3.7 in float64: these differences are the two versions' and are not tuned away."]
+
+[observation]
+fields = ["point", "score", "ball", "t_since_played", "ball_in_play", "ball_state", "you_serve", "you_receive_serve",
+          "serve", "q", "qd", "tau", "q_target", "kp", "kd", "imu", "pelvis", "racket_pos", "racket_normal",
+          "racket_shaft", "robot", "walker", "owners", "command", "points", "heard"]
+renderer = "mujoco"                   # the sport draws its own images (camera_job: a 4-frame history)
+frame_budget_ms = 1500
+columns = 4
+render_threads = 2
+png_level = 1                         # zlib level 1 for the players' PNG (tennis_g1-7; lossless: the same pixels; the
+                                      # 2560 x 960 composite 22 -> 10 ms), as soccer_hsl
+latency_steps = 6                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
+                                      # c + 6; a later one is a render miss). Measured live in the image (osmesa, x10, the
+                                      # oracle on seat A and the platform's player process drawing its own frames, a shared
+                                      # host at load 13-20, no reserved cores; tennis_g1-3, 2026-10-27): 1332 observations,
+                                      # age 6 steps p50 / p99 / max, 0 late (render misses 0); tools/check stage 6 (match
+                                      # + duel) valid. Not measured: the competition's full load with reserved cores
+                                      # (FWSPEC-4 decision 4) and a lower value
+
+[spec]
+game_format = "first to 7 points with a lead of 2 wins (a standard tie-break game); the game ends level at 10:10 (each player has served 10 points) and at a level score when its bound ends it (60 points played or 1500 s of game time; when one player is ahead there, that player wins); in format match the platform's level wins a level game (D14: to beat a level you must win at least one point on its serve); if level, in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (format duel; last resort, not from the rulebook) a fair coin drawn from the match seed decides it"
+rules = "the ITF Rules of Tennis 2026 on an 11.0 x 5.5 m court with the drop serve (deviations G0, D13): after your opponent's shot, play the ball with your racket's strings before it bounces twice on your side (volleys allowed except on the return of serve) and from your own side of the net, so that it lands first in your opponent's singles court (the lines are in; a ball touching the net cord and landing in is good). You lose the point for: the ball bouncing twice on your side, your shot landing out or in the net, the ball touching your robot or your racket's frame or handle (only the strings play it), a second touch before your opponent's, striking the ball before it passed the net, your robot or racket touching the net or a post while the ball is in play. At 60 points played (replays included) or 1500 s of game time the player ahead wins (at a level score the game ends level, as at 10:10: game_format); a point lasting 88 s is replayed"
+serve = "the tie-break order (state.you_serve, state.serve): the first server serves point 1, then two points each; from the right half first, then alternating halves. Every point starts with both robots standing at their spots (state.serve.spot); the serve opens 1.0 s later (phase waiting -> open -> tossed -> done; deadline_in_s). The drop serve (deviation D13, the ITF wheelchair rules; state.serve.method = drop): drop within 8 s: {type: toss, pos: [x, y, z], height: 0}: the toss device holds the ball at pos for 0.1 s, then releases it from rest; pos behind your baseline, 0.3 <= z <= 1.9, within 0.9 m of your pelvis horizontally; you must stand at rest with both feet behind the baseline within the half of the point (else the drop is refused). The ball must bounce once behind your baseline, then you strike it with your strings; it must pass the net and land in the service court diagonally opposite. Two serves per point (a fault: the second serve 0.5 s after it is called; two faults lose the point). Faults: drop_position (its bounce not behind the baseline), drop_not_bounced (struck before its bounce), foot_fault (a foot on the baseline, the court, beyond the sideline's or the centre mark's extension, or your pelvis moving more than 0.30 m during the service motion), missed_toss (a swing that misses it before its second bounce; a drop let bounce twice without a swing is dropped again), frame, touched_server, net, out, undecided, undue_delay (no drop within 8 s; the third loses the match), repeated_let (the third let in a point). A serve touching the net cord and landing in is a let (served again)"
+opponent = "format match: your opponent is a G1 like yours in the world (the same robot, racket, joint interface, limits, joint sensors and drop serve rules), driven by the platform's program at one of levels 1-4, each level stronger than the one before, level 4 the strongest; how it decides is not published. What it sees: at levels 1-3 your information, its robot's state as you read yours and its own two cameras' frames as your observe delivers them (the newest 6 control steps old); level 4 reads the ball's true position and velocity instead of the cameras (declared asymmetry TG1L4). How it acts: through the joint interface and the toss device, as you do, under the same limits; its commands take effect no earlier than an act of yours answering the same state could (never an advantage in timing); its robot's legs are held by a walker until its program commands them (rule G3). Measured (screen/levels_record.json, 2026-11-05, the receiver placed at the centre of the serve's service court; Wilson 95 %): our reference program (a camera-only program on a seat like yours) won 20 of 20 games against level 1, 6 of 20 against level 2, 3 of 20 against level 3 and 0 of 20 against level 4 (its point share 0.66, 0.45, 0.36, 0.19); in the levels' games against each other, of the decided points level 1 won 0.17 [0.12, 0.25] against level 2, level 2 0.44 [0.37, 0.51] against level 3 (ordered but not significantly separated head to head: both return every serve and the points are decided in the rally; the reference program's games order them) and level 4 0.61 [0.57, 0.66] against level 3 (2026-11-04, with the receiver on the centre line: 20, 15, 10 and 2 of 20; 0.36, 0.28 and 0.56)"
+duel = "format duel: both players serve by the same rules; the first server serves point 1; every point starts with both robots standing still at their spots; both players get this document and see the game in their own frame"
+world = "metres; your frame: x to your right, y towards the opponent, z up; the court surface z = 0; the singles court |x| <= 2.75, |y| <= 5.5 (lines are in); the net at y = 0, 0.80 m high everywhere (flat; the posts at x = +-3.664); the service lines at |y| = 2.962; your half y < 0. Your robot is a Unitree G1 (1.32 m) holding ATHLETE's racket on a connector at its right wrist (the head centre 0.40 m from the wrist mount, 42 degrees off the forearm); the joints, their order, ranges, speed and torque limits, the motor curves, the PD law and the gain caps are in game spec interface"
+ball = "the ITF yellow ball (Appendix I type 2): radius 0.0335 m, 57.7 g; gravity 9.81 m/s^2; air drag 0.5 rho C_D A |v| v with C_D 0.55; spin bends the flight (Magnus lift C_L = 1/(2 + 1/S)); a court bounce keeps 76 % of the vertical speed (a ball dropped from 2.54 m bounces back about 1.35 m, ITF Appendix I) with friction 0.6"
+racket = "the racket's hitting surface is an ellipse of half axes 0.12 x 0.17 m around racket_pos (its sweet spot) with the face normal racket_normal (the racket weighs 0.30 kg, all at the head centre); the ball meets it as a two-body impact along the normal: your robot's effective mass at the contact point (racket, arm and body), the strings' restitution 0.83 (falling by up to 25 % towards the frame), friction 0.4; the reaction acts on your racket and arm"
+observation = "observe: one PNG of 2 rows (camera behind your baseline, camera beside the court) x 4 columns (frames 40 ms apart, newest right) of 640 x 480 tiles, with each frame's control step (observation.view_steps); no ball coordinates; the ball drawn at its true size (yellow). Your robot's state (state latency 0): q, qd (the joint sensors' reading: Unitree's encoder quantum and a measured noise, interface.sensing; the same sample your PD uses), tau, q_target, kp, kd (29 joints), imu {quat, gyro, gravity} (the pelvis IMU), pelvis {pos, vel, yaw} (the venue's motion capture), racket_pos, racket_normal, racket_shaft, robot {fallen, reflex, ...}, walker, owners"
+action_low = "joint-level actions only (no skill, no stroke planner): joints {q: 29 targets or 17 (waist and arms), one row or up to 300 rows (one per 10 ms control step from the step the act takes effect; the last row held), optional kp / kd (one number or one per column; any non-negative values, as the real robot's motor command takes them; a kp above the simulator's numerical-stability bound, interface.pd.kp_max, is clipped to it and reported), qd (velocity targets)}; toss {pos, height} (your service). Targets are saturated at the joint ranges and at the speed limits from the previous step's target; the PD runs at 1 kHz on the joint sensors' reading (the same q and qd your observation shows: Unitree's encoder quantum and a measured position and velocity noise, interface.sensing) through the motors' torque-speed curves, its damping integrated implicitly; no gravity compensation on the joints you command; without kp / kd a command runs at the platform's gains (interface.pd: the legs at Unitree's walking PD, the waist and arms at Unitree's deployment gains). No walk act and no joints walk field in this task, and no walker: at every placement your robot is put in the ready pose with every joint held there by plain joint PD (tau = kp (q_target - q) - kd qd: no gravity compensation, no feed-forward, no balance term) at the default gains of game spec interface.pd: legs kp 100 100 100 150 40 40 / kd 2 2 2 4 2 2 (hip pitch, roll, yaw, knee, ankle pitch, roll: Unitree's deployment PD), waist kp 300 / kd 3, arms kp 100 100 50 50 20 20 20 / kd 2 2 2 2 1 1 1 (shoulder pitch, roll, yaw, elbow, wrist roll, pitch, yaw: the body's default gains, Unitree's walking deployment), until you command it; with these gains alone it sinks and falls in about 1.2 s; one stiff row holds it up standing still: legs kp 400 / kd 8 (measured: kp 300 / kd 6 holds it only about 2.9 s), or the body's stand-hold gains (legs kp 700 700 500 900 300 300 / kd 12 12 8 15 6 6). No walker, stand, balance, hold or get-up service ever drives it (FALCON does not run for it); your program must keep the robot up itself. A command with all 29 targets takes the legs from that hold (at your kp / kd, or the default gains of game spec interface.pd: send your own); a 17-target command leaves them on it"
+real_time = "the world runs on its own clock at 1/S of real speed (S = timing.slowdown in game spec); it never waits for you; a command takes effect at the first control step after it arrives (action.layer_delay_steps 0: the joint layer plans nothing; the act's reply names the step), so the time your program takes to answer a state is its latency; one act per robot in flight; after each point the world freezes until every player has sent game ready"
+scatter_and_seed = "the joint sensors' noise (interface.sensing) is drawn from the match seed, the same sequence for both robots; nothing else in the world is random: the same commands give the same match for the same seed"
+
+[score]
+name = "point_share"
+text = "points won / points played in the game (replays do not count)"
+from = "share"
+forfeit = 0.0
+range = [0, 1]
+
+[tiebreaks]
+order = ["game", "coin_toss"]         # the tie-break game (D1, D8), then the last resort (a fair coin from the match seed)
+draw_after = "game"                   # core 0.5.2 (the owner 2026-10-31): a fixture that allows a draw (round robin) ends a
+                                      # level game (10:10, or a level score at a D8 bound) as a draw: no coin toss
+text = "a player's third undue-delay fault loses it the match; else the first player to 7 points with a lead of 2 wins the game (the match); a replayed point scores nothing; the game ends level at 10:10 and at a level score when 60 points (replays included) or 1500 s of game time are played (ahead there, the player ahead wins); in format match the platform's level wins a level game (D14: to beat a level you must win at least one point on its serve); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise (format duel; last resort, not from the rulebook) a fair coin drawn from the match seed decides it"
+last_resort_in_prompt = true
+
+# Physical realism, layer C (the robot library's rule A + B + C, bodies/README.md 3.1 on PR #403: "C sport side: the
+# ball / object physics calibrated to real measurements, declared by the sport"; no schema for it exists yet on main or
+# in #403, so this table is the sport's declaration in the form of body.toml [realism]). Each value: its source, or
+# "ESTIMATE" with a range; check = how the simulator is held to it.
+[realism]
+layer = "C"
+execution_scatter = "none: every stroke is a physical racket contact (the platform's players and your program move the joints; nothing samples a result)"
+
+[[realism.calibration]]
+item = "ball mass"
+value = "0.0577 kg"
+source = "ITF Rules of Tennis 2026, Appendix I, type 2 ball: 56.0-59.4 g (the middle)"
+where = "sim/court.py BALLS['yellow'] mass"
+[[realism.calibration]]
+item = "ball size"
+value = "radius 0.0335 m"
+source = "ITF Appendix I, type 2: diameter 6.54-6.86 cm (the middle)"
+where = "sim/court.py BALLS['yellow'] radius"
+[[realism.calibration]]
+item = "ball rebound on the court (normal restitution)"
+value = "e_court 0.76"
+source = "ITF Appendix I: a drop from 254 cm rebounds 135-147 cm; e 0.759-0.793 reproduces that range with this ball's drag (sim/ball.py e_for_rebound)"
+check = "tests/test_tennis_g1.py test_ball_rebound_and_models_agree: the simulated rebound 1.354 m lies in 1.35-1.47 m (at the low end)"
+where = "sim/court.py BALLS['yellow'] e_court"
+[[realism.calibration]]
+item = "air drag"
+value = "C_D 0.55, air density 1.21 kg/m^3 (20 C)"
+source = "Goodwill, Chin & Haake 2004 (wind tunnel, tennis balls), as the Franka sport (sports/tennis sim/tn.py); ESTIMATE range 0.50-0.65 (worn / new balls, speed)"
+where = "sim/ball.py C_D, RHO"
+[[realism.calibration]]
+item = "Magnus lift"
+value = "C_L = 1 / (2 + 1/S), S = r |w| / |v|; spin constant in flight"
+source = "the empirical fit of Watts & Ferrer / Goodwill (sim/ball.py docstring); spin decay in flight not modelled: ESTIMATE"
+where = "sim/ball.py _accel"
+[[realism.calibration]]
+item = "court bounce (tangential)"
+value = "Cross's impulse model, court friction mu 0.6, ball inertia I = 0.55 m r^2"
+source = "Cross's bounce model (the Franka sport, tennis_h1); mu ESTIMATE 0.5-0.8; I ESTIMATE (a thick-walled hollow sphere: 0.4 solid - 0.667 thin shell). Not calibrated against a measured court pace (the ITF court pace rating needs a measured surface): an owner item"
+where = "sim/ball.py court_bounce, ALPHA; sim/court.py mu_court"
+[[realism.calibration]]
+item = "strings"
+value = "restitution 0.83 at the head centre (falling by up to 25 % towards the frame), ball-strings friction 0.4, dwell 4 ms"
+source = "0.83 with a free racket's effective mass at the head centre gives the apparent restitution e_A 0.40 that Cross / Brody measured for a hand-held racket at the sweet spot (sim/ball.py E_STRINGS); off-centre loss and friction: the Franka sport / tennis_h1 (ESTIMATE); dwell 4-5 ms: Brody"
+check = "tests/test_tennis_g1.py test_exploit_racket_law_has_no_gain: no gain (the exit speed <= (1 + e) v_racket,n + e v_in,n)"
+where = "sim/ball.py E_STRINGS, OFFCENTRE_LOSS, MU_RACKET, DWELL_S"
+[[realism.calibration]]
+item = "racket"
+value = "0.30 kg at the head centre, 0.404 m from the wrist mount, 42 degrees off the forearm; inertia 0.006, 0.012, 0.008 kg m^2; strung ellipse 0.24 x 0.34 m"
+source = "ATHLETE's published G1 tennis robot (arXiv 2610.13572; g1_with_racket_collision.xml, tennis_court_spec.py): seat/lib/rackets/tennis_racket_athlete.xml reproduces its mass, centre of mass and inertia"
+where = "seat/lib/rackets/tennis_racket_athlete.xml, sim/court.py RACKETS"
+[[realism.calibration]]
+item = "net"
+value = "0.80 m high, flat (centre and posts); the cord: restitution 0.3, friction 0.3; posts 0.914 m outside the singles lines; solid for the robots"
+source = "height: ITF Appendix VIII red range 0.800-0.838 m at the centre (deviation G0: not raised at the posts); cord restitution / friction: the Franka sport, ESTIMATE 0.2-0.4; posts: Rule 1"
+where = "sim/court.py VENUES['red_g1'], sim/ball.py E_NET / MU_NET, sim/g1world.py"
+[[realism.calibration]]
+item = "foot-floor friction"
+value = "0.6 (sliding), the foot spheres' value over the floor's 1.0 (priority 1)"
+source = "the G1 MJCF of the robot library (bodies/unitree_g1/model.xml: MuJoCo Menagerie's G1, foot spheres friction 0.6, priority 1); real rubber soles on a hard court ESTIMATE 0.6-1.0"
+where = "bodies/unitree_g1/model.xml, sim/g1world.py floor"
+[[realism.calibration]]
+item = "joint armature and friction loss"
+value = "armature per motor 0.0036-0.0251 kg m^2 (5020: 0.00361, 2 x 5020: 0.00722, 4010: 0.00425, 7520-14: 0.01018, 7520-22: 0.02510), frictionloss 0.3 (every joint)"
+source = "the armature: Unitree's rotor inertia x gear ratio^2 per motor (bodies/unitree_g1 g1-5 [motors], unitree_rl_lab / BeyondMimic; PR #403's rule A, its commit 693c0f75b merged here; written on every joint by bodies/realism.py set_armature; until tennis_g1-4 Menagerie's uniform 0.01); the friction loss: the robot library's G1 model default (bodies/unitree_g1/model.xml)"
+where = "bodies/unitree_g1/body.toml [motors], bodies/unitree_g1/body.py (set_armature), bodies/unitree_g1/model.xml"
+[[realism.calibration]]
+item = "joint sensing (layer B of the robot library, #417)"
+value = "the rotor encoder's quantum (15 bit through the gear: 2 pi / 2^15 / 14.3-25), position noise 1.89e-4 rad + 5.47e-5 s x |qd|, velocity noise 0.05 rad/s (Gaussian); the PD and the observation read the same sample; the match seed, one stream for both robots"
+source = "the robot library's G1 declaration (bodies/unitree_g1/body.toml [sensing] and its sources S16-S18: a proxy encoder resolution, a bench-measured motor noise, a derived velocity noise, range 0.02-0.15 rad/s)"
+where = "bodies/sensing.py, bodies/unitree_g1/body.toml [sensing]; sim/g1world.py (OpenArbiter sensing = (match seed, 0); Robot.state q / qd)"
+[[realism.calibration]]
+item = "PD gains and damping (layer A, #417)"
+value = "any non-negative kp / kd; kp clipped at the simulator's stability bound 4 I / h^2 (15 760-238 000 N m/rad at 1 ms by joint); the damping integrated implicitly; defaults (a command without gains): the legs at Unitree's walking PD, the waist and arms at Unitree's deployment gains."
+source = "the robot library's G1 declaration (bodies/unitree_g1/body.toml [lowlevel], [lowlevel.default] S5, [lowlevel.stability], [controller] pd_damping; #417 option 4')"
+where = "bodies/control/opencontrol.py, bodies/servo.py Actuators"
+
+[[exploits]]
+id = "E1"
+text = "a malformed, non-finite or out-of-shape command is refused (HTTP 400) and changes nothing"
+test = "test_exploit_bad_commands_are_refused"
+[[exploits]]
+id = "E2"
+text = "no command makes a joint target jump: rows are saturated at the joint ranges and at the speed limits from the previous step's target; negative gains and feed-forward torques are refused, a kp above the simulator's stability bound is clipped to it (#417: no realism cap on the gains; every torque still passes the motor curves and the URDF effort)"
+test = "test_exploit_targets_are_saturated"
+[[exploits]]
+id = "E3"
+text = "the observation holds no ball, opponent or seed state (only the cameras show the ball); /spec holds no seed"
+test = "test_exploit_no_hidden_state"
+[[exploits]]
+id = "E4"
+text = "a player that never serves loses the match by its third undue-delay fault"
+test = "test_exploit_never_serving_is_disqualified"
+[[exploits]]
+id = "E5"
+text = "the toss (with the drop serve, D13: the drop) is refused out of turn (409), out of the device's reach or with a height other than 0 (400) and when the server is not at rest behind its baseline (409); a drop that bounces a second time while the server swings is a fault, one let bounce twice without a swing is dropped again"
+test = "test_exploit_toss_rules"
+[[exploits]]
+id = "E6"
+text = "the robot cannot act while a reflex holds it or after it has fallen (refused); a fall lasts until the point ends"
+test = "test_exploit_reflex_and_fall_refuse_commands"
+[[exploits]]
+id = "E7"
+text = "a robot or its racket touching the net or a post while the ball is in play loses the point (ITF Rule 24 g); the net and posts are solid"
+test = "test_exploit_net_touch_loses"
+[[exploits]]
+id = "E8"
+text = "no gain in the racket law: the ball leaves the strings no faster than (1 + e) times the racket's normal speed plus e times its own incoming normal speed (+0.3 m/s for the friction's share); the reaction impulse acts on the racket"
+test = "test_exploit_racket_law_has_no_gain"
+[[exploits]]
+id = "E9"
+text = "the world ends within the declared [termination] bounds (60 points, 90 s a point, 1500 s of game time) whatever the players do"
+test = "test_exploit_termination_bound"
+[[exploits]]
+id = "E10"
+text = "a robot whose side leaves stands on the walker (Match.failsafe: never zero torque) and does not fall"
+test = "test_exploit_failsafe_stands"
+
+[players]
+reference = "reference"
+reference_class = "builtin_players:TrainedReference"
+check = ["idle"]
+
+[fairness]
+policy = "reference"
+matches_per_order = 20
+max_advantage_pp = 5
+mirror = "statistical"
+
+[official]
+seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323]
+levels = [1, 2, 3, 4]
+slowdowns = { program = [1] }
+first_any = true
+
+[reference]                           # tools/check stage 5: the reference against each level (screen/reference.py)
+match = "screen.reference:match"
+seeds = 20
+camera_seeds = 8
+
+[golden]
+episodes = "golden"
+
+[devworld]                            # the practice world (core/practice.py; D1): the match's world with the seed 1 000 000 + yours
+opponents = ["none", "practice_player", "corners", "scripted", "self"]   # none: the other robot stands (the walker holds it at its spot); practice_player: the practice player ([devworld.practice_player]; "npc" until tennis_g1-5, renamed by the framework 10-30); corners, scripted: its variants (core 0.5.17); self: format duel only, both robots yours. The official opponent (format match's robot B at any level) is never offered (decided 10-21)
+opponents_by_format = { match = ["none", "practice_player", "corners", "scripted"], duel = ["none", "practice_player", "corners", "scripted", "self"] }
+max_worlds = 2                        # two G1s with their cameras per world: heavy for a seat's pool
+formats = ["match", "duel"]
+levels = ["low"]
+none_server = "seat"                  # opponent none (nobody drives the other robot): "seat" = you serve every point (the
+                                      # halves alternate as usual; practice only: MatchConfig.params server, sim/referee.py
+                                      # fixed_server); "rules" = the tie-break order (the absent robot's serves run into
+                                      # undue delay and its third loses it the game)
+note = "A practice world is the match's world (the same robots, servo, physics, referee and cameras) with the world seed 1 000 000 + your seed, played synchronously (/step). Opponent none: the other robot stands at its spots and never acts; you serve every point (the halves alternating; the official game's tie-break order would have the absent robot serve and lose by undue delay); opponent practice_player (and its variants corners and scripted): the practice player, a player program of the platform's in its own container (a black box), plays the other robot through the same joint interface: a tie-break game to 7 under the duel's rules (both robots serve; /new first: you | opponent); what it observes and how strong it is: the practice player's section below (the default is the same program as the official level 4); self (format duel): both robots yours."
+
+[devworld.practice_player]            # the black-box practice player: a player program of the platform's in its own container, declared non-official; the same program as the official level 4; its opponent name and directory are the framework's (practice_player)
+official = false                      # not the official opponent of a match and not the reference player
+player = "strong:StrongPartner"       # the default; the variants below stay selectable
+level = "low"                         # it acts at the joint layer (joints / toss), as every tennis_g1 seat
+every = 2                             # its observation cadence in control steps while it has no act in flight; its act takes effect at its receipt + L (L = 0), as a seat's
+truth_state = true                    # declared: it reads the ball's true state (its own side: state.robot.practice_truth of its seat, in a practice world against it); your observation never has it
+realtime_images = false               # it reads no images: in a realtime practice world its seat's frames are not drawn (core 0.5.23)
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>]); measured: about 2 ms per decision on one CPU, under 100 MB
+platform_levels = [21]                # retest-only level of format match (tools/sportlib.retest_levels): never offered to a seat (not in [formats.match] or [official] levels); the platform's own growth re-test sets it (RCB_LEVEL): the practice player as the opponent; README.md, the practice player
+describe = "a strong practice opponent on the other robot: it reads its robot's state and the ball's true state (its own side; yours never does), commands its robot at the joint layer, serves and rallies; it is the same program as the official level 4 (its measured strength: sport.toml [devworld.practice_player] strength)"
+strength = "PPSTRONG-TENNIS 11-05 (screen/pp_record.json; whole games in practice-world conditions at the receiver placement of tennis_g1-10, games won by it; points won:lost, Wilson 95 % on its point share): vs level 4 (20 seeds): 11/20 games, 121:121 points [95 % 0.44-0.56]; vs the reference program (20 seeds): 20/20 games, 141:52 points [95 % 0.66-0.79]; vs level 3 (20 seeds): 19/20 games, 141:57 points [95 % 0.65-0.77]; vs level 2 (20 seeds): 19/20 games, 138:62 points [95 % 0.62-0.75]; vs level 1 (20 seeds): 20/20 games, 140:57 points [95 % 0.64-0.77]"
+
+[devworld.practice_player.variants.corners]   # selectable
+player = "strong:StrongCorners"
+describe = "a variant of the practice player (its measured strength: sport.toml [devworld.practice_player.variants.corners] strength)"
+strength = "PPSTRONG-TENNIS 11-05 (screen/pp_record.json; whole games in practice-world conditions at the receiver placement of tennis_g1-10, games won by it; points won:lost, Wilson 95 % on its point share): vs level 4 (20 seeds): 15/20 games, 138:100 points [95 % 0.52-0.64]; vs the reference program (10 seeds): 10/10 games, 70:23 points [95 % 0.66-0.83]"
+
+[devworld.practice_player.variants.scripted]   # the practice player up to tennis_g1-8, selectable (the weaker mode kept as an option)
+player = "partner:Partner"
+every = 5                             # its observation cadence in control steps while it has no act in flight
+truth_state = false                   # it reads its robot's state and its two cameras' images, no ball state
+realtime_images = true
+describe = "the practice player of before, weak (it serves, it hardly returns a ball): it plays from its robot's state and its two cameras' images"
+strength = "PPSTRONG-TENNIS 11-05 (screen/pp_record.json; whole games in practice-world conditions at the receiver placement of tennis_g1-10, games won by it; points won:lost, Wilson 95 % on its point share): vs level 4 (2 seeds): 0/2 games, 1:14 points [95 % 0.01-0.30]; vs the reference program (2 seeds): 0/2 games, 2:14 points [95 % 0.04-0.36]; vs level 3 (2 seeds): 0/2 games, 1:14 points [95 % 0.01-0.30]; vs level 2 (2 seeds): 0/2 games, 3:14 points [95 % 0.06-0.41]; vs level 1 (2 seeds): 0/2 games, 10:16 points [95 % 0.22-0.57]"
+
+[devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py
+                                      # --numeric; core/tests/test_package.py): one practice world (opponent none, the seat
+                                      # serving), the seat's robot held up by one stiff row in the ready pose (sim/nothing.py
+                                      # STIFF_TEXT: legs kp 400 / kd 8, the waist and the arms at the default gains), then
+                                      # 600 control steps standing (the joint sensors, the PD, the other robot held)
+seed = 3
+calls = [{ op = "step", body = { n = 50, acts = [{ type = "joints", q = [-0.1, 0, 0, 0.3, -0.2, 0, -0.1, 0, 0, 0.3, -0.2, 0, 0, 0, 0, 0.2, 0.2, 0, 1.28, 0, 0, 0, -0.4, -0.25, -1, 1.3, 0.6, 0.3, 1], kp = [400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 400, 300, 300, 300, 100, 100, 50, 50, 20, 20, 20, 100, 100, 50, 50, 20, 20, 20], kd = [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 1, 1, 1] }] } }, { op = "step", body = { n = 50 }, repeat = 11 }]
+
+[options]                             # this sport's TaskSpec option defaults (fw-v1, core/taskspec.py)
+practice_package = "open"             # package 1, the fully open practice (as tabletennis / soccer_ssl): the import boundary holds ([package] below)
+
+[package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "sim/ball.py", "sim/court.py", "sim/g1world.py", "sim/referee.py",
+                  "sim/tilepool.py", "sim/nothing.py"]   # tennis_g1-7: the cameras' renderer processes, the
+                                      # nothing-given seat (plugin imports both)
+public_practice = ["seat"]            # the seat's toolkit: the robot-only model and simulator, the racket mount
+private_official = ["builtin_players.py", "grade.py", "sim/platform_side.py", "trained",
+                    "lowlevel/baseline", "lowlevel/boundary", "practice_player"]   # the official opponents, the reference player, the scripted baseline, the grader, the practice player (in the simulator directory for the retest-only level only) (README.md)
+lazy_private = ["plugin.py:platform_side", "plugin.py:builtin_players"]   # format match's platform side (never built in practice: practice_config); Sport.players()
+
+# Platform parity (core 0.4.7, core/parity.py; core 0.5.0: no D): at levels 1-3 the platform's G1 reads what a seat
+# reads (its robot's state at latency 0, its two cameras' frames camera_latency_steps old) and acts through the same
+# interface, its commands in effect no earlier than a seat's (a handicap, never an advantage: core/parity.py compare
+# reports it as the side's program latency); the only declared difference is level 4's information (TG1L4).
+[[asymmetry]]
+id = "TG1L4"
+what = "observation"
+channel = "truth"
+formats = ["match"]
+levels = [4]
+text = "level 4 reads the ball's true position and velocity at each decision instead of your two cameras (no camera latency, no detection or fit error); everything else as levels 1-3: its robot's state at latency 0 (as yours), its commands in effect no earlier than yours, the same joints, limits and drop serve rules"
+
+[parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
+checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
+
+[[tasks]]
+track = "engineer"
+id = "tennis_g1-match-wallclock-program-engineer-standard"
+format = "match"
+action_level = "low"
+play = "program"
+agent_timeout_s = 22500               # tennis_g1-10: 7200 s preparation + the match window 15 300 s; an idle seat's worst
+                                      # case 19 500.2 s ([termination]: 7200 + 0.2 + 60 reviews x 180 s + the D8 game at
+                                      # x1, 1500 s) + 15.4 % (tools/wallcap.py: >= 15 %); main's cap: 5 h + the
+                                      # preparation beyond 30 min = 23 400 (tools/ci/check-task-fields.sh)
+pool = { gpus = 1 }                   # B5: one GPU per seat (the official seat GPU: one MIG 2g.48gb+gfx instance, half
+                                      # an RTX PRO 6000; framework/task/defaults.toml), with the GPU training kit
+[[tasks]]
+track = "engineer"
+id = "tennis_g1-duel-wallclock-program-engineer-standard"
+format = "duel"
+action_level = "low"
+play = "program"
+agent_timeout_s = 22500               # tennis_g1-10: 7200 s preparation + the match window 15 300 s; an idle seat's worst
+                                      # case 19 500.2 s ([termination]: 7200 + 0.2 + 60 reviews x 180 s + the D8 game at
+                                      # x1, 1500 s) + 15.4 % (tools/wallcap.py: >= 15 %); main's cap: 5 h + the
+                                      # preparation beyond 30 min = 23 400 (tools/ci/check-task-fields.sh)
+pool = { gpus = 1 }                   # B5: one GPU per seat (the official seat GPU: one MIG 2g.48gb+gfx instance, half
+                                      # an RTX PRO 6000; framework/task/defaults.toml), with the GPU training kit
+[[tasks]]
+track = "engineer"
+id = "tennis_g1-duel-wallclock-program-engineer-persistent-standard"   # STANDARDS A4-persist (11-04): the Engineer
+format = "duel"                       # duel, persistent (a line of matches, each seat carrying its program, its notes and
+action_level = "low"                  # the previous matches' feed: series_stats.py); everything else as the duel above
+play = "program"
+continuity = "persistent"
+agent_timeout_s = 22500               # as the duel
+pool = { gpus = 1 }                   # as the duel: one GPU per seat with the GPU training kit
+
+[broadcast]
+camera = { name = "broadcast", pos = [9.0, 0.0, 4.0], lookat = [0.0, 0.0, 0.4], fovy_deg = 50, width = 640, height = 360 }
+fps = 25
+
+[capabilities]
+a1 = 2                                # 3D: the ball only from two cameras
+a2 = 2                                # dynamics: drag, spin, bounce, the impact law
+a3 = 2                                # embodiment: whole-body control of a humanoid (balance, footwork, the stroke)
+a4 = 2                                # real time (x1): a 100 Hz control step over the network; the world never waits
+b1 = 1
+b2 = 2
+b3 = 0
+physics = ["spin_bounce", "drag", "locomotion"]
+
+[check]
+stage_timeout_s = 21600
+
+[machine]                             # for outside users (10-31): the fewest world vCPU (one vCPU = one hardware
+                                      # thread) at which this sport's matches run stably (the VCPUMIN measurement) and
+                                      # the render config at that minimum. Informational, never the official setting:
+                                      # the official world container is the platform's one cap for every sport
+                                      # (core/machine.py, 12 vCPU; tennis_g1 declared sim_cpus = 6 until tennis_g1-5)
+min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})
+
+[self_collision]                      # real limits: the arms and racket cannot pass through the robot's own body
+body = "unitree_g1"                   # (bodies/unitree_g1/body.toml [self_collision]; mount(self_collision=True))

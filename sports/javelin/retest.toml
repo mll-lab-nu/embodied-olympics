@@ -1,9 +1,7 @@
 # The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04), filled from
 # sports/_retest_templates/javelin_g1.toml (#662). Read by the re-test tool and by the release card; never enters a
 # match (tools/sportlib.py NOT_IN_SIM). Solo: the frozen program's best mark as a ratio to the reference program's on
-# the same seed. No [[retest.opponent]] and no retest-only practice-player level (#661 / #665): the scripted field
-# throws on its own turns and never touches the player's robot or javelin, so the field's level changes the place,
-# not the mark; the re-test plays the release level's field (L3).
+# the same seed. No [[retest.opponent]] and no retest-only practice-player level (#661 / #665): the seat throws alone.
 schema = "eo-retest/1"
 sport = "javelin"
 card = "javelin_g1"
@@ -11,7 +9,7 @@ en = "Javelin throw"
 kind = "solo"
 status = "filled"
 
-# the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents).
+# the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating the reference).
 # The record metrics: sports/javelin/retest_metrics.py (the seat's own 6 trials of the final).
 node = [
   { id = "stands", layer = 1, en = "stays standing", card = ["C1"], source = "record", pool = true, num = "standing", den = "trials", min_n = 6, op = ">=", value = 0.9, crit_en = "trials pooled: not judged a fall >= 90 %" },
@@ -25,18 +23,17 @@ node = [
 ]
 
 [retest]
-task = "javelin-solo-program-lowlevel-standard"   # the official final: the seat and 7 scripted robots, 6 rounds
+task = "javelin-solo-program-lowlevel-standard"   # the official final: the seat alone, 6 trials
 plays_as = "A"
 score = "best mark (m): the World's score of the seat (final.json scores)"
 direction = "higher"
 dnf = 0.0                           # no valid mark in the final: 0
 reference = "oracle"                # the platform's reference program on the same seeds (about 14.4 m)
-level = 3                           # the release level's field (seeds cell solo/L3); it does not change the mark
 seeds = [9101, 9102, 9103, 9104, 9105, 9106]
 checkpoints = ["kickoff:1", "final:*"]
 seat = { cpus = 16, gpus = 1, memory_gb = 32 }   # the match's seat: a frozen program may search on its GPU in the final
 world_cpus = 12
-wall_min = 15                       # one final at x1: 48 trials (about 10 min) and the start
+wall_min = 15                       # one final at x1: 6 trials (6 x 76 s at most) and the start
 units = [{ id = "event" }]
 
 [capabilities]

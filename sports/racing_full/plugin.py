@@ -63,7 +63,7 @@ def config_of(cfg) -> dict:
             raise ValueError(f"race laps 1-{GP.RACE_LAPS}")
         pr = params.get("practice") or {}            # a practice world (practice_config): who drives, which cars run
         field = tuple(pr.get("field") or GP.SEATS)
-        return dict(seed=int(cfg.seed), fmt=fmt, level=0, grid=GP.grid_order(params), laps=laps, field=field,
+        return dict(seed=int(cfg.seed), fmt=fmt, level=0, grid=race_grid(cfg), laps=laps, field=field,
                     practice=dict(pr) if pr else None)
     pr = ((getattr(cfg, "params", None) or {}).get("practice") or None) if fmt in ("time_trial", "passing") else None
     if pr:                                            # B13 (11-04): a practice world (practice_config): car A alone,
@@ -81,6 +81,32 @@ def config_of(cfg) -> dict:
         out["field"] = seats
         out["practice"] = dict(pr)
     return out
+
+
+def series_race() -> int:
+    """This race's place in a persistent series: the Runner's continuity (core.taskspec.fixture: each seat's carry_in
+    position, 1-based); 1 for race 1 of a series and for a fresh match."""
+    from core import taskspec
+    c = taskspec.fixture(GP.SEATS).get("continuity") or {}
+    if c.get("mode") != "persistent":
+        return 1
+    return max([int(x.get("position") or 1) for x in (c.get("carry_in") or {}).values() if isinstance(x, dict)] or [1])
+
+
+def race_grid(cfg) -> tuple:
+    """The race's grid, pole first (racing-full-5.2, the review of 11-05 item 5; before, the grid was the seat order
+    and the lot of race 1 was drawn only in the tests): params.grid when given (a practice world, stage 4's series);
+    else, in race 2 or later of a persistent series, the seat order (grand_prix@1 seats the previous race's finishing
+    order, the winner in seat A); else (a fresh race, race 1 of a series) a lot drawn from the match seed
+    (grandprix.grid_lot). The grid is written into the match configuration's params (the episode header), so a
+    replay builds the same grid without the Runner's continuity."""
+    params = cfg.params if isinstance(getattr(cfg, "params", None), dict) else {}
+    if params.get("grid"):
+        return GP.grid_order(params)
+    grid = GP.SEATS if series_race() > 1 else GP.grid_lot(cfg.seed)
+    if isinstance(getattr(cfg, "params", None), dict):
+        cfg.params["grid"] = list(grid)
+    return grid
 
 
 def camera_of(query) -> str:
@@ -593,7 +619,8 @@ class RacingFull:
                              start=f"at rest {WD.START_BACK} m before the timing line (centreline[0])"),
             **self.car_spec(w),
             referee=dict(track_limits_lateral_m=round(WD.LIMIT_LAT, 3), barrier_lateral_m=round(WD.BARRIER_LAT, 3),
-                         track_limit_rearm_s=WD.LIMIT_REARM_S, yellow=dict(length_m=WD.YELLOW_LEN, limit_kmh=WD.YELLOW_KMH,
+                         track_limit_rearm_s=WD.LIMIT_REARM_S, wrong_way_m=WD.WRONG_WAY_M,
+                         yellow=dict(length_m=WD.YELLOW_LEN, limit_kmh=WD.YELLOW_KMH,
                          when="run 2 of time_trial; announced in race_control"),
                          slipstream=self.slipstream_spec(),
                          reference_lap_s=round(w.t_plan, 3)),
@@ -625,8 +652,10 @@ class RacingFull:
                         field=[dict(seat=s, number=C.SEAT_NUMBERS[s], paint_rgba=WD.COLORS[s], grid_slot=w.st[s]["slot"])
                                for s in GP.SEATS]),
             race_timing=dict(control_dt=WD.DT, physics_dt=WD.PHYSICS_DT, laps=w.laps_total,
-                             start=dict(kind="rolling start from a staggered single file", grid="the seat order (A on "
-                                        "pole) unless the fixture gives another", pole_before_line_m=GP.GRID_POLE_M,
+                             start=dict(kind="rolling start from a staggered single file",
+                                        grid="drawn by lot from the match seed (race 1 of a series too); in a later "
+                                             "race of a persistent series the previous race's finishing order; "
+                                             "config.field gives every car's grid slot", pole_before_line_m=GP.GRID_POLE_M,
                                         gap_m=GP.GRID_GAP_M, stagger_m=GP.GRID_STAGGER_M,
                                         formation_max_kmh=GP.FORM_KMH, formation_tolerance_kmh=GP.FORM_TOL_KMH,
                                         green="when the first car crosses the timing line, at the latest %.0f s after "
@@ -639,9 +668,15 @@ class RacingFull:
                          track_limits_lateral_m=round(WD.LIMIT_LAT, 3), barrier_lateral_m=round(WD.BARRIER_LAT, 3),
                          track_limit_rearm_s=WD.LIMIT_REARM_S, track_limits_free=GP.LIMIT_FREE,
                          time_penalty_s=GP.PEN_S, contact_disqualify_at=GP.CONTACT_DSQ, victim_retire_s=GP.VICTIM_S,
+                         contact_consequence=dict(stopped_below_m_s=GP.SLOW_V, within_s=GP.VICTIM_S,
+                                                  racing_at_least_m_s=GP.VICTIM_V, penalty_s=GP.DRIVE_THROUGH_S,
+                                                  retired_within_s=GP.VICTIM_S + GP.STOP_S),
                          car_length_m=GP.CAR_LEN, overlap_m=GP.OVERLAP_M, cut_in=dict(window_s=GP.WINDOW_S, moved_m=GP.CUT_M,
                                                              other_kept_m=GP.KEEP_M, clear_m=GP.CLEAR_M),
-                         squeeze_m=GP.SQUEEZE_M, rejoin_s=GP.REJOIN_S, reverse_m=GP.REVERSE_M, wrong_way_m=GP.WRONG_WAY_M,
+                         squeeze_m=GP.SQUEEZE_M,
+                         squeeze_needs_view=dict(half_fov_deg=round(math.degrees(GP.CAM_HALF_FOV), 2),
+                                                 within_s=GP.WINDOW_S, camera="front"),
+                         rejoin_s=GP.REJOIN_S, reverse_m=GP.REVERSE_M, wrong_way_m=GP.WRONG_WAY_M,
                          brake_test=dict(window_s=GP.BRAKE_WINDOW_S, decel_m_s2=GP.BRAKE_DECEL,
                                          plan_faster_m_s=GP.BRAKE_SLACK),
                          weaving=dict(move_m=GP.WEAVE_M, changes=GP.WEAVE_N, within_s=GP.WEAVE_S,
@@ -676,7 +711,9 @@ class RacingFull:
 
           none            your car alone on the circuit (the other five are not on the course), from your grid slot
           practice_player the race's six-car world: you drive your seat's car, the practice racer (the platform's
-                          strongest race program, practice_player/racer.py, its own container) the other five
+                          reference race driver with racecraft, practice_player/racer.py, its own container) the
+                          other five. It drives conservatively: it follows, passes only on a straight in a free
+                          lane, gives way on blue flags and never moves towards a car beside it
           self            the race's six-car world, every car yours (acts {"A": [...], ..., "F": [...]})
 
         scene {"laps": 1-10 (default 10), "grid_slot": 1-6 (your car's slot; default your seat's, the seat order)}."""
@@ -710,9 +747,12 @@ class RacingFull:
           none            your car alone on the circuit: time_trial its two runs; passing two attempts without a
                           defender (an attempt ends after your two laps)
           practice_player your car and car B (#23, blue), which starts 25 m ahead on its line: the practice racer (the
-                          platform's strongest driving program, practice_player/racer.py, its own container) drives
-                          it at its full pace; passing: you attack it under the passing rules; time_trial: the run's
-                          rules for your car, car B a car on the circuit to follow (contacts are reported as calls)
+                          platform's reference driver with racecraft, practice_player/racer.py, its own container)
+                          drives it at its full pace; passing: you attack it under the passing rules (as the
+                          defender it is its strongest: harder to pass than the official level 4); time_trial: the
+                          run's rules for your car, car B a car on the circuit to follow (contacts are reported as
+                          calls); its pace there is the reference pace, a pace to beat, not
+                          the best possible lap
           self            the same two-car world, both cars yours (acts {"A": [...], "B": [...]})
 
         No scene keys. The levels of the official defender are never offered (the practice racer is not it)."""
