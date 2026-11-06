@@ -7,16 +7,16 @@ command their robots through the same arbiter as a player's (rows of joint targe
 planner (plan.py, previews on their own robots). A level is how noisy their sight is (eyes: a scale of the fitted
 noise, 1 the camera reference's), how late they react, how far off they aim, how many touches they play (touches: a
 beginner plays every ball straight back over; L2 and L3 pass to the partner, who attacks) and whether they serve at
-the receiver that has returned their services worse (target: L2). The upper bound (b9.py) and L3 (privileged.py)
+the receiver that has returned their services worse (target: L2, L3). The upper bound (b9.py) and L3 (privileged.py)
 read the true state instead (no eyes: read_m, wind_m_s).
 
 They receive with a block (a still straight arm, its wrist on its stop: plan.py), its normal for a pass to the
-partner's spot SET or, a level of one touch, back over the net (every level: an active block, back over when it can,
+partner's spot SET or, a level of one touch, back over the net (L2 and L3: an active block, back over when it can,
 else the pass, whose partner blocks it back over when no stroke is in time; tactics.Flight.block_aim), standing where the arm meets
 the ball (plan.block_plan), planned a step a play (receive: a cheap first plan right after the ball is seen, then each
 play one walk's preview and the arm aimed on it, the arm planned again on the trunk at the contact near the end; each
 play's cost bounded, the latest plan in force; the upper bound plans its own way, block_best). Before the other side's
-service their receivers walk to READY (staggered: READY_STAGGER); a peer plays a flight once its
+service their receivers walk to READY (L2 and L3 staggered: READY_STAGGER); a peer plays a flight once its
 reading is steady (STEADY). They serve with two hands, as players do (a recipe of serves.json: servefit.py): the server
 turns to aim it, then its left palm tosses the ball (aimed by the toss's previews on the world's copy) while its right
 arm winds up and strikes it near the
@@ -32,7 +32,7 @@ an attack, a stroke, a service: searches over previews) never run inside Match.s
 only if it plans nothing (the commands it sends take effect at the next step); a play that would plan is made instead
 in the pair's own process (planproc: a thread of the world's process held its GIL and stalled the world's steps) from
 a snapshot (Ahead: the world copied at step k, pickled, and stepped on PLAN_LEAD steps, SERVE_LEAD
-for a service's stroke, RX_LEAD for a touch's first receive play (the levels' receive plays: RX_FRESH's
+for a service's stroke, RX_LEAD for a touch's first receive play (L2's and L3's receive plays: RX_FRESH's
 rx_lead), with the commands in force; a peer's rally as of
 the snapshot), as the play of step k + lead, and its commands take effect then,
 handed to the Host by due() and recorded as command rows (the replay applies them and never plans); meanwhile the pair
@@ -130,12 +130,12 @@ LIVE_Q, LIVE_N, LIVE_MAX = 0.5, 8, 60                  # planned at least as far
                                                        # most LIVE_MAX control steps (a play's state that old is
                                                        # worth little)
 # L1, a beginner: slow (0.25 s), aims loose, serves high, short and in the middle, plays every ball straight back.
-# eyes: the level's sight, x the camera reference's noise (revision 18, task 27's bench: the then L3 1 -> 0.25 received 7 -> 17
+# eyes: the level's sight, x the camera reference's noise (revision 18, task 27's bench: L3, now L2, 1 -> 0.25 received 7 -> 17
 # of 100 legal services on the 0.7 court; revisions 18-23 graded the levels by sight, 4, 1, 0.25). target: serves at
 # the receiver that returns them worse. legs: each
 # level's walker (World.give; the user's decisions of 10-22: the runner for every level, FALCON only for
 # the players; the server on SERVE_LEGS while it serves).
-# The levels see and receive alike (the user's decision of 11-02, task 41): the same sight (EYES: the then L3's s of revision
+# The levels see and receive alike (the user's decision of 11-02, task 41): the same sight (EYES: L3's, now L2's, s of revision
 # 18-23) and the same receive (RECEIVE: the active block, the receivers staggered, rx_lead, rx_grid); they differ only in
 # reaction (react: control steps, 0.25, 0.20, 0.15 s), touches, aim and services.
 # Their service is received by task 42's policy (tech "policy"; the user's decision of 11-02, rev 25): both receivers
@@ -153,28 +153,31 @@ RECEIVE = {"swing": SWING, "rise": SWING_RISE, "ready": READY_STAGGER, **RX, **R
 LEVELS = {1: {"react": 25, "aim_m": 3.0, "touches": 1, "eyes": EYES, "serve_x": (3.0 * SCALE, 4.6 * SCALE),
               "serve_y": 0.6 * SCALE, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner", "families": ("mid",),
               **RECEIVE, "second_react": 25, "second_err": 0.07},
-          2: {"react": 20, "aim_m": 1.2, "touches": 2, "eyes": EYES, "serve_x": (2.0 * SCALE, 5.6 * SCALE),
-              "serve_y": 1.8 * SCALE, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner",
-              "families": ("mid", "short", "deep"), **RECEIVE, "second_react": 15, "second_err": 0.05}}
-                                                       # serves: the level's service table (default serves.json; L3:
-                                                       # the flat, fast ones, servefit.py --fast; recipes)
+          2: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": EYES, "serve_x": (1.5 * SCALE, 5.6 * SCALE),
+              "serve_y": 2.3 * SCALE, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
+              "families": ("mid", "short", "deep"), "serves": "serves_fast.json", **RECEIVE,
+              "second_react": 5, "second_err": 0.0}}
+                                                       # serves: the level's service table (default serves.json; L2
+                                                       # and L3: the flat, fast ones, servefit.py --fast; recipes;
+                                                       # L2 no apex wish: -HIGH)
                                                        # (revision 35, the unified level rule of 11-06: three official
-                                                       # levels; the peer level 3 of revisions 18-34 dropped, level 4
-                                                       # became L3: README.md "Revision history", the calibration)
+                                                       # levels; L2 is the peer level 3 of revisions 18-34, the peer
+                                                       # level 2 of then dropped (it did not beat L1 head to head:
+                                                       # 36 of 60), level 4 became L3: README.md, the calibration)
 LATENCY = 2                                            # control steps: a look usable this late (sport.toml
                                                        # [observation] latency_steps: a player's frames)
 TOP = 3                                                # L3, the strongest level (privileged.py: non-peer; team())
-KEYS = {1: 1, 2: 2, TOP: 4}                            # a level's random streams' name (stream(cfg, "scripted/<key>")):
-                                                       # the numbers of revision 34 (L3 was level 4), so each level
-                                                       # draws as it did
+KEYS = {1: 1, 2: 3, TOP: 4}                            # a level's random streams' name (stream(cfg, "scripted/<key>")):
+                                                       # its number in revision 34 (L2 was level 3, L3 level 4), so
+                                                       # each level draws as it did
 COURT = (HALF_L, HALF_W, NET_TOP, ANTENNA_Y, SERVICE_LINE)
 SET = (1.8, 0.0)                                       # where the pass goes (x from the net, y): the attack is made there
 DEFEND = 4.0 * SCALE                                   # m off the net: where the pair waits after its attack
 GIVE = 0.8                                             # m: the partner keeps at least this far from where the hitter
                                                        # stands (two robots after one ball meet arm to arm)
 RISE = 0.8                                             # m: a block's pass rises at least this above the contact
-                                                       # (a tech's "rise"; its "swing", m/s: the levels' and the
-                                                       # L3's receive an active block, plan.block_push)
+                                                       # (a tech's "rise"; its "swing", m/s: the levels'
+                                                       # receive an active block, plan.block_push)
 SERVE_TURN = 0.7                                       # rad: the server faces at most this far off the net
 SERVE_AT = 150                                         # control steps from the whistle to a service's rows: as its
                                                        # recipes were rehearsed (servefit.SETTLES), FALCON's stance
@@ -1805,7 +1808,7 @@ def recipes(control: str = "arbiter", table: str = "serves.json") -> list:
     high level's): the right arm's stroke (strokes.rows params, windup, hold), the left palm's toss (its start, its
     velocity in the robot's frame), the contact step and the ball's centre then (ball_at: the robot's frame), the ball
     sent out (point, v_out: its state just after), its family (mid, short, deep) and how robust it is. table: another
-    table (serves_fast.json: L3's); missing or without rows of the control: serves.json's."""
+    table (serves_fast.json: L2's and L3's); missing or without rows of the control: serves.json's."""
     path = Path(__file__).resolve().parent / table
     got = [r for r in json.loads(path.read_text()) if r["control"] == control] if path.exists() else []
     return got or (recipes(control) if table != "serves.json" else [])

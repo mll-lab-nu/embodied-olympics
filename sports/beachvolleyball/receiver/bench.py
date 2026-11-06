@@ -13,7 +13,7 @@ truth (the ball's true state, L steps old: L3's) | eyes:S (peer.Eyes at scale S:
 windsocks read by it) | level (the level's own: eyes at scripted.LEVELS' scale, the truth for L3) | rule1102 (the
 user's rule of 11-02, task 41's branch 046fdd6de: every level waits staggered (READY_STAGGER), the peer levels see
 alike (eyes 0.25), L3 the truth; they differ in reaction: the policy sees the ball REACT control steps after the
-service, L1 25, L2 20, L3 5; the peer level 3 of revisions 18-34, dropped in 35, 15).
+service, L1 25, L2 15 (level 3 up to revision 34), L3 5; the peer level 2 of then, dropped in 35, 20).
 BV_X1=F: a virtual clock at x1: each decision takes effect ceil(F x its compute seconds x 100) steps later on top of the
 lead (0 or unset: on time). RX_WEIGHTS: the policy's npz (default receiver/receiver_g1.npz).
 One JSON line per service (bv_rx_seat's fields: good, why, part, toucher, ...; plus compute_ms, refused, who).
@@ -45,7 +45,7 @@ from tactics import Flight  # noqa: E402
 
 X1 = float(os.environ.get("BV_X1") or 0)
 PRE = 0.4                                                       # s: the policy runs this long before the service
-REACT = {1: 25, 2: 20, scripted.TOP: 5}                 # rule1102: control steps
+REACT = {1: 25, 2: 15, scripted.TOP: 5}                 # rule1102: control steps
 JOINTS = [f"{s}_{j}_joint" for s in ("left", "right") for j in
           ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")] + \
          ["waist_yaw_joint", "waist_roll_joint", "waist_pitch_joint"] + \

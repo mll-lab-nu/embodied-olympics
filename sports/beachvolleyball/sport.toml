@@ -487,7 +487,7 @@ platform_levels = [21]                # a retest-only level of the match format 
                                       # [formats.match] or [official] levels); the platform's growth re-test sets it
                                       # (RCB_LEVEL); the platform seat then plays the other side with this practice player
                                       # (plugin.py PPProgram; README.md)
-strength = "measured in process (screen/pp_strength.py: side A against the scripted pair, the first server by the match's coin toss; 11-04, tasks 42 and 45, revision 32: level 1's second touch 0.05 m): it wins 48/48 games against level 1, 37/48 against level 2 and 147/560 (26 %) against level 3 (level 4 then; the peer level 3 of then, dropped in revision 35: 17/48); the reference program with cameras only wins 0/40 against it"
+strength = "measured in process (screen/pp_strength.py: side A against the scripted pair, the first server by the match's coin toss; 11-04, tasks 42 and 45, revision 32: level 1's second touch 0.05 m): it wins 48/48 games against level 1, 17/48 against level 2 (level 3 then) and 147/560 (26 %) against level 3 (level 4 then; the peer level 2 of then, dropped in revision 35: 37/48); the reference program with cameras only wins 0/40 against it"
 
 [devworld.practice_player.variants.camera_partner]# C3.6: the weaker practice player of before
 player = "partner:Partner"
@@ -535,7 +535,7 @@ mirror = "exact"
 seeds = [1, 2, 3]                     # public development seeds (official only while no hidden set is registered)
 first_any = true
 levels = [1, 2, 3]                    # revision 35 (the unified level rule of 11-06): three official levels, L3 the
-                                      # privileged level (level 4 up to 34); the peer level 3 of revisions 18-34 dropped
+                                      # privileged level (level 4 up to 34), L2 the peer level 3 of revisions 18-34; the peer level 2 of then dropped
                                       # (README.md, the calibration). L1 official again (task 30, 11-04): at revision 32 every simple baseline loses to it,
                                       # fixed, random, reflect and middle each 0/20 on seeds 1-20, with the true state and with
                                       # cameras (point share <= 0.016; cluster job 7178427, baselines.py); up to revision 31 L1 was a

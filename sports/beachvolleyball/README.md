@@ -220,10 +220,10 @@ sport.toml is in every seat's practice tree; this file is not.
     35 (2026-11-06, the unified level rule, the user's decision of 11-06): exactly three
     official levels L1 < L2 < L3, no warm-up level, the strongest named L3: the former
     level 4 (non-peer, privileged.py; it reads the true ball and wind, your robots' true
-    state and your commands in force) is L3; the peer level 3 of revisions 18-34 is
-    dropped (the calibration below); L1 and L2 unchanged. Each level keeps its random
-    streams (scripted.KEYS: L3 draws as level 4 did), so L1, L2 and L3 play exactly as
-    levels 1, 2 and 4 of revision 34; sport.toml loses the separate level-4 key and
+    state and your commands in force) is L3, the peer level 3 of revisions 18-34 is L2,
+    the peer level 2 of then is dropped (it did not beat L1 head to head: the
+    calibration below); L1 unchanged. Each level keeps its random streams
+    (scripted.KEYS), so L1, L2 and L3 play exactly as levels 1, 3 and 4 of revision 34; sport.toml loses the separate level-4 key and
     text (peer_text covers the three levels, asymmetry BP1 levels 1-2, BP2 level 3);
     levels.py (two scripted pairs head to head) plays again under core 0.5.x
 
