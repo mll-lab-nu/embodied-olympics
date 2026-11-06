@@ -10,7 +10,7 @@ name = "billiards_g1"
 title = "Billiards (G1)"
 summary = "a Unitree G1 humanoid plays one rack of American 8-ball on a real 7-ft pool table, with a closed bridge on the cloth or on the rail (its left hand) or a mechanical bridge (rest): break, then call every shot (a ball and a pocket, or safety), clear your group (solids or stripes) and pot the 8 into the pocket you call; you shoot by cue direction, cue speed and tip offset, and place the cue ball when you have ball in hand; in the `eightball` format the opponent is a scripted computer player, in the `duel` format another player"
 protocol = "turn"
-revision = "billiards_g1-9"           # plugin.REVISION; the revision history is in README.md
+revision = "billiards_g1-10"          # plugin.REVISION; the revision history is in README.md
 physics = "the stroke: MuJoCo 3.3.7 (1 ms steps, 10 ms control), the robot library's Unitree G1 (bodies/unitree_g1, 29 DOF, Unitree's motor torque-speed curves through the library's servo and joint arbiter) with the cue (1.47 m, 0.567 kg) welded in its right hand, the bridge, the table's rails and the balls as obstacles; the table: pooltool 0.6.0 (event-based billiards physics with spin, cushions and pockets, float64, CPU) from the cue's state at contact; the players' camera: the G1's head camera, drawn by MuJoCo in the stroke stage's world dressed as a light arena (headcam.py, visual only)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0"
 status = "sport"
@@ -129,7 +129,7 @@ affects_result = true
 [[deviations]]
 id = "D22"
 rule = "none in the rules of play (a shot clock is the event's choice); timed events give 30 s a shot (World Nineball Tour shot clock rules, 2024-07, as D16)"
-text = "every shot is timed (the user 10-31; 120 s, 11-05): a shot sent more than 120 s of the shooter's own chess clock after its previous shot (or after the match began; the review of the previous shot is inside the 120 s: the clock runs on its own turn only) is a foul and is not played: nothing moves and the other player has ball in hand. Why 120 s and not 30: the time also covers the model's thinking, the review (`game ready WHY PLAN`, often 20-60 s) and the robot's stroke planning. The chess clock of 6300 s (60 shots x 105 s) stays as the platform's bound: running out of it still loses the match (core.turn has no per-shot deadline)"
+text = "every shot is timed (the user 10-31; 120 s, 11-05): a shot sent more than 120 s of the shooter's own chess clock after its previous shot (or after the match began; the review of the previous shot is inside the 120 s: the clock runs on its own turn only) is a foul and is not played: nothing moves and the other player has ball in hand. Why 120 s and not 30: the time also covers the model's thinking, the review (`game ready WHY PLAN`, often 20-60 s) and the robot's stroke planning. The chess clock of 7200 s (60 shots x 120 s, the user 11-05) is the platform's bound, and the two limits agree: a player that takes the full 120 s on every one of its 60 shots does not run out of it; running out of it still loses the match (core.turn has no per-shot deadline)"
 affects_result = true
 [[deviations]]
 id = "D20"
@@ -254,10 +254,12 @@ typical_sim_s = 5300                  # a duel's length, as eightball's (the car
                                       # measured yet
 
 [timing]
-clock_s = 6300                        # each player's chess clock, running only on its own turn: 60 shots x 105 s. Not 60 x
-                                      # 120 s (D22's shot time) = 7200: a duel's worst case (the start 7200 + both clocks +
-                                      # max_platform_s 3300) must fit the agent limit, whose cap with 2 h of preparation is
-                                      # 23400 s (tools/ci/check-task-fields.sh; tools/wallcap.py); with 7200 it would be 24900
+clock_s = 7200                        # each player's chess clock, running only on its own turn: 60 shots x 120 s (D22's
+                                      # shot time; the user 11-05): an upper bound, consistent with the shot time (the
+                                      # measured Opus matches took 11-34 shots, 9-31 min). A duel's worst case (the start
+                                      # 7200 + 0.2 + both clocks 14400 + max_platform_s 3300 = 24900.2 s) is above the
+                                      # general agent-limit cap of 23400 s: billiards_g1 has its own cap, 26800 s, with
+                                      # its reason (tools/ci/agent_cap_exceptions.toml)
 start_timeout_s = 7200                # the preparation: 2 h (the user 10-31, the official default; UPDATE v0.1 6)
 replay_timeout_s = 7200               # the fresh-process replay after the match (measured: README.md)
 failure_rule = "the safe action: if you do not act, nothing moves and your chess clock runs on your turn (out of time: you lose the match); a stroke command is played whole, and a stroke that does not reach the cue ball within 15 s, or a robot that falls, is a shot-clock foul (D16); between your strokes the robot is not driven (it is teleported to the next stance)"
@@ -517,23 +519,30 @@ id = "billiards_g1-eightball-program-lowlevel-standard"    # (a sport with one l
 format = "eightball"
 action_level = "low"
 track = "engineer"
-agent_timeout_s = 18900                # 5.25 h: the start (start_timeout_s 7200) + the player's chess clock (6300) + the
-                                       # platform's work (eightball max_platform_s 5000) + 400; the default 7200 is shorter
+agent_timeout_s = 20700                # 5.75 h: an idle seat's worst case (tools/wallcap.py) = the start (start_timeout_s
+                                       # 7200) + 0.2 + the player's chess clock (7200) + the platform's work (eightball
+                                       # max_platform_s 5000) = 19400.2 s; its safety cap wall_cap_s 20371 (+5 %) + the
+                                       # post-match window 240 s, rounded up; the default 7200 is shorter
 [[tasks]]
 id = "billiards_g1-duel-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
 track = "engineer"
-agent_timeout_s = 23400                # 6.5 h (tools/ci/check-task-fields.sh's cap with 2 h of preparation): the start (7200) + both chess clocks
-                                       # (2 x 6300) + the platform's work (duel max_platform_s 3300) + 300; with the default 7200 s a duel of two players who
-                                       # use their clocks was stopped mid-match (Luna vs Luna, 10-24)
+agent_timeout_s = 26400                # 7.33 h: the worst case = the start (7200) + 0.2 + both chess clocks (2 x 7200) + the
+                                       # platform's work (duel max_platform_s 3300) = 24900.2 s; its safety cap wall_cap_s
+                                       # 26146 (+5 %) + the post-match window 240 s, rounded up. Above the general cap of
+                                       # 23400 s: this sport's own cap (tools/ci/agent_cap_exceptions.toml, 26800 s). With the
+                                       # default 7200 s a duel of two players who use their clocks was stopped mid-match
+                                       # (Luna vs Luna, 10-24)
 [[tasks]]
 id = "billiards_g1-duel-program-lowlevel-persistent-standard"   # STANDARDS A4-persist: the duel as a persistent
 format = "duel"                                                  # series (a line of matches carrying the seat over),
 action_level = "low"                                             # otherwise the fresh duel's task
 track = "engineer"
 continuity = "persistent"
-agent_timeout_s = 23400
+agent_timeout_s = 26800                # 7.44 h: the fresh duel's worst case 24900.2 s and safety cap 26146 s + the persistent
+                                       # post-match window 600 s (controller.toml + DIAGNOSIS.md), rounded up = this
+                                       # sport's own cap (tools/ci/agent_cap_exceptions.toml)
 
 [capabilities]                        # docs/capabilities.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # ball positions from the head camera's images (choosing where to look; back-projection)

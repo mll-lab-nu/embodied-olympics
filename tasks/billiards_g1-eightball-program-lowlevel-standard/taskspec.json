@@ -237,13 +237,13 @@
   "max_unit_sim_s": 15,
   "max_units": 160,
   "rule": {
-   "ref": "billiards_g1/eightball@billiards_g1-9",
+   "ref": "billiards_g1/eightball@billiards_g1-10",
    "text": "The winner: the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 60-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break; there are no draws."
   },
-  "wall_bound_s": 18500.2
+  "wall_bound_s": 19400.2
  },
  "timing": {
-  "clock_s": 6300.0,
+  "clock_s": 7200.0,
   "control_dt_s": null,
   "grace_s": 300,
   "heartbeat": {
@@ -256,7 +256,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 19426.0
+  "wall_cap_s": 20371.0
  },
  "title": "Billiards (G1) · Fixed opponent · Engineer",
  "tools": {

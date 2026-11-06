@@ -17,8 +17,8 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
-- Turns: you move on your turn; your chess clock (105 minutes) runs only on your turn. Nothing moves while you think.
-- Safety cap: a wall-clock cap of 6 h 44 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Turns: you move on your turn; your chess clock (2 hours) runs only on your turn. Nothing moves while you think.
+- Safety cap: a wall-clock cap of 7 h 15 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, your review window, both chess clocks, safety cap); `game status` carries the same numbers under `deadlines` (your chess clock as `clock_left_s`).
 
 ### Preparation

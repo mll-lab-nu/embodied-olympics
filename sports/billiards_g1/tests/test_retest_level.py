@@ -5,7 +5,7 @@ RETEST_LEVELS, PPOpponent): the practice player, mode strong, plays the platform
   - a rack whose opponent breaks (the break is played at build): the practice player's whole stroke of joint rows,
     in the world's process (no platform seat, core/local.py) and in its platform seat's own process;
   - the re-test's record metrics (retest_metrics.py) on a made-up shot log.
-Its turn is capped at PP_WALL_S = 20 s here (600 s in a re-test). Run in the sport's image:
+Its turn is capped at PP_WALL_S = 20 s here (60 s in a re-test: PPOpponent.THINK_S, billiards_g1-10). Run in the sport's image:
 python3 sports/billiards_g1/tests/test_retest_level.py
 """
 from __future__ import annotations
