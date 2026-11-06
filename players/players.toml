@@ -364,6 +364,11 @@ config_version = "1"
 
 # Kimi (Moonshot API model kimi-31-pro-nuvora: 1,048,576-token context, image input) in Kimi Code CLI 2.4.1.
 # Efforts low | high | max (default max): high (the proxy caps every request at high).
+# Context: the adapter declares the window (KIMI_MODEL_MAX_CONTEXT_SIZE=1048576; a subscription seat takes the
+# window its model listing gives); Kimi Code 2.4.1 compacts by itself at 0.85 of it (DEFAULT_COMPACTION_CONFIG
+# triggerRatio: 891,290 tokens) or when 50,000 tokens are left, and it has no setting for the ratio when the model is
+# declared by environment. The proxy's context guard (950,000, "chat" dialect) is the backstop: Kimi Code compacts
+# and retries on it (recorded 11-06).
 [[player]]
 id = "kimi"
 vendor = "moonshot"
@@ -397,6 +402,9 @@ config_version = "2"
 
 # DeepSeek V4.1 Flash (DeepSeek-V4.1-Flash-1017, API name deepseek-flash) in DeepSeek Harness 0.2.1-rc.5 (a developer
 # preview: its newest non-alpha release). Efforts off | low | high | max (default high): high.
+# Context: DSH's catalog gives deepseek-flash a 1,048,576-token window, so it compacts by itself at
+# min(0.8 W, W - 256,000 max_tokens - 65,536 headroom) = 727,040 tokens; the proxy's context guard (950,000, "dsh"
+# dialect) is the backstop, on which DSH compacts and retries (recorded 11-06).
 [[player]]
 id = "deepseek"
 vendor = "deepseek"
@@ -414,7 +422,14 @@ config_version = "1"
 
 # Gemini 4 Argon in Antigravity CLI 1.4.12 (Gemini 4 Carbon has no public model: restricted preview). Efforts low |
 # medium | high: high. Its side models gemini-3.1-flash-lite-preview (API key) and gemini-3.5-flash-lite (a Google AI
-# plan: 1.4.12 checkpoints) are played as Argon. On a plan the CLI names the effort in the model id (gemini-4-argon-high).
+# plan: 1.4.12 checkpoints and its safety monitor, requestType agent_monitoring) are played as Argon, and so is the
+# monitor's second model, gemini-3.8-flash-tiered on a plan (gemini-3.8-flash with an API key): before config_version 3
+# the model lock refused it (403; 32 calls in the 11-06 rehearsal's three Gemini seats, the monitor's verdict skipped,
+# the agent went on). On a plan the CLI names the effort in the model id (gemini-4-argon-high).
+# Context: Antigravity compacts by itself (its checkpointer, from the reported usage): measured at between 217k and
+# 339k reported tokens for gemini-4-argon with an API key (11-06; its built-in model profiles say max_token_limit
+# 256,000, the largest 840,000), with no setting the seat can change. It has no recovery from a "too long" answer: the
+# proxy's context guard (950,000, "gemini" dialect, Gemini's own wording) ends that turn as the API itself would.
 [[player]]
 id = "gemini"
 vendor = "google"
@@ -424,12 +439,12 @@ harness_version = "1.4.12"
 agent_import_path = "players.harnesses.antigravity_think:AntigravityThink"
 play = ["program"]
 effort = "high"
-side_models = ["gemini-3.1-flash-lite-preview", "gemini-3.5-flash-lite"]
+side_models = ["gemini-3.1-flash-lite-preview", "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.8-flash-tiered"]
 agent_kwargs = { version = "1.4.12", reasoning_effort = "high" }
 disabled_tools = ["read_url", "execute_url", "search_web"]
 account_env = ["GEMINI_API_KEY"]
 account_scope = "seat"
-config_version = "2"
+config_version = "3"
 
 # Muse Wonder in Muse Code 1.4.14-R7309.1 (muse-wonder-1.0; Muse Wonder Full is served to a Power / Maximum
 # subscription's key: set `model` to the id its catalog lists once a key exists). Efforts none .. ultra (default
@@ -463,7 +478,9 @@ config_version = "2"
 #   context      both serve max_model_len 1048576; needle retrieval (50 % depth) worked at ~370k / 556k / 704k real
 #                tokens and failed at ~963k (11-05). Each harness is told the real window (context_window) and compacts
 #                by 700k (auto_compact_window): Claude Code at ~667k reported tokens (its effective window 680k), DeepSeek
-#                Harness at 700,000 (thresholdRatio = 700000/1048576); defaults would be 167k / 678k
+#                Harness at 700,000 (thresholdRatio = 700000/1048576); defaults would be 167k / 678k. The proxy's
+#                context guard (950,000) is the backstop: Claude Code (anthropic dialect) and DeepSeek Harness (dsh
+#                dialect) both compact and retry on it (recorded 11-06)
 #   concurrency  0 errors up to 48 parallel requests per server (11-05); the eval config seats at most 16 per server
 # GLM-5.3 Flash (SGLang, max_model_len 1048576) in Claude Code 2.1.318, API-key mode (gateway_auth = "api_key":
 # ANTHROPIC_AUTH_TOKEN placeholder; no Claude subscription flags). Its reasoning is always on.
