@@ -1,168 +1,47 @@
-"""javelin's own tests, the slow ones: the scripted athletes (the field as a platform seat, levels 1-3) and the BOSS
-(level 4); the B9 bar is in test_javelin_b9.py. Split from test_javelin.py (its fixtures and helpers) so that each file
-stays under the CI runner's limit per file (tools/ci/runner/sport_tests.sh SPORT_TEST_TIMEOUT). tools/check runs them
-all through core/testkit.py."""
+"""javelin's own tests: the final without a field (11-05, the review of #382): the seat throws its 6 trials alone,
+no scripted robot, no level, no place and no winner. The file keeps its name: tools/ci/runner/sport_tests.sh lists it."""
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))      # test_javelin, as the CI runner loads it (core/testkit.py
-                                                             # loads the tests without their directory on the path)
-from test_javelin import (  # noqa: E402
-    BACKWARD, dataclasses, field, LOW, MatchConfig, np, on_turn, PLAN, players,
-    PLAYING, PLUGIN, pose, SINGLE, SPORT, STANCE, throw, throwing_sport, world)
-from core.sport import UNIT_OVER  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))     # as test_javelin_b9.py: the runner loads the tests
+                                                             # without their directory on the path
+from core.local import play, seat_spec  # noqa: E402
+from test_javelin import PLUGIN, Refused, S, SINGLE, SPORT, players  # noqa: E402
 
 
-def test_kit_a_boss_reads_the_players_commands():
-    """What a BOSS may read of the player (kit.throwing.field: rival): the commands its robot took in its last trial
-    (World.sent), which replayed in another world under the same wind and timing error throw the same trial, its best
-    mark and its timing error of the round (the field in the world's process, to see what it is given)."""
-    bp, m = players(), SPORT.match(SPORT.ev, SINGLE)
-    seat = on_turn(m)
-    bib, got, real = m.bib[seat], [], m.field.throw
-    m.field.throw = lambda *a: (got.append(a[-1]), real(*a))[1]
-    rec = throw(m, STANCE, *bp.plans(SPORT.spec(SINGLE, seat, m), 1.0, m.k))
-    full = [t for t in m.trials if t["bib"] == bib][-1]
-    r = world.World(SPORT.ev).replay(m.sent[bib], *m.conditions(rec["round"], bib))
-    assert throwing_sport.judge(SPORT.ev, r)[0] == rec["mark"] is not None
-    assert [round(x, 3) for x in r["landing"]["pos"][:2]] == full["landing"]
-    assert got and all(g["sent"] is m.sent[bib] and g["best"] == rec["mark"] and g["trials"] == 1
-                       and g["jitter_s"] in m.jitters[bib] for g in got)
+def test_kit_solo_and_practice_hooks():
+    """The official final and practice_config's opponent none are the kit's final alone (no field, no platform side,
+    no tiebreak, no field level on record); any other opponent is refused."""
+    def fails(exc, fn, *args):
+        try:
+            fn(*args)
+        except exc:
+            return True
+        return False
+
+    alone = SPORT.practice_config(SINGLE, "A", "none", 3, None)
+    assert alone.seats == ("A",) and alone.platform is None and alone.level is None
+    for cfg in (alone, SINGLE):
+        m = SPORT.build(cfg)
+        assert m.who == {1: "A"} and m.field is None and m.F is None and not m.scripted and not m.single
+        assert m.tiebreaks() == [] and len(m.observe("A")["standings"]) == 1 and m.on_turn("A")
+        assert "field_level" not in m.final_fields()
+    assert all(fails(Refused, SPORT.practice_config, SINGLE, "A", opp, 3, None) for opp in ("L1", "self"))
 
 
-def test_scripted_athletes_react_to_the_standings():
-    """From round 4 (kit.throwing.field BOLD_FROM) a scripted athlete that does not lead the final throws its level's
-    bold technique (techniques.json <level>_bold), the leader keeps its own: here the player falls every trial, so a
-    scripted athlete leads and the others behind it switch; every switch follows the standings at that throw."""
-    assert {"level1_bold", "level2_bold", "level3_bold"} & set(SPORT.ev.techniques)
+def test_final_alone_six_trials_no_winner():
+    """11-05 (the review of #382): the seat throws 6 trials alone, one a round; its score is its best valid mark;
+    there is no winner and the units are the 6 trials ([termination] max_units)."""
     m = SPORT.build(SINGLE)
-    for _ in range(SPORT.ev.rounds):
-        throw(m, STANCE, pose(**BACKWARD))
-    best, switched = {}, 0
-    for t in m.trials:
-        if m.who[t["bib"]] == throwing_sport.FIELD and t["round"] >= field.BOLD_FROM:
-            behind = best.get(t["bib"], 0.0) < max(best.values(), default=0.0)
-            assert t.get("bold", False) == behind, t
-            switched += behind
-        else:
-            assert not t.get("bold")
-        best[t["bib"]] = max(best.get(t["bib"], 0.0), t["mark"] or 0.0)
-    assert switched > 0
+    assert [m.current[0]] == [1] and SPORT.decl["termination"]["max_units"] == SPORT.ev.rounds == 6
+    assert SPORT.decl["formats"]["solo"]["opponent"] is False and "levels" not in SPORT.decl["formats"]["solo"]
+    assert "platform_seat" not in SPORT.decl and "field_levels" not in S
 
 
-def test_scripted_athletes_throw_during_the_review():
-    """Core 0.4 times the world's steps: the step that ends a player's trial records only that trial; the scripted
-    athletes after it throw in a thread while the world is frozen for the review (kit.throwing.sport.Throws.later),
-    and resume() records them in the final's order before the player's next trial starts."""
-    m = SPORT.build(SINGLE)
-    seat_ = on_turn(m)
-    m.apply(seat_, LOW.parse(seat_, STANCE, m, {}))
-    assert "rejected" not in m.apply(seat_, LOW.parse(seat_, PLAN, m, {}))
-    n = len(m.trials)
-    while m.phase().state == PLAYING:
-        m.step()
-    assert len(m.trials) == n + 1 and m.pending is not None and m.phase().state == UNIT_OVER
-    m.resume()
-    field = m.trials[n + 1:]
-    assert m.pending is None and all(t["bib"] != m.bib["A"] for t in field)
-    assert m.current == m.series.next() and m.who[m.current[1]] == "A" and m.on_turn("A")
-
-
-def seated(level, seed=1, rounds=None):
-    """A final with its scripted athletes as the platform seat (sport.toml [platform_seat]; inline: the program in this
-    process, as core/platform_seat.py runs it), the reference on seat A, through core/local.py play; `rounds`: a
-    shorter final (the event's rounds otherwise)."""
-    import copy
-    from core import local
-    sp = SPORT
-    if rounds is not None:
-        sp = copy.copy(SPORT)
-        sp.ev = dataclasses.replace(SPORT.ev, rounds=rounds)
-    cfg = MatchConfig(**{**SINGLE.__dict__, "level": level, "seed": seed, "platform_seat": {"cpus": 8, "mode": "inline"}})
-    return sp, cfg, local.play(sp, cfg, local.make_players(sp, cfg, {"A": "reference"}, plugin=PLUGIN), render=False,
-                               plugin=PLUGIN)
-
-
-def test_field_plays_as_a_platform_seat():
-    """v0.1 1.4 (core 0.5.6): the scripted athletes are a platform seat: every trial is a unit of the match in its one
-    world, the field's program answers each of its 42 trials once (a stance and a plan, through the act path), and from
-    round 4 it throws the bold technique exactly while behind the leader (what it sees: Throws.field_view)."""
-    _, _, r = seated(1)
-    ff, rep = r["final_fields"], r["platform_seat"][throwing_sport.FIELD]
-    n = SPORT.ev.rounds * (field.SIZE - 1)
-    assert len(ff["trials"]) == SPORT.ev.rounds * field.SIZE, len(ff["trials"])
-    assert rep["observations"] == rep["replies"] == n and rep["commands"] == 2 * n and rep["dropped_replies"] == 0, rep
-    best, switched = {}, 0
-    for t in ff["trials"]:
-        if t["bib"] != ff["bibs"]["A"]:
-            behind = t["round"] >= field.BOLD_FROM and best.get(t["bib"], 0.0) < max(best.values(), default=0.0)
-            assert t.get("bold", False) == behind, t
-            switched += behind
-        best[t["bib"]] = max(best.get(t["bib"], 0.0), t["mark"] or 0.0)
-    assert switched > 0
-
-
-def test_boss_seated_trial_is_its_rehearsal():
-    """Level 4 as the platform seat: each BOSS robot's trial in the match's world is exactly the rehearsal it chose
-    (fieldseat: stance and plan in effect at one step, as World.throw with react 0; the world's state reset at the
-    stance), under the round's wind and its own timing error."""
-    import boss                                   # the sport's own (private_official)
-    sp, cfg, r = seated(4, seed=5, rounds=1)
-    plain = sp.match(sp.ev, MatchConfig(**{**cfg.__dict__, "platform_seat": None}))   # the same draws
-    b, w = boss.Boss(sp.ev), world.World(sp.ev)
-    picked = [t for t in r["final_fields"]["trials"] if t.get("boss")]
-    assert len(picked) == field.SIZE - 1, picked
-    for t in picked:
-        stance, plan = next(c[2] for c in b.cands if (c[0], c[1]) == (t["boss"]["technique"], t["boss"]["shift_ms"]))
-        wind, jitter = plain.conditions(t["round"], t["bib"])
-        mark, foul = throwing_sport.judge(sp.ev, boss.trial(w, stance, plan, wind, jitter))
-        assert (mark, foul) == (t["mark"], t["foul"]), (t, mark, foul)
-
-
-def test_kit_field_process_throws_the_same_trials():
-    """kit.throwing.fieldproc: the scripted athletes thrown ahead in their own process (SPORT.build attaches it)
-    throw the same trials as one by one in the world's process (the match without it)."""
-    out = []
-    for m in (SPORT.build(SINGLE), SPORT.match(SPORT.ev, SINGLE)):
-        out.append(m.ahead is not None)
-        seat_ = on_turn(m)
-        m.apply(seat_, LOW.parse(seat_, STANCE, m, {}))
-        m.apply(seat_, LOW.parse(seat_, PLAN, m, {}))
-        while m.phase().state == PLAYING:
-            m.step()
-        m.resume()
-        out.append([(t["round"], t["bib"], t["mark"], t["foul"], t.get("bold")) for t in m.trials])
-    assert out[0] and not out[2] and len(out[1]) > 1 and out[1] == out[3]
-
-
-def test_boss_reads_the_wind_and_beats_level_3_in_tail_wind():
-    """Level 4, the BOSS (sport.toml D11, boss.py): each scripted robot knows the round's true wind and its own
-    gripper timing error and throws the farthest valid of the candidates it rehearses for them. So it picks by the wind
-    (other throws in other winds), is valid in every tail wind and throws farther than level 3 there (since rule D10
-    level 3's technique also stays valid in these tail winds)."""
-    f3, f4, w = field.Field(SPORT.ev, 3), field.Field(SPORT.ev, 4), world.World(SPORT.ev)
-    tail = [(np.array([wx, 0.0, 0.0]), j) for wx, j in ((1.5, 0.0), (3.0, 0.002), (4.5, -0.002))]
-    marks3 = [throwing_sport.judge(SPORT.ev, f3.throw(w, 0, False, wind, j)[0])[0] for wind, j in tail]
-    thrown = [f4.throw(w, 0, False, wind, j) for wind, j in tail + [(np.array([-2.0, 0.0, 0.0]), 0.0),
-                                                                    (np.zeros(3), 0.0)]]
-    marks4 = [throwing_sport.judge(SPORT.ev, r)[0] for r, _ in thrown[:len(tail)]]
-    assert None not in marks4 and all(m4 > (m3 or 0.0) for m3, m4 in zip(marks3, marks4)), (marks3, marks4)
-    picks = {(how["boss"]["technique"], how["boss"]["shift_ms"]) for _, how in thrown}
-    assert len(picks) > 1, picks
-
-
-def test_boss_reads_the_players_commands():
-    """Level 4 against the player (D11 (4)): a BOSS robot after the player in a round replays the player's trial just
-    thrown (its commands, the round's wind, the player's timing error), so its target is that trial's mark; a target
-    out of reach makes it rehearse MORE further candidates of its share."""
-    import boss                                   # the sport's own (private_official)
-    bp, m = players(), SPORT.build(MatchConfig(**{**SINGLE.__dict__, "level": 4, "seed": 5}))
-    seat = on_turn(m)
-    rec = throw(m, STANCE, *bp.plans(SPORT.spec(m.cfg, seat, m), 1.0, m.k))
-    i = next(k for k, t in enumerate(m.trials) if t["bib"] == m.bib[seat])
-    after = [t for t in m.trials[i + 1:] if t["round"] == 1]
-    assert rec["mark"] and after and all(t["boss"]["target"] == rec["mark"] for t in after), (rec, after)
-    b, w = boss.Boss(SPORT.ev), world.World(SPORT.ev)
-    far = {"best": 99.0, "trials": 1, "sent": None, "jitter_s": 0.0}
-    assert [b.throw(w, 0, 7, np.zeros(3), 0.0, r)[1]["boss"]["rehearsed"] for r in (None, far)] == \
-        [boss.REHEARSE, boss.REHEARSE + boss.MORE]
+def test_reference_plays_a_final_alone():
+    """A whole final: 6 trials of the reference, all its own, nobody to compare with, no winner."""
+    ref = players().Reference(seat_spec(SPORT, SINGLE, "A", plugin=PLUGIN), "A", 1)
+    r = play(SPORT, SINGLE, {"A": ref}, render=False, plugin=PLUGIN)
+    f = r["final_fields"]
+    assert r["winner"] is None and len(f["trials"]) == 6 and {t["bib"] for t in f["trials"]} == {f["bibs"]["A"]}
+    assert r["scores"]["A"] == max(t["mark"] or 0.0 for t in f["trials"]) > 10.0

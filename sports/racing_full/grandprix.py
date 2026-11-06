@@ -2,8 +2,10 @@
 autonomous EAV cars on Yas Marina North). The rules and their sources: RULES_race.md (this directory); every number
 is a constant below, every call an automatic referee decision, and every call is a row of World.calls.
 
-Start      a rolling start from a staggered single file (A2RL 2024 final: a rolling start): the grid order is the seat
-           order (seat A on pole, F last; MatchConfig.params grid = [seats] may give another order), GRID_POLE_M before
+Start      a rolling start from a staggered single file (A2RL 2024 final: a rolling start): the grid order is drawn by
+           lot from the match seed (grid_lot; race 1 of a persistent series too), the seat order in races 2+ of a
+           persistent series (the scheduler seats the previous race's finishing order), or MatchConfig.params grid =
+           [seats] (plugin.race_grid), GRID_POLE_M before
            the timing line and GRID_GAP_M apart, alternately GRID_STAGGER_M left and right of the centre line, at
            rest. Formation (flag "formation"): at most FORM_KMH, no overtaking a car that is not delayed. The green
            flag falls when the first car crosses the timing line (or FORM_MAX_S after the start, whatever happened);
@@ -12,13 +14,16 @@ Race       RACE_LAPS laps for the leader; then the chequered flag: every other c
            the timing line. A finished car leaves the circuit (it is taken off the course at once). The race ends when
            no car is still running, max(30 s, 1.2 plan laps) after the chequered flag, or at the time limit
            min(MAX_RACE_S, FORM_MAX_S + 2 x laps x the plan lap).
-Calls      track limits (the time trial's call: all four wheels past a white line); LIMIT_FREE calls are free (the
+Calls      track limits (the time trial's call: all four wheels past a white line, and again at each crossing of the
+           timing line still past it); LIMIT_FREE calls are free (the
            LIMIT_FREE-th shows the black-and-white flag), each further call costs PEN_S; the barrier retires the car;
            a car below STOP_V for STOP_S, or on the road below SLOW_V for SLOW_S, is retired (stopped), and so is a car
            WRONG_WAY_M behind its own furthest progress (the wrong way); a lap counts only when the car passes its
            furthest progress over the timing line (reversing over the line and back gains nothing); contacts between
-           cars are judged (blame()) and the car at fault gets PEN_S (it is disqualified when the other car hits the
-           barrier or is stopped within VICTIM_S: causing a retirement never pays in the points; a pair touching again within CONTACT_REARM_S is the same incident), its CONTACT_DSQ-th
+           cars are judged (blame()) and the car at fault gets PEN_S, DRIVE_THROUGH_S in all when the other car is
+           stopped by it (below SLOW_V within VICTIM_S), and it is disqualified when the other car hits the barrier
+           within VICTIM_S or retires stopped after it (causing a retirement never pays in the points; a pair touching
+           again within CONTACT_REARM_S is the same incident), its CONTACT_DSQ-th
            at-fault contact disqualifies it (black flag); weaving while defending (on a straight, WEAVE_N changes of
            direction of WEAVE_M or more of the offset from the plan line within WEAVE_S, i.e. a third move, made
            with a car within DEFEND_M behind and none within ATTACK_M ahead) shows the black-and-white flag, then costs PEN_S each time; blue flags: a car about to be lapped (a car a lap
@@ -56,6 +61,17 @@ PEN_S = 5.0                          # FIA F1 art. 54.3 a: the 5 s time penalty
 CONTACT_DSQ = 3                      # the third at-fault contact: black flag (as the drone race's WARNINGS_OUT)
 VICTIM_S = 5.0                       # an at-fault contact after which the other car, within this, hits the barrier or is
 CONSEQUENCE_WHY = ('barrier', 'stopped')   # stopped disqualifies the car at fault (not when the other parks or leaves)
+# racing-full-5.2 (the review of 11-05, item 3: stopping a car by contact cost only 5 s, because a stopped car is retired
+# only after SLOW_S / STOP_S, later than VICTIM_S): the penalty scales with the consequence. FIA F1 Sporting
+# Regulations art. 54.3: a 5 s or 10 s time penalty, a drive-through, a stop-and-go, up to disqualification, by the
+# stewards' judgement of the incident; a drive-through that cannot be served (here: no pit lane) is 20 s added to the
+# race time (art. 54.4). A2RL's regulations are not public; its 2025 Grand Final had a car stopped mid-corner hit and
+# retired (RULES_race.md S3). Here, deterministic: an at-fault contact costs PEN_S; when the other car, at least
+# VICTIM_V before the contact, is below SLOW_V within VICTIM_S (stopped or spun), the car at fault gets the
+# drive-through's time equivalent DRIVE_THROUGH_S in all; when the other car then retires (the barrier, or stopped:
+# retired within VICTIM_S + STOP_S of the contact), the car at fault is disqualified
+DRIVE_THROUGH_S = 20.0               # FIA F1 art. 54.4: a drive-through not served = 20 s added to the race time
+VICTIM_V = 10.0                      # the other car was racing (not a touch at the start from rest)
 LIMIT_FREE = 3                       # track limits: three free calls, the third with the black-and-white flag
 STOP_V, STOP_S = 1.0, 10.0           # stopped: the time trial's rule (world.STOP_S)
 SLOW_V, SLOW_S = 5.0, 5.0            # stopped on the road (A2RL 2025: a car stopped mid-corner was hit)
@@ -66,6 +82,12 @@ OVERLAP_M = C.PARAMS['wheelbase']    # 3.115 m: the car behind overlaps (FIA: it
 WINDOW_S = 0.75                      # the cut-in look-back (the drone race's MERGE_WINDOW_S)
 CUT_M, KEEP_M, CLEAR_M = 0.75, 0.30, 1.5
 SQUEEZE_M = 0.5
+# racing-full-5.2 (the review of 11-05, item 4): the cars see only ahead (one front camera, D8; no side or rear view in a
+# race), so the squeeze call applies only when the other car was within the squeezing car's view: some corner of its
+# body within the front camera's horizontal field of view (60 deg vertical at 480 x 270: +-45.7 deg) at some step of
+# the WINDOW_S look-back; a car moving over onto a car it could not see is no squeeze (incidental)
+CAM_HALF_FOV = math.atan(math.tan(math.radians(WD.CAM_FOVY / 2)) * WD.CAM_W / WD.CAM_H)
+CAM_X = C.FRONT_CAM['pos'][0]        # the camera's place along the car (body frame, from the CoG)
 REJOIN_S = 2.0
 CONTACT_REARM_S = 1.0             # a pair touching again within this is the same incident
 BRAKE_WINDOW_S, BRAKE_DECEL, BRAKE_SLACK = 0.5, 6.0, 10.0
@@ -74,8 +96,9 @@ ATTACK_M = 40.0                      # a car this close ahead: the car attacks (
 STRAIGHT_K = 0.002                   # 1 / 500 m: a straight for the weaving call
 YELLOW_BACK_M = 200.0                # race control's local yellow before a slow or stopped car (information)
 MAX_RACE_S = 1300.0                  # hard cap (sport.toml [termination.race]); the rule time limit binds earlier
-WRONG_WAY_M = 30.0                   # a car this far behind its own furthest progress drives the wrong way: retired
-                                     # (FIA ISC App. L IV 4: driving against the race direction is forbidden)
+WRONG_WAY_M = WD.WRONG_WAY_M         # 30 m: a car this far behind its own furthest progress drives the wrong way:
+                                     # retired (FIA ISC App. L IV 4: driving against the race direction is forbidden);
+                                     # the time trial and passing end the run / attempt at the same distance (world.py)
 REVERSE_M = 2.0                      # contact blame: a car that went this far backwards along the track over WINDOW_S
 HISTORY = int(round(1.0 / DT))
 PARK_Z = 1.0
@@ -92,6 +115,14 @@ def grid_poses(tr, order):
         p = tr.xy[j] + tr.tangent[j] * (s - j * tr.ds) + tr.normal[j] * lat
         out[seat] = (p, float(tr.psi[j]))
     return out
+
+
+def grid_lot(seed, seats=SEATS):
+    """The grid by lot (racing-full-5.2, the review of 11-05 item 5: the lot was drawn only in the tests, the scheduler
+    used the entry order): the seats in an order drawn from the match seed, pole first; the same seed gives the same
+    grid (F1 / A2RL: the grid is the competition's; here a seeded lot)."""
+    rng = np.random.Generator(np.random.PCG64([int(seed), 0x6121D]))
+    return tuple(seats[i] for i in rng.permutation(len(seats)))
 
 
 def grid_order(cfg_params, seats=SEATS):
@@ -169,6 +200,7 @@ class RaceWorld:
             self.st[s]['prog'] = self.st[s]['best'] = self._project(s)
         self.start_prog = {s: self.st[s]['prog'] for s in SEATS}
         self.hist = {s: deque(maxlen=HISTORY) for s in SEATS}
+        self.pose_hist = {s: deque(maxlen=HISTORY) for s in SEATS}   # (x, y, yaw): the view check of the squeeze call
         self.touching, self.last_touch = set(), {}
         self.calls, self.pending_victims = [], []
 
@@ -205,6 +237,27 @@ class RaceWorld:
     def t(self):
         return round(self.unit_k * DT, 2)
 
+    def pose(self, s):
+        c = self.cars[s]
+        R = self.data.xmat[c.bid].reshape(3, 3)
+        return float(self.data.xpos[c.bid, 0]), float(self.data.xpos[c.bid, 1]), math.atan2(R[1, 0], R[0, 0])
+
+    def in_view(self, s, o):
+        """Was car o within car s's front camera view at some step of the last WINDOW_S: a corner of o's body within the
+        camera's horizontal field of view (CAM_HALF_FOV either side of s's heading, from the camera's mount)?"""
+        n = int(round(WINDOW_S / DT))
+        hs, ho = list(self.pose_hist[s])[-n:] or [self.pose(s)], list(self.pose_hist[o])[-n:] or [self.pose(o)]
+        m = min(len(hs), len(ho))
+        hl, hw = CAR_LEN / 2, WD.HALF_W
+        for (xs, ys, ps), (xo, yo, po) in zip(hs[-m:], ho[-m:]):
+            cx, cy = xs + CAM_X * math.cos(ps), ys + CAM_X * math.sin(ps)
+            co, so = math.cos(po), math.sin(po)
+            for dx, dy in ((hl, hw), (hl, -hw), (-hl, hw), (-hl, -hw)):
+                b = math.atan2(yo + so * dx + co * dy - cy, xo + co * dx - so * dy - cx) - ps
+                if abs((b + math.pi) % (2 * math.pi) - math.pi) <= CAM_HALF_FOV:
+                    return True
+        return False
+
     # ------------------------------------------------------------------ calls
     def call(self, kind, seat, **kw):
         ev = dict(type=kind, car=seat, t=self.t(), **kw)
@@ -240,7 +293,7 @@ class RaceWorld:
         self.park(s)
         ev = [self.call('disqualified' if dsq else 'retired', s, why=why)]
         for pv in list(self.pending_victims):        # the car at fault in a contact this car retires from
-            if pv['victim'] != s or self.t() - pv['t'] > VICTIM_S:
+            if pv['victim'] != s or self.t() - pv['t'] > (VICTIM_S + STOP_S if pv['stopped'] else VICTIM_S):
                 continue
             self.pending_victims.remove(pv)
             f = pv['fault']
@@ -283,6 +336,7 @@ class RaceWorld:
             ev += self._referee_car(s)
         ev += self._formation()
         ev += self._contacts()
+        ev += self._consequences()
         ev += self._blue_and_weave()
         ev += self._end()
         return ev
@@ -309,8 +363,10 @@ class RaceWorld:
         v = self.speed(s)
         c = self.cars[s]
         self.hist[s].append((prog, lat, v, float(c.brake)))
+        self.pose_hist[s].append(self.pose(s))
         best = st['best']
-        if math.floor(prog / L) > math.floor(best / L) and prog > 0:          # the timing line, past its furthest
+        crossed = math.floor(prog / L) > math.floor(best / L) and prog > 0
+        if crossed:                                                           # the timing line, past its furthest
             st['best'] = prog                                                 # progress (a reverse and back: no lap)
             ev += self._crossing(s, t)
             if st['status'] != 'running':
@@ -321,7 +377,11 @@ class RaceWorld:
         out = abs(lat) > WD.LIMIT_LAT
         if out:
             st['last_out_k'] = self.unit_k
-        if out and not st['limit_out'] and self.unit_k - st['limit_in_k'] >= WD.LIMIT_REARM_S / DT:
+        # a call when all four wheels go past a white line (after LIMIT_REARM_S back inside) and again when the car is
+        # still past it as it crosses the timing line (racing-full-5.2, the review of 11-05 item 2: one call a lap, so a
+        # car that stays outside lap after lap is called every lap, as the time trial deletes each such lap)
+        if out and ((not st['limit_out'] and self.unit_k - st['limit_in_k'] >= WD.LIMIT_REARM_S / DT)
+                    or (st['limit_out'] and crossed)):
             st['limits'] += 1
             e = self.call('track_limits', s, count=st['limits'])
             ev.append(e)
@@ -414,10 +474,33 @@ class RaceWorld:
                 else:
                     ev += self.penalise(fault, PEN_S, f'contact ({rule})', self.call('contact_penalty', fault,
                                                                                     other=victim))
-                    self.pending_victims.append(dict(fault=fault, victim=victim, t=self.t()))
+                    self.pending_victims.append(dict(fault=fault, victim=victim, t=self.t(), v0=self.speed(victim),
+                                                     stopped=False))
         for pair in now:
             self.last_touch[pair] = self.unit_k
         self.touching = now
+        return ev
+
+    def _consequences(self):
+        """An at-fault contact's consequence (DRIVE_THROUGH_S): the other car, racing at VICTIM_V or more at the
+        contact, below SLOW_V within VICTIM_S (stopped or spun): the car at fault's penalty becomes the drive-through's
+        time equivalent (DRIVE_THROUGH_S in all, PEN_S of it given at the contact). Its retirement after that, within
+        VICTIM_S + STOP_S of the contact, disqualifies the car at fault (retire())."""
+        ev, t = [], self.t()
+        for pv in list(self.pending_victims):
+            age = t - pv['t']
+            if age > (VICTIM_S + STOP_S if pv['stopped'] else VICTIM_S):
+                self.pending_victims.remove(pv)
+                continue
+            v, f = pv['victim'], pv['fault']
+            if (pv['stopped'] or pv['v0'] < VICTIM_V or self.st[v]['status'] != 'running'
+                    or self.speed(v) >= SLOW_V):
+                continue
+            pv['stopped'] = True
+            if self.st[f]['status'] in ('running', 'finished'):
+                ev += self.penalise(f, DRIVE_THROUGH_S - PEN_S, 'contact: the other car was stopped (drive-through)',
+                                    self.call('contact_consequence', f, other=v, why='stopped by the contact',
+                                              penalty_s=DRIVE_THROUGH_S))
         return ev
 
     def gap(self, a, b):
@@ -469,8 +552,8 @@ class RaceWorld:
         (2) a cut-in: one moved sideways into the other, which kept its line (cut_in; FIA App. L IV 2 b, A2RL: the
         car ahead must leave room it had when the attempt began; the drone race's cut-in rule); (3) a brake test of
         the car ahead (brake_test); (4) the car behind, more than OVERLAP_M back (no overlap; A2RL: the leading car
-        has the right of way); (5) alongside: the car that moved SQUEEZE_M more towards the other (squeeze); (6) else
-        incidental."""
+        has the right of way); (5) alongside: the car that moved SQUEEZE_M more towards the other (squeeze), when the
+        other car was within its view (in_view; 11-05: the cars see only ahead); (6) else incidental."""
         n = int(round(REJOIN_S / DT))
         off = [s for s in (a, b) if self.unit_k - self.st[s]['last_out_k'] <= n]
         g = self.gap(a, b)                           # > 0: b ahead
@@ -497,10 +580,12 @@ class RaceWorld:
             u = 1.0 if hb[0][1] >= ha[0][1] else -1.0
             ma, mb = (ha[-1][1] - ha[0][1]) * u, (hb[0][1] - hb[-1][1]) * u
             nums.update(moved_towards_m={a: round(ma, 3), b: round(mb, 3)})
-            if ma - mb >= SQUEEZE_M:
-                return a, 'squeeze', nums
-            if mb - ma >= SQUEEZE_M:
-                return b, 'squeeze', nums
+            for sq, other, moved in ((a, b, ma - mb), (b, a, mb - ma)):
+                if moved >= SQUEEZE_M:
+                    seen = self.in_view(sq, other)
+                    nums['other_in_view'] = seen
+                    if seen:
+                        return sq, 'squeeze', nums
         return None, 'incidental', nums
 
     # ------------------------------------------------------------------ blue flags, weaving

@@ -1,0 +1,28 @@
+<mujoco model="hand_tennis_racket">
+  <!-- An adult tennis racket rigidly on the G1's wrist mount (a 3D-printed connector holds the handle, as on the
+       real G1 racket robots HITTER, arXiv 2508.21043, and LATENT, arXiv 2603.12686): the butt at the flange, the shaft
+       along +z, the face normal = local +x, the face's width along local y.
+       Sizes: a 27 in (0.686 m) frame with a 100 sq in strung area (the strung area taken as an ellipse of half axes
+       0.125 x 0.165 m = 648 cm^2; ITF Rules of Tennis 2026 Appendix II c: at most 73.7 cm long and 31.7 cm wide, the
+       hitting surface at most 39.4 x 29.2 cm), the frame 15 mm wide outside the strings.
+       Mass properties: a Babolat Pure Drive (2021) as specified by retailers and a review (tenniscompanion.org/
+       babolat-pure-drive-2021: 318 g strung, balance 33 cm strung, swingweight 320 kg cm^2; 300 g unstrung): mass
+       0.318 kg, centre of mass 0.33 m from the butt, inertia about the swing axis through the point 0.10 m from the
+       butt 0.0320 kg m^2 (so 0.0152 kg m^2 about the centre of mass), about the face normal 0.0162 (ESTIMATE:
+       + the head's width), about the shaft 0.0014 (twistweight, ESTIMATE 0.0012-0.0016). The geoms carry no mass:
+       the body's <inertial> is the racket. The ball is the sport's (an analytic ball meets the strings' plane). -->
+  <worldbody>
+    <body name="hand">
+      <inertial pos="0 0 0.33" mass="0.318" diaginertia="0.0162 0.0152 0.0014"/>
+      <geom name="grip" type="capsule" fromto="0 0 0 0 0 0.19" size="0.016" mass="0" rgba="0.1 0.1 0.12 1" group="2"/>
+      <geom name="throat" type="capsule" fromto="0 0 0.19 0 0 0.33" size="0.011" mass="0" rgba="0.85 0.85 0.9 1"
+            group="2"/>
+      <geom name="frame" type="ellipsoid" pos="0 0 0.506" size="0.011 0.14 0.18" mass="0" rgba="0.85 0.85 0.9 1"
+            group="2"/>
+      <geom name="strings" type="ellipsoid" pos="0 0 0.506" size="0.004 0.125 0.165" mass="0"
+            rgba="0.92 0.92 0.75 0.7" group="2"/>
+      <site name="center" pos="0 0 0.506" size="0.005" group="4"/>
+      <site name="tip" pos="0 0 0.686" size="0.005" group="4"/>
+    </body>
+  </worldbody>
+</mujoco>

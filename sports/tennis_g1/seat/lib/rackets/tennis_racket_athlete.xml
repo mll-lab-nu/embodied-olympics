@@ -1,0 +1,28 @@
+<mujoco model="hand_tennis_racket_athlete">
+  <!-- The racket of the ATHLETE G1 tennis robot (arXiv 2610.13572; github HazinTihoa/athlete-humanoid-tennis,
+       deploy/policies/m14_11/robot/g1_with_racket_collision.xml:312-318 and scripts/tennis_court_spec.py:17-29), written
+       here from its published numbers (not copied): a racket fixed to right_wrist_yaw_link by a 3D-printed connector
+       (paper V-C), the hand mesh removed there (here the rubber hand is a visual geom of the G1 model: no collision). tennis_g1 mounts it itself (seat/lib/g1_racket.py), not through bodies/hands.
+       ATHLETE's numbers are in the wrist-yaw frame; this file is in the robot library's hand-mount frame (right_mount: at
+       (0.08, -0.003, 0) of right_wrist_yaw_link, turned +90 deg about y: x_mount = -z_wrist, z_mount = x_wrist):
+         mass 0.30 kg at (0.38, 0.01, 0.27) (wrist) = (-0.27, 0.013, 0.30) (mount), diag inertia (0.006, 0.012, 0.008)
+           kg m^2 about the wrist-yaw axes: the whole mass sits at the head centre (heavier to swing than a real
+           racket, whose centre of mass is near the throat: conservative, not a shortcut)
+         head: an ellipsoid of semi-axes 0.12 x 0.17 x 0.012 m centred at (0.38, -0.003, 0.27) (wrist), quat
+           (-0.2753522, 0.2753522, 0.6512919, 0.6512919) (wrist) = (0.2658295, -0.2658295, 0.6552364, 0.6552363)
+           (mount); its centre is the sweet spot, 0.40 m from the mount, 42 deg off the forearm
+       The site "center" is the head centre with the library's racket convention: local +x the face normal (the
+       ellipsoid's thin axis), y its 0.12 m axis, z its 0.17 m axis. "connector" is our stand-in for the connector and
+       throat (ESTIMATE geometry, no mass: ATHLETE models none). Every geom is part of the robot (g1_racket.mount). -->
+  <worldbody>
+    <body name="hand">
+      <inertial pos="-0.27 0.013 0.3" quat="0.7071068 0 -0.7071068 0" mass="0.3" diaginertia="0.006 0.012 0.008"/>
+      <geom name="connector" type="capsule" fromto="0 0 0 -0.152 0 0.178" size="0.012" mass="0"
+            rgba="0.15 0.15 0.17 1" group="2"/>
+      <geom name="head" type="ellipsoid" pos="-0.27 0 0.3" quat="0.2658295 -0.2658295 0.6552364 0.6552363"
+            size="0.12 0.17 0.012" mass="0" rgba="0.9 0.9 0.6 0.75" group="2"/>
+      <site name="center" pos="-0.27 0 0.3" quat="0.6552363 -0.2658295 -0.2658295 0.6552363" size="0.005" group="4"/>
+      <site name="tip" pos="-0.388 0 0.422" size="0.005" group="4"/>
+    </body>
+  </worldbody>
+</mujoco>

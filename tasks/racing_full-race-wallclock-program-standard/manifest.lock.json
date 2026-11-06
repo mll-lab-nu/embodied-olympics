@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3467a799ba29b1d600853e440c3e615ee94579304b9f5c4bd6d422afffb7ade4",
+   "digest": "sha256:48a288c8df6bc0b416cc99f60b9e197ecbc6aa4ba89d43dff536ef59dd930826",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:8ade6dc565082379eef5e3b4a33cfdc35fb0d7f67965da87f44e0e7e5fbe5b3f",
-   "ref": "racing_full-judge@racing-full-5.1+core-0.5"
+   "digest": "sha256:6e4fcfc83e88eadbcf53ccb0f960d0d10a10a0867507032bcfb065bde1454d22",
+   "ref": "racing_full-judge@racing-full-5.2+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:59c78bbe1b44fd21b41c4b722ba08fdce41ba6f2e79e437af2802c97173eead0",
+   "digest": "sha256:693058695e43f64d338ce83d3ed64ee02976ca4a86221c74a50bbd02ae10957b",
    "in": "seat_runtime",
-   "ref": "racing_full-practice@racing-full-5.1+core-0.5"
+   "ref": "racing_full-practice@racing-full-5.2+core-0.5"
   },
   "practice_player": {
    "digest": "sha256:f1e4fae546b87e3a327b6cb9136f0aac38df930c491d82b86daf9b18f52f4737",
    "in": "official_runtime",
-   "ref": "racing_full-practice-player@racing-full-5.1+core-0.5"
+   "ref": "racing_full-practice-player@racing-full-5.2+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:26f7c45aa1a89ffa60b33c3aa3a215153f4279baa7679fafd6552bdaca6fd379",
+   "digest": "sha256:c2cfbe4d44891b25b282da1a35d987a06c718314f6b92c988bc497a2216607de",
    "in": "official_runtime",
-   "ref": "racing_full-practice-world@racing-full-5.1+core-0.5"
+   "ref": "racing_full-practice-world@racing-full-5.2+core-0.5"
   },
   "renderer": {
    "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
@@ -39,23 +39,23 @@
    "ref": "racing_full-robot"
   },
   "rules": {
-   "digest": "sha256:12cc1420a62d1bce520ba20b11a3aac92fd77c5a96bcda5f33c8297783502b6e",
+   "digest": "sha256:a396a79e73d1959373cc94c14af7071447c034d18e88066565bf6e8ddbfac05f",
    "in": "seat_runtime",
    "ref": "racing-full-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:81cf6c36d80e7928c7812be5b4b7641d6f5511a62b5decc780c4a26fedccabd8",
+   "digest": "sha256:a54a01c3a196b7117faeabb63833374c209f1b6755484f0953a28f1add62cc74",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:85de455052ed6c6536321eff934d08815318996cc95011558c9f67bc29770d1d",
+   "digest": "sha256:7a8f026a52b4c1d1bcb60557ea23458bed3db908393d46d8e522c1cbdc257a84",
    "in": "official_runtime",
-   "ref": "racing_full-world-decl@racing-full-5.1+core-0.5"
+   "ref": "racing_full-world-decl@racing-full-5.2+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:2be6cda01b4349aba6b984af37a1eea6cd9777c8941c0075abe4d73103636210",
+   "digest": "sha256:4ee4a960ff0000ee0caf579c5ba83768d730275a389ee4da26009b290665d5c9",
    "in": "official_runtime",
-   "ref": "racing_full-world@racing-full-5.1+core-0.5"
+   "ref": "racing_full-world@racing-full-5.2+core-0.5"
   }
  },
  "compat": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:f963785eeb8930949ffb084ed82c0a7253d3a6de24ff634b756c7b1cdca93f76",
+  "digest": "sha256:9f845e2166acb6fef0ee501142109b6207e66fc491439e957c5274163f9fc1e9",
   "path": "instruction.md"
  },
  "private": {
@@ -111,16 +111,16 @@
   },
   "legacy_task_id": "racing_full-race-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:638cbc91cc1b2f25a6bad239599e5cafba47f851a10f50a9b914b53adb3816c5",
+   "source": "sha256:22742f48556205209585e1c5c985bd70f077f9070b314c13505dc4128ab8f3cd",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "racing-full-5.1+core-0.5"
+  "sport_revision": "racing-full-5.2+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-race-engineer",
  "taskspec": {
-  "digest": "sha256:3f2ac0650a500148ffe4ea6fe43b44c7d59a49525422caddcf8b098ee39fc9a9",
+  "digest": "sha256:c5273978ef1b47537c99c1319304cc01776fc51bce0056a8c47b5cb66d8239fa",
   "path": "taskspec.json"
  }
 }

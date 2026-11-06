@@ -107,6 +107,32 @@ def test_deepseek_harness():
     assert "sid=$(cat $HOME/.dsh-seat-session" in run(a, FakeEnv())
 
 
+def test_deepseek_harness_keeps_installed():
+    """REH1106 11-05: an apptainer seat (installed seat image, no network) keeps the DSH it was installed with; only
+    a seat without the pinned version runs the network install (nvm + npm)."""
+    from players.harnesses.dsh_think import DshThink
+
+    class VersionEnv(FakeEnv):
+        def __init__(self, version_out):
+            super().__init__()
+            self.version_out = version_out
+
+        async def exec(self, command, user=None, env=None, cwd=None, timeout_sec=None):
+            if "dsh --version" in command and "npm install" not in command:
+                self.cmds.append((command, dict(env or {})))
+                return R(self.version_out)
+            return await super().exec(command, user=user, env=env, cwd=cwd, timeout_sec=timeout_sec)
+
+    for out, net in (("0.2.1-rc.5\n", False), ("dsh 0.2.1-rc.5\n", False), ("v0.2.1-rc.5", False),
+                     ("0.2.1-rc.4\n", True), ("0.2.1-rc.55\n", True), ("", True)):
+        a = make(DshThink, "selfhost/deepseek-v4.1-flash", version="0.2.1-rc.5", reasoning_effort="high")
+        env = VersionEnv(out)
+        asyncio.run(a.install(env))
+        t = env.text()
+        assert ("raw.githubusercontent.com/nvm-sh" in t) == net, (out, t[:300])
+        assert ("npm install --global" in t) == net, (out, t[:300])
+
+
 def test_antigravity_api_key():
     from players.harnesses.antigravity_think import AntigravityThink
     a = make(AntigravityThink, "google/gemini-4-argon", reasoning_effort="medium")
