@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9442d64227ef8ed95970eb29659c14317b4b2ff3ced305644824ce19b0bcb8f2",
+   "digest": "sha256:8d0b8f6efa79ee77d4e0ffdb5d24c4347115103cb4639425899594baca1d67a8",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-34"
   },
   "practice_player": {
-   "digest": "sha256:53a0540ccaccb474eb9b05e170b5218f79ff10bd9f5774e7d246f620e25eee2c",
+   "digest": "sha256:3178a49f38e1bde0c8923c741a4a470a949293e8928a91cf9b3ea38d10994848",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-player@beachvolleyball-34"
   },
   "practice_world": {
-   "digest": "sha256:83c52510e071d596d5460ec803e04f81b4023b589e8b43e0383f56376d76acf0",
+   "digest": "sha256:7ec7cfbcb7b6db3f21b2f6a359c6234b920a2657281258dd6491cfe536b28b7c",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-34"
   },
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1f93e30526e501597c191282d14b51fe438867def7a7cd7f944a007136e10b71",
+   "digest": "sha256:b9a0f2e41de9a5566e85b8176ecf388e7964b3bf3708c84b4290db5e98b81543",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-34"
   },
   "world_decl": {
-   "digest": "sha256:b3139d7f8eec6eecd35d77d1d9bf17ac64245c0c16303df760d9f718e382a0e2",
+   "digest": "sha256:cd66dd833dd6799c309a6332cba27ddf31e2e31fd9714ccb989aa552b23c16d8",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-34"
   },
   "world_plugin": {
-   "digest": "sha256:f40fe6a31be71f173afca59356f2a2cd6941c4677c58eb9de00b7d52f50b8c5b",
+   "digest": "sha256:83d60bc9c11743fd258123f7cad58605740f391a7bea2b2f5c9884f596d842cb",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-34"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "beachvolleyball-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:6ad705895cd8606cf8fce2ba418c8c5c0ffdb3a07bd256947e74ae36fccfd7d3",
+   "source": "sha256:f501d9899c2a36fea3f1699a1c1da767f776405ddcc3613cca224271d4ef2bf0",
    "stale": null
   },
   "resolver": "framework.task.lock",
