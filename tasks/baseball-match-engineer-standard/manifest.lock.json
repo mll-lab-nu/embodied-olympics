@@ -125,8 +125,8 @@
   },
   "legacy_task_id": "baseball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:8967920b6d2eb56a2d2627c8d86309bf70ccf50a656cdb41b2ab8f09555f94b1",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:baa8d7e89013117521ff8692c55acf1d5690cc8cb93f337235f05770ff3c6ea0",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-g1-14+core-0.5"

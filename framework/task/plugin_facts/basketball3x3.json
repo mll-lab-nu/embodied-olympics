@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:d1991116506189b4715273b4d07b95e0aeb8684eb8cb52bddd77cb21e57b5dc1",
+ "source": "sha256:bc89192bae759100f88e7f8389ea63b14d3e4cc28a874e23f911f8d63cee4293",
  "sport": "basketball3x3",
  "tasks": {
   "basketball3x3-duel-engineer-persistent-standard": {

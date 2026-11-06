@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "athletics-100m-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:33fec32e7b8e2375ca20a8675a6ebdc31b8174f3cb4a3a67c540e68093e16b2e",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:63b43b53c18b4d7b4967e0479bac74c5fba5f8d65780b10ec9ef8994ce594ad9",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-12"

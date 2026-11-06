@@ -120,8 +120,8 @@
   },
   "legacy_task_id": "billiards_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:f682e3acb63bdc0440e9695b01e41a35aaf436a10817ff875fb2bf16390a87ce",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:84ebb24bc8bfb63e123c9db61e7c17a16219be3b683fad4677ce169daed92c54",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-11"

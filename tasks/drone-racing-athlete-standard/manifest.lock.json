@@ -101,8 +101,8 @@
   },
   "legacy_task_id": "drone-racing-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:85fd73977cbaf74eb5a484818522be79853a0efca7983dd5365ed78f72765bea",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:0326df8455e0d22b965aee045395748a44e650653bee0d51e69001d1d8c16a58",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-22+core-0.2"

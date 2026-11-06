@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "badminton_g1-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:75b77f288d57293295550182d2c86436f35fca93c6d7099111be059ae0e750da",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:d5322cf2b36659f527e414c535a44a93b6fbaa3176944c80b3d1e2766c15dc56",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "badminton-g1-12+core-0.4"

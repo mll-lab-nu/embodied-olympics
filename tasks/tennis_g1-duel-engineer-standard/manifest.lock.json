@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "tennis_g1-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:e1cd681b862e50a3442004fe657b8a4457a3166629338d8ce36fa33fcc8c5d2d",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:c7e07789ddea755cc44fc442fa100d1124cc1c6be5a5a74624dd572664e18036",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "tennis_g1-10+core-0.5"

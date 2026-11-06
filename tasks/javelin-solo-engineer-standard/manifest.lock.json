@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "javelin-solo-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:ada5ef3860ddea38ea0a14d87231abdaddd91016327637da908b0042a1804a79",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:071cd8495537ee7ea404f756307009633220ee4d4cc0731046cf12c50a88fc80",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "javelin-24"

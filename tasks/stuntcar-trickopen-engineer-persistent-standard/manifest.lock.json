@@ -111,8 +111,8 @@
   },
   "legacy_task_id": "stuntcar-trickopen-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:97c075a2f7772bfe3f74fab1cfb052bd7a777dbf45bea114f484f6c6a2b7f91b",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:d85236bb2271392e7eec3d158c27223db5a3265940d92362d94b9a144b8e3194",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "stuntcar-24+core-0.4"

@@ -111,8 +111,8 @@
   },
   "legacy_task_id": "racing_full-race-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:5ea8178ffc696a2a6a3ff186bfa78d3d140023a78361ce1f1cae8c63e2d1f87f",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:67c12d50664af21a727e45037e0fe83f9fc41ceff3f6e2ea0d56e2c3ee177afd",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "racing-full-5.2+core-0.5"

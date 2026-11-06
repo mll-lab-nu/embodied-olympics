@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:8967920b6d2eb56a2d2627c8d86309bf70ccf50a656cdb41b2ab8f09555f94b1",
+ "source": "sha256:baa8d7e89013117521ff8692c55acf1d5690cc8cb93f337235f05770ff3c6ea0",
  "sport": "baseball",
  "tasks": {
   "baseball-duel-engineer-persistent-standard": {
