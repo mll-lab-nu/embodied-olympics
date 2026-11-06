@@ -71,6 +71,8 @@ RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "poi
 KNOCKOUT = "round_robin_knockout_serial@1"
 # the rules that count a draw (a tie for first: half a win each way; core 0.5.2, fixtures that allow a draw; the
 # league table's draw is one point each, framework/competition/league.py)
+# a side's exits that forfeit the match (core/phases.py FORFEIT_REASONS): the Verdict's sides[*].exit
+FORFEIT_EXITS = ("no_show", "ready_timeout", "abandoned", "resigned", "clock")
 DRAW_RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", league.RULE, "points_table@1")
 
 
@@ -126,11 +128,17 @@ def result_from_verdict(verdict: dict, row, task) -> dict:
     w = verdict.get("winner")
     if w is not None:
         out["winner"] = out["sides"].get(w) or f"platform:{w}"
+    out["termination"] = verdict.get("termination")
+    gone = next((s for s, sv in (verdict.get("sides") or {}).items() if sv.get("exit") in FORFEIT_EXITS), None)
+    if gone is not None:            # a forfeit (a no-show above all): the winner did not win by play
+        out["forfeit"] = {"side": gone, "entrant": out["sides"].get(gone) or f"platform:{gone}",
+                          "reason": verdict["sides"][gone]["exit"]}
     return out
 
 
 def summary_line(result: dict | None, runs: list, first_side: str | None = None) -> str:
-    """One line: 'A 5:2 (alpha)', the top three of a field, plus any void runs."""
+    """One line: 'A 5:2 (alpha)', the top three of a field, or 'no-show: B (beta) did not start; A (alpha) wins by
+    forfeit', plus any void runs."""
     voids = [r for r in runs if r.get("state") != "refused" and not r.get("valid")]
     tail = "; ".join(f"{r['run_id'].rsplit('/', 1)[-1]} void ({', '.join(r.get('faults') or []) or 'no fault'})"
                      for r in voids)
@@ -139,6 +147,15 @@ def summary_line(result: dict | None, runs: list, first_side: str | None = None)
         return head + (f"; {tail}" if tail else "")
     sides = result.get("sides") or {}
     plat = result.get("platform") or {}
+    ff = result.get("forfeit")
+    if ff and ff.get("reason") == "no_show":   # never 'A 0:0 (alpha)': a no-show's 0:0 read as a draw (rehearsal 11-05)
+        win = result.get("winner")
+        wside = next((s for s, n in sides.items() if n == win), None)
+        lost = f"{ff['side']} ({ff['entrant']})" if ff.get("entrant") else str(ff["side"])
+        head = f"no-show: {lost} did not start"
+        if win:
+            head += f"; {wside} ({win}) wins by forfeit" if wside else f"; {win} wins by forfeit"
+        return head + (f"; {tail}" if tail else "")
     if len(sides) + len(plat) == 2:
         all_sides = {**{s: result["scores"].get(n) for s, n in sides.items()},
                      **{s: p.get("score") for s, p in plat.items()}}
@@ -150,6 +167,8 @@ def summary_line(result: dict | None, runs: list, first_side: str | None = None)
         who = "" if not win else (f" ({win})" if not str(win).startswith("platform:") else " (platform)")
         head = f"{best[0]} {fmt(sc[0])}:{fmt(sc[1])}{who}" if result.get("winner") else \
             f"draw {fmt(sc[0])}:{fmt(sc[1])}"
+        if ff:                                    # a forfeit after play (resigned, clock): the score stands, marked
+            head += f", {ff['side']} forfeited ({ff.get('reason')})"
     else:
         top = result.get("ranking")[:3]
         head = ", ".join(f"{i}. {n} {result['scores'].get(n)}" for i, n in enumerate(top, 1))
@@ -520,11 +539,20 @@ def rule_points_table(names: list, results: list, *, metric=None, secondary=None
     acc = {n: defaultdict(float) for n in names}
     games = defaultdict(list)
     missing = level = 0
+    forfeits = []
     for res in results:
         o = pt_outcome(res)
         if o is None:
             continue
         a, b, sa, sb, pa, pb = o
+        ff = res.get("forfeit")
+        if ff and ff.get("entrant") in (a, b):          # a no-show: a win, marked as one by forfeit
+            lost = ff["entrant"]
+            won = b if lost == a else a
+            acc.setdefault(won, defaultdict(float))["w_o"] += 1
+            acc.setdefault(lost, defaultdict(float))["no_show" if ff.get("reason") == "no_show" else "forfeit"] += 1
+            forfeits.append(f"{won} beat {lost} by forfeit ({'no-show' if ff.get('reason') == 'no_show' else ff.get('reason')})"
+                            + (f", {res['run_id']}" if res.get("run_id") else ""))
         if sa is None or sb is None:
             missing += 1
             sa = sb = 0.0
@@ -546,7 +574,7 @@ def rule_points_table(names: list, results: list, *, metric=None, secondary=None
         rows.append({"entrant": n, "played": int(r["played"]), "won": int(r["won"]), "drawn": int(r["drawn"]),
                      "lost": int(r["lost"]), "points": int(r["points"]), "score_for": league._num(r["sf"]),
                      "score_against": league._num(r["sa"]), "score_difference": league._num(r["sf"] - r["sa"]),
-                     "_lots": league.lots(salt, n)})
+                     "_lots": league.lots(salt, n), "_ff": (int(r["w_o"]), int(r["no_show"]), int(r["forfeit"]))})
     primary = lambda r: (-r["points"], -r["score_difference"])  # noqa: E731
     sec = lambda r: (-r["_h2h"][0], -r["_h2h"][1], r["_lots"])  # noqa: E731
     rows = league.break_ties(rows, primary, games, sec, list(PT_CRITERIA))
@@ -555,6 +583,8 @@ def rule_points_table(names: list, results: list, *, metric=None, secondary=None
         r["note"] = (f"{r['won']}-{r['drawn']}-{r['lost']}, score {league._fmt(r['score_for'])}:"
                      f"{league._fmt(r['score_against'])}" + (f", decided by {r['decided_by']}"
                                                               if r.get("decided_by") else ""))
+        wo, ns, fo = r["_ff"]
+        r["note"] += "".join(f", {n} {w}" for n, w in ((wo, "won by forfeit"), (ns, "no-show"), (fo, "forfeited")) if n)
         for k2 in [k2 for k2 in r if k2.startswith("_")]:
             r.pop(k2)
     out = {"rows": rows, "matrix": {}, "pairwise": [], "notes": []}
@@ -569,6 +599,9 @@ def rule_points_table(names: list, results: list, *, metric=None, secondary=None
         out["notes"].append(f"{missing} result(s) without side scores: score difference 0 for both")
     if level:
         out["notes"].append(f"{level} level result(s): a draw each (1 point)")
+    if forfeits:
+        out["notes"].append(f"{len(forfeits)} result(s) by forfeit (counted as a win, not played): "
+                            + "; ".join(forfeits))
     out["notes"].append("order: points (win 3, draw 1, loss 0) > score difference > head-to-head (points, score "
                         "difference) > lots")
     return out

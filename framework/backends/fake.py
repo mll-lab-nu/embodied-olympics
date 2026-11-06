@@ -225,6 +225,8 @@ class FakeBackend(Backend):
                                                           "source_sha": "x", "k": 10}))
         for s in seats:
             (w / f"think_calls_{s}.jsonl").write_text("")
+        if h.plan.world_env.get("RCB_RENDER_VIDEO") == "live":     # the live StateLog a fresh match records
+            (w / "spectator_states.pkl").write_bytes(b"fake-statelog" * 8)
         h.events.add("match_end")
         if h.plan.world_env.get("RO_VIDEO_COMPLETE") == "1" and h.plan.video_wait_s:
             self._series_video(h, w, final)
