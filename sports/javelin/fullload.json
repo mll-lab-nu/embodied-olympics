@@ -85,49 +85,48 @@
    "why": []
   },
   {
-   "backend_id": "compose-ro-jv1105",
-   "code_note": "c2e76fbf77 + a lazy import in sports/javelin/tests/test_series_stats.py: the code a match runs is the same (javelin-24)",
-   "code_sha": "c2e76fbf77",
+   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "code_note": "SOLOCARD 11-06, pair JP2: two persistent javelin solos at once on the two MIG halves of one card (seats both at full load together 655 s); this row = half 0; half 1 also passed (lag p99/max 0.2/2.0 ms). World CPU during play under 1.5 cores of 6; after match_end the series video uses all 6 for ~85 s (CPU pressure up to 16 % then, after the match)",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 24,
     "late_acts": 0,
-    "late_step_max_s": 0.006775764999474632,
-    "late_step_p99_s": 0.002646030339692499,
+    "late_step_max_s": 0.006618357999968794,
+    "late_step_p99_s": 0.0028316549599719572,
     "plan_miss_fraction": 0.0,
     "render_miss_fraction": 0.0,
-    "world_lag_max_s": 0.0024,
+    "world_lag_max_s": 0.0031,
     "world_lag_p99_s": 0.0002
    },
-   "judged_at": "2026-11-05T18:02:07Z",
+   "judged_at": "2026-11-06T13:31:54Z",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.99,
-     "cpu_s": 10499.0,
+     "busy_cores": 15.01,
+     "cpu_s": 10209.9,
      "gpu": {
       "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
-      "matmuls": 207529,
-      "wall_s": 700.12
+      "matmuls": 184780,
+      "wall_s": 680.16
      },
-     "mem_rss_mb": 14504.8,
-     "mem_rss_peak_mb": 14504.8,
+     "mem_rss_mb": 16553.0,
+     "mem_rss_peak_mb": 16553.0,
      "plan": {
       "cpus": 16,
       "gpu": true,
       "mem_fraction": 0.5,
-      "mem_mb": 14336,
+      "mem_mb": 16384,
       "memory": {
-       "cgroup_dir": "/sys/fs/cgroup",
-       "cgroup_mb": 28672,
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T123500-7e382c_run-1-seat_A.scope",
+       "cgroup_mb": 33792,
        "declared_mb": 32768,
-       "mb": 28672,
+       "mb": 32768,
        "source": "declared+cgroup"
       },
-      "memory_limit_mb": 28672
+      "memory_limit_mb": 32768
      },
      "seat_cgroup": {
-      "memory.current": 14882.0,
+      "memory.current": 18582.4,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -136,18 +135,18 @@
        "oom_group_kill": 0,
        "oom_kill": 0
       },
-      "memory.max": 28672.0,
-      "memory.peak": 14926.8,
+      "memory.max": 33792.0,
+      "memory.peak": 18626.3,
       "memory.swap.current": 0.0
      },
-     "wall_s": 700.4
+     "wall_s": 680.4
     }
    },
-   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:48d69e69d765329f64598e8eed544b98319d6996e3dd362fd2dd4c3aae0be36c",
-   "report": "ADHOC-20261105T174818-4deeca/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "machine_class": "gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load",
+   "release": "sha256:960914623d1ef76ce62ac5bf068e8556bd7d14c37dd6e040f241e26c6f214c21",
+   "report": "ADHOC-20261106T123500-7e382c/run-1 on gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load",
    "result": "pass",
-   "run_id": "ADHOC-20261105T174818-4deeca/run-1",
+   "run_id": "ADHOC-20261106T123500-7e382c/run-1",
    "seats": 1,
    "slowdown": 1.0,
    "sport": "javelin",
@@ -156,7 +155,8 @@
     "late_step_p99_s": 0.05,
     "model_access_lost": {
      "match_fraction": 0.05,
-     "min_s": 120
+     "min_s": 300,
+     "prep_giveback_max_s": 600
     },
     "plan_miss_floor": 2,
     "plan_miss_fraction": 0.01,
