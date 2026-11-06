@@ -51,6 +51,32 @@ class Cases(unittest.TestCase):
         self.assertTrue({"cmd_session", "cmd_rate", "cmd_idem", "cmd_idle", "cmd_status"} <= names)
 
 
+class Capacity(unittest.TestCase):
+    def test_too_small_host_is_skipped(self):
+        """A task sized for the 48-vCPU machine on a 32-thread host: NoCapacity at once (no wait, no pool_alloc call)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            compose = Path(tmp) / "docker-compose.yaml"
+            compose.write_text("x: ${RCB_SIM_CPUS:-1-6,25-30}\na: ${RCB_POOL_CPUS_A:-8-15,32-39}\n"
+                               "b: ${RCB_POOL_CPUS_B:-16-23,40-47}\n")
+            orig = C.task_cpus
+            C.task_cpus = lambda c: (44, 32)
+            try:
+                with self.assertRaises(C.NoCapacity) as e:
+                    C.alloc_pool("t", compose, wait_s=0)
+            finally:
+                C.task_cpus = orig
+            self.assertIn("needs 44 logical CPUs", str(e.exception))
+            need, have = C.task_cpus(compose)
+            self.assertEqual(need, 44)
+
+    def test_skip_row_and_exit_code(self):
+        rows = [C.row("stack", None, {"stack": "programs", "skipped": "no capacity"}, "skipped: no capacity (x)"),
+                C.row("golden", True, {"cases": 2})]
+        md = C.markdown({"case": "P1", "task": "t", "started": "", "host": "h", "checks": ["ready"]}, rows)
+        self.assertIn("| stack | SKIP |", md)
+        self.assertEqual(C.SKIPPED_NO_CAPACITY, 3)
+
+
 class Verdicts(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
