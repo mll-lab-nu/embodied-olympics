@@ -1,61 +1,66 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b7cf5e92b33441882edb197ec5face29ee36bc8d7e9a775c3ef41ea853359b0e",
+   "digest": "sha256:42e65411c65e5105ed5e0bf4b791457983dfbba8404e0dc94c65e3f95c5495c4",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:d83dd808fd4a163dac321319ac54ad89e2c67e0948ac1a0d13df6d8c55afd46b",
-   "ref": "billiards_g1-judge@billiards_g1-10"
+   "digest": "sha256:91ce03cb4fe4ef2e5572ed76dbbc0f76c829788a0b8c2dcb1c30d0f79c036a6d",
+   "ref": "billiards_g1-judge@billiards_g1-11"
   },
   "official_runtime": {
    "digest": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:e0ef4fe285ecb5d15870008ead30fdf77b33632f9eee039ca388e48bc80cf9b6",
+   "digest": "sha256:4bc5153414e1e4e10a1fc8cb533c344aeb27fd5f0b7aaf707ce115307dd3b935",
    "in": "seat_runtime",
-   "ref": "billiards_g1-practice@billiards_g1-10"
+   "ref": "billiards_g1-practice@billiards_g1-11"
   },
   "practice_player": {
-   "digest": "sha256:39c28fbd5c0e8402217b494c9019d4525793a3587a8b2a9a71abf933706713c4",
+   "digest": "sha256:030ee768ad91e40547d0189d4dd57a847e6ecda4efd02de935d4928a986c3e82",
    "in": "official_runtime",
-   "ref": "billiards_g1-practice-player@billiards_g1-10"
+   "ref": "billiards_g1-practice-player@billiards_g1-11"
+  },
+  "practice_world": {
+   "digest": "sha256:657e4d9b249b37a3787a164ebcc1096f84d5741c01ed4e8eef7d7c9544435afc",
+   "in": "official_runtime",
+   "ref": "billiards_g1-practice-world@billiards_g1-11"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
-   "digest": "sha256:7607d6564b319dc7705d9d72c918ccdeeedc1300ff9f52002f7b35b4f95e67fd",
+   "digest": "sha256:4230da5e618206432f3bee66284a0698ebfb20176aa9152fe68abdba1d0915dc",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:b71cea11d3878e062e1d66dc1abcce65e71e36148ff870e4e43628b3d11e3eac",
+   "digest": "sha256:13edd87324509ae6356367c905200b95b236d6b1226764c2fc513d79cc0594ef",
    "in": "seat_runtime",
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:edd56017f6600b58560b43b733a3384db7d1d47327b68ea86d02e615918c97eb",
+   "digest": "sha256:6d5948e888ec43aa200cdc3fea087e437cd274dcbe6f8c1c1ed64b2f57c8d5da",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:414ada3a9ae35be230568cf0531021b3f4112dd4f9174c0f77ab80d65551239d",
+   "digest": "sha256:bb1f4ddd5a766fc0040e424465b703bf7054197578dd68ed7535f4525113bed5",
    "in": "seat_runtime",
-   "ref": "billiards_g1-toolkit@billiards_g1-10"
+   "ref": "billiards_g1-toolkit@billiards_g1-11"
   },
   "world_decl": {
-   "digest": "sha256:ed303c82b4c3649bb8fbf724d216ee45166ed6dfc59357847ac16ce9d629c387",
+   "digest": "sha256:bd47df6493967a1a2eb0f6a15409edf1bc85e0d50e5e84e99965f6c1c51c967a",
    "in": "official_runtime",
-   "ref": "billiards_g1-world-decl@billiards_g1-10"
+   "ref": "billiards_g1-world-decl@billiards_g1-11"
   },
   "world_plugin": {
-   "digest": "sha256:fe54f796f979262268399f479715eed286b49497e34e04b948552433315bc8dc",
+   "digest": "sha256:2068d532194a18125284b5dea20fc36717555c05218393fff5cd272e79b2244d",
    "in": "official_runtime",
-   "ref": "billiards_g1-world@billiards_g1-10"
+   "ref": "billiards_g1-world@billiards_g1-11"
   }
  },
  "compat": {
@@ -64,12 +69,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:fa94d148e66aaf213dc3863c27aa18ae173de301d9bb43aa2ed398d758900395",
+  "digest": "sha256:3b4606d5ea65dddacb0426e965be84092bc662b748ae5ef38f96300322968b7f",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:b27a8677135dbb246f7013760eb8222c0f1eb3a71d3e53eefa7b0c2ef60b54f7",
+   "digest": "sha256:f98b5768fb061a6c43191223a6742ea20744c1409b9089a969f525e8faac2a17",
    "ref": "private://billiards_g1/opponent"
   },
   "seed_pool": {
@@ -84,8 +89,13 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
+   {
+    "declared": "per turn: one image of the world as it stands for each observation the seat asks for (the world waits for the seat's act, so no frame rate, no camera latency and no render miss apply)",
+    "path": "sensors.cameras[head].rate_hz",
+    "source": "sport.toml [observation] camera_rate = \"per_turn\"; [sport] protocol = turn"
+   },
    {
     "declared": "turn-based: only model access lost, the default rule max(300 s, 5 % of the session; the preparation give-back aside); world lag, late steps, late frames (render misses) and late acts (plan misses) are not applicable (n/a: the world waits for each act); the per-shot thinking limit stays as the sport's rules set it",
     "path": "integrity.tolerance",
@@ -106,14 +116,6 @@
    {
     "path": "slots.sides[B].controller.level",
     "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
-   },
-   {
-    "path": "sensors.cameras[head].rate_hz",
-    "why": "turn-based: an image on request, no frame rate"
-   },
-   {
-    "path": "practice.package",
-    "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
    }
   ],
   "generator": "gen-2",
@@ -127,16 +129,16 @@
   },
   "legacy_task_id": "billiards_g1-eightball-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:8f2cf2513dc6f4bf39c937085099f2b6ab50f9b11662bb736b00073dc9a7c161",
+   "source": "sha256:0e23d21e79f9981aa1eabae5c5f24f4d645ffae483003fbb9f4899c012b38973",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "billiards_g1-10"
+  "sport_revision": "billiards_g1-11"
  },
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-eightball-engineer",
  "taskspec": {
-  "digest": "sha256:0a247edf8ba2e7d1969313b6053b4a524d47c08d85771159c15fa07fd586e92b",
+  "digest": "sha256:08c0c468a05eb5e8d76a9356e7b73d77638ac22c3016bc8affa006e02e923a42",
   "path": "taskspec.json"
  }
 }

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0d14ddfcf046ad981cfbd2f612249fdcb04d8d6d3563957b5e74dc9227eb4ffa",
+   "digest": "sha256:a0bafcac93808a03162d097a1cb12692f4edfcafda03f7dc3cc74cd5144bc97a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:df53f8b62636f3f9954f1fd8f52872c3c51131bcf586f333bea144920739cd7e",
+   "digest": "sha256:9c52398b3101c187323cde307cabcf2de9c7c8ba9e5176723d8a934e3100157c",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:74604d2c9ef771aa75d9e3885d3f4d7e99ec46d6b9172bc814f9590a1f895aab",
+   "digest": "sha256:1932abf9923338050c716488eb5a2b2fc02ab1fb1a1db6f65421cc0390bcba4b",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:eec1e41a9e29d19187b420d910a0b8a8ca833ac27083d776e442248af8472e2f",
+   "digest": "sha256:70741e108d8ff1701f66c7fa3ce6eacb191dce38b66852d423c7286d1662c785",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:9499c84d6cb34ddc8c1e7c06a054d741eb501c433128e81e55cca38c12e7916c",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ddacc831ec5b5e8e9750d657c9f34c56b5d8237ef4a45087c632edaf4a1e5bb6",
+   "digest": "sha256:040b0511efe257260bc64c0fea8d64c01512ff462356a10ee0274498576db7d9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

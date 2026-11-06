@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d95fda6a54c939b5a0fea723bc079b7ae6edae33e52c603a5f28f8888343adec",
+   "digest": "sha256:a2bee92d878dc7307027b192c12ca7238361c35ca35e44361d41569694a47646",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:521af28b0d14af996e34ee3fff7d0d3ec67d86204b2696cb8fca593bc1dc7274",
+   "digest": "sha256:564a776b6c0174f79a6127404b512802253ac106099d37de6b4378deb1358da5",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1098b127f3bb416cfc69da8929a7452b955e9771e3440ee84044755e32bf92a6",
+   "digest": "sha256:5cafaad1e66231cd514dfdaa5b592232f3308712333994082a55d4b9df29b121",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,12 +24,12 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
-   "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
+   "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1fba430cfbe563d516023218a99da54dc360ac60155bdd0ce5397fde00218390",
+   "digest": "sha256:01e5482e720eb874efddec526431d8e17d56f80be042ea691fb700a0ad60c84b",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

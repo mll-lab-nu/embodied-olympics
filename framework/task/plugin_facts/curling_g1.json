@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:4195a124882e6167fbcfea81d24ac1b15124e74f44b4b962ef17517cdd4cf31c",
+ "source": "sha256:333adf427ca576f63827c8f85b869dd591819879f5ce21783a474289aa22aaaf",
  "sport": "curling_g1",
  "tasks": {
   "curling_g1-duel-engineer-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": true,
-   "revision": "curling_g1-14",
+   "revision": "curling_g1-15",
    "seats": {
     "A": {
      "actions": [
@@ -134,7 +134,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": true,
-   "revision": "curling_g1-14",
+   "revision": "curling_g1-15",
    "seats": {
     "A": {
      "actions": [
@@ -257,7 +257,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": true,
-   "revision": "curling_g1-14",
+   "revision": "curling_g1-15",
    "seats": {
     "A": {
      "actions": [
@@ -324,7 +324,7 @@
    "layer_level": "low",
    "protocol": "turn",
    "reply_views": true,
-   "revision": "curling_g1-14",
+   "revision": "curling_g1-15",
    "seats": {
     "A": {
      "actions": [

@@ -1,66 +1,66 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1014434577349ec51890879780c81d19b89854e90ea098665fb39e9220af7e24",
+   "digest": "sha256:c05dff331c14d376841302d37933ec150093b49ceaaad3d76f6deaa43886867a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:6cecf0aac6881f21a7b533ef70d6e08792519512c371413e95432d7ff3ffb2da",
-   "ref": "athletics-judge@athletics-10"
+   "digest": "sha256:fbcdfe6b4399eda3386688dfaf84d6da26f5a302a828d9f7225cb82b8439f90f",
+   "ref": "athletics-judge@athletics-11"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f0ddf55e1b30d77e39cd0151828037cbcf374f9ecbbeb26ef87b367cb19cc5d5",
+   "digest": "sha256:6112fce64e8a927ecb576a902e9144614337095faae6bdd046df233dc0ea663c",
    "in": "seat_runtime",
-   "ref": "athletics-practice@athletics-10"
+   "ref": "athletics-practice@athletics-11"
   },
   "practice_player": {
    "digest": "sha256:bbf6e31537865618376f74364c09390f4da9f1e8aff791c3d3d679b763b30efc",
    "in": "official_runtime",
-   "ref": "athletics-practice-player@athletics-10"
+   "ref": "athletics-practice-player@athletics-11"
   },
   "practice_world": {
-   "digest": "sha256:d044cbd764b87013f4e5e5dd6cb218d06704cb586fdf57bcaef3dc7b6ef0f20d",
+   "digest": "sha256:4b011df665d72db5a9e3cff9d69aee7c3f5460af305d9bf5bd5ea954c15146ca",
    "in": "official_runtime",
-   "ref": "athletics-practice-world@athletics-10"
+   "ref": "athletics-practice-world@athletics-11"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
-   "digest": "sha256:fc9c18f92329cbb7b90ee6bde61111dfd5356b4eb1ec125db1ee666f8a320eae",
+   "digest": "sha256:bad7f7c27478a18c40338f164720073dfcb487e58254e95b6aee04bda0c2ecf9",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:af9bc3af54f4ad238a4d64d5045c56d666d90fe83edee4dd3e712399e1bed9b8",
+   "digest": "sha256:a534cf6d4dec8e50a7eb776e6c8bea9d2f6599d941006649b5fe7fd878a51993",
    "in": "seat_runtime",
    "ref": "athletics-100m-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f27be93646b733551a2a0d5a2b22841e1967ede87c1c94aa12ad280b940e578e",
+   "digest": "sha256:7afebdafc551f68149c320592339b5b97ab34b977b6c9bf9d3ea0cf69efced56",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:c144a3d5f428af7d3bc463a749f92ddaa66814a72f7a8525e147e7ab657521f5",
+   "digest": "sha256:e4f3f0399639bfb25d4b3baf13ce768d19fa7d5f5ce92582150b50e316ca0424",
    "in": "seat_runtime",
-   "ref": "athletics-toolkit@athletics-10"
+   "ref": "athletics-toolkit@athletics-11"
   },
   "world_decl": {
-   "digest": "sha256:9fa0167203cd1dce2c8a60347f324199028a71c70a05ed4e1e493fb5d6448e65",
+   "digest": "sha256:a8f5886f53ee9b95b7abf3d0c4dbde136dece2d3dc27d254ca62dc3311dcb0a5",
    "in": "official_runtime",
-   "ref": "athletics-world-decl@athletics-10"
+   "ref": "athletics-world-decl@athletics-11"
   },
   "world_plugin": {
-   "digest": "sha256:5bfc5c4ffe21c7237e864833771f65bf85a74a0fd61f24f0b924242137f37c63",
+   "digest": "sha256:3c00d9becf402f1343ca1117cdadb42d4d7abaad689c36f89203fc97faa167b5",
    "in": "official_runtime",
-   "ref": "athletics-world@athletics-10"
+   "ref": "athletics-world@athletics-11"
   }
  },
  "compat": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
@@ -116,16 +116,16 @@
   },
   "legacy_task_id": "athletics-100m-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:aaf5c6fd74db0b86a4c933a322d3b010956352aba18315b4e6e653e48890e550",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:b0f1952821ee2a5e552fb980db602162c8c638847c142af7d227e1784c925b24",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "athletics-10"
+  "sport_revision": "athletics-11"
  },
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-duel-engineer",
  "taskspec": {
-  "digest": "sha256:7143ac8b1584d3433d7d1af79c92f3450d3daea499dc3dc4e6c0233bbd9a099b",
+  "digest": "sha256:637cdb9cc8c9d8dc4dc9768fb63f7f4998d8c8a6dd8ba8e70728ba06775b63a8",
   "path": "taskspec.json"
  }
 }

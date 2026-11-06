@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5398433b28919659088ac60079aa5ebed501d8e1b42d89ff7d9971e19658efb1",
+   "digest": "sha256:2802992424a89e3c167b339ff288bb97f58cd0558dfcdd54dcb5ddd4247fa4c2",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:b036a39aa8d5bfa8b63144fd1b97812dfd0dc79619bd736879995cc6d87a4c43",
+   "digest": "sha256:d77c5b81822f497cb787725c5319d43ddc14bb259377fa6f5879e3ede751a7e3",
    "ref": "basketball3x3-judge@basketball3x3-low-18+core-0.5.37"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c5df288558b01a4f7ab15f58c8946cf14e7ebda301b16c822c4838e879852953",
+   "digest": "sha256:3069ce21461082257b19e4ae2ccda4f07e27fe536361ecab468e353ff330ee17",
    "in": "seat_runtime",
    "ref": "basketball3x3-practice@basketball3x3-low-18+core-0.5.37"
   },
@@ -24,12 +24,12 @@
    "ref": "basketball3x3-practice-player@basketball3x3-low-18+core-0.5.37"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
-   "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
+   "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,11 +39,11 @@
    "ref": "basketball3x3-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bc866f540d278572a8cf0721c074d8d03d6e830b3321cd40a98ae3c06f05ee03",
+   "digest": "sha256:fa7a6641d484438e8e0276ae00b4e8e0ccb19c149300c2e22e7288d0ae905398",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:72af28458a0a0420b45404e734e0fea3f381ff7f56ecd39e0c905a8eeeaf4ae4",
+   "digest": "sha256:e6b9feb773543557f32f0a32193cd0aff2feace96a5873b57d49d0f90c350d58",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-18+core-0.5.37"
   },
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:75678711d7a736937824f0665683f050673b3fabebca4e2bad65ab190a04eb86",
+   "digest": "sha256:447e80313807603ec09d927d479bc8c8a1756dd09cd6089aa59a2150ca3945f4",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:6942c7a895f7358763dd3c2afd782d7c377e464d99ca8ee58f50eef666131bce",
+   "digest": "sha256:94504bca2de8523dc75bbbe29726a81a787d85e93485c6e477d8fbcb38582918",
    "ref": "basketball3x3-judge@basketball3x3-low-18+core-0.5.37"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:dd8a50305d60b673f0fa25882b33a85abdebeea5fefd4f3ede949ba19c63a5f8",
+   "digest": "sha256:214fc4b25565fc07ec6d476281aa223aa03d4f8d2daea9704a277c3db3051e93",
    "in": "seat_runtime",
    "ref": "basketball3x3-practice@basketball3x3-low-18+core-0.5.37"
   },
@@ -24,12 +24,12 @@
    "ref": "basketball3x3-practice-player@basketball3x3-low-18+core-0.5.37"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
-   "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
+   "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,11 +39,11 @@
    "ref": "basketball3x3-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3cde75afeff59ff70bd5062777384ea922132dab7ef10cf2bfb35c724492f8b6",
+   "digest": "sha256:f0e443f67662304dc35688f97c4361309a5e7b6f0d89dbec8df720d257daa69c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:e4d7d08a855119796e5060b2593d30621f4faa59845c5657d7b1759e16bd6896",
+   "digest": "sha256:be53ae228430ceb17b3f8545920abb4f66d1128f51d3929cf33d60a27ab58e56",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-18+core-0.5.37"
   },
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

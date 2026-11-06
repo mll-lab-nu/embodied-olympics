@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e80c711d01de1ddcd0cb4ffa5c480dfbff30aec8aacdbfc3b0c872b44ac0c3dd",
+   "digest": "sha256:fb35cb2ea36ee8f729cbeba8b7c77bc41e3aab1683ec9d4c740c10d66850cfde",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:2fde67602ec988d58ab66328070a0b1f99c84d768241a64e5d8f30d1e559c141",
+   "digest": "sha256:59857abbdcebf80f51ce442be97ac3b151311921e6bc5a8c65a8e7fe5bc33ad4",
    "ref": "amfootball-judge@amfootball-1+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:5479f1c07b3a3fa8896c9f5d5b7a6dbc47db0fb73d859b032c24d078767ed918",
+   "digest": "sha256:fa1c8f8b432d10ebad5fad87268aa7115b552483de5cbae9e0afbdd79b3d957e",
    "in": "seat_runtime",
    "ref": "amfootball-practice@amfootball-1+core-0.2"
   },
@@ -24,17 +24,17 @@
    "ref": "amfootball-practice-player@amfootball-1+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:f0a2075444fd55826270104a4a293ff6196c686dc1abf8ddda87a74ed1f1ec33",
+   "digest": "sha256:eed48f096c2aec0ddec38fa17b4719ad8d8daa6ad148c01cdc69756bfcaefb40",
    "in": "official_runtime",
    "ref": "amfootball-practice-world@amfootball-1+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
-   "digest": "sha256:82232e46988398feac9d8735094a5223197c426c4e282f5589173ccf6b25696b",
+   "digest": "sha256:dbf9dc7ea598a7bf2b0f10038ff3604925d3a398042a7fc03b0477def0a9994a",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
@@ -44,11 +44,11 @@
    "ref": "amfootball-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e75f4b11ab833f8254df3240a3cb28b076a16dbcbbce7a853cd7095ef5fe30bb",
+   "digest": "sha256:3d79a2de84455cb37bd1c2f1146bf7a00fcc7bca7c93889371e5b987131d8e72",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:883c28f55b7823d710662b0c8a70871236baf9e9d869d8107b95d33161b39b8d",
+   "digest": "sha256:302d45c6bb77717be0da904f658773bd9e160f7b748e92c269258fa33eb81a3c",
    "in": "seat_runtime",
    "ref": "amfootball-toolkit@amfootball-1+core-0.2"
   },
@@ -58,7 +58,7 @@
    "ref": "amfootball-world-decl@amfootball-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:b2d565dc88456cea52059e717921febade9a31486e236ecf0a3cd5777da4f3d2",
+   "digest": "sha256:4d291be942283c0c6a43ea4c47d99ebddfc36c02eb552d095bd5e76934dd7be2",
    "in": "official_runtime",
    "ref": "amfootball-world@amfootball-1+core-0.2"
   }
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "amfootball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:5023e8977befc9d2ed282bc66b407f9119a44fc79740fa757851a6c09b40102b",
+   "source": "sha256:f042e775dd4fc44c1148bcc959a7a38bae28d1105f95db7b8007d6ba0e5faa30",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "amfootball-match-engineer",
  "taskspec": {
-  "digest": "sha256:09f8b49afd43981eaade555880a776cf6759d1f12589b7827b04816906aa5acc",
+  "digest": "sha256:dd8d9b6593090092da81987ae8c69217385fc7afcca2f1c1d30751991009e19d",
   "path": "taskspec.json"
  }
 }

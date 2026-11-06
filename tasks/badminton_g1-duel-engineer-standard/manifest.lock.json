@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5f77fd10ce0aa2fd35e082945f9ec03e1d46dd6e6f2e782a2b5a25cb5d8daa42",
+   "digest": "sha256:75d1c1b01cca6998ea17cc8d91d9c71a0a8d935b5718ad6c73767a083f1afb55",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:3bfc5b1ec3c9dda9fd9e6603166fe37531c885857fc2d45a8124337ab322a32f",
+   "digest": "sha256:85d78ff626147a678b4b3def364832e84c123815eaeec0b7dc4b1d9ae91473f2",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:63416a3282c6cd9ee491184e701605e788d50e5e27792f5f86817ec8017cc61a",
+   "digest": "sha256:3a72083c20107092dbd7a6aaf6a22ce6fe8f853641aa6214d9a18018d7cef8e6",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,17 +24,17 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:094a5068a80ea0d37b6b7a882e66ae425c4fc7a38dfb1d5e74b3ad064dee58e7",
+   "digest": "sha256:ef0caf0bd150c60ee8778accd35aa4c3d70387546a84ca9bc363740bfe8379ff",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
-   "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
+   "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,11 +44,11 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e1e52bd7b23082b807e67ca14a7949cd7a363603018abae0465fdb1c6ecd9814",
+   "digest": "sha256:e6838a7b1db9309d1e5e17df778e309d91238de67087d21bfa08e508e6ee7c5b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:2730e72bba68c3b76d6d0cc2b77abf4ee42393d73eb1cb7ef9ef74deb66756e6",
+   "digest": "sha256:0d213b822b16389f5bb9fd40280f22cdc8201286c384351a44c4c5de27ea328b",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-12+core-0.4"
   },
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
