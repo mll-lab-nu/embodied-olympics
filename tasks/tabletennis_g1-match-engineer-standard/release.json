@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "tabletennis-g1-match-engineer/e0a4e4f3c875",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:4b51a38b3fdbdcc0ec4e48e538ad45b3cc957d12d9ea3a5fade0c4c31f503cf8",
+  "lock": "sha256:9c732422a9091feaf2798a8ec00b33a5e02d3bb58d6eb684921d9ba0f5903519",
+  "taskspec": "sha256:6c0ac6395a214b98c133e9a26c9b47cf879e1c97a870bf8ceb666ae874e9d72e"
+ },
+ "release": "sha256:e0a4e4f3c87558c7675afcc0cb39ba1df2d4d3b2593a41cd0c32eba5e05e55b4",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "tabletennis-g1-match-engineer"
+}

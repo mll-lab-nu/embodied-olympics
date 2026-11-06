@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "athletics-100m-duel-practice-athlete/9e37101aa8a0",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:9970ffe0b74062ce4176cc77ec64853f0c85e1f6422ea1d4c89d2787b8936342",
+  "lock": "sha256:3b450f1b896df377acb6b214ed6d82a6ebdbb00a5fd6c2cae004ffc31dbb6c0c",
+  "taskspec": "sha256:1de306b643be98b48979ff8ab57abc468a32235334726e513ace8ffddf023240"
+ },
+ "release": "sha256:9e37101aa8a029f353553322f9ddd92637de3ead463af5f40fdd0b5ee135fc16",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "athletics-100m-duel-practice-athlete"
+}

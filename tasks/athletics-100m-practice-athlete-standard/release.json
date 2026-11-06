@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "athletics-100m-practice-athlete/d59e95643cec",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:dd24782e21c52f00cbebed7c6f0c997da6b3fe4fc47ebe8cc44a1bdd283f26ce",
+  "lock": "sha256:bb7ce69c5fbbd008e95957533c79b9b4cde1f9b52afdc82ab399dfba7b044745",
+  "taskspec": "sha256:1b4fbee453e8789ca5ddcba1c4e492a97ae4e55b855b735cd3f8aa19d510f602"
+ },
+ "release": "sha256:d59e95643cece53de0cf9ddd9f99a96de7ba7dc23f6a46d8282e9c9f0f02e085",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "athletics-100m-practice-athlete"
+}
