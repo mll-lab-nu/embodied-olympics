@@ -38,13 +38,13 @@ wall_min = 20                       # g4 x1 single matches of 11-04: 445-1000 s 
 tier = "middle"
 id = "L2"
 level = 2
-en = "the platform team L2"
+en = "the platform team L2"                 # baseball-g1-15: L2 is g1-14's L3 (the old L2 dropped)
 
 [[retest.opponent]]
 tier = "strong"
-id = "L4"
-level = 4
-en = "L4 BOSS"
+id = "L3"
+level = 3
+en = "the platform team L3"                 # baseball-g1-15: g1-14's L4
 
 [[retest.opponent]]
 tier = "strongest"
@@ -53,7 +53,7 @@ level = 21
 retest_only = true
 en = "the practice player (retest-only level)"
 available = false
-why = "a retest-only platform level that runs the practice player (76/80 vs the BOSS) is not in baseball's platform seat yet (as #665 did for badminton_g1)"
+why = "a retest-only platform level that runs the practice player (76/80 vs L3) is not in baseball's platform seat yet (as #665 did for badminton_g1)"
 
 [capabilities]
 primary = ["C1", "C2", "C3"]

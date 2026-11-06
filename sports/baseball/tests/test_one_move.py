@@ -42,7 +42,7 @@ class Watched(RC._Recorded):
 
 
 def test_a_robot_moves_once_a_step():
-    cfg = MatchConfig(sport=SPORT.name, format="match", seats=("A",), seed=1, level=3, action_level="high",
+    cfg = MatchConfig(sport=SPORT.name, format="match", seats=("A",), seed=1, level=2, action_level="high",
                       platform_seat={})
     sport = Watched(SPORT)
     player = BP.Reference(local.seat_spec(SPORT, cfg, "A", plugin=PLUGIN), "A", 1,

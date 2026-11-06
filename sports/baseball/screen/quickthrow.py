@@ -52,7 +52,7 @@ def setup(task: str, legs: str, seed: int):
     thr, rec, base = TASKS[task]
     g = np.random.default_rng([seed, 11 if task == "first" else 22, 1 if legs == "runner" else 2])
     w = World(max(thr, rec) + 1, looks=False)
-    w.set_control(thr, True, SC.runner_legs(3) if legs == "runner" else None)
+    w.set_control(thr, True, SC.runner_legs(2) if legs == "runner" else None)
     bag = np.asarray(F.base_xy(base), float)
     if task == "first":
         st = np.asarray(F.default_stations()[1], float)

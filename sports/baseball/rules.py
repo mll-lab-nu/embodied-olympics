@@ -174,7 +174,7 @@ DEVIATIONS AND APPROXIMATIONS
      batter-runner included, advances one base from the base it last touched. The batter's (or a batter-runner still
      holding the bat while its batted ball is in the air): the pitch is a strike (with two strikes a strikeout), the
      ball dead even if the bat met it, the runners back to their bases at the pitch. A runner's: out. Every side
-     alike (the official opponent's levels and the BOSS too).
+     alike (every level of the official opponent too).
 """
 from __future__ import annotations
 

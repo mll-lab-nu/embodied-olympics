@@ -352,7 +352,7 @@ def _fielding_match(seed: int):
     from core.sport import MatchConfig
     import scripted
     m = M.Baseball(MatchConfig(sport="baseball", format="match", seats=("A",), seed=seed, first="A", level=1))
-    m.platform_legs["A"] = scripted.runner_legs(3)  # A's fielders on the scripted team's legs (the runner)
+    m.platform_legs["A"] = scripted.runner_legs(2)  # A's fielders on the scripted team's legs (the runner)
     m.game.top = False                              # the bottom half: side A fields
     m.game.batter = m.game.next_batter()
     m.scripted.side = m.batting()

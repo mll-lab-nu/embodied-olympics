@@ -110,7 +110,7 @@ def _pitch_at(x, y, z, tf=0.7):
 
 
 def test_batters_bail_from_a_pitch_into_them():
-    """The platform's batters (the peers' and the BOSS's scripted.Team.bat, the reference's Reference.bat) bail from
+    """The platform's batters (the peers' and the top level's scripted.Team.bat, the reference's Reference.bat) bail from
     a pitch out of the strike zone that would meet the batter's body, and not from one in the zone or wide of it."""
     import builtin_players as BP
     import field as F
@@ -141,9 +141,9 @@ def test_batters_bail_from_a_pitch_into_them():
 
 
 def test_platform_batters_call_at_the_plate_and_aim_the_barrel():
-    """The peers' and the BOSS's batter (scripted.Team.bat) call a pitch where the umpire does, at the plate's middle
+    """The peers' and the top level's batter (scripted.Team.bat) call a pitch where the umpire does, at the plate's middle
     plane (a high strike still above the zone at its swing's contact plane, 0.2 m in front of the plate, was taken:
-    task 40's practice player struck the BOSS out there), and aim the swing whose barrel meets the pitch: a pitch
+    task 40's practice player struck the top level out there), and aim the swing whose barrel meets the pitch: a pitch
     beyond the sweet spots' reach (the zone's outer edge, its bottom) by the barrel towards the tip
     (scripted.swing_meet), one within it by the sweet spot as before."""
     import ball as BL
@@ -151,7 +151,7 @@ def test_platform_batters_call_at_the_plate_and_aim_the_barrel():
     import field as F
     import scripted
     from core.sport import MatchConfig
-    base = SPORT.build(MatchConfig(sport="baseball", format="match", seats=("A",), seed=1, level=4, first="opponent",
+    base = SPORT.build(MatchConfig(sport="baseball", format="match", seats=("A",), seed=1, level=scripted.TOP, first="opponent",
                                    action_level="low"))
     for y, z, near in ((-0.16, 0.70, False), (-0.24, 0.50, True), (-0.04, 0.33, True), (-0.06, 0.53, True)):
         p = np.array([F.PITCH - 0.5, 0.2, 1.4])     # high outside (the swings' reach ends there), outer edge, bottom,

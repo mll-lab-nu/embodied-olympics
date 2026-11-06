@@ -813,7 +813,7 @@ class Players:
 
     def legs_to_walker(self, i, v) -> str | None:
         """Robot i's legs to its walking policy with the walking command v. A platform team's robot under open control
-        (held_plain: the peers', the BOSS's) uses the open-control arbiter's walk, a player's path (at once: no blend,
+        (held_plain: the peers', the top level's) uses the open-control arbiter's walk, a player's path (at once: no blend,
         no stability gate; bodies/control/opencontrol.py walk) once it is steady (steady: HANDOFF_STEPS steps
         running; at most HANDOFF_TIMEOUT steps after it asked, unless it is tipping: _handoffs), its legs held
         meanwhile; the plain arbiter's walk (its blend and stability gate) for every other robot, or legs already

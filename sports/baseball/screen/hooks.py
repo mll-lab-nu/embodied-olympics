@@ -15,7 +15,7 @@ with the reference on the same seeds (screen/necessity.py)."""
 FORMAT = "match"
 ACTION_LEVEL = "high"
 DELAY = 0                                     # the screening's simulated program latency (tools/screen/play.py); a swing: its own time
-LEVELS = [1, 2, 3, 4]                         # sport.toml [official] levels (4: the BOSS, boss.py)
+LEVELS = [1, 2, 3]                            # sport.toml [official] levels (3: the top level, scripted.Privileged)
 REFERENCE = "reference"
 REPLICAS = ["replica"]
 BASELINES = ["nop", "fixed_swing", "random_swing"]

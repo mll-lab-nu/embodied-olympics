@@ -16,8 +16,8 @@ their motors damped meanwhile (world.py, D15: every robot's, or with sport.toml 
 official opponent's only: set at each placing).
 Under open robot control (a low-level match, sport.toml [modes.low] official = "open") the robots a player's side
 commands at a pitch are on the library's OpenArbiter (set at each placing: the player's gains within the caps,
-feed-forward torques, FALCON on the legs); the official opponent's (format match: scripted.make, levels 1-3 the peers
-on the same OpenArbiter, 4 the BOSS on the plain arbiter) with the platform's runner on the legs
+feed-forward torques, FALCON on the legs); the official opponent's (format match: scripted.make, levels 1-2 the peers
+on the same OpenArbiter, 3 the top level on the plain arbiter) with the platform's runner on the legs
 (scripted.runner_legs: one for every level; a level's speed is its program's), every other robot on the plain arbiter with FALCON; whether the
 players used the walking policy is recorded per side and robot (final.json walker_usage, not scored).
 """
@@ -191,11 +191,11 @@ class Baseball(MatchBase):
         self.errors: list = []                               # events the rules engine refused (none expected)
         self.scripted = None                                 # the official opponent (format match)
         self.extra: list = []                                # screening only (screen/opponents.py): a platform team
-                                                             # playing seat A's side (the BOSS against a level)
+                                                             # playing seat A's side (the top level against a level)
         self.platform_legs: dict = {}                        # side -> the platform's legs for its robots (a tool's
                                                              # world: b9.py), besides the scripted team's (legs_for)
         # core 0.5.6 (core/platform_seat.py; UPDATE v0.1 1.4): with MatchConfig.platform_seat the official opponent
-        # plays as a player seat: its program (scripted.Program: the same team, levels 1-3 the peers, 4 the BOSS) runs
+        # plays as a player seat: its program (scripted.Program: the same team, levels 1-2 the peers, 3 the top level) runs
         # in a process of its own on the seat's CPUs; the world gives it each step's observation (platform_observe:
         # scripted.Feed, the seat's latencies) and applies its commands as they are received, like a seat's acts
         # (apply: platform_apply); step() decides nothing for it. Without it (old episodes, tools) the team plays inside
@@ -206,7 +206,7 @@ class Baseball(MatchBase):
         self.feed = None                                     # scripted.Feed: its observations (seat mode)
         self.pnote: dict = {}                                # its program's record (its "note" commands: final.json)
         self.prefused: dict = {}                             # its commands refused as they took effect (why -> n)
-        if self.single:                                      # the official opponent: levels 1-3 peers, 4 the BOSS
+        if self.single:                                      # the official opponent: levels 1-2 peers, 3 the top level
             import scripted
             if self.seat_mode or self.MIRROR:
                 self.platform_legs[self.sides[1]] = scripted.runner_legs()   # every level's runner
@@ -381,13 +381,13 @@ class Baseball(MatchBase):
 
     def platform_observe(self, side, k):
         """Core 0.5.6, under the lock after step k: the official opponent's observation of step k (scripted.Feed: the
-        referee and its own robots at the seat's state latency, the ball, your robots and (the BOSS) your commands at
+        referee and its own robots at the seat's state latency, the ball, your robots and (the top level) your commands at
         the seat's camera latency; plain data)."""
         return self.feed.observe(k) if self.feed is not None and side == self.feed.side else None
 
     def platform_apply(self, cmd) -> dict:
         """Core 0.5.6: one command of the official opponent's program, received like a seat's act and in effect now:
-        its low-level command (do; the BOSS's release scatter drawn and cancelled, D14), its runner's pelvis height
+        its low-level command (do; the top level's release scatter drawn and cancelled, D14), its runner's pelvis height
         (height: the runner's input, the user's exception of 2026-10-22) or its record (note: final.json opponent)."""
         side, kind = self.feed.side, cmd.get("type")
         if kind == "note":
@@ -396,7 +396,8 @@ class Baseball(MatchBase):
         if kind == "height":
             info = self.runner_height(side, cmd)
         else:
-            info = self.do(side, cmd, exact=self.feed.level >= 4)
+            import scripted
+            info = self.do(side, cmd, exact=self.feed.level >= scripted.TOP)
         if "rejected" in info:
             why = str(info["rejected"])[:100]
             self.prefused[why] = self.prefused.get(why, 0) + 1
@@ -420,8 +421,9 @@ class Baseball(MatchBase):
         the commands refused as they took effect."""
         if self.scripted is not None:
             return self.scripted.record()
+        import scripted
         lv = int(self.cfg.level or 1)
-        out = {**self.pnote, "level": lv, "kind": "boss" if lv >= 4 else "peer", "seat": "platform"}
+        out = {**self.pnote, "level": lv, "kind": "privileged" if lv >= scripted.TOP else "peer", "seat": "platform"}
         if self.prefused:
             out["refused_at_effect"] = dict(sorted(self.prefused.items()))
         return out
@@ -726,7 +728,7 @@ class Baseball(MatchBase):
 
     def do(self, side, cmd, exact: bool = False):
         """Side's low-level command now (a seat's, or the scripted team's: not logged, part of the world). exact: the
-        release scatter drawn from the side's stream and cancelled (the BOSS's, D14)."""
+        release scatter drawn from the side's stream and cancelled (the top level's, D14)."""
         if cmd["type"] == "noop":
             return {}
         if cmd["type"] == "batch":
@@ -751,7 +753,7 @@ class Baseball(MatchBase):
             draw = lambda: float(self.scatter[side].normal())                          # noqa: E731  (D9's timing)
             why = self.W.command(i, cmd, self.k, (lambda: (draw(), 0.0)[1]) if exact else draw)
         if not why and self.scripted is not None and side != self.scripted.side:
-            self.scripted.heard(side, cmd, self.k)        # the BOSS reads your commands as they take effect (D14)
+            self.scripted.heard(side, cmd, self.k)        # the top level reads your commands as they take effect (D14)
         elif not why and self.feed is not None and side != self.feed.side:
             self.feed.heard(side, cmd, self.k)            # (seat mode: in its observation, at the camera latency)
         return {"rejected": why} if why else {"effect_step": cmd.get("k0", self.k)}

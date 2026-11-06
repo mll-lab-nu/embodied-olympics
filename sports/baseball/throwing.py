@@ -72,7 +72,7 @@ else:
 
 def hand(sensing: bool) -> dict:
     """The pitcher's table for a robot with its joint sensing on (sensing: on the open-control arbiter: a player's
-    robots and every official level's, the BOSS's too, in the high level's matches as in the low level's) or off (the
+    robots and every official level's, the top level's too, in the high level's matches as in the low level's) or off (the
     plain arbiter: the high level's own robots, the truth reference's in the ladder, b9's platform and exact). At 2 ms
     two tables: the peers' (throws_peer_2ms.json, its releases the mean of peer_world's sensing seeds 1-4) and the
     platform's (throws_2ms.json, its releases the platform world's where the peers' agree: calibrate.py

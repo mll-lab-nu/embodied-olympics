@@ -6,9 +6,9 @@ matches of the reference (or a level) against each level, in process, as stage 5
     python3 sports/baseball/screen/opponents.py video LEVEL OUT.mp4 [SEED] [SECONDS] [KEEP]
 
 match: PLAYER truth (the reference with the ball's true position), camera (the camera-only reference: its fixed
-cameras drawn) or L1-L3 (that peer level playing your side, seat A, at the low level: the BOSS against a level) on
+cameras drawn) or L1-L2 (that peer level playing your side, seat A, at the low level: the top level against a level) on
 seat A against the official opponent at LEVEL (format match, you bat first); OUT.json: won, scores, the stats per
-side (runs, hits, outs by kind, walks, strikes), the opponent's record (its refused commands, the BOSS's reads), its
+side (runs, hits, outs by kind, walks, strikes), the opponent's record (its refused commands, the top level's reads), its
 per-step compute (the opponent's act, and the whole Match.step: p50 / p99 / max ms, steps over 50 ms), the power
 meter's peaks of the opponent's robots (final.json power) and the wall time. table: the strength table per (player,
 level) and stage 5's verdicts (tools/check.py calibration_verdict, camera_verdict). video: the broadcast camera beside
@@ -241,7 +241,7 @@ def video(level: int, out: str, seed: int = 1, seconds: float = 400.0, keep: flo
     writer = imageio.get_writer(full, fps=fps, codec="libx264", quality=8, macro_block_size=4,
                                 ffmpeg_params=["-pix_fmt", "yuv420p"])
     n_frames, marks, last, held = 0, [], None, None
-    name = {1: "L1 (peer)", 2: "L2 (peer)", 3: "L3 (peer)", 4: "L4 (BOSS)"}[level]
+    name = {1: "L1 (peer)", 2: "L2 (peer)", 3: "L3 (top level)"}[level]
     while m.k * m.dt < seconds and m.phase().state != "finished":
         if m.review:
             m.resume()

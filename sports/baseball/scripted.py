@@ -1,14 +1,15 @@
-"""The official opponent of the match format (sport.toml [formats.match] levels 1-4, D13, D14), part of the world (not
+"""The official opponent of the match format (sport.toml [formats.match] levels 1-3, D13, D14), part of the world (not
 logged, as every scripted opponent); make() builds it by level:
   Team      the platform's team: every role through the high level's skills (skills.lower -> Team.do -> match.do),
             knowing the world's true state through a few methods (ball, pitch_seen, ball_landed, ball_free_deep,
             runner_xy); its tactics and execution by level (LEVELS, RUNNER). The base of both:
-  PeerTeam  levels 1-3, peers of a player (D13): those methods answered by its sight (Sight, Track) and the referee's
+  PeerTeam  levels 1-2, peers of a player (D13): those methods answered by its sight (Sight, Track) and the referee's
             information, its commands through the players' interface (SideLayer) on the open-control arbiter;
-  Boss      level 4, the BOSS (D14): Team's true state plus its privileges (your commands read, its scatter cancelled).
+  Privileged  level 3, the top level (D14): Team's true state plus its privileges (your commands read, its scatter
+            cancelled).
 The rest of this text is Team's play.
 
-Pitching: after a delay into the pitch timer, a speed and a spot (SPOTS: level 1 the zone's quadrants, level 3 its
+Pitching: after a delay into the pitch timer, a speed and a spot (SPOTS: level 1 the zone's quadrants, levels 2-3 its
 edges and corners and, ahead in the count, low and away below it), missed by the level's spread, aimed with the
 throw's calibration (throwing.aim_pitch); levels 2 and 3 remember how the batters did against each speed and go where
 they did worst half the time.
@@ -98,31 +99,33 @@ LEVELS = {   # the pitcher's delay into the clock (s), speeds (from the 6.5 m ru
     #          pitcher's memory of the batters (learn); runners taking the next base on a free ball (extra); a
     #          fielder's throw (throw: quick, throwing.quick_throw; table, the calibrated side-arm throw.py plan)
     1: {"delay": 2.0, "speeds": (8.0, 9.0), "spots": "quadrants", "chase": 0.0, "spread": 0.12, "dt": 0.06, "dh": 0.06,
-        "swing": (0.6, 0.4), "learn": 0, "extra": False, "throw": "table"},   # the warm-up level: wild, late
-    2: {"delay": 1.5, "speeds": (8.0, 9.5), "spots": "quadrants", "chase": 0.0, "spread": 0.06, "dt": 0.005,
-        "dh": 0.01, "swing": (0.95, 0.1), "learn": 1, "extra": True, "throw": "quick"},
-    3: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.003,
+        "swing": (0.6, 0.4), "learn": 0, "extra": False, "throw": "table"},   # the lowest level: wild, late
+    2: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.003,
         "dh": 0.006, "swing": (0.95, 0.05), "learn": 1, "extra": True, "throw": "quick"},
-    4: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.6, "spread": 0.0, "dt": 0.0,
+    3: {"delay": 1.0, "speeds": (8.5, 9.5, 10.5), "spots": "edges", "chase": 0.6, "spread": 0.0, "dt": 0.0,
         "dh": 0.0, "swing": (1.0, 0.0), "learn": 1, "extra": True, "throw": "quick"},
-    #          4: the BOSS (Boss): no error of its own; its scatter cancelled, it pitches level 3's speeds each exactly
-    #          on its spot and learns as levels 2-3 do (the speed the batters did worst against; shade). The
-    #          coordinator's change of 2026-10-25: at 10.5 m/s alone the truth reference's fair balls repeated (19 of
-    #          23 the same 16.1 m/s liner at 22 degrees, landing 27.6 m out: a hit each time)
+    #          3: the top level (Privileged): no error of its own; its scatter cancelled, it pitches level 2's speeds
+    #          each exactly on its spot and learns as level 2 does (the speed the batters did worst against; shade).
+    #          The coordinator's change of 2026-10-25: at 10.5 m/s alone the truth reference's fair balls repeated (19
+    #          of 23 the same 16.1 m/s liner at 22 degrees, landing 27.6 m out: a hit each time). baseball-g1-15
+    #          (the unified level rule, 11-06): three official levels; the old level 2 (delay 1.5 s, speeds 8.0 / 9.5
+    #          m/s in the quadrants, spread 0.06 m, swing errors 0.005 s / 0.01 m, swings at 0.95 / 0.1, run 1.5 m/s,
+    #          sight 1.8, 4 looks) dropped; the old levels 3 and 4 are levels 2 and 3 (README.md, the ladder)
 }
 RUNNER_POLICY = "runner.runner"                 # the official opponent's running policy: the module with Runner, install
                                                 # and CAP (runner/runner.py: v2, beach volleyball's iteration 4000, a
                                                 # pelvis height command; the coordinator's switch of 2026-10-23)
-RUNNER = {1: (1.0, 0.5, 1.0), 2: (1.5, 0.7, 1.5), 3: (2.0, 0.9, 2.0), 4: (2.5, 1.0, 2.3)}
-# the running speeds by level (the user's decision 2026-10-22): forward and sideways (m/s), turning (rad/s); level 4
-# the BOSS's (Boss). Levels differ only in their decisions (UPDATE v0.1 section 2; the coordinator's 10-31): every
+RUNNER = {1: (1.0, 0.5, 1.0), 2: (2.0, 0.9, 2.0), 3: (2.5, 1.0, 2.3)}
+# the running speeds by level (the user's decision 2026-10-22): forward and sideways (m/s), turning (rad/s); level 3
+# the top level's (Privileged). Levels differ only in their decisions (UPDATE v0.1 section 2; the coordinator's 10-31): every
 # level's legs are the same platform runner (runner_legs: RUNNER_LEGS's caps, within the policy's validated envelope
 # runner.CAP: v2 forward 3.0, back 1.2, sideways 1.0, turn 1.57 rad/s) and a level's program moves its robots at its
 # forward speed (move: the walk_plan goal's speed, the navigator's top); the sideways and turning entries are no
 # longer a level's (a goal carries one speed: the runner's caps bound them)
-RUNNER_LEGS = 4                                 # the level whose caps the platform runner has for every level
+TOP = 3                                         # the top official level: privileged (Privileged, D14)
+RUNNER_LEGS = TOP                               # the level whose caps the platform runner has for every level
 FIELD_V = 2.0                                   # m/s: a fielder's forward speed at every level at least (task 54,
-                                                # 11-03: chasing the ball at a level's own 1.0-1.5 m/s, levels 1-2 had
+                                                # 11-03: chasing the ball at a level's own 1.0-1.5 m/s, the two lowest had
                                                 # the ball 20 s after the bat); its runners keep their level's (RUNNER)
 RUNNER_ACCEL = (5.0, 5.0, 10.0)                 # the runner's command rate limit (vx, vy, wz per s: v2's runner.ACCEL)
 RUNNER_LAG = (0.45, 0.65, 0.3)                  # s: the navigator's model of it (navigate.py: speeding up, slowing
@@ -190,7 +193,7 @@ def shared_runner(mod):
 
 def warm(open_control: bool = False):
     """What the scripted team's first acts would compute at the world's step, done before the match: its pitcher's
-    releases' crossings at its settled place (held as the platform's robots are, plain: the peers and the BOSS too,
+    releases' crossings at its settled place (held as the platform's robots are, plain: the peers and the top level too,
     match.hand_over plain_hold; throwing.crossings_at: 2.6-3.1 s at the first pitch when missed), the throw tables'
     stacks (throwing.stacked), the catcher's planner and data (catching.planner, catching.data), on the open-control
     arbiter the receiver's table and models (receiving.warm), the quick throw's releases (throwing._releases) and
@@ -262,7 +265,7 @@ class _Own:
 
 
 class Team:
-    OPEN = False                                # its robots on the players' open-control arbiter (PeerTeam, Boss): its
+    OPEN = False                                # its robots on the players' open-control arbiter (PeerTeam, Privileged): its
                                                 # glove's reach its own (the world's refuses an open-control robot)
     THROW_SEEN = 0                              # control steps a throw has flown before its receiver is given the
                                                 # ball's state (PeerTeam: its sight's new way)
@@ -396,7 +399,7 @@ class Team:
         return self.apply(low)
 
     def apply(self, low) -> dict:
-        """One low-level command to the match (match.do; PeerTeam: through the players' interface; Boss: its scatter
+        """One low-level command to the match (match.do; PeerTeam: through the players' interface; Privileged: its scatter
         cancelled), through its link (submit)."""
         return self.submit(low, lambda c: self.m.do(self.side, c))
 
@@ -419,7 +422,7 @@ class Team:
         return out
 
     def info_steps(self) -> dict:
-        """The steps of the information its decision now answers (core/parity.py): the true state (Team, Boss;
+        """The steps of the information its decision now answers (core/parity.py): the true state (Team, Privileged;
         sport.toml [[asymmetry]] BP2, BP3): now, or (a platform seat) the ball's and your robots' at the camera
         latency."""
         return {"truth": self.m.k - getattr(self.m, "ball_age", 0)}
@@ -469,10 +472,10 @@ class Team:
         return tuple(self.m.W.team.pos(slot))
 
     def heard(self, side, cmd, k: int):
-        """The other side's command that took effect at step k (the BOSS reads them: Boss.heard); nothing here."""
+        """The other side's command that took effect at step k (the top level reads them: Privileged.heard); nothing here."""
 
     def hear(self, i: int, k: int, c: dict):
-        """The other side's command c to its robot i that took effect at step k (Boss.hear); nothing here."""
+        """The other side's command c to its robot i that took effect at step k (Privileged.hear); nothing here."""
 
     def record(self) -> dict:
         """final.json opponent: what it is (its level, its kind)."""
@@ -1693,7 +1696,7 @@ THROW_S = fielding.THROW_PREP_S + 0.2           # s: from the throw's send to pa
 SCOOP_V = 0.3                                   # m/s: a chaser slower than this may crouch for a ball on its way
 STAGGER_M = 0.12                                # m: a stance staggered more than this is squared before a scoop (b9)
 CROUCH_TURN = 0.066                             # rad: the pelvis's turn (to its left) as FALCON's squared stance
-                                                # crouches, the feet planted (task 54, 11-03: 51 crouches, BOSS and
+                                                # crouches, the feet planted (task 54, 11-03: 51 crouches, top level and
                                                 # L3; 5.3 rad more per m of the left foot behind, unused: FALCON's
                                                 # small steps as it settles change that by 2-4 cm, its point then
                                                 # jumped 0.1 m and the fielder circled the ball)
@@ -1739,17 +1742,17 @@ SCOOP_GIVEUP_S = 1.0                            # s: crouched this long past its
 CATCHER_FIELDS = 6.0                            # m: the catcher chases a batted ball stopping this near home only
 
 
-# ============================================================================================ levels 1-3: the peers
+# ============================================================================================ levels 1-2: the peers
 LOOK = max(1, simplify.steps(0.05))   # control steps between looks (50 ms: the camera reference's view rate, VIEW_S)
 LAT = max(1, simplify.steps(0.03))    # control steps a look of a Sight alone is old (30 ms) (PeerTeam's: your images' age, the seat's
                                 # camera latency: camera_latency; up to g1-10 3, your frames then 9 steps old)
-SIGMA_PX = 0.6                  # px: an image point's error at L3 (fitted: screen/fit_sight.py)
+SIGMA_PX = 0.6                  # px: an image point's error at L2 (fitted: screen/fit_sight.py)
 MISS = 0.12                     # a camera's look missed by chance (fitted: the reference saw 77 % of a pitch's looks)
 Z_BIAS = 0.013                  # m: a look's centre this high (fitted: the reference's spot is the ball's lit top)
 OUTLIER, OUTLIER_M = 0.01, 0.5  # a look's chance of a gross error (another white spot) and its size per axis (m)
 MIN_PX = 1.6                    # px: a ball smaller across than this is not seen (full-size camera reference: 2 px)
-SIGHT = {1: 3.0, 2: 1.8, 3: 1.0}        # the noise's scale by level (L3: the camera reference's)
-NEED = {1: 5, 2: 4, 3: 3}               # looks of a pitch before its swing or catch is decided (fewer when late)
+SIGHT = {1: 3.0, 2: 1.0}                # the noise's scale by level (L2: the camera reference's)
+NEED = {1: 5, 2: 3}                     # looks of a pitch before its swing or catch is decided (fewer when late)
 SWING_LATE = 0.50               # s: a pitch this near its contact is decided on what has been seen (2 looks at least)
 RUNNER_GUESS = BP.RUNNER_GUESS  # m/s: the other side's runners' speed it assumes (shared with the reference)
 JUMP = 0.25                     # m: a look this far off the ball's fitted way starts a new one (a bounce, a catch,
@@ -2126,7 +2129,7 @@ class SideLayer(lowcmd.PlanLayer):
 
 
 class PeerTeam(Team):
-    """Levels 1-3 of the official opponent, peers of a player (sport.toml D13; the release rules: the same observation,
+    """Levels 1-2 of the official opponent, peers of a player (sport.toml D13; the release rules: the same observation,
     delays and joint interface as a player's program): Team's tactics and the platform's calibrated motions, computed
     in its own program, with only what a player has.
       sight     Sight (information-equivalent to the camera reference's; no image drawn: the frame budget): a look every
@@ -2324,15 +2327,15 @@ class PeerTeam(Team):
         return self.submit(cmd, run)
 
 
-# ============================================================================================ level 4: the BOSS
+# ============================================================================================ level 3: the top level
 SWING_YAW = 0.5                 # rad: rows turning the batter's waist this much are a swing
 AHEAD = simplify.steps(0.1)     # control steps: rows running on this far past the pitch's time are committed
 FALSE_READS = 2                 # committed swings read that never came (the bat never square): read no more
 
 
-class Boss(Team):
-    """Level 4, the BOSS: the official opponent's strongest level, privileged, not a peer, played as a platform seat
-    (Program; sport.toml D14; the release rules: the BOSS may use the true state and more compute, every asymmetry
+class Privileged(Team):
+    """Level 3, the top level: the official opponent's strongest level, privileged, not a peer, played as a platform
+    seat (Program; sport.toml D14; the release rules: the top level may use the true state and more compute, every asymmetry
     declared). Team with
     every advantage it has over a player:
       truth      the ball's true state (position, velocity, spin) and every robot's, its own and yours (Team's);
@@ -2340,10 +2343,10 @@ class Boss(Team):
                  that run on past it and turn the waist SWING_YAW are a committed swing, and it then throws its chase
                  pitch (CHASE: low and away, under the zone), except at three balls; after FALSE_READS such reads
                  whose pitch your batter did not swing at, it no longer believes the read (a pitcher fooled twice);
-      execution  its release scatter (D9) drawn from its stream and cancelled (do: exact): its pitches at level 3's
-                 speeds, each exactly on its spot, and level 3's memory of the batters (LEVELS[4] learn); its batter
-                 without timing or height error, swinging at every strike it reads and at no ball (LEVELS[4]);
-      legs       its moves at RUNNER[4]'s 2.5 m/s on the platform's runner (every level's; its caps RUNNER_LEGS's);
+      execution  its release scatter (D9) drawn from its stream and cancelled (do: exact): its pitches at level 2's
+                 speeds, each exactly on its spot, and level 2's memory of the batters (LEVELS[3] learn); its batter
+                 without timing or height error, swinging at every strike it reads and at no ball (LEVELS[3]);
+      legs       its moves at RUNNER[3]'s 2.5 m/s on the platform's runner (every level's; its caps RUNNER_LEGS's);
       skills     the platform's (its glove's reach by the platform's IK, FALCON squaring), unchecked by the players'
                  interface, on the same open-control arbiter as yours (OPEN; placed held as the platform's are).
     Its physics are the levels': the same G1 model, limits and servo, the power audit; no GPU-trained part yet.
@@ -2353,8 +2356,8 @@ class Boss(Team):
     SEES = {"truth": "the world's true state (Team's) and your commands as they take effect (heard; sport.toml "
                      "[[asymmetry]] BP2, BP3)"}
 
-    def __init__(self, match, side: str, level: int = 4):
-        super().__init__(match, side, 4)
+    def __init__(self, match, side: str, level: int = TOP):
+        super().__init__(match, side, TOP)
         self.cmds: dict = {}                    # the other side's robot -> (step, command) of its latest command
         self.reads = {"commands": 0, "committed_swings": 0, "false": 0}
         self.read_at = None                     # the pitch (its index in match.pitches) thrown on a read
@@ -2398,7 +2401,7 @@ class Boss(Team):
         return yaw.size > 0 and float(yaw.max() - yaw.min()) >= SWING_YAW
 
     def record(self) -> dict:
-        return {"level": 4, "kind": "boss", "reads": dict(self.reads), "throws": self.throws}
+        return {"level": TOP, "kind": "privileged", "reads": dict(self.reads), "throws": self.throws}
 
     def spot(self, g) -> tuple:
         pitches = self.m.pitches
@@ -2413,13 +2416,13 @@ class Boss(Team):
 
 
 def make(match, side: str, level: int):
-    """The match format's official opponent at `level`: 1-3 the peers (PeerTeam), 4 the BOSS (Boss)."""
-    return Boss(match, side, level) if level >= 4 else PeerTeam(match, side, level)
+    """The match format's official opponent at `level`: 1-2 the peers (PeerTeam), 3 the top level (Privileged)."""
+    return Privileged(match, side, level) if level >= TOP else PeerTeam(match, side, level)
 
 
 # ============================================================================================ the platform seat
 # Core 0.5.6 (core/platform_seat.py; UPDATE v0.1 1.4, 10-31): the official opponent plays as a player seat. Its
-# program (Program: the same team, PeerTeam or Boss, deciding as in the world) runs in a process of its own on the
+# program (Program: the same team, PeerTeam or Privileged, deciding as in the world) runs in a process of its own on the
 # seat's CPUs and reads only its observation (Feed, built by the world after each step: plain, picklable data), which
 # it loads into its own copy of the match (Mirror: the same model and rules, never stepped); its commands go back in
 # its reply, are received like a seat's acts (at r, the step the world is at then) and take effect at r + L
@@ -2427,9 +2430,9 @@ def make(match, side: str, level: int):
 #   state    (the seat's state latency, 0: what Match.observe gives you) the referee's information (the game, the
 #            umpire's calls, the stage), its own robots on the field (their joints, poses and controllers' memory: what
 #            its commands left there) and which robots are parked, fallen, hold the ball or the bat;
-#   camera   (the seat's camera latency, 2: your images' age) the ball (the peers' sight looks at it, Sight; the BOSS
+#   camera   (the seat's camera latency, 2: your images' age) the ball (the peers' sight looks at it, Sight; the top level
 #            reads it, carried on to now: ahead) and your robots on the field;
-#   heard    (the BOSS only, D14; at the camera latency) your commands as they took effect.
+#   heard    (the top level only, D14; at the camera latency) your commands as they took effect.
 PSEAT_LAT_ENV = "RO_BASEBALL_PSEAT_LAT"     # a test's camera latency of the observation (steps; the equivalence check
                                             # with the team inside the world: 0)
 
@@ -2547,13 +2550,13 @@ def kin_write(d, ki, flat):
 
 class Feed:
     """The world's side of the platform seat (module section): the official opponent's observation of each step
-    (observe: Match.platform_observe) and, for the BOSS, your commands as they take effect (heard)."""
+    (observe: Match.platform_observe) and, for the top level, your commands as they take effect (heard)."""
 
     def __init__(self, match, side: str, level: int):
         self.m, self.side, self.level = match, side, int(level)
         self.lat = seat_latencies(match.cfg)
         self.ring: list = []                    # [(k, unit, state, camera)] of this unit, oldest first
-        self.heard_q: list = []                 # (k, robot, command) of your commands, not yet observed (the BOSS)
+        self.heard_q: list = []                 # (k, robot, command) of your commands, not yet observed (the top level)
         self.k_last = None                      # the last step observed (one observation per step)
         self.log_sent = 0                       # the game's decisions already sent (the log only grows)
         self.idx: dict = {}                     # robot -> robot_index (fixed)
@@ -2567,8 +2570,8 @@ class Feed:
         return self.idx[i]
 
     def heard(self, side, cmd, k: int):
-        """Your command that took effect at step k (match.do): kept for the BOSS's observation (heard_robots)."""
-        if self.level >= 4:
+        """Your command that took effect at step k (match.do): kept for the top level's observation (heard_robots)."""
+        if self.level >= TOP:
             self.heard_q += [(int(k), i, c) for i, c in heard_robots(self.m, side, cmd)]
             if len(self.heard_q) > 4096:        # never observed (a replay): the oldest go
                 del self.heard_q[:-4096]
@@ -2767,7 +2770,7 @@ def plain(x):
 
 class Program:
     """The official opponent's program as a platform seat (core/platform_seat.py: plugin.platform_program), in its
-    own process: its team (make: PeerTeam or Boss) on its copy of the match (Mirror), fed every observation in order
+    own process: its team (make: PeerTeam or Privileged) on its copy of the match (Mirror), fed every observation in order
     (decide): it decides as it did inside the world; its reply is the commands it sent (plain data) and, when its
     record changed, a note of it (final.json opponent)."""
 
