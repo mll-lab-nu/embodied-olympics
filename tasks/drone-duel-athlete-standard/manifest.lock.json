@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5c82402df405c136d18f7ebd6a7c7c26ae4e433c7b07e62f7a9905ff7f492cfc",
+   "digest": "sha256:9d6ac738b7c3753a3977369f30e6d7aee4cf748c33784cbea6ab76fd4b37d125",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -39,16 +39,16 @@
    "ref": "drone-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:af5c7956edfd5a234e39eead091e1db79ed5bd2c995a3e8a3ef92990576c68c0",
+   "digest": "sha256:dd16cc3eb22c15ee5b6553f26e6b47de85ee6ec0dcab30e0145e468b63ffde29",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:7d88b863c532c1d438d10de469e735bef0e47d21f540a6567418d388d7d26d5f",
+   "digest": "sha256:bfea36c6eb16e676599ee517b78bdf0c598c8b05f615d40012988495636876ea",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:744d6d380cc66f6a9cd95b593805de79a3cd6aa30f5e3ed17790d5b7f2c92f78",
+   "digest": "sha256:540f9671b204001fca88de006fa48ae74c86961a5796ac6ba42c90cfe81a9eaa",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }
@@ -107,7 +107,7 @@
   "legacy_task_id": "drone-duel-athlete-standard",
   "plugin_facts": {
    "source": "sha256:8d99217ccba7e9e6cb802dc96302b551491e32437bf650994b60f6aabb350dbc",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-22+core-0.2"

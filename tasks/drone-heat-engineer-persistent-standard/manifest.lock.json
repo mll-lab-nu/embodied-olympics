@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:73297cbcb4eb82041bb7e09bb2e1d97269e0a792e37bb7ba1994da4841478870",
+   "digest": "sha256:6e84edb0fd02ba9fdaee4077b78f5579dcc6dfb7c667dc1d0c752a3887df357d",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:721fdfa6152c358662c03f2a1674d136da86fda56fe7b930d5fa9e3829febffb",
+   "digest": "sha256:0b9b3c4949f8473b2f836f96aef34a6ed8fb62e74412c92e43c68573ad7e3fa1",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-heat-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ad13d0f8dcba42789108413807452de3955ab288f4fec00313092b2e3290a1ab",
+   "digest": "sha256:e7ca61d144cb040fbaf4c44f42595ca001ea274feb3a08b2456cbb49efad6839",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "drone-toolkit@drone-race-22+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:8c972352225f6c362abdec7a6d7cb0a0cd494bb964c2ef1117f1138ca42baa05",
+   "digest": "sha256:35da562a173ac14f896d35526d24e09e5d1b2733fc8070a26076471df2648ca6",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:744d6d380cc66f6a9cd95b593805de79a3cd6aa30f5e3ed17790d5b7f2c92f78",
+   "digest": "sha256:540f9671b204001fca88de006fa48ae74c86961a5796ac6ba42c90cfe81a9eaa",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }
@@ -117,7 +117,7 @@
   "legacy_task_id": "drone-heat-engineer-persistent-standard",
   "plugin_facts": {
    "source": "sha256:8d99217ccba7e9e6cb802dc96302b551491e32437bf650994b60f6aabb350dbc",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-22+core-0.2"
