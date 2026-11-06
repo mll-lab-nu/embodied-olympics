@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f9a4bc47f6e268da40d37ac3602a49aea89c43ad9e77153e8efdea0eecd1ffd7",
+   "digest": "sha256:c3f50cccb535e42756bfbc5b0763dd423d6b50a7762b2cd4da8189e342790435",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-35"
   },
@@ -24,7 +24,7 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-35"
   },
   "practice_world": {
-   "digest": "sha256:a449ca3bdb3193ed034542f088547769947a5027dbbc1496a8bbca90c40b3dbb",
+   "digest": "sha256:522995755d00f12d7c39096dc09edd66e59a48539392f9136550c9622fc1c1c1",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-35"
   },
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1d0afc4f2e6a8fef37b7e95bad1d74cd28244faa3fc61f59c577a88a20c18919",
+   "digest": "sha256:5ffff47601184807af8bc7e52e4a114725b6a94eab07edeeccc4f13bd5ec8dbe",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-35"
   },
   "world_decl": {
-   "digest": "sha256:944ca1969f1aca16369eacb8d6bcc4d01025cd0f8c702bfb76b4d1f465a8bc68",
+   "digest": "sha256:90f1b04b521d1aea27791b9ce6a549ec505e701d690603e54ba407c15cdc26ae",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-35"
   },
   "world_plugin": {
-   "digest": "sha256:8a9842d215ca2fb3c78fdd6feb2e1b3880221ea0d87f1b83aed3d79c227594c8",
+   "digest": "sha256:3cb01e5941e2c41381030602014db2d49e300cb65ab0d00bcbcd8cd6ce9cddf6",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-35"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:48eaf15824ea4f9f94669d17bf0f9d5e2604306c22e6cc28fffdc39589f7965a",
+   "digest": "sha256:cf24db1cc3b01f959d240d2717c44ae36f120b87ab219d065a136ef746dd933a",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "beachvolleyball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:3639381bb3790483d6cc25e8a828f91c7abc5fee58894a7e50d6a763c207d1ee",
+   "source": "sha256:884b86340fa8aa41009f29fa167b82c3a6564605c8e5f026ac85b6d7051bd0ae",
    "stale": null
   },
   "resolver": "framework.task.lock",

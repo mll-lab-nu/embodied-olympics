@@ -234,7 +234,36 @@ as the camera reference does), L3 is privileged (the true state and your command
 is a separate, non-official program (the retest-only level 21), never a level.
 
 Revision 34 had the peer levels 1-3 and level 4 outside the official set. Revision 35 keeps the strongest (level 4,
-now L3) and drops one peer level. LADDER_TABLE
+now L3) and drops one peer level, chosen by the ladder below (11-06, revision 34's programs, which revision 35
+plays unchanged; an HPC cluster and a workstation, in process at the Engineer tasks' action level; Wilson 95 % intervals):
+
+Head to head (`levels.py MINE THEIRS SEED... --low`: two scripted pairs, the first one on side A serving first; each
+pair plays each side on every seed; seeds 9401-9430):
+
+| Pair (revision 34 numbers) | Games | Higher level wins | Rate [95 %] | Points |
+|---|---|---|---|---|
+| level 2 v level 1 | 60 | 36 | 0.60 [0.47, 0.71] | 856 : 798 |
+| level 3 v level 1 (L2 v L1) | 20 | 18 | 0.90 [0.70, 0.97] | 297 : 213 |
+| level 3 v level 2 | 20 | 15 | 0.75 [0.53, 0.89] | 283 : 248 |
+| level 4 v level 2 | 20 | 20 | 1.00 [0.84, 1.00] | 300 : 205 |
+| level 4 v level 3 (L3 v L2) | 20 | 18 | 0.90 [0.70, 0.97] | 298 : 190 |
+
+Level 2 of revision 34 does not separate from level 1 (60 games, the interval holds 0.5), so it is the one dropped:
+L1 = level 1, L2 = level 3, L3 = level 4. Keeping level 1 also keeps the level a model has beaten (Opus 5.5, cameras
+only, 16:14, revision 33); against level 3 (now L2) Opus scored 12:15 at x1 and 4-5:15 on the GPU runs.
+
+The reference (truth, `reference_check.py LEVEL truth low`, seeds 9301-9320) and the practice player (its default
+mode, `screen/pp_strength.py`, the coin toss, seeds 9301-9320) against the new levels:
+
+| | L1 | L2 | L3 |
+|---|---|---|---|
+| reference wins | 12/20, 0.60 [0.39, 0.78] | 4/20, 0.20 [0.08, 0.42] | 0/20, 0.00 [0.00, 0.16] |
+| reference points | 281 : 258 | 227 : 291 | 155 : 302 |
+| practice player wins | 17/20, 0.85 [0.64, 0.95] | 8/20, 0.40 [0.22, 0.61] | 5/20, 0.25 [0.11, 0.47] |
+| practice player points | 293 : 221 | 223 : 249 | 220 : 287 |
+
+(The dropped level 2: the reference 6/11 on these seeds.) Both win rates fall with the level. The practice player
+stays below half against L2 and L3 (it was 26 % against level 4 at revision 32 as well, B10 on the card).
 
 ## Camera-only win (stage 5)
 
