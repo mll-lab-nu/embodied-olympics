@@ -104,6 +104,7 @@ affects_result = false
 seats = ["A"]
 opponent = true
 levels = [1, 2, 3]                    # the scripted team (af_coach.py; the playbook's levels): official 2 and 3, level 1 a warm-up
+                                      # calibrated 11-06 (README Calibration): L2 v L1 18-2, L3 v L2 28-12, L3 v L1 20-0
 first_meaning = "the team that receives the opening kickoff (its series from its own 25-yard line; first in overtime)"
 [formats.duel]
 seats = ["A", "B"]
@@ -169,9 +170,11 @@ player = "team:Practice"
 truth_state = true                    # the practice player's team reads the true state in a practice world (declared); the seat's own observation never does
 needs = ["rl/skills"]
 level = "high"
-every = 1                             # one act per call: 8 robots, each a fresh command every 8 steps
+every = 5                             # amfootball-2: one batch per call (every robot whose command changed), every 5
+                                      # control steps as the scripted levels decide (was: one act per call, every step:
+                                      # each robot a fresh command only every 8 steps)
 resources = { cpus = 1, memory = "1g", pids = 64 }
-strength = "PENDING (WS3, amfootball-1): the strongest program's record against L1, L2, L3 (multi-seed, 2 x 600 s) is measured before release; until then the playbook's top level on the declared true state"
+strength = "amfootball-2 (11-06, cluster B CPU, 2 x 600 s, seat order alternated; README Calibration): level 4 on the true state v L1 18-0 (margin +29.2), v L2 14-5 (+8.7 [+3.6, +13.7]), v L3 22-18 (win rate 0.55 [0.40, 0.69], margin 0.0 [-3.2, +3.3]); v the amfootball-1 practice player 27-13 (+5.6 [+1.7, +9.5]); about 5 forward passes a match, 4 caught, 0.2 intercepted"
 platform_levels = [21]                # retest only (the growth re-test's strongest tier; tools/sportlib.py retest_levels): at
                                       # level 21 the match format's platform seat plays team B with this practice player
                                       # (its default mode, the declared true state) in the world's container; never a task
