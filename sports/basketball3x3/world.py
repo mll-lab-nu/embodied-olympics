@@ -32,7 +32,8 @@ Art. 31, interference): a violation, never a basket; the
 ball cleared beyond the arc after a change of possession; the 12 s shot clock; walking with the ball is dribbling, a
 dribbled ball can be stolen by an opponent's closed hand, a second dribble is travelling (D19); out of bounds; pushing
 fouls (D6: a fall within 0.5 s of a contact, judged on the approaches before the impact; the ball's holder on any
-approach above PUSH_MOVING_V, at the contact itself whether or not anyone falls), team fouls (from a team's TEAM_FOUL_PENALTY-th each foul, that one included, also gives
+approach above PUSH_MOVING_V, at the contact itself whether or not anyone falls; D25: a defender down or not upright
+that touches the ball's holder or the held ball, whatever its approach), team fouls (from a team's TEAM_FOUL_PENALTY-th each foul, that one included, also gives
 the fouled team PENALTY_POINTS); held ball (a ball on the floor is live: a robot may pick it up, D22 dropped in
 low-10). A stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once,
 D23). The world ends at TIME_CAP_S of world time (D23) if the check balls have not ended it.
@@ -1476,6 +1477,50 @@ class World:
         self._stop("violation", restart=team, why="from_below", robot=who)
 
     def _after_step(self, touched, holder0=None):
+        """The referee after each world step (_referee_step), then D25's down contact: while play is still live after
+        it, a robot of the team without the ball that is down (fallen) or not upright (rule D's test, upright) and
+        touched the ball's holder or the ball this world step, the ball held at the step's start, fouls the holder
+        (_contact_down). A ball in flight or loose that hits a lying robot is no foul (nobody held it at the step's
+        start); neither is a lying robot that touches nobody."""
+        down = self._down_touches(touched, holder0) if self.game and holder0 is not None else None
+        self._referee_step(touched, holder0)
+        if down and not self.stopped and not self.done:
+            self._contact_down(down, holder0)
+
+    def _down_touches(self, touched, holder0):
+        """D25's candidates of this world step: (the robots of the team without the ball that touched the ball, those
+        that touched the holder `holder0`, the robots not upright at the step's end), each touch from the step's
+        contacts (`touched`: geom pairs)."""
+        ball, body = set(), set()
+        for g1, g2 in touched:
+            a, b = self.geom_robot.get(g1), self.geom_robot.get(g2)
+            if g1 == self.bg and b is not None and b[0] != holder0[0]:
+                ball.add(b)
+            if g2 == self.bg and a is not None and a[0] != holder0[0]:
+                ball.add(a)
+            if a is not None and b is not None and holder0 in (a, b):
+                f = b if a == holder0 else a
+                if f[0] != holder0[0]:
+                    body.add(f)
+        if not ball and not body:
+            return None
+        notup = {r for i, r in enumerate(self.robots) if not self.upright(i)}
+        return ball, body, notup
+
+    def _contact_down(self, down, holder0):
+        """D25 (low-19): a defender down (fallen) or not upright that touched the held ball or the ball's holder fouls
+        the holder, whatever its approach (a falling or lying body is no approach under D6, yet it knocks the ball
+        loose): the first such robot, a touch of the ball before one of the holder, called as a holder contact (_pushing:
+        the holder's team's check ball replayed, team fouls and their points as for any foul; rule contact_down)."""
+        ball, body, notup = down
+        for on, robots in (("ball", ball), ("holder", body)):
+            for r in sorted(robots):
+                if r in notup or self.fallen[r] is not None:
+                    self.event("contact_down", robot=r, fouled=holder0, on=on)
+                    self._pushing([], [(0.0, r, holder0, "contact_down")])
+                    return
+
+    def _referee_step(self, touched, holder0=None):
         # the robot-robot contacts of the step (a game), recorded before its falls are judged (D6: a contact in the
         # fall's own step counts), each pair once with the ball's holder at the step's start and at its end
         if self.game:
@@ -1700,9 +1745,10 @@ class World:
                     hard = (rel, "relative")
                 if hard is not None and (f[0] not in fouls or hard[0] > fouls[f[0]][0]):
                     fouls[f[0]] = (hard[0], f, name, hard[1])
-        for v, f, name in contact:
+        for c in contact:  # (approach, opponent, holder[, rule]): D6's holder contacts, D25's contact_down
+            v, f, name = c[:3]
             if f[0] not in fouls or v > fouls[f[0]][0]:
-                fouls[f[0]] = (v, f, name, "contact")
+                fouls[f[0]] = (v, f, name, c[3] if len(c) > 3 else "contact")
         if not fouls:
             return
         for t, (_, f, _, _) in fouls.items():
@@ -1721,8 +1767,9 @@ class World:
             self.penalty_points[name[0]] += pts
             self.event("foul_point", team=name[0], points=pts, robot=f, team_fouls=self.team_fouls[f[0]],
                        score=dict(self.score))
+        speed = {} if rule == "contact_down" else {"approach": round(float(v), 3)}  # D25: no approach is judged
         self._stop("foul", restart=name[0], why="pushing", robot=f, fouled=name, team_fouls=tf, penalty=pts, rule=rule,
-                   approach=round(float(v), 3))
+                   **speed)
 
     def _out_of_bounds(self, why):
         last = self.last_touch
