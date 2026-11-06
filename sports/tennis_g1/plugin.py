@@ -50,7 +50,7 @@ RETEST_LEVELS = tuple(int(x) for x in _PP.get("platform_levels") or ())   # tenn
 #                                            robot B is the practice player (sim/platform_side.py RETEST)
 #                                            tennis_g1-9: the practice opponents that read their own seat's truth
 #                                            (declared: [devworld.practice_player] truth_state; state.robot.practice_truth)
-REVISION = "tennis_g1-10+core-0.5.34"                      # = sport.toml revision
+REVISION = "tennis_g1-10+core-0.5"                      # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300

@@ -1,6 +1,6 @@
 # curling_g1
 
-Curling with a Unitree G1 delivering every stone (revision curling_g1-13; design:
+Curling with a Unitree G1 delivering every stone (revision curling_g1-14; design:
 `progress/reports/14-curling-g1-impl/design.md`; the v0.1 release card: `cards/curling_g1/card.md` in the release site's repository). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
 is the delivery. Not published (`publish = false`); no hidden seeds yet.
@@ -108,10 +108,11 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   gains above the stability bound clipped (not refused), a release faster than 3.35 m/s a delivery fault, the seat's
   GPU training kit (seat/g1_twin.xml, seat/g1_chain.json: [seat.low.train_kit]); the Engineer seat gets no platform
   policy ([seat.low] policies = []), a GPU and 2 h of preparation.
-- 2026-11-05 (the pre-release review; no revision, the match does not change): the duel, persistent, for the Championship
-  (`curling_g1-duel-engineer-persistent-standard`, the duel's seed set); `[pool] gpus = 0`, a CPU sport on the
-  CPU pool (the training kit stays and runs on the CPU); D13 states the game clock and core's wall-clock watchdog; CP2
-  names the two cameras.
+- curling_g1-14 (2026-11-06, the pre-release review of 11-05): the match plays as in
+  curling_g1-13 (the golden cases replay unchanged); what a seat gets changed: a CPU sport, `[pool] gpus = 0` (the
+  seat has no GPU; the training kit stays and runs on the CPU, lib/curling_gpu.py, toolkit 1.4.1); the duel,
+  persistent, added for the Championship (`curling_g1-duel-engineer-persistent-standard`, the duel's seed
+  set); D13 states the game clock and core's wall-clock watchdog; CP2 names the two cameras.
 - 2026-10-26 (the user, via the coordinator): both formats keep [timing] clock_s = 3600 s, as main's turn sports do
   (no per-format clock).
 - 2026-10-22 (the user, via the coordinator): the duel's chess clock is 2400 s (D13); an Engineer-only release (no
