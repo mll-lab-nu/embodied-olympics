@@ -1457,3 +1457,15 @@ def test_practice_racer_is_the_practice_player():
                 sent += 1
         m.step()
     assert sent >= 25 and m.ev.heat.races["B"].passed >= 0 and not m.ev.heat.races["B"].done
+
+
+def test_practice_player_images_declared():
+    """PRACFIX 11-06: the practice racer reads no image (it plays from its declared truth: racer.py), so no FPV frame is
+    drawn for its drones (realtime_images = false: realtime worlds, and stepped ones since core 0.5.39); the practice
+    pilot variant maps the course from its FPV image and keeps its frames."""
+    from core.practice import practice_player_decl, pp_realtime_images
+    decl = tomllib.loads((HERE / "sport.toml").read_text())
+    assert not pp_realtime_images(practice_player_decl(decl, "practice_player"), None)
+    assert pp_realtime_images(practice_player_decl(decl, "practice_pilot"), None)
+    src = (HERE / "practice_player" / "racer.py").read_text()
+    assert "observation" not in src.split("def act", 1)[1].split("\n    def ", 1)[0]
