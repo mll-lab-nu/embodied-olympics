@@ -22,10 +22,9 @@ and the handle's standard turn as 20 ms rows with their gravity torques, then th
 20 ms, and 17 upper-body joint targets per 20 ms with their gains and feed-forward torques. The episode
 keeps the deliver command; the execution noise acts on the push's speed and the angle. Each reply carries the robot's
 sensors up to `sensors_until_s` (the commanded release, before the grip opens, E7/E14). Tasks (Engineer only, 2026-10-22):
-`curling_g1-{match,duel}-program-lowlevel-standard` (low). The high level has no task in this release; its code stays
-(the reference, the scripted team's delivery, the fairness check, the golden cases), and its skill is private. Chess
-clocks: 3600 s per player in both formats (D13: the duel's worst case is above the verifier's 8100 s, as main's
-curling duel). The low tasks are open robot control
+`curling_g1-{match,duel}-program-lowlevel-standard` and `curling_g1-{match,duel}-program-lowlevel-persistent-standard` (low). The high level has no task in this release; its code stays
+(the reference, the scripted team's delivery, the fairness check, the golden cases), and its skill is private. Game
+clocks: 3600 s per side in both formats; core's watchdog enforces the task's wall-clock cap (D13). The low tasks are open robot control
 (`[modes.low] official = "open"`, curling_g1-5, E21): the player's program sends its own deliver commands on its turn
 (the push a declared platform force on the thrower's accelerations, D7; no throw skill, no skill container); the oracle is
 `builtin_players.OpenReference` (the reference's decisions lowered by our toolkit-only skill `lowlevel/reference`).
@@ -59,7 +58,7 @@ spin curls a random way, drawn per throw (was straight); every thrower's executi
 player's (0.0076 m/s, 0.1031 deg; was 0.004, 0.03, and each scripted level its own); levels 1-3 differ only in their
 decisions; the robot library's joint sensing (its own stream per throw) and implicit PD; gains above the stability
 bound are clipped, not refused; the platform skill and the low-level reference send their own gains (the body's servo
-gains); the Engineer seat gets no platform policy, a GPU and 2 h of preparation.
+gains); the Engineer seat gets no platform policy, no GPU (a CPU sport, `[pool] gpus = 0`) and 2 h of preparation.
 
 **curling_g1-13 (2026-11-01):** level 3 was no harder than level 2 (the reference won 68 % and 69 %, 600
 seeds each). Level 3 now plays the BOSS's search (`boss=True`, `top=6`, `budget=800`) without `cancels_noise` and
@@ -109,8 +108,12 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   gains above the stability bound clipped (not refused), a release faster than 3.35 m/s a delivery fault, the seat's
   GPU training kit (seat/g1_twin.xml, seat/g1_chain.json: [seat.low.train_kit]); the Engineer seat gets no platform
   policy ([seat.low] policies = []), a GPU and 2 h of preparation.
+- 2026-11-05 (the pre-release review; no revision, the match does not change): the duel, persistent, for the Championship
+  (`curling_g1-duel-program-lowlevel-persistent-standard`, the duel's seed set); `[pool] gpus = 0`, a CPU sport on the
+  CPU pool (the training kit stays and runs on the CPU); D13 states the game clock and core's wall-clock watchdog; CP2
+  names the two cameras.
 - 2026-10-26 (the user, via the coordinator): both formats keep [timing] clock_s = 3600 s, as main's turn sports do
-  (no per-format clock); the duel's worst case is above the verifier's 8100 s, as main's curling duel (D13).
+  (no per-format clock).
 - 2026-10-22 (the user, via the coordinator): the duel's chess clock is 2400 s (D13); an Engineer-only release (no
   Athlete task; the platform's throw skill, skill.py with its tables, is private: never in a seat or a practice tree).
 - Design: progress/reports/14-curling-g1-impl/design.md.
