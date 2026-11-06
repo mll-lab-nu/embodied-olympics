@@ -508,7 +508,7 @@ measured = "SPEEDW 11-02 (_out/speed-world.md; Xeon cluster node, no SMT): the p
 
 [devworld]                            # the practice world (practice service, core/practice.py; devworld.py)
 opponents = ["none", "self", "practice_player"]   # none = the other side's robots placed and idle (nobody commands them; the pitching machine pitches while you bat); self = format duel only: both sides yours; practice_player = the black-box practice player ([devworld.practice_player]). The scripted team (format match's opponent, any level) is never offered (decided 10-21)
-opponents_by_format = { single = ["none", "practice_player"], duel = ["none", "self", "practice_player"] }   # the single seat is never offered self (as table tennis' match seat)
+opponents_by_format = { match = ["none", "practice_player"], duel = ["none", "self", "practice_player"] }   # the match seat is never offered self (as table tennis' match seat)
 formats = ["match", "duel"]
 levels = ["low"]                      # the Engineer tasks (the high level's skills are private_official: [package])
 max_worlds = 4
