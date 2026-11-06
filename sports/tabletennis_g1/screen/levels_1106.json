@@ -1,0 +1,191 @@
+{
+ "sport": "tabletennis_g1",
+ "revision": "g1tt-13",
+ "rule": "the user's unified level rule, 11-06: exactly three official levels L1 < L2 < L3, the hardest kept, the practice player never official, no BOSS name",
+ "levels": {
+  "1": "g1tt-12 level 1 (camera, 2.0 cm error, decision 0.34 s)",
+  "2": "g1tt-12 level 2 (camera, 0.6 cm error, 0.26 s)",
+  "3": "g1tt-12 level 4 (TP2: the true state now, 0.10 s)",
+  "removed": "g1tt-12 level 3 (TP1: the true state as the cameras would show it, 0.14 s)"
+ },
+ "code": "origin/main 7f6f092e1 (the levels' code is unchanged by g1tt-13: only renumbered); in-process games to 11, one CPU a game",
+ "head_to_head": [
+  {
+   "higher_g1tt12": 2,
+   "lower_g1tt12": 1,
+   "higher": 2,
+   "lower": 1,
+   "games": 40,
+   "higher_won": 38,
+   "win_ci95": [
+    0.835,
+    0.986
+   ],
+   "points": [
+    437,
+    243
+   ],
+   "point_share_ci95": [
+    0.606,
+    0.678
+   ],
+   "source": "PRECHECK 11-06 (h2h_p0/p1)"
+  },
+  {
+   "higher_g1tt12": 3,
+   "lower_g1tt12": 2,
+   "higher": null,
+   "lower": 2,
+   "games": 40,
+   "higher_won": 40,
+   "win_ci95": [
+    0.912,
+    1
+   ],
+   "points": [
+    440,
+    104
+   ],
+   "point_share_ci95": [
+    0.774,
+    0.84
+   ],
+   "source": "PRECHECK 11-06 (h2h_p0/p1)"
+  },
+  {
+   "higher_g1tt12": 4,
+   "lower_g1tt12": 2,
+   "higher": 3,
+   "lower": 2,
+   "games": 40,
+   "higher_won": 40,
+   "win_ci95": [
+    0.912,
+    1
+   ],
+   "points": [
+    440,
+    82
+   ],
+   "point_share_ci95": [
+    0.809,
+    0.872
+   ],
+   "source": "TTLEVELS 11-06 (h2h42/h2h43)"
+  },
+  {
+   "higher_g1tt12": 4,
+   "lower_g1tt12": 3,
+   "higher": 3,
+   "lower": null,
+   "games": 40,
+   "higher_won": 29,
+   "win_ci95": [
+    0.572,
+    0.839
+   ],
+   "points": [
+    415,
+    331
+   ],
+   "point_share_ci95": [
+    0.52,
+    0.592
+   ],
+   "source": "TTLEVELS 11-06 (h2h42/h2h43)"
+  }
+ ],
+ "reference_camera_vs_level": [
+  {
+   "level_g1tt12": 1,
+   "level": 1,
+   "games": 20,
+   "won": 20,
+   "win_ci95": [
+    0.839,
+    1
+   ],
+   "mean_point_share": 0.893
+  },
+  {
+   "level_g1tt12": 2,
+   "level": 2,
+   "games": 20,
+   "won": 20,
+   "win_ci95": [
+    0.839,
+    1
+   ],
+   "mean_point_share": 0.715
+  },
+  {
+   "level_g1tt12": 3,
+   "level": null,
+   "games": 20,
+   "won": 15,
+   "win_ci95": [
+    0.531,
+    0.888
+   ],
+   "mean_point_share": 0.551
+  },
+  {
+   "level_g1tt12": 4,
+   "level": 3,
+   "games": 20,
+   "won": 11,
+   "win_ci95": [
+    0.342,
+    0.742
+   ],
+   "mean_point_share": 0.509
+  }
+ ],
+ "practice_player_vs_level": [
+  {
+   "level": 1,
+   "games": 16,
+   "won": 16,
+   "points": [
+    176,
+    26
+   ],
+   "source": "TT1104 (sport.toml strength, g1tt-12)"
+  },
+  {
+   "level": 2,
+   "games": 16,
+   "won": 16,
+   "points": [
+    176,
+    42
+   ],
+   "source": "TT1104"
+  },
+  {
+   "level": 3,
+   "games": 24,
+   "won": 20,
+   "win_ci95": [
+    0.641,
+    0.933
+   ],
+   "points": [
+    252,
+    182
+   ],
+   "source": "LEVELS-C 11-06 (screen/practice_player_hooks.py L4 on 7f6f092e1 = g1tt-13 level 3, seeds 1-24)"
+  },
+  {
+   "level_g1tt12": 3,
+   "games": 16,
+   "won": 15,
+   "points": [
+    173,
+    96
+   ],
+   "source": "TT1104 (the removed level)"
+  }
+ ],
+ "model_evidence": "no model match on g1tt-12/13 rules yet; 11-01 Opus 5.5 vs L1 2:5 (g1tt-10, games to 5, one match); models have not beaten L1 on the G1"
+}

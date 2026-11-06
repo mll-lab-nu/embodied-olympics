@@ -11,7 +11,7 @@ feasibility gate needed).
 | World | `sim/g1world.py`: the venue (`sim/scene/tt_venue.xml`: wallclock-15's ball, table, net, ball-table and ball-blade pairs) + two G1s of the robot library with the paddle re-weighed to a real racket (0.22 kg); 1 ms physics, 10 ms control steps |
 | Robot interface | the library's open-control arbiter (`bodies/control/opencontrol.py`, gains `capped`): joint targets of 29 (or 17) joints, one row or up to 300, the player's kp / kd (any non-negative value, clipped at the simulator's stability bound) on the joint sensors' noisy reading (#417), saturated at the ranges and speed limits, the motors' torque-speed curves; no walking service (g1tt-10: the legs are the program's; `seat/lib/g1_hold.py`). Reflexes (speed, table), falls and self-collision as in `sport.toml` G2 |
 | Referee | `sim/g1duel.py` (from `duel.py` duel-wallclock-12): the service by the players (`sim/serve.py`: ITTF 2.6 + D13 0.3 m + D14 the service zone), 2 serves each, lets, expedite (13 returns, 30 s a point), one game to 11 (sudden death at 14:14, g1tt-12), the 32-point guard; each point starts with both robots standing at home (G3) |
-| Opponent | `sim/opponent.py` (private): a peer G1 on the same joint interface, driven by our learned whole-body striker (`lowlevel/reference/striker.py`, `g1tt_striker.npz` = branch g1-tt checkpoint p1_last, actor only) at 50 Hz, its commands at the seat's timing (core 0.5.0: e = r + L, L = 0); perception: levels 1-2 the ball's position at 100 Hz with the cameras' latency and 2.0 / 0.6 cm noise, level 3 the lagged true state with the true spin (declared asymmetry TP1), level 4 BOSS the true state (TP2; not an official level since g1tt-11); strokes chosen by the striker's measured capability (`lowlevel/reference/rallyplan.py`, `g1tt_capnet.npz`), serves from `lowlevel/reference/ttplan.py`, planned in their own process (`sim/opp_worker.py`); a platform seat (g1tt-10, core 0.5.6 `core/platform_seat.py`: `Match.platform_observe` after each step, `Sport.platform_program` on the seat's own CPUs off the world thread, its commands through `Match.apply`); platform parity (core 0.4.7 / 0.5.0): every command at the seat's L, the ball at the seat camera's latency (g1tt-2) |
+| Opponent | `sim/opponent.py` (private): a peer G1 on the same joint interface, driven by our learned whole-body striker (`lowlevel/reference/striker.py`, `g1tt_striker.npz` = branch g1-tt checkpoint p1_last, actor only) at 50 Hz, its commands at the seat's timing (core 0.5.0: e = r + L, L = 0); perception: levels 1-2 the ball's position at 100 Hz with the cameras' latency and 2.0 / 0.6 cm noise, level 3 the true state now, with the true spin (declared asymmetry TP2; g1tt-12's non-official level 4, renumbered in g1tt-13); strokes chosen by the striker's measured capability (`lowlevel/reference/rallyplan.py`, `g1tt_capnet.npz`), serves from `lowlevel/reference/ttplan.py`, planned in their own process (`sim/opp_worker.py`); a platform seat (g1tt-10, core 0.5.6 `core/platform_seat.py`: `Match.platform_observe` after each step, `Sport.platform_program` on the seat's own CPUs off the world thread, its commands through `Match.apply`); platform parity (core 0.4.7 / 0.5.0): every command at the seat's L, the ball at the seat camera's latency (g1tt-2) |
 | Oracle | `builtin_players.OpenReference`: camera-only decisions (the family's reference perception) + the striker driving all 29 joints (live: a 50 Hz control thread, `lowlevel/reference/control_loop.py`) |
 | Practice | `sim/devworld.py`: the ball machine (opponent `none`: the other side is off the field, robot B is not built), the practice player (opponent `practice_player`, below), self-play in the duel (`self`); never the official opponent |
 | GPU twin | `seat/lib/table_twin.py` (`TableTwin`, C4-twin, 11-06): the training kit's twin of the match world with your robot, the ball, the table, the net and the referee's rules, from the simulator's own files (below) |
@@ -27,8 +27,7 @@ is recorded here, for the platform only (`sim/opponent.py LEVELS`):
 |---|---|---|---|---|---|
 | 1 | the ball at the cameras' latency (2 steps), 2.0 cm error per axis | 0.34 s | up to 4, every 0.06 s | 0.95 m, 0.05 m | one central serve |
 | 2 | the same, 0.6 cm error | 0.26 s | up to 12, every 0.03 s, again after the bounce | 0.75 m, 0.40 m away from your stroke | two (seeded order) |
-| 3 | TP1: the true position and velocity 2 steps old (0.6 cm, 5 cm/s error) and the true spin, rolled out in the venue's ball model | 0.14 s | up to 10, every 0.05 s | 0.80 m, 0.45 m away | three (seeded order) |
-| 4 (BOSS, not official since g1tt-11) | TP2: the true state at its decision step | 0.10 s | up to 10 | 0.80 m, 0.45 m | three |
+| 3 | TP2: the true position, velocity and spin at its decision step (no latency, no error), rolled out in the venue's ball model | 0.10 s | up to 10, every 0.05 s | 0.80 m, 0.45 m away | three (seeded order) |
 
 Every level: the learned whole-body striker at 50 Hz, the stroke chosen by the striker's measured capability
 (`rallyplan.py`, `g1tt_capnet.npz`) preferring its level's aim, a seeded mixed choice among options within 0.03 of the
@@ -132,6 +131,14 @@ balls).
 What each `sport.toml` revision changed (moved here from sport.toml's comments on 11-04, BLACKBOX: the seats' practice
 trees carry sport.toml, so it names no detail of the platform's players).
 
+- g1tt-13 (2026-11-06, the user's unified level rule: exactly three official levels L1 < L2 < L3, the hardest kept,
+  no warm-up level, the practice player never an official level, no "BOSS" name): the official levels are g1tt-12's
+  levels 1, 2 and 4, renumbered 1, 2, 3 (level 3 = the true state now, TP2, decision 0.10 s). g1tt-12's level 3 (TP1:
+  the true state as the cameras would show it, decision 0.14 s) is removed: head to head it lost to the old level 4
+  29/40 [0.57, 0.84], but the camera reference's score share could not tell them apart (0.551 vs 0.509), while
+  {1, 2, old 4} are evenly spaced (0.893 / 0.715 / 0.509) and every adjacent pair is separated head to head (L2 over
+  L1 38/40, old L4 over L2 40/40). Ladder record: `screen/levels_1106.json`. Hidden-seed cells needed: match/L1,
+  match/L2 (meaning unchanged), match/L3 (new meaning), no match/L4
 - g1tt-12 (2026-11-04): one game to 11 (from 10:10 a lead of 2, at 14:14 the next point wins; at most 29
   points scored), the guard 32 points with lets (D8; was 16), [termination] 32 units / 985.92 s, the agent time limit
   20 460 s; the practice player is our reference program reading the ball's true position (refpartner.RefPartner;

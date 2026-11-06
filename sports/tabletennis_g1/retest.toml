@@ -41,7 +41,7 @@ en = "the platform's G1, L2 (camera)"
 tier = "strong"
 id = "L3"
 level = 3
-en = "the platform's G1, L3 (the strongest official level; truth TP1)"
+en = "the platform's G1, L3 (the strongest official level; truth TP2)"
 
 [[retest.opponent]]
 tier = "strongest"
