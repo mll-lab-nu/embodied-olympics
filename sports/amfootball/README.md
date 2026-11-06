@@ -46,17 +46,17 @@ All deviations, each with its reason, are in `sport.toml [[deviations]]` (AF-D1 
 - **amfootball-2** (11-06; the user's items A-C of 11-06): changes play, so earlier results do not carry over.
   - Fouls: head contact, roughing the passer and unnecessary roughness are no longer called (they protect players from
     injury; robots run none). The late hit stays (a game-order rule: contact after the ball is dead by a robot on its
-    feet closing on the other), its threshold re-measured on 19 L3 v L3 games: clean play's dead-ball contact by such a
-    robot per dead ball and pair p99 455-873 N s, max 1513 (piles; the walking skills pressing into each other), so
-    LATE_NS = 1550 N s (it was 310, called 0.3 a match in clean play); a deliberate late tackle with the platform's
+    feet closing on the other), its threshold re-measured on 29 L3 v L3 games: clean play's dead-ball contact by such a
+    robot per dead ball and pair (n = 247) p99 663 N s, p99.9 1333, max 1513 (piles; the walking skills pressing into
+    each other), so LATE_NS = 1550 N s (it was 310, called 0.3 a match in clean play); a deliberate late tackle with the platform's
     tackle skill measures about 344 N s and is no longer called (the rule now catches only far harder hits; the window
     impulse cannot tell a late tackle from pile pressure at the T1's speeds). Pass interference
     follows the real rule (NFL 8-5): from the release of a forward pass until a robot touches the ball, the robot that
     initiated the contact with the pass's target (or the target with a defender) while not playing the ball
     (`af_referee._playing_ball`: farther than the other robot from where the pass comes down, by more than 0.2 m, or
     not going for that point), at least PI_NS within 0.5 s; the defence's only on a pass not completed; the offence's
-    10 yd; PI_NS = 20 N s (PROVISIONAL: 88 target-opponent contacts in flight from 204 forward passes of 19 L3 v L3
-    games, incidental contacts of at most 3 control steps <= 14 N s but one 188 N s hit). Encroachment (10 N s)
+    10 yd; PI_NS = 20 N s (PROVISIONAL: 137 target-opponent contacts in flight from 324 forward passes of 29 L3 v L3
+    games, p50 8 N s, p90 51; incidental contacts of at most 3 control steps <= 17 N s but one 188 N s hit). Encroachment (10 N s)
     unchanged.
   - Dead ball: the ball keeps its physics for DEAD_ROLL_S = 2 s out of play (its contact with every robot masked:
     nobody kicks, carries or catches it), then the officials spot it. The lateral spot by the rule: where the ball
@@ -76,3 +76,8 @@ All deviations, each with its reason, are in `sport.toml [[deviations]]` (AF-D1 
     limit); the one-arm grip limit (60 N) holds the ball to about 8.4 m/s (centripetal 0.33 v^2 / 0.39 m). Range on the
     42 deg arc from 0.88 m to 0.70 m: 4.7 m/s 2.4 m (7.9 game yd), 6.0 m/s 3.8 m (12.4 yd). The B9 test throws at
     least 0.95 x 6.0 m/s at the joint level.
+  - Fouls in L3 v L3 (10 games each, seeds 201-210, per match): amfootball-1 12.3 (delay of game 5.6, offside 3.0,
+    false start 2.8, formation 0.4, late hit 0.3, pass interference 0.2; head contact / roughing / unnecessary
+    roughness 0); amfootball-2 12.1 (delay 5.7, offside 2.7, false start 2.0, formation 0.9, pass interference 0.8:
+    4 settled, 2 plays with offsetting fouls; late hit 0). The faster throw: completions 1.5 -> 3.0 a match,
+    touchdowns 0.7 -> 1.3, points 7.6 -> 11.5.

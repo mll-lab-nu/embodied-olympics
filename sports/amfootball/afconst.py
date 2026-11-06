@@ -53,16 +53,17 @@ NEUTRAL = 0.265                     # the neutral zone: the ball's length
 # contact fouls (AF-D5, amfootball-2): robots run no injury risk, so the safety fouls (head contact, roughing the
 # passer, unnecessary roughness) are not called; the game-order fouls are: encroachment (af_referee.ENCROACH_NS), the
 # late hit and pass interference, each against the robot that moved into the other (contact impulse between two
-# opponents). Calibration (11-06, L3 v L3 on the camera model, 19 full games: 10 on amfootball-1, 9 on amfootball-2;
-# scratch afr/calib.py): PI: from the release until the ball is touched, the window impulse of every pass target -
-# opponent contact (per pass and opponent, n = 88 from 204 forward passes): p50 5-10 N s, p90 20-64; contacts of at
-# most 3 control steps (incidental brushes) at most 14 N s but for one 188 N s hit: PI_NS 20 N s, PROVISIONAL (few
-# coverage samples: the levels throw ~11 forward passes a match). Late hit: per dead ball and opponent pair, the most
-# window impulse from LATE_S after the dead moment by a robot on its feet closing at af_referee.LATE_V or more (n =
-# 153): p50 11-17 N s, p90 70-118, p99 455-873, max 1513 (a robot standing on a downed one in a pile; the walking
-# skills pressing into each other in piles and while lining up): LATE_NS 1550 N s, just above clean play's p99.9 (the
-# max of the sample). NB a deliberate late tackle with the platform's tackle skill measured 344 N s (ram.py; it closes
-# at 0.5-0.7 m/s, like the pile pressure): at this threshold the late hit is called only for a far harder hit
+# opponents). Calibration (11-06, L3 v L3 on the camera model, 29 full games: 10 on amfootball-1, 19 on amfootball-2;
+# scratch afr/calib.py): PI: from the release until the ball is touched, the window impulse of each pass target -
+# opponent contact (per pass and opponent, n = 137 from 324 forward passes): p50 8 N s, p90 51, max 337; the contacts
+# of at most 3 control steps (incidental brushes, n = 53) at most 17 N s but for one 188 N s hit: PI_NS 20 N s,
+# PROVISIONAL (few coverage samples: the levels throw ~12 forward passes a match). Late hit: per dead ball and
+# opponent pair, the most window impulse from LATE_S after the dead moment by a robot on its feet closing at
+# af_referee.LATE_V or more (n = 247): p50 12 N s, p90 73, p99 663, p99.9 1333, max 1513 (a robot standing on a downed
+# one in a pile; the walking skills pressing into each other in piles and while lining up): LATE_NS 1550 N s, just
+# above clean play's p99.9. NB a deliberate late tackle with the platform's tackle skill measured 344 N s (ram.py; it
+# closes at 0.5-0.7 m/s, like the pile pressure; 8 of the 247 clean samples reach that): at this threshold the late hit
+# is called only for a far harder hit
 CONTACT_WINDOW_S = 0.5
 PI_NS = 20.0                        # pass interference (NFL 8-5): N s between the pass's target (beyond the line) and an
                                     # opponent from the release of a forward pass until a robot touches the ball, by the
