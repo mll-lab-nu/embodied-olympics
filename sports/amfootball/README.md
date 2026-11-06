@@ -96,7 +96,7 @@ All deviations, each with its reason, are in `sport.toml [[deviations]]` (AF-D1 
 
 ## Calibration of the scripted levels (amfootball-2, 11-06)
 
-Offline ladder (STANDARDS stage 5): cluster B CPU, full matches 2 x 600 s, fresh seeds 801-840, seat order alternated
+Offline ladder (STANDARDS stage 5): a cluster CPU node, full matches 2 x 600 s, fresh seeds 801-840, seat order alternated
 (level pairs and the practice player: both orders per seed; the reference: format match, it is team A), code
 f8c0ab6fc (#777's referee before its follow-ups a77ec46ca (late hit, spin cap), THROW_VMAX 6.0, REACH_M 3.48). REF = the Engineer reference on the true state at the joint
 level (builtin_players.JointTruthReference, runs only); PP = the practice player (level 4 on the true state, one batch
