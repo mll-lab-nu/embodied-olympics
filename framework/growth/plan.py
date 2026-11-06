@@ -384,7 +384,7 @@ def competition_lines(comp, sport: str, tree: str, labels: dict | None = None) -
     {run, side, seats} per match. Built-in seats (oracle, nop, reference) are no line. A fixture without a carry_in
     line (a Fresh one) orders by labels round / order / seed_index, then the fixture name."""
     labels = labels or {}
-    comp = Path(comp)
+    comp = Path(comp).absolute()                    # the jobs run with the tree as working directory
     per: dict = {}                                  # entrant -> [(order key, match entry)]
     team = False
     for name, rd in fixture_runs(comp).items():
