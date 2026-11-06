@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:8d99217ccba7e9e6cb802dc96302b551491e32437bf650994b60f6aabb350dbc",
+ "source": "sha256:6a54d3a8a459ead65ad5a643f20b780c0775262ec17f5f177528eb0bf89e71fb",
  "sport": "drone",
  "tasks": {
   "drone-duel-athlete-standard": {

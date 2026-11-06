@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "drone-heat-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:8d99217ccba7e9e6cb802dc96302b551491e32437bf650994b60f6aabb350dbc",
+   "source": "sha256:6a54d3a8a459ead65ad5a643f20b780c0775262ec17f5f177528eb0bf89e71fb",
    "stale": null
   },
   "resolver": "framework.task.lock",
