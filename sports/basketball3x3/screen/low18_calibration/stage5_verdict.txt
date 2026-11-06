@@ -1,0 +1,5 @@
+truth calibration: PASS L1 20/20 (point share 0.82); L2 19/20 (point share 0.63); L3 0/20 (point share 0.37)
+  L1: n 20 wins 20 share 0.82 errors 0 report level_score 0/20 (0 %), own_falls 8/60 (13 %)
+  L2: n 20 wins 19 share 0.63 errors 0 report level_score 0/20 (0 %), own_falls 3/60 (5 %)
+  L3: n 20 wins 0 share 0.37 errors 0 report level_score 0/20 (0 %), own_falls 11/60 (18 %)
+camera: PASS camera reference L1 5/5 (majority) (n 5 wins 5 share 0.88)

@@ -27,6 +27,38 @@ attack, the reference, the practice world and every seat's interface are as in l
   = "12g" } }` (player 28g), a raise of the framework's 32g Engineer seat (`framework/task/defaults.toml [seat.memory]`:
   raise only), as amfootball (40g) and soccer_hsl (36g). Two practice worlds may be open at once (`[devworld]
   max_worlds = 2`): two camera-on self worlds need about 2 x 5.4 GiB.
+* **The recalibration** (11-06; a 48-vCPU CPU VM, AMD EPYC 9B45, the low-18 play code of this revision, in process;
+  raw lines, tables and the method: `screen/low18_calibration/`). Stage 5 (`tools/check` stage 5's hook, truth
+  perception, seeds 1-20 a level; low-17's numbers in brackets) and the same 60 matches with agent VB's event
+  recorder (the same scores match by match):
+
+  | | L1 | L2 | L3 |
+  |---|---|---|---|
+  | the reference's wins (level games) | 20/20 (20/20) | 19/20 (20/20) | 0/20, 0 level (5/20, 4 level) |
+  | the reference's point share | 0.815 (0.816) | 0.634 (0.652) | 0.365 (0.468) |
+  | the reference's made per check ball | 137/160 = 0.86 | 137/160 = 0.86 | 76/160 = 0.475 |
+  | the level's made per check ball | 31/160 = 0.19 | 79/160 = 0.49 | 132/160 = 0.82 |
+  | blocks / steals / held balls knocked loose by the level | 2 / 0 / 0 | 3 / 0 / 0 | 37 / 0 / 19 |
+  | those per reference check ball | 0.01 | 0.02 | 0.35 |
+  | fouls by the level (per reference check ball; most in one) | 0 | 0 | 19 (0.12; 1) |
+  | fouls by the reference | 0 | 0 | 1 |
+
+  `calibration_verdict` PASS (the lowest level won by the majority; the wins do not rise: 20, 19, 0); the camera
+  check PASS (the camera reference against L1, seeds 1-5: 5/5, point share 0.88). L3 is now ahead of the reference
+  in every one of the 20 games: its press at 1.075 m blocks the shot or knocks the held ball loose in about a third of
+  the reference's check balls (agent VB's screen at 1.2 m with the arms up, seeds 1-6: the reference made 0.69 per
+  check ball, share 0.429). A held ball counts as knocked loose when it slips with one of the level's robots within
+  1.0 m.
+  The levels' head-to-head (`screen/low15_calibration/h2h_inproc.py`, both directions over seeds 1-10, 20 games a
+  pair; low-15's in brackets): L2 against L1 won 17, lost 1, level 2 (16 / 0 / 4), L2's point share 0.755 [95 %
+  0.668, 0.837] (0.671); L3 against L2 won 19, lost 0, level 1 (19 / 1 / 0), share 0.768 [0.709, 0.826] (0.673).
+  The order L1 < L2 < L3 holds.
+  The practice player (official L3's program, so its play changed too; `screen/pp_strength.py`, seeds 1-10, mode
+  truth; `screen/pp_strength_1106/`; low-16's in brackets): against official L3 won 5, lost 2, level 3, point share
+  0.554 [0.470, 0.637] (0.489); against the camera reference coach 10 / 0 / 0, 0.722 [0.646, 0.811] (0.575); against
+  L2 10 / 0 / 0, 0.841 (0.692); against L1 10 / 0 / 0, 0.924 (0.847): level with L3 and above the reference (C3-strong).
+* **Goldens**: `match-ref-L1-s1-A` re-recorded (the reference against low-18's L1: 14:2, k 8164; low-17 14:0); the
+  duel and the team case involve no level and are unchanged. `tools/golden.py replay`: 3/3 identical.
 
 ## low-17 (the maintainer 11-05: x1 at the 20 ms world step; agent BM)
 
@@ -318,21 +350,24 @@ gated on `MatchConfig.params["practice"]`, which a match never has.
     - timing: it decides for its acts' effect step as the practice world times it (`layer_delay_steps`, 0), where the
       official L3 decides 3 steps ahead (`coach.LEAD_STEPS`, the platform side's reaction delay).
 * **Strength** (`screen/pp_strength.py`, in process, mode truth, its robots on FALCON as in its practice world; the first
-  check ball alternating with the seed; a coin-toss game counts as level; host + a 48-vCPU CPU VM; summary
+  check ball alternating with the seed; a coin-toss game counts as level; low-18 on a 48-vCPU CPU VM,
+  `screen/pp_strength_1106/`; low-16's numbers, `screen/pp_strength_1104/`, in brackets; summary
   `screen/pp_strength_summary.py`):
 
   | Opponent | Games (seeds) | Won / lost / level | Points | Point share [95 %] |
   |---|---|---|---|---|
-  | official L3 (the same program) | 10 (1-10) | 3 / 5 / 2 | 116:122 | 0.489 [0.444, 0.538] |
-  | the camera reference coach (the practice world's configuration: the reference plain, on its own walker) | 10 (1-10) | 7 / 2 / 1 | 146:110 | 0.575 [0.527, 0.622] |
-  | official L2 | 10 (1-10) | 10 / 0 / 0 | 142:66 | 0.692 [0.643, 0.736] |
-  | official L1 | 10 (1-10) | 10 / 0 / 0 | 140:28 | 0.847 [0.768, 0.927] |
+  | official L3 (the same program) | 10 (1-10) | 5 / 2 / 3 (3 / 5 / 2) | 88:70 | 0.554 [0.470, 0.637] (0.489) |
+  | the camera reference coach (the practice world's configuration: the reference plain, on its own walker) | 10 (1-10) | 10 / 0 / 0 (7 / 2 / 1) | 146:60 | 0.722 [0.646, 0.811] (0.575) |
+  | official L2 | 10 (1-10) | 10 / 0 / 0 | 140:28 | 0.841 [0.796, 0.889] (0.692) |
+  | official L1 | 10 (1-10) | 10 / 0 / 0 | 134:12 | 0.924 [0.866, 0.976] (0.847) |
 
-  - The reference against the same levels (stage 5's hook, seeds 1-20): point share 0.816 / 0.652 / 0.468.
+  - The reference against the same levels (stage 5's hook, seeds 1-20): point share 0.815 / 0.634 / 0.365 (low-17:
+    0.816 / 0.652 / 0.468).
   - So the practice player is level with L3, its own program, and above the reference against every level and head to
     head (C3-strong).
-  - Field goals: 58/80 against L3's 61/79, 73/80 against the reference's 55/80.
-  - Wall per game in process: L-levels 3.5-4.5 min; the camera reference ~15-31 min (it draws images every world step; the longer ones under a host load of 30-43).
+  - Field goals: 44/79 against L3's 35/80, 73/82 against the reference's 30/79 (low-16: 58/80 against 61/79, 73/80
+    against 55/80).
+  - Wall per game in process: L-levels 3.5-4.5 min; the camera reference ~15-31 min (it draws images every world step; the longer ones under a host load of 30-43; low-18 on the VM: about 4 and 15.5 min).
 * **The retest-only platform level 21** (`[devworld.practice_player] platform_levels = [21]`; the growth re-test's
   strongest tier, as soccer_hsl / badminton_g1 / flagfootball):
   - format match with the practice player as team B: `plugin.PPTeam`, team B's coach-seat observation with the true
