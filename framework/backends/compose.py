@@ -280,7 +280,7 @@ class ComposeBackend(Backend):
         seats, user = ms.task_seats(task.path), ms.agent_user(task.path)
         extra = plan.options.get("seat_kwargs") or {}
         for s, ev in h.adapters.items():
-            more = dict(extra.get(s) or {})
+            more = {**ms.account_kwargs(ev), **dict(extra.get(s) or {})}   # the user's account (as on Harbor)
             if plan.carry_out:                   # persistent: the Entry's resume policy (none | last), as on Harbor
                 more.setdefault("resume", entmod.resume_policy(ev))
             svc = h.seat_svc[s]

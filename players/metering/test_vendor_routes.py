@@ -56,6 +56,17 @@ def reply_for(path: str, body: dict | None) -> tuple[str, bytes]:
                 "finishReason": "STOP"}],
              "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 8, "thoughtsTokenCount": 12,
                                "cachedContentTokenCount": 10}, "responseId": "g1"})
+    if path.endswith(":retrieveUserQuotaSummary"):
+        return "application/json", json.dumps({"groups": [{"displayName": "Gemini Models", "buckets": [
+            {"bucketId": "gemini-weekly", "window": "weekly", "remainingFraction": 0.45,
+             "resetTime": "2026-11-07T21:26:10Z"}]}]}).encode()
+    if path.endswith(":loadCodeAssist"):
+        return "application/json", json.dumps({"currentTier": {"id": "free-tier", "name": "Antigravity", "x": 1},
+                                               "paidTier": {"id": "g1-ultra-tier", "name": "Google AI Ultra"},
+                                               "cloudaicompanionProject": "proj-not-recorded"}).encode()
+    if path.endswith(":retrieveUserQuota"):
+        return "application/json", json.dumps({"buckets": [{"modelId": "gemini-4-argon", "remainingFraction": 0.1,
+                                                            "resetTime": "2026-11-06T22:02:00Z"}]}).encode()
     return "application/json", json.dumps({"object": "list", "data": []}).encode()
 
 
@@ -104,8 +115,11 @@ class Proxy:
             except Exception:  # noqa: BLE001
                 time.sleep(0.05)
 
-    def call(self, method: str, path: str, body: dict | None = None, headers: dict | None = None):
+    def call(self, method: str, path: str, body: dict | None = None, headers: dict | None = None,
+             chunked: bool = False):
         data = json.dumps(body).encode() if body is not None else None
+        if chunked and data:                                 # an iterable body: urllib sends it chunked
+            data = iter([data[:7], data[7:]])
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=data, method=method,
                                      headers={"Content-Type": "application/json", "Authorization": "Bearer placeholder",
                                               **(headers or {})})
@@ -382,7 +396,53 @@ def test_cloudcode_subscription_seat_auth():
         url_body = {"model": "gemini-4-argon", "request": {"contents": [{"role": "user", "parts": [
             {"fileData": {"fileUri": "https://example.com/answer.pdf"}}]}]}}
         assert px.call("POST", "/v1internal:streamGenerateContent", url_body)[0] == 403          # web content by URL
+        st, _ = px.call("POST", "/v1internal:retrieveUserQuota", {"project": "p"},
+                        headers={"Authorization": "Bearer seat-own"})
+        q = px.usage().get("cloudcode_quota") or {}
+        assert st == 200 and q.get("buckets", [{}])[0].get("remainingFraction") == 0.1, q   # the plan's usage, metered
     with_proxy("cloudcode;effort=medium", "gemini-4-argon", "UNUSED_VAR", run)
+
+
+def test_cloudcode_antigravity_1412_wire():
+    """What Antigravity CLI 1.4.12 really sends on a Google AI plan (GEMSUB 11-05): the effort in the model id
+    ('gemini-4-argon-high'), its side model gemini-3.5-flash-lite, the eligibility check (fetchUserInfo,
+    fetchAdminControls) and plan usage (retrieveUserQuotaSummary) before a turn, request bodies chunked."""
+    def run(px):
+        auth = {"Authorization": "Bearer seat-own"}
+        for m in ("fetchUserInfo", "fetchAdminControls"):
+            assert px.call("POST", f"/v1internal:{m}", {"project": "p"}, headers=auth)[0] == 200, m
+        assert px.call("POST", "/v1internal:retrieveUserQuotaSummary", {"project": "p"}, headers=auth)[0] == 200
+        qs = px.usage().get("cloudcode_quota_summary") or {}
+        assert qs["groups"][0]["buckets"][0]["remainingFraction"] == 0.45, qs
+        assert px.call("POST", "/v1internal:loadCodeAssist", {"metadata": {}}, headers=auth)[0] == 200
+        tier = px.usage().get("cloudcode_tier")
+        assert tier == {"currentTier": {"id": "free-tier", "name": "Antigravity"},
+                        "paidTier": {"id": "g1-ultra-tier", "name": "Google AI Ultra"}}, tier
+        assert "proj-not-recorded" not in json.dumps(px.usage())
+        req = {"contents": [{"role": "user", "parts": [{"text": "hi"}]}],
+               "generationConfig": {"thinkingConfig": {"includeThoughts": True, "thinkingLevel": "HIGH"}}}
+        st, _ = px.call("POST", "/v1internal:streamGenerateContent?alt=sse",
+                        {"model": "gemini-4-argon-high", "project": "p", "request": req}, headers=auth, chunked=True)
+        assert st == 200 and SEEN[-1]["body"]["model"] == "gemini-4-argon-high", SEEN[-1]["body"]   # body arrived whole
+        rec = px.calls()[-1]
+        assert rec["model"] == "gemini-4-argon-high" and rec["effort"] == "HIGH", rec
+        # above the pin: capped in the id and in thinkingLevel
+        px.call("POST", "/v1internal:streamGenerateContent", {"model": "gemini-4-argon-max", "request": req}, headers=auth)
+        assert SEEN[-1]["body"]["model"] == "gemini-4-argon-high", SEEN[-1]["body"]
+        # the side model is sent as the seat's model, at the pin
+        px.call("POST", "/v1internal:streamGenerateContent", {"model": "gemini-3.5-flash-lite", "request": {
+            "contents": [], "generationConfig": {"thinkingConfig": {"thinkingLevel": "LOW"}}}}, headers=auth)
+        assert SEEN[-1]["body"]["model"] == "gemini-4-argon-high", SEEN[-1]["body"]
+        # its MINIMAL thinking (titles) is a level Argon lacks: sent as LOW (else the upstream answers 400)
+        px.call("POST", "/v1internal:streamGenerateContent", {"model": "gemini-3.5-flash-lite", "request": {
+            "contents": [], "generationConfig": {"thinkingConfig": {"thinkingLevel": "MINIMAL"}}}}, headers=auth)
+        assert SEEN[-1]["body"]["request"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "LOW", SEEN[-1]
+        # another model, with or without an effort suffix: refused
+        for m in ("gemini-3.8-flash-high", "claude-opus-5-5-high", "gemini-4-argon-x-high"):
+            assert px.call("POST", "/v1internal:streamGenerateContent", {"model": m, "request": req})[0] == 403, m
+        assert px.call("POST", "/v1internal:writeTrajectoryAcls", {})[0] == 403
+    with_proxy("cloudcode;effort=high;side=gemini-3.1-flash-lite-preview|gemini-3.5-flash-lite;auth=seat",
+               "gemini-4-argon", "UNUSED_VAR", run)
 
 
 def test_connect_tunnel_only_to_auth_hosts():
@@ -411,6 +471,57 @@ def test_connect_tunnel_only_to_auth_hosts():
         assert blocked and blocked[0]["path"] == "example.com:443"
     with_proxy("cloudcode", "gemini-4-argon", "UNUSED_VAR", run,
                extra={"THINK_CLOUDCODE_TUNNELS": f"127.0.0.1:{SERVER.server_address[1]}"})
+
+
+def test_connect_tunnel_chains_through_https_proxy():
+    """Under apptainer the world reaches the internet only through its allow-listed egress proxy (HTTPS_PROXY): an
+    auth-host tunnel of a subscription seat is opened through it, never directly."""
+    targets = []
+    lsock = socket.socket()
+    lsock.bind(("127.0.0.1", 0))
+    lsock.listen(4)
+
+    def egress():                       # a minimal CONNECT proxy (records the target, then relays)
+        while True:
+            try:
+                c, _ = lsock.accept()
+            except OSError:
+                return
+            head = b""
+            while b"\r\n\r\n" not in head:
+                head += c.recv(1)
+            target = head.split()[1].decode()
+            targets.append(target)
+            h, _, p = target.partition(":")
+            u = socket.create_connection((h, int(p)))
+            c.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            for a, b in ((c, u), (u, c)):
+                threading.Thread(target=lambda a=a, b=b: [b.sendall(d) for d in iter(lambda: a.recv(4096), b"")],
+                                 daemon=True).start()
+    threading.Thread(target=egress, daemon=True).start()
+    allowed = f"127.0.0.1:{SERVER.server_address[1]}"
+
+    def run(px):
+        s = socket.create_connection(("127.0.0.1", px.port), timeout=5)
+        s.sendall(f"CONNECT {allowed} HTTP/1.1\r\nHost: {allowed}\r\n\r\n".encode())
+        head = s.recv(200)
+        assert b" 200" in head.split(b"\r\n")[0], head
+        s.sendall(b"GET /v1/models HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        got = b""
+        while b"\r\n" not in got:
+            c = s.recv(4096)
+            if not c:
+                break
+            got += c
+        assert b"200" in got.split(b"\r\n")[0], got
+        s.close()
+        assert targets == [allowed], targets                 # through the egress proxy, not direct
+    try:
+        with_proxy("cloudcode", "gemini-4-argon", "UNUSED_VAR", run,
+                   extra={"THINK_CLOUDCODE_TUNNELS": allowed, "HTTPS_PROXY": f"http://127.0.0.1:{lsock.getsockname()[1]}",
+                          "NO_PROXY": ""})
+    finally:
+        lsock.close()
 
 
 def test_api_key_route_refuses_url_content():

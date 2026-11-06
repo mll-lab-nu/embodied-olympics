@@ -309,6 +309,19 @@ def credential_sources(seat: str, ev, env_file: str | None, explicit: list | Non
 # optional (a second account the legacy run scripts select, a failover pool).
 
 
+def account_kwargs(ev) -> dict:
+    """A native-harness seat's account kwargs (players/credentials.py, the user's own file: names and paths only):
+    auth_mode, and for a subscription whose login the harness reads itself (players/credentials.py at = "seat")
+    login_dir and login_files. The match's adapter needs them (HarborBackend passes them as --seat-kwarg,
+    players.seat_args); the install into an image never gets them (apptainer_harness.installed_image: no login in a
+    committed image).
+    Empty for every other player."""
+    if not ev.player.get("vendor"):
+        return {}
+    from framework.run.entries import pl  # noqa: PLC0415
+    return dict(pl().vendor_kwargs(ev.player))
+
+
 def seat_route(ev) -> str:
     """The model API a seat's gateway calls: the Entry's gateway route (players.toml `route`); `default` is the
     provider's own API (the metering proxy routes Anthropic-style requests to Anthropic, the rest to OpenRouter)."""
@@ -333,6 +346,28 @@ def required_credentials(ev) -> list[str]:
     from framework.run.entries import pl  # noqa: PLC0415
     need = pl().GATEWAY_CREDENTIALS.get(seat_route(ev))
     return list(refs if need is None else need)
+
+
+def seat_login_row(seat: str, ev) -> dict | None:
+    """GEMVM 11-05: the pre-start row of a native-harness seat on a subscription whose login its harness reads itself
+    (players/credentials.py at = "seat") when no credential file was given: the seat's gateway
+    reads no secret on that route (players.py GATEWAY_CREDENTIALS empty), so no file is needed; the login dir the run's
+    credentials file (EO_CREDENTIALS) names must hold the vendor's required login files (credentials.plan checks).
+    None for every other seat (the file rules apply). Names and paths only."""
+    if not ev.player.get("vendor"):
+        return None
+    from framework.run.entries import pl  # noqa: PLC0415
+    refs = list((ev.record.get("credentials") or {}).get("refs") or [])
+    name, need = f"credentials.{seat}", f"seat-scoped: {', '.join(refs) or 'none'}; required: none (login in the seat)"
+    try:
+        p = pl().vendor_plan(ev.player)
+    except (KeyError, ValueError) as e:
+        return {"name": name, "need": need, "offer": str(e)[:400], "ok": False}
+    if p.at != "seat" or required_credentials(ev):
+        return None
+    return {"name": name, "need": need, "ok": True,
+            "offer": f"{p.vendor} {p.mode} in the seat: login dir {p.login_dir} ({len(p.files)} login files); "
+                     "the gateway reads no secret"}
 
 
 def missing_credentials(seat: str, ev, rows: list, found: dict) -> list[str]:
@@ -376,6 +411,8 @@ def credential_row(seat: str, ev, compose_text: str, rows: list) -> dict:
     need = f"seat-scoped: {', '.join(refs) or 'none'}"
     if not refs:
         return {"name": name, "need": need, "offer": "none declared", "ok": True}
+    if not rows and (lr := seat_login_row(seat, ev)) is not None:
+        return lr
     if not rows:
         return {"name": name, "need": need, "offer": "no credentials file for this seat (eo run --env-file FILE, or "
                 "--credential SEAT:VAR=FILE[:VARIABLE])", "ok": False}
