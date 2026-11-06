@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:c1cfc154f120917f6b0156ecb74c8fa8706ef84f31f5b862a23b57a71b8c3d44",
+   "digest": "sha256:0d3009b92d0191775b3b8f3633dd7c94bcfa956efb2ae5b5d6332cb9c6e961e5",
    "ref": "beachvolleyball-judge@beachvolleyball-34"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d6187802916827456bb5d392440d9199ceb1ee7e067d597d782708f4dd83f534",
+   "digest": "sha256:3393618b49376c0ddb8f7985ddc59858773a89d89c51be8a63bc7e652f3a27c9",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-34"
   },
@@ -24,7 +24,7 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-34"
   },
   "practice_world": {
-   "digest": "sha256:718d7b405113a7bfc06b7364cf28c6d7b3fc5266d2866eaec6482b1eb683436d",
+   "digest": "sha256:917d6765a6f640e3751e9128d7b5b929b68cee5828e19b9a0ac0c42c1f0404d9",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-34"
   },
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7c8ec34f4805fc2a75c9d2c58ab343b874c9600286067bb6d180350d6670d3e5",
+   "digest": "sha256:71ac766cb77e0e1a61178bc95f3410bc68bf1165588e74c8de4fd7c3def23419",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-34"
   },
   "world_decl": {
-   "digest": "sha256:f5b05ea5d87cb4c139f77ab4fdd507ffe7e0728397c963cafd63122d9a9317b6",
+   "digest": "sha256:54c2c61be3016e8e8c69bd3222da5ae9e3e59eb70c2c681f6aa301123f68a5ff",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-34"
   },
   "world_plugin": {
-   "digest": "sha256:2c223ee57c22e43d59831c1a830a6fd35a4caf6526384e6ddca475357fe25a1b",
+   "digest": "sha256:3d007177319a6e176becdf269a3bf7ebb6c299cf006569e6f44e29fb399166b5",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-34"
   }
@@ -77,10 +77,10 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:bb893f26441f3aa26f9a139546926fc487f4d04baf1896b02a71bfd6ad024846",
+    "published": "sha256:e99774076921c2cfbb3aa5768cd7f6394e5d0f0636212621e28e60aaa85a936c",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:9b215f12af3ed58949b5461d280c0e5417066b9abdceb838257f367f046267db",
+   "digest": "sha256:fe532d8b15a7d4f782d19480f2b532527e4d196dbadd9fbd8c94d66d6a97f7e5",
    "ref": "private://beachvolleyball/hidden-seeds"
   }
  },
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "beachvolleyball-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:96609ac871434aefdf25bb3076c35ced09f6484cd8418a3818d18234bd0304aa",
+   "source": "sha256:b43d73cc61b74f85a255134297a17e49305d1d7cb6d7990668bb2c738fcb5ced",
    "stale": null
   },
   "resolver": "framework.task.lock",

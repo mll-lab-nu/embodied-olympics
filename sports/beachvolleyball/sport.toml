@@ -542,8 +542,8 @@ levels = [1, 2, 3]                    # L1 official again (task 30, 11-04): at r
                                       # warm-up (the camera reflect baseline won 10/20 at revision 20)
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "9b215f12af3ed58949b5461d280c0e5417066b9abdceb838257f367f046267db"
-counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "team" = 20 }
+sha256 = "fe532d8b15a7d4f782d19480f2b532527e4d196dbadd9fbd8c94d66d6a97f7e5"
+counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "team" = 20 }
 
 [reference]                           # tools/check stage 5, the reference check (CONTRIBUTING.md "The reference check")
 match = "reference_check:reference_match"   # the low-level references (the Engineer track; the high level is kept,
