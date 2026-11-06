@@ -1,0 +1,5 @@
+{"level": 1, "perception": "camera", "seed": 1, "won": true, "scores": [14.0, 2.0], "report": {"level_score": [0.0, 1.0], "own_falls": [0.0, 3.0]}, "wall_s": 897.0}
+{"level": 1, "perception": "camera", "seed": 2, "won": true, "scores": [16.0, 4.0], "report": {"level_score": [0.0, 1.0], "own_falls": [1.0, 3.0]}, "wall_s": 762.2}
+{"level": 1, "perception": "camera", "seed": 3, "won": true, "scores": [16.0, 2.0], "report": {"level_score": [0.0, 1.0], "own_falls": [0.0, 3.0]}, "wall_s": 824.1}
+{"level": 1, "perception": "camera", "seed": 4, "won": true, "scores": [14.0, 0.0], "report": {"level_score": [0.0, 1.0], "own_falls": [1.0, 3.0]}, "wall_s": 807.6}
+{"level": 1, "perception": "camera", "seed": 5, "won": true, "scores": [16.0, 2.0], "report": {"level_score": [0.0, 1.0], "own_falls": [1.0, 3.0]}, "wall_s": 922.4}

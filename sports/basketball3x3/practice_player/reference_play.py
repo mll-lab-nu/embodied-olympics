@@ -402,13 +402,14 @@ HANDOVER_S = 0.1  # the legs to FALCON this long after the recovery's end (step(
 # g1-5 (body.toml [lowlevel] kp_max / kd_max: legs 1000 / 20, waist 500 / 15, arms 400 / 10), with which every table
 # throw and the walk-in data were searched; #417 (g1-6) took the caps away (any gain >= 0; /spec plan kp_max is now
 # the simulator's stability bound and kd_max null), so the reference sends these numbers as its own
-THROW_DATA_WORLD = "basketball3x3-low-17"  # the world revision the throw table (THROW_TABLE_B64), the turn programs and
+THROW_DATA_WORLD = "basketball3x3-low-18"  # the world revision the throw table (THROW_TABLE_B64), the turn programs and
 # the walk-in data were searched and measured in (low-10's table on low-10's physics, R1's walk-in data on low-11's;
 # low-12: the table re-searched on this world, agent BM, and the walk-in data v4 with the stance models, agent BM2:
 # 190 / 224 validated, README; low-13 changed no physics, only D6's calls and the scripted L3, low-14 none either,
 # only the slowdown and the core; low-15 none either: the seat's robots lost the platform's FALCON, the reference walks
 # on its own copy of it, the same policy and stance: low-12's data carry over; low-16 none either: texts, comments and the
-# series feed hook only; low-17 none either: x1 (#703's world step is bit-identical), 2 h of preparation); the tests treat
+# series feed hook only; low-17 none either: x1 (#703's world step is bit-identical), 2 h of preparation; low-18 none
+# either: the scripted levels' off-ball play and press); the tests treat
 # throw-dependent results as expected failures while it is not the sport's revision
 REF_KP = (1000.0,) * 12 + (500.0,) * 3 + (400.0,) * 14
 REF_KD = (20.0,) * 12 + (15.0,) * 3 + (10.0,) * 14
@@ -8233,6 +8234,13 @@ class Reference:
             return self.chase(st, bxy)
         if bxy is not None and 0.5 < bxy[2] < 1.3 and (self.me == PRESSER or dist < PRESS_NEAR):
             return self.guard(st, bxy)  # robot 1 guards the held ball (its mates too when it is near them)
+        return self.defence_spot(st, bxy)
+
+    def defence_spot(self, st, bxy):
+        """On defence with nothing nearer to do (decide: their ball, not a shot, not near, not pressed): our defence spot
+        (DEFENCE), facing the ball seen (else the ring), arms forward, hands closed. low-18: a method of its own, so that
+        the scripted levels (coach.py, the ball-side slide of robots 2 and 3) can replace it; the reference's unchanged."""
+        p = st["pose"]
         spot = court_spot(DEFENCE.get(self.me, DEFENCE[1]), self.spec["court"]["arc_radius_m"])
         face = math.atan2(bxy[1] - p["y"], bxy[0] - p["x"]) if bxy is not None else math.atan2(-spot[1], -spot[0])
         return self.ready(st, "catch", "close") or walk_to(st, spot, face=face, vmax=0.6, tol=0.08)

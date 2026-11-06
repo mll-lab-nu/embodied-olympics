@@ -10,6 +10,56 @@ an IK library, a practice simulator), the GPU training kit and the twin, on half
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## low-18 (the owner 11-05 / 11-06: the levels' robots play off the ball)
+
+Revision `basketball3x3-low-18+core-0.5.37`: no physics change (the throw data's world marker moved to low-18: the
+low-12 table, walk-in data and B9 throws carry over). Only the scripted levels' play off the ball changed; the
+attack, the reference, the practice world and every seat's interface are as in low-17.
+
+* **The levels' robots play off the ball** (`coach.LEVEL_STYLE`, one row per level; "The scripted levels" below;
+  agent VB): L1's and L2's mates walk to the spacing spots on offence instead of standing where the referee placed
+  them; on defence robot 1 presses and robots 2 and 3 slide to the ball's side; L3 slides the same way and its
+  presser raises its arms. The practice player is L3's program, re-vendored (`screen/pp_vendor.py`).
+* **L3's press at 1.075 m, backing off to 1.2 m after a foul** (the owner 11-06): closer than the reference's 1.2 m,
+  so L3's presser blocks and knocks balls loose; after a foul on L3's team it keeps 1.2 m for the rest of the check
+  ball and its replays (no foul loop). L1 / L2 press at 1.2 m with no back-off.
+* **Seat memory 40g** (the owner 11-06): the four tasks keep `pool = { memory = "40g", gpus = 1, split = { practice
+  = "12g" } }` (player 28g), a raise of the framework's 32g Engineer seat (`framework/task/defaults.toml [seat.memory]`:
+  raise only), as amfootball (40g) and soccer_hsl (36g). Two practice worlds may be open at once (`[devworld]
+  max_worlds = 2`): two camera-on self worlds need about 2 x 5.4 GiB.
+* **The recalibration** (11-06; a 48-vCPU CPU VM, AMD EPYC 9B45, the low-18 play code of this revision, in process;
+  raw lines, tables and the method: `screen/low18_calibration/`). Stage 5 (`tools/check` stage 5's hook, truth
+  perception, seeds 1-20 a level; low-17's numbers in brackets) and the same 60 matches with agent VB's event
+  recorder (the same scores match by match):
+
+  | | L1 | L2 | L3 |
+  |---|---|---|---|
+  | the reference's wins (level games) | 20/20 (20/20) | 19/20 (20/20) | 0/20, 0 level (5/20, 4 level) |
+  | the reference's point share | 0.815 (0.816) | 0.634 (0.652) | 0.365 (0.468) |
+  | the reference's made per check ball | 137/160 = 0.86 | 137/160 = 0.86 | 76/160 = 0.475 |
+  | the level's made per check ball | 31/160 = 0.19 | 79/160 = 0.49 | 132/160 = 0.82 |
+  | blocks / steals / held balls knocked loose by the level | 2 / 0 / 0 | 3 / 0 / 0 | 37 / 0 / 19 |
+  | those per reference check ball | 0.01 | 0.02 | 0.35 |
+  | fouls by the level (per reference check ball; most in one) | 0 | 0 | 19 (0.12; 1) |
+  | fouls by the reference | 0 | 0 | 1 |
+
+  `calibration_verdict` PASS (the lowest level won by the majority; the wins do not rise: 20, 19, 0); the camera
+  check PASS (the camera reference against L1, seeds 1-5: 5/5, point share 0.88). L3 is now ahead of the reference
+  in every one of the 20 games: its press at 1.075 m blocks the shot or knocks the held ball loose in about a third of
+  the reference's check balls (agent VB's screen at 1.2 m with the arms up, seeds 1-6: the reference made 0.69 per
+  check ball, share 0.429). A held ball counts as knocked loose when it slips with one of the level's robots within
+  1.0 m.
+  The levels' head-to-head (`screen/low15_calibration/h2h_inproc.py`, both directions over seeds 1-10, 20 games a
+  pair; low-15's in brackets): L2 against L1 won 17, lost 1, level 2 (16 / 0 / 4), L2's point share 0.755 [95 %
+  0.668, 0.837] (0.671); L3 against L2 won 19, lost 0, level 1 (19 / 1 / 0), share 0.768 [0.709, 0.826] (0.673).
+  The order L1 < L2 < L3 holds.
+  The practice player (official L3's program, so its play changed too; `screen/pp_strength.py`, seeds 1-10, mode
+  truth; `screen/pp_strength_1106/`; low-16's in brackets): against official L3 won 5, lost 2, level 3, point share
+  0.554 [0.470, 0.637] (0.489); against the camera reference coach 10 / 0 / 0, 0.722 [0.646, 0.811] (0.575); against
+  L2 10 / 0 / 0, 0.841 (0.692); against L1 10 / 0 / 0, 0.924 (0.847): level with L3 and above the reference (C3-strong).
+* **Goldens**: `match-ref-L1-s1-A` re-recorded (the reference against low-18's L1: 14:2, k 8164; low-17 14:0); the
+  duel and the team case involve no level and are unchanged. `tools/golden.py replay`: 3/3 identical.
+
 ## low-17 (the maintainer 11-05: x1 at the 20 ms world step; agent BM)
 
 Revision `basketball3x3-low-17+core-0.5.34` (main merged on 11-05: aa35717a0, #693 with #686 / #629, #706, core
@@ -300,21 +350,24 @@ gated on `MatchConfig.params["practice"]`, which a match never has.
     - timing: it decides for its acts' effect step as the practice world times it (`layer_delay_steps`, 0), where the
       official L3 decides 3 steps ahead (`coach.LEAD_STEPS`, the platform side's reaction delay).
 * **Strength** (`screen/pp_strength.py`, in process, mode truth, its robots on FALCON as in its practice world; the first
-  check ball alternating with the seed; a coin-toss game counts as level; host + a 48-vCPU CPU VM; summary
+  check ball alternating with the seed; a coin-toss game counts as level; low-18 on a 48-vCPU CPU VM,
+  `screen/pp_strength_1106/`; low-16's numbers, `screen/pp_strength_1104/`, in brackets; summary
   `screen/pp_strength_summary.py`):
 
   | Opponent | Games (seeds) | Won / lost / level | Points | Point share [95 %] |
   |---|---|---|---|---|
-  | official L3 (the same program) | 10 (1-10) | 3 / 5 / 2 | 116:122 | 0.489 [0.444, 0.538] |
-  | the camera reference coach (the practice world's configuration: the reference plain, on its own walker) | 10 (1-10) | 7 / 2 / 1 | 146:110 | 0.575 [0.527, 0.622] |
-  | official L2 | 10 (1-10) | 10 / 0 / 0 | 142:66 | 0.692 [0.643, 0.736] |
-  | official L1 | 10 (1-10) | 10 / 0 / 0 | 140:28 | 0.847 [0.768, 0.927] |
+  | official L3 (the same program) | 10 (1-10) | 5 / 2 / 3 (3 / 5 / 2) | 88:70 | 0.554 [0.470, 0.637] (0.489) |
+  | the camera reference coach (the practice world's configuration: the reference plain, on its own walker) | 10 (1-10) | 10 / 0 / 0 (7 / 2 / 1) | 146:60 | 0.722 [0.646, 0.811] (0.575) |
+  | official L2 | 10 (1-10) | 10 / 0 / 0 | 140:28 | 0.841 [0.796, 0.889] (0.692) |
+  | official L1 | 10 (1-10) | 10 / 0 / 0 | 134:12 | 0.924 [0.866, 0.976] (0.847) |
 
-  - The reference against the same levels (stage 5's hook, seeds 1-20): point share 0.816 / 0.652 / 0.468.
+  - The reference against the same levels (stage 5's hook, seeds 1-20): point share 0.815 / 0.634 / 0.365 (low-17:
+    0.816 / 0.652 / 0.468).
   - So the practice player is level with L3, its own program, and above the reference against every level and head to
     head (C3-strong).
-  - Field goals: 58/80 against L3's 61/79, 73/80 against the reference's 55/80.
-  - Wall per game in process: L-levels 3.5-4.5 min; the camera reference ~15-31 min (it draws images every world step; the longer ones under a host load of 30-43).
+  - Field goals: 44/79 against L3's 35/80, 73/82 against the reference's 30/79 (low-16: 58/80 against 61/79, 73/80
+    against 55/80).
+  - Wall per game in process: L-levels 3.5-4.5 min; the camera reference ~15-31 min (it draws images every world step; the longer ones under a host load of 30-43; low-18 on the VM: about 4 and 15.5 min).
 * **The retest-only platform level 21** (`[devworld.practice_player] platform_levels = [21]`; the growth re-test's
   strongest tier, as soccer_hsl / badminton_g1 / flagfootball):
   - format match with the practice player as team B: `plugin.PPTeam`, team B's coach-seat observation with the true
@@ -1183,8 +1236,9 @@ a preview); before, it played the generic loop and its throw was refused.
   programs start at phase 0 of their data):
   * L1 `coarse`: its facing's bin's program and that program's nominal throw (`coach.coarse_throw`: the builder's
     grid centre, solved for the bin's centre facing at 8.5 m, never re-aimed for the stance reached: the placement
-    moves the ring up to about 0.2 m sideways and 0.1 m in range); the others stand (no defence, no pick-up).
-  * L2 `shooter`: the reference's walk-in shot as it is; the others stand.
+    moves the ring up to about 0.2 m sideways and 0.1 m in range); the others play off the ball (low-18, below; up
+    to low-17 they stood where the referee placed them: no defence, no pick-up).
+  * L2 `shooter`: the reference's walk-in shot as it is; the others as L1's.
   * L3 `reference`: the reference team (the walk-in shot, pick-up, take, defence with the press) with surer throws:
     their joint rows start from its legs' state predicted to the step they take effect (`coach.Level3`: the joints'
     q + 3 steps x their velocity between its own last two decisions' measured angles, 0.1 s apart; low-11 used the
@@ -1194,6 +1248,21 @@ a preview); before, it played the generic loop and its throw was refused.
     first) and its press with the coach's arms (`coach.Level3.guard`: the coach's plan back to ARMS_READY, made
     while its plan to ARMS_CATCH still runs, arrives late and is refused, so its hands stay forward on the
     shooter-ring line; in low-12's level games it so blocked 15-19 % of the levels' shots).
+  * low-18 (the owner 2026-11-05: robots standing still look too bad; fouls are acceptable): what each level's robots
+    do off the ball is a row of `coach.LEVEL_STYLE` (the attack, L2's coarse share, LEAD_STEPS and EVERY unchanged).
+    L1 / L2: on offence the mates walk to the spacing spots beyond the arc; on defence robot 1 presses (1.2 m from
+    the ball between it and the ring, hands open, 0.15 m tolerance) and robots 2 and 3 slide to the ball's side
+    (`coach.OnTime.defence_spot`: 3.5 m from the ring on the ball's bearing +-0.75 rad, 0.6 m towards the ball on
+    its side, a 0.25 m dead-band, 0.21-0.5 m/s, from each robot's own ball estimate); no pick-up, chase or crash.
+    L3: the same slide instead of the reference's defence spots under the ring, and its presser's arms up (ARMS_UP),
+    1.075 m from the ball (`press_gap`), backing off to 1.2 m for the rest of a check ball and its replays once the
+    referee has called a foul on L3's team (`press_gap_after_foul`; the owner 11-06); L1 / L2 stay at 1.2 m with no
+    back-off. Agent VB's screens of L3's press (in process, seeds 1-6, the reference against L3): 1.2 m: the
+    reference's made per check ball 0.69, point share 0.429; 1.05 m: 0.46 with up to 4 fouls by L3 in one check
+    ball (each foul replays it); 1.05 m backing off: 0.40; 1.075 m backing off: 0.54, share 0.400, blocks and
+    knocked-loose balls 0.33 per check ball, fouls by L3 0.17 per check ball and at most 1 in a check ball.
+    Agent VB, in process (stage 5's match, seeds 1-3): on defence L1 / L2's robot 1 walks 18.5 m a minute (0.5 in
+    low-17), robots 2 and 3 10-14 (0.5); L3's 2 and 3 12-16, towards the ball (17-18 in low-17, back to the ring).
 
   The scripted team's 3-step reaction delay (a parity handicap) costs the open-loop walk-in throw: it is planned on a
   stance 60 ms old (the solo world, 60 seeded check balls each: without the delay 59/60, with it 43 and 45/60, with
@@ -1217,7 +1286,7 @@ a preview); before, it played the generic loop and its throw was refused.
   team touched it last); so possessions alternate and each team's walk-in success decides, with the first possession
   (against L3, both near certain: the oracle won 5 of 10 when it had the first check ball, 2 of 10 when not).
   Shot-clock violations: L1 0.75 a game (14 of its throws touched nothing, so the clock ran on), the others 0.05.
-  L3's press does not reach the walk-in: it keeps PRESS_GAP 1.2 m from the ball, so the holder's least distance to
+  L3's press does not reach the walk-in: it keeps PRESS_GAP 1.2 m from the ball (up to low-17; low-18: 1.075 m), so the holder's least distance to
   a defender (median 1.04 m) is larger than to L1's and L2's standing defender (0.75 m); 9 of 109 walk-ins touched a
   defender (8 made), the others 97 of 100; no steal, no foul, no walk deflected by more than 0.1 m. Falls are the
   shooter's own about 1.2 s after its release (the throw's recovery).
