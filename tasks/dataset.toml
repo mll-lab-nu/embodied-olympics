@@ -259,7 +259,7 @@ digest = "sha256:6228ac87f7134c0b30f22df6e2f35132b0a8c6682703a3a49d066d89ef01dba
 
 [[tasks]]
 name = "robot-coding-bench/amfootball-duel-wallclock-program-lowlevel-persistent-standard"
-digest = "sha256:f31cbbd8d2788f54f74c4a65a33a1557b206af8f70ec812c642da7dfd131be76"
+digest = "sha256:7b28da5ea7450fc3db56b1b0e826e6ec7d7cbc90ae6348e8803af40f31a4befc"
 
 [[tasks]]
 name = "robot-coding-bench/amfootball-duel-wallclock-program-lowlevel-standard"
