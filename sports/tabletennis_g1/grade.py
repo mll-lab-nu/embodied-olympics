@@ -18,6 +18,6 @@ def evaluate(d):
         out[f"{side}_falls"] = int(r.get("falls") or 0)
         out[f"{side}_reflexes"] = int(r.get("reflexes") or 0)
         out[f"{side}_selfcol_events"] = int(r.get("selfcol_events") or 0)
-    if "level" in f:
+    if f.get("level") is not None:                   # (a duel and the machine world have none)
         out["opponent_level"] = int(f["level"])
     return out

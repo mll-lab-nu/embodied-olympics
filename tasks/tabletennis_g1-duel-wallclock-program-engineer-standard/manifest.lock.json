@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:5af2e21c9a1ae6ecc24e298f4bd15d312e5d49a016337ce79b0225d60a84edf9",
+   "digest": "sha256:a0484b2fe32878ba67b7f4eda95c9f99f4026641e2a9f3ec24070850ebbfa66f",
    "ref": "tabletennis_g1-judge@g1tt-12+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:27071ac601d584cf7b3468072ccf893817bb774a2b345c03db98f8f42bd00332",
+   "digest": "sha256:136a2587aa1353155950e30e66b0ebf3b71e14919adc4a7b2bf03b83dcd76de6",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-12+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-12+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:70e883bdc81fd0135387b13c2b6614d9857749ca563cd45100f64c3a2b276e14",
+   "digest": "sha256:992aa2f24a9256b3e68d8183099846028aa19e8e0b3d865da7695831c0e0586a",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-12+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "tabletennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a3e73466eab6d8980c8d0c213fb012125624d4da10e2347925b9c2c045e792f4",
+   "digest": "sha256:e231aa27866477f8feb247ff2971abf5e15d99a9c1c8045d991764a439311232",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tabletennis_g1-toolkit@g1tt-12+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:e8f63019f26799b9e6a0c39456a16eae34917bbadf58d286093fcafc7cb4548e",
+   "digest": "sha256:e0f220ba85342c5f2bc1eac2580c66ac533c0e27710b1fa2ae6ea045dc7affe9",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-12+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:ea7fbb11f0e113219beb8c814c82f06521b600cbb9657a62fd64db0bfdcc6cdb",
+   "digest": "sha256:5b32eeaf8fd4eff1243859d2224de377beba570a2f3120bd28ccf80f0f1a41ca",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-12+core-0.5"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:696f581d75424d0c6a91c5db2902e12a51fd176b84f85623f5736fdeecd5360d",
+  "digest": "sha256:b5be49a3eb76df3af9325520254be2df0a288c6aaae7d4a6e60d72e11fb07ccf",
   "path": "instruction.md"
  },
  "private": {
@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "tabletennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:f1b081d831f7d656aa9a1463e060b8b193f8410f75d8480b059b38b30e69b49b",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:e446cf25dbb4baae61b637e12634ae75ef62e6bc97a270c83abf64172ef6a915",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "g1tt-12+core-0.5"
