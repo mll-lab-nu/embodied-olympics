@@ -348,11 +348,12 @@ config_version = "1"
 # Versions: the vendor's latest stable release on 2026-11-03; install pins: npm exact versions (registry sha512
 # integrity), Antigravity / Muse: the release artifact's URL + sha512 / sha256 in their adapters (RELEASES).
 
-# Kimi K3.1 Pro in Kimi Code CLI 2.4.1. Efforts low | high | max (default max): high.
+# Kimi (Moonshot API model kimi-31-pro-nuvora: 1,048,576-token context, image input) in Kimi Code CLI 2.4.1.
+# Efforts low | high | max (default max): high (the proxy caps every request at high).
 [[player]]
 id = "kimi"
 vendor = "moonshot"
-model = "moonshot/kimi-k3.1-pro"
+model = "moonshot/kimi-31-pro-nuvora"
 harness = "kimi-code"
 harness_version = "2.4.1"
 agent_import_path = "players.harnesses.kimi_think:KimiThink"
@@ -362,7 +363,7 @@ agent_kwargs = { version = "2.4.1", reasoning_effort = "high", disallowed_tools 
 disabled_tools = ["WebSearch", "FetchURL", "CronCreate", "CronDelete", "CronList"]
 account_env = ["MOONSHOT_API_KEY"]
 account_scope = "seat"
-config_version = "1"
+config_version = "2"
 
 # Grok 4.7 in Grok Build 1.0.70. Efforts low | medium | high | xhigh (default high): high.
 [[player]]
