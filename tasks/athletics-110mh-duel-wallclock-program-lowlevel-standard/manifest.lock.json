@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f7e52277e6e52fd4cb3160a12fc47b2a283346ba9dc914aae887213d37b47536",
+   "digest": "sha256:678afc0f823b649a6c4fa1c83b11ca58ae27f59a42d29f60362b6c4a58f53dfb",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:04ee7c094ebcd7d727618b9004ef98b49ad7ebd0115e92f11860aefa96143dbb",
+   "digest": "sha256:846f8e56711162842030436603dbecdf4362667a2f0111a32ff99e18d464004f",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
@@ -44,7 +44,7 @@
    "ref": "athletics-110mh-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:624bc6285113b5abdbf4832e062729e416ecba273913a1ef17a8a020b7d69679",
+   "digest": "sha256:848d1c64a0d37ebf2f4f7a4378edbb35f288bc1511f631ac8ad8810ab9397ffe",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:067f2f00418191a55c3c179d345dc8b8dda6dbcba83d1f386d697f3da63f4661",
+   "digest": "sha256:15e15f1bb3246ddde0acff1058bfa921cb15d8b73187cd315abb7fb565407ffb",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:ab328e8df248079b29c8e44607b0524b86f085ffc2f2f609ca59244ebefa63b0",
+   "digest": "sha256:1969504e540168293cca05eb82481a9360313e3609ecc8dcafce732b458c25ca",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a6a1a9b0316eb3b41fd36b5452e41d81e2bbbef28f09077fae162b00a1f91688",
+  "digest": "sha256:4b54e03fd9a0799b8a374aca62ee42b5902ba6c2291a2958afc9c145dea2c491",
   "path": "instruction.md"
  },
  "private": {
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-110mh-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:e12949b302e447f59177b242d5b3e6c1cc123169c9751186fdd9f18f14474208",
+   "source": "sha256:ae50c71f3bd4fd5630f0f5ce8f04c61083e11528aa816f29ecdf0448f5ecfab4",
    "stale": null
   },
   "resolver": "framework.task.lock",

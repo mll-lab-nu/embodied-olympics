@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "athletics-100m-engineer-persistent/8c100a3f951d",
+  "class": "athletics-100m-engineer-persistent/0c78bd5aac28",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:5fce88347f7c7715af9159e514a6df6f6fabfdb422a6e0cef1a32f99083f8f0e",
-  "lock": "sha256:7701772db693ad02f09d778c068241813120c65ae273b89fdaa357204269e3bb",
+  "instruction": "sha256:b1fa91d92bf18a52f6524f71725c8b63e7a8cfbeaff214c40ecccb3be6e9277b",
+  "lock": "sha256:649c090db3dc3840e52ee5a7234b2ad5426a8a05c71809065bd72bfef2185d88",
   "taskspec": "sha256:606e93f6d80991a6f10906196427b85465f8e222601c43d7d321043fb2c9a9cf"
  },
- "release": "sha256:8c100a3f951d278760560f70f2583e25925cd9c995695a96049e6c59f0ab245b",
+ "release": "sha256:0c78bd5aac28d3813f4d368fc5f950f740b3137470dbaf6f23c56f544ab4d3e1",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

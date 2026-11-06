@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f2f512156dddcd11b1100def78e3882594d3876fabea6bfcb5e1480b6bd62d4d",
+   "digest": "sha256:ac14b070ee015d5796df69bad1ae9c0a3a4eac191b86e212a67b6cdabcdc080e",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:53509aa13eb9f128365fda4f97142a9457bb6858321f5ec8a4c653ce7a659044",
+   "digest": "sha256:4e9b5a7ac1bfd0487db37d861131bc333ffc7167836dd91c5118b4a65dba3d4b",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
@@ -44,7 +44,7 @@
    "ref": "athletics-110mh-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:352afe0812180be24569599babb6177cbc4f2b87f0dd11b7cee9c31ded947941",
+   "digest": "sha256:d40be8b147d12a4f649f5d6ceead9811024b56371b90fac32b8b8f1197143d84",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:c94401bd08d7af1950423fd9830214818d58a046db084ccd9cb6ad8edb882095",
+   "digest": "sha256:519482e9b2ef4655ec37b5ba5113ee1dc443c5e533179388c1cbe4447f9720ff",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:ab328e8df248079b29c8e44607b0524b86f085ffc2f2f609ca59244ebefa63b0",
+   "digest": "sha256:1969504e540168293cca05eb82481a9360313e3609ecc8dcafce732b458c25ca",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:99b687dffb94869576f23c09c6bc244849bb979a022406dd9190f0b0ce1404da",
+  "digest": "sha256:5ef3cc11548a4a8b7a562a330f294c93da60847a753ef59a661351f3f28ed449",
   "path": "instruction.md"
  },
  "private": {
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-110mh-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:e12949b302e447f59177b242d5b3e6c1cc123169c9751186fdd9f18f14474208",
+   "source": "sha256:ae50c71f3bd4fd5630f0f5ce8f04c61083e11528aa816f29ecdf0448f5ecfab4",
    "stale": null
   },
   "resolver": "framework.task.lock",

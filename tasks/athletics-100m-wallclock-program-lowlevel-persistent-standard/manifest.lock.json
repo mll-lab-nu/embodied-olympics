@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2311eee3fda703be1c0cfcffe9a2c20306e615317e2c3074a2e80427825249fd",
+   "digest": "sha256:e404c78af7cd0d573ae2964a522bb261389313a86375dede453cf31e2a40c2c1",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:2e3ff88cb9fcb416921a820dc5e8211a29b1ef4d7668f2ad6f9dff8c5cf88d27",
+   "digest": "sha256:f2dd33bd8112f497047a6807befd05b3e1783f4c16968d65aed395df59d6ebd9",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
@@ -44,7 +44,7 @@
    "ref": "athletics-100m-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c647b01c1e21f5bad4829781309299f6ee5818bff085ffc6e14e9eb4d6305cea",
+   "digest": "sha256:b92ecfafd8e59597174cb7cd160df3873f009a63b2015a5098e5eb56c49c65c9",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:c94401bd08d7af1950423fd9830214818d58a046db084ccd9cb6ad8edb882095",
+   "digest": "sha256:519482e9b2ef4655ec37b5ba5113ee1dc443c5e533179388c1cbe4447f9720ff",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:ab328e8df248079b29c8e44607b0524b86f085ffc2f2f609ca59244ebefa63b0",
+   "digest": "sha256:1969504e540168293cca05eb82481a9360313e3609ecc8dcafce732b458c25ca",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5fce88347f7c7715af9159e514a6df6f6fabfdb422a6e0cef1a32f99083f8f0e",
+  "digest": "sha256:b1fa91d92bf18a52f6524f71725c8b63e7a8cfbeaff214c40ecccb3be6e9277b",
   "path": "instruction.md"
  },
  "private": {
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:e12949b302e447f59177b242d5b3e6c1cc123169c9751186fdd9f18f14474208",
+   "source": "sha256:ae50c71f3bd4fd5630f0f5ce8f04c61083e11528aa816f29ecdf0448f5ecfab4",
    "stale": null
   },
   "resolver": "framework.task.lock",
