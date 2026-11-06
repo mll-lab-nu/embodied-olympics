@@ -1,0 +1,635 @@
+"""amfootball's own tests (WS1): one per [[exploits]] entry of sport.toml, the B9 feasibility test, and the rules' unit
+scenes (tools/check runs them through core/testkit.py after the generic suite). Run alone (in the sport's image):
+python3 -m core.testkit tests sports/amfootball/plugin.py. The levels' and the tasks' tests are in test_af_*.py."""
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parents[1]
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from core.episode import load_plugin  # noqa: E402
+from core.sport import MatchConfig, Refused  # noqa: E402
+
+PLUGIN = str(HERE / "plugin.py")
+SPORT = load_plugin(PLUGIN)
+import af_world as F  # noqa: E402
+
+DUEL_LOW = MatchConfig(sport="amfootball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+DUEL_HIGH = MatchConfig(sport="amfootball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
+import afconst as FC  # noqa: E402
+import af_contact  # noqa: E402
+import af_referee as AR  # noqa: E402
+
+
+def _play_state(w, qb="A2", offense="A", los=-3.0):
+    """A down in play with `qb` holding the ball (the scene of a unit test)."""
+    w.offense, w.los, w.state = offense, los, "play"
+    w.to_gain = min(FC.HALF_L, los + FC.TO_GAIN)
+    w.play = dict(k0=w.k, qb=qb, snapper=qb, handed=False, passed=False, forward=False, turnover=False,
+                  carried_beyond=False, passer=None, release_k=None, target=None, poss_x=None, flagged=set())
+    w.flags = []
+    w._hold(qb, "right")
+    w.ball_state = "held"
+
+
+def _steps(w, n):
+    for _ in range(n):
+        w._skill_actions()
+        w._physics_tick()
+        w.k += 1
+        w._referee()
+        w._rule_acts()
+
+
+def _ref(w, n=1, **fake):
+    """n referee steps without physics, the contact digest faked (touch, ground_bad, ball_touch, ...)"""
+    for _ in range(n):
+        w.k += 1
+        w.contacts = af_contact.ContactDigest(**{k: (v() if callable(v) else v) for k, v in fake.items()})
+        w._referee()
+
+
+
+def _clear(w, keep):
+    for r in F.ROBOTS:
+        if r not in keep:
+            w.place(r, 0.0, -30.0 - 3 * w.rob[r].idx, 0.0)
+
+
+def test_exploit_bad_acts_are_refused():
+    for cfg, level, bodies in (
+            (DUEL_HIGH, "high", ({"type": "walk", "v": [2, 0, 0]}, {"type": "throw", "to": [1]},
+                                 {"type": "snap", "to": 9}, {"type": "kick", "power": 1}, {"type": "pull", "v": [0, 0, 0]}, {"type": "walk", "v": [0, 0, 0], "x": 1})),
+            (DUEL_LOW, "low", ({"type": "joints", "q": [0.0] * 5}, {"type": "joints", "q": [0.0] * F.NJ, "snap": 9},
+                               {"type": "walk", "v": [0.1, 0, 0]}, {"type": "traj", "k0": -1, "q": [[0.0] * F.NJ]}))):
+        m, layer = SPORT.build(cfg), SPORT.action_layer(level)
+        d0 = m.state_digest()
+        for body in bodies:
+            try:
+                layer.parse("A", body, m, {})
+                raise AssertionError(f"accepted {body}")
+            except Refused:
+                pass
+        assert m.state_digest() == d0 and m.k == 0
+
+
+def test_exploit_no_positions_in_observation():
+    m = SPORT.build(DUEL_HIGH)
+    for _ in range(300):
+        m.step()
+    w = m.w
+    text = repr(m.observe("A")) + repr(m.observe("B"))
+    for r in F.TEAM_ROBOTS["B"]:                       # the opponents' positions are not in A's observation
+        x, y = F.to_team("A", w.rob[r].xy(w.d))
+        assert f"{x:.3f}" not in text or f"{y:.3f}" not in text, r
+    assert "practice_truth" not in text
+
+
+def test_exploit_dead_ball_stays():
+    w = F.World(seed=4)
+    spot = w.ball_spot.copy()
+    _clear(w, ("A1",))
+    w.place("A1", float(spot[0]) - 0.5, 0.0, 0.0)
+    w._set_prog("A1", {"type": "walk", "v": [0.3, 0.0, 0.0]})      # walks through the dead ball
+    _steps(w, 200)
+    assert np.allclose(w.ball_pos()[:2], spot, atol=1e-9)
+
+
+def test_exploit_engineer_has_no_skills():
+    m = SPORT.build(DUEL_LOW)
+    for t in ("walk", "stand", "throw", "tackle", "block", "pull"):
+        assert t not in m.schema("A")
+
+
+def test_exploit_cradle_needs_both_hands():
+    """rc-12 (CATCHTEST 11-04): the cradle is a point fixed to the trunk; it is a catch point only while both hands
+    are within CRADLE_HANDS_M of it. Arms hanging (the walking skill's own arms): a ball at the cradle point is not
+    caught; the receiving pose (CATCH_POSE, the skill layer's) keeps both hands near the cradle and catches it."""
+    import builtin_players as bp
+    import skill_walk
+    w = F.World(seed=1, joint=("A3",), absent=[r for r in F.ROBOTS if r not in ("A2", "A3")])
+    w.place("A2", -4.0, 0.0, 0.0)
+    w.place("A3", 0.0, 0.0, math.pi)
+    rb = w.rob["A3"]
+    jl = [[float(lo), float(hi)] for lo, hi in zip(w._jlo["A3"], w._jhi["A3"])]
+    sw = skill_walk.SkillWalk(F.BODY_NAME, jl, obs_head=(0.0, 0.64))
+    idx = {j: i for i, j in enumerate(F.JOINT_NAMES)}
+
+    def stand(n, arms=None):
+        for _ in range(n):
+            s = w.self_state("A3")
+            s.update(w.joint_state("A3"))
+            row = sw.step(s, [0.0, 0.0, 0.0], head=bp.HEAD_HOLD)
+            for j, v in (arms or {}).items():
+                row[idx[j]] = v
+            w.command("A3", {"type": "joints", "q": row, "grip": "close"})
+            _steps(w, 1)
+
+    def ball_at_cradle():
+        _play_state(w, "A2", "A", 1.0)         # the release point (the cradle) behind the line
+        cradle = w.d.xpos[rb.trunk] + w.d.xmat[rb.trunk].reshape(3, 3) @ np.asarray(F.CRADLE)
+        hands = [float(np.linalg.norm(w.d.site_xpos[s] - cradle)) for s in rb.hand_site.values()]
+        w._release("A2", [2.0, 0.0, 0.0], pos=cradle)
+        who = w._catch(w.air)
+        w.air = None
+        w._hold("A2", "right")
+        w.ball_state = "held"
+        return who, hands
+    stand(75)
+    who, hands = ball_at_cradle()
+    assert min(hands) > F.CATCH_R + 0.1 and who is None, (hands, who)
+    stand(50, F.CATCH_POSE)
+    who, hands = ball_at_cradle()
+    assert max(hands) <= F.CRADLE_HANDS_M and who == "A3", (hands, who)
+    assert not w._down("A3")
+
+
+def test_b9_joint_level_throw_and_walk():
+    """B9 (robot and mode rule 2): at the joint level a step swing of the T1's right arm (builtin_players.THROW_SWING)
+    throws the held ball at about the skill layer's speed cap (football.THROW_VMAX) at a useful elevation, the robot
+    standing; and the platform's walking skill (skill_walk.py) walks the robot at the joint level."""
+    import builtin_players as bp
+    import skill_walk
+    w = F.World(seed=1, joint=("A",))
+    _clear(w, ("A2",))
+    w.place("A2", 0.0, 0.0, 0.0)
+    rb = w.rob["A2"]
+    jl = [[float(lo), float(hi)] for lo, hi in zip(w._jlo["A2"], w._jhi["A2"])]
+    sw = skill_walk.SkillWalk(F.BODY_NAME, jl, obs_head=(0.0, 0.64))
+    idx = {j: i for i, j in enumerate(F.JOINT_NAMES)}
+
+    def st():
+        s = w.self_state("A2")
+        s.update(w.joint_state("A2"))
+        return s
+    for _ in range(50):                                             # stand 1 s
+        w.command("A2", {"type": "joints", "q": sw.step(st(), [0.0, 0.0, 0.0], head=bp.HEAD_HOLD)})
+        _steps(w, 1)
+    _play_state(w, "A2", "A", 5.0)
+    best, el = 0.0, None
+    sp = bp.THROW_SWING
+    for i in range(int((sp["wind_s"] + 0.3) / F.CONTROL_DT)):
+        t = i * F.CONTROL_DT
+        row = sw.step(st(), [0.0, 0.0, 0.0], head=bp.HEAD_HOLD)
+        pose = dict(sp["back"]) if t < sp["wind_s"] else dict(sp["fwd"])
+        if sp["wind_s"] <= t < sp["wind_s"] + sp["elbow_delay_s"]:
+            pose["right_elbow_pitch_joint"] = sp["back"]["right_elbow_pitch_joint"]
+        for j, v in pose.items():
+            row[idx[j]] = v
+        rel = t >= sp["wind_s"] + bp.JointMixin.RELEASE_AFTER_S - 1e-9 and w.holder == "A2"
+        w.command("A2", {"type": "joints", "q": row, **({"ball": "release"} if rel else {})})
+        _steps(w, 1)
+        if w.ball_state == "air" and best == 0.0:
+            v = w.ball_v()
+            best = float(np.linalg.norm(v))
+            el = math.degrees(math.atan2(v[2], math.hypot(v[0], v[1])))
+    assert el is not None and best >= 0.85 * F.THROW_VMAX and 15.0 < el < 60.0, (best, el)
+    assert not w._down("A2")
+    w2 = F.World(seed=1, joint=("A",))
+    _clear(w2, ("A2",))
+    w2.place("A2", 0.0, 0.0, 0.0)
+    sw2 = skill_walk.SkillWalk(F.BODY_NAME, jl, obs_head=(0.0, 0.64))
+    for _ in range(250):                                            # walk 5 s
+        s2 = w2.self_state("A2")
+        s2.update(w2.joint_state("A2"))
+        w2.command("A2", {"type": "joints", "q": sw2.step(s2, [0.2, 0.0, 0.0], head=bp.HEAD_HOLD)})
+        _steps(w2, 1)
+    assert not w2._down("A2") and float(w2.rob["A2"].xy(w2.d)[0]) > 0.5
+
+
+# ---------------------------------------------------------------- the retest-only platform level (the practice player)
+def _holding(seed=1, robot="A2", joint=True):
+    """A standing robot holding the ball (the rest of the field cleared)."""
+    w = F.World(seed=seed, joint=("A",) if joint else (), absent=[r for r in F.ROBOTS if r != robot])
+    w.place(robot, 0.0, 0.0, 0.0)
+    _steps(w, 30)
+    _play_state(w, robot, "A", 3.0)
+    return w
+
+
+def test_exploit_hand_is_not_a_magnet():
+    """FF-D5 (rc-13, as basketball3x3's test_exploit_hand_rules): an open arm does not take the ball; a closed arm
+    takes it only within reach (CATCH_R) and at most CATCH_VREL relative to the hand; a held ball pulled off the
+    forearm harder than its hold's GRIP_LIMIT_N slips out (a fumble), pressed onto it does not; an opening hand lets go only
+    HAND_OPEN_S after its command and adds no speed."""
+    import mujoco
+    w = F.World(seed=2, joint=("A",), absent=[r for r in F.ROBOTS if r not in ("A2", "A3")])
+    w.place("A2", -4.0, 0.0, 0.0)
+    w.place("A3", 0.0, 0.0, 0.0)
+    _steps(w, 30)
+    _play_state(w, "A2", "A", 1.0)
+    w._unhold()
+    w.ball_state = "air"
+    w.air = dict(k0=w.k, thrower="A2", x0=-4.0, forward=True, team="A", holder_x=-4.0, excl=False)
+    d, rb = w.d, w.rob["A3"]
+    hand = d.site_xpos[rb.hand_site["right"]].copy()
+
+    def ball(at, v):
+        d.qpos[w._bq:w._bq + 3] = at
+        d.qpos[w._bq + 3:w._bq + 7] = [math.cos(math.pi / 4), 0, 0, math.sin(math.pi / 4)]   # across the line to the hand
+        d.qvel[w._bv:w._bv + 6] = 0.0
+        d.qvel[w._bv:w._bv + 3] = v
+        mujoco.mj_forward(w.m, d)
+        return w._catch(w.air)
+    ahead = hand + np.array([0.10, 0.0, 0.0])
+    w.command("A3", {"type": "hold", "grip": "open"})
+    assert ball(ahead, [-1.0, 0.0, 0.0]) is None                       # open hands: no catch
+    w.command("A3", {"type": "hold", "grip": "close"})
+    assert ball(ahead, [-1.0, 0.0, 0.0]) == "A3"                       # closed, within reach, slow: caught
+    assert ball(hand + np.array([F.CATCH_R + 0.03, 0.0, 0.0]), [-1.0, 0.0, 0.0]) is None   # out of reach
+    assert ball(ahead, [-(F.CATCH_VREL + 1.0), 0.0, 0.0]) is None     # too fast relative to the hand
+    # a held ball on one arm: pulled off the forearm (against its +x) by 90 N it slips (a fumble); pressed onto it, it holds
+    for push, slips in ((+1.0, False), (-1.0, True)):
+        w2 = _holding(seed=3)
+        _steps(w2, int(F.SLIP_GRACE_S / F.CONTROL_DT) + 2)
+        hb = w2.rob["A2"].hand_body["right"]
+        for _ in range(10):
+            n = w2.d.xmat[hb].reshape(3, 3)[:, 0]
+            pairs = _tick_force(w2, -push * 90.0 * n)                    # +1: pressed onto the forearm
+            w2.k += 1
+            w2._referee(pairs)
+            if w2.holder is None:
+                break
+        fum = [e for e in w2.events if e["ev"] == "fumble"]
+        assert bool(fum) == slips and (w2.holder is None) == slips, (push, w2.holder, fum)
+    # an opening hand lets go HAND_OPEN_S later (no jitter here), with the hand's own (zero) velocity
+    w3 = F.World(seed=4, joint=("A",), absent=[r for r in F.ROBOTS if r != "A2"], jitter=False)
+    w3.place("A2", 0.0, 0.0, 0.0)
+    _steps(w3, 30)
+    _play_state(w3, "A2", "A", 3.0)
+    _steps(w3, 25)
+    w3.command("A2", {"type": "hold", "ball": "release"})
+    _steps(w3, 1)
+    assert w3.holder == "A2" and w3.ball_state == "held"               # 20 ms after the command: still held
+    _steps(w3, int(round(F.HAND_OPEN_S / F.CONTROL_DT)) + 1)
+    assert w3.holder is None and w3.ball_state == "air"
+    assert float(np.linalg.norm(w3.ball_v())) < 0.5, w3.ball_v()       # a standing robot's release adds no speed
+
+
+def _tick_force(w, f):
+    """World._physics_tick with an external force on the ball every physics step."""
+    import mujoco
+    step = mujoco.mj_step
+
+    def mj_step(m, d, _s=step):
+        d.xfrc_applied[w._bb, :3] = f
+        return _s(m, d)
+    mujoco.mj_step = mj_step
+    try:
+        return w._physics_tick()
+    finally:
+        mujoco.mj_step = step
+
+
+def test_exploit_release_jitter_is_paired():
+    """FF-D5: the hand's opening jitter is each team's own stream, the first team's 1 and the other's 2 (framework
+    rule 11: the two matches of a pair swap them); none with jitter off."""
+    wa, wb = F.World(seed=3, first="A"), F.World(seed=3, first="B")
+    a = [float(wa.hand_rng["A"].standard_normal()) for _ in range(4)]
+    assert a == [float(wb.hand_rng["B"].standard_normal()) for _ in range(4)]
+    assert a != [float(wa.hand_rng["B"].standard_normal()) for _ in range(4)]
+    w = _holding(seed=6)
+    w.jitter = False
+    w.command("A2", {"type": "hold", "ball": "release"})
+    (at, i), = w.grip_ev["A2"]
+    assert at == w.n + int(round(F.HAND_OPEN_S / F.PHYS_DT)) and i == 1
+
+
+def test_held_ball_does_not_clip():
+    """FF-D5 (rc-13, no clipping): the held ball lies on the forearm clear of every part of its holder (the visual
+    meshes and the collision geoms) at rest, in the skill layer's tuck, two-handed, receiving and throwing poses;
+    and it collides with its holder, its thrower and the robots' visible shells."""
+    import mujoco
+    w = F.World(seed=1, absent=[r for r in F.ROBOTS if r != "A2"])
+    w.place("A2", 0.0, 0.0, 0.0)
+    m, d, rb = w.m, w.d, w.rob["A2"]
+    mine = [g for g in range(m.ngeom) if int(m.geom_bodyid[g]) in rb.bodies and m.geom_rgba[g][3] > 0
+            and (m.geom_contype[g] or m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH)]
+    poses = {"rest": {}, "catch": F.CATCH_POSE}
+    for side in F.SIDES:
+        poses[f"tuck_{side}"] = F.arm_pose(side, F.TUCK_ARM)
+        poses[f"throw_{side}"] = F.arm_pose(side, F.THROW_ARM)
+    poses["two_hands"] = dict(F.FC.TWOHAND_ARMS)
+    ft = np.zeros(6)
+    for name, pose in poses.items():
+        for side in (("right",) if name == "two_hands" else F.SIDES):
+            q = w.rest_q.copy()
+            for j, v in pose.items():
+                q[F.JOINT_NAMES.index(j)] = v
+            d.qpos[rb.jq] = q
+            mujoco.mj_forward(m, d)
+            w.state = "play"
+            w._hold("A2", side)
+            mujoco.mj_forward(m, d)
+            gap = min(mujoco.mj_geomDistance(m, d, w._bg, g, 0.2, ft) for g in mine)
+            assert gap > 0.003, (name, side, gap)
+    assert m.geom_conaffinity[w._bg] & F.SHELL_BIT and m.geom_conaffinity[w._bg] & F.SC.robot_bit(rb.idx)
+    shells = [g for g in mine if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH and m.geom_contype[g]]
+    assert len(shells) >= 20 and all(m.geom_contype[g] == F.SHELL_BIT and m.geom_conaffinity[g] == 0 for g in shells)
+
+
+def test_hold_kinds_set_the_grip():
+    """FF-D5 (rc-13): the hold's kind sets the grip limit: the same 100 N pull along the forearm holds a ball tucked
+    against the trunk (150 N) and pulls it out of one arm held away from the body (60 N); the quarterback's two-handed
+    hold (both forearms at the ball) is "two_hands"."""
+    import af_scene as SC  # noqa: F401
+    out = {}
+    for name, pose in (("tuck", F.arm_pose("right", F.TUCK_ARM)), ("one_arm", F.arm_pose("right", F.THROW_ARM)),
+                       ("two_hands", dict(F.FC.TWOHAND_ARMS))):
+        w = F.World(seed=7, joint=("A",), absent=[r for r in F.ROBOTS if r != "A2"])
+        w.place("A2", 0.0, 0.0, 0.0)
+        _steps(w, 30)
+        _play_state(w, "A2", "A", 3.0)
+        row = w.rest_q.copy()
+        for j, v in pose.items():
+            row[F.JOINT_NAMES.index(j)] = v
+        for _ in range(40):
+            w.command("A2", {"type": "joints", "q": list(row), "grip": "close"})
+            _steps(w, 1)
+        kind = w._hold_kind()
+        hb = w.rob["A2"].hand_body["right"]
+        for _ in range(10):
+            pairs = _tick_force(w, 100.0 * w.d.xmat[hb].reshape(3, 3)[:, 1])     # along the forearm
+            w.k += 1
+            w._referee(pairs)
+            if w.holder is None:
+                break
+        out[name] = (kind, w.holder is None)
+    assert out["tuck"] == ("tuck", False), out
+    assert out["one_arm"] == ("one_arm", True), out
+    assert out["two_hands"][0] == "two_hands", out
+
+
+# ---------------------------------------------------------------- the rules (WS1): kicks, downs, the dead ball
+def test_opening_kickoff_and_formation():
+    w = F.World(seed=1, first="B")
+    assert w.offense == "B" and abs(w.los - FC.KICKOFF_START) < 1e-9 and abs(w.to_gain - (w.los + FC.TO_GAIN)) < 1e-9
+    assert w.events[0]["ev"] == "kickoff" and w.events[0]["receiving"] == "B"
+    los_w = w.los_world()
+    for r in F.TEAM_ROBOTS["B"]:                        # the offence (B attacks -x) behind its line, the defence beyond
+        assert w.rob[r].xy(w.d)[0] > los_w
+    for r in F.TEAM_ROBOTS["A"]:
+        assert w.rob[r].xy(w.d)[0] < los_w
+    assert len(F.ROBOTS) == 2 * FC.TEAM_SIZE == 16
+
+
+def test_downs_first_down_and_turnover_on_downs():
+    w = F.World(seed=2)
+    _clear(w, ("A2",))
+    _play_state(w, "A2", "A", -5.0)
+    x_ball = float(F.to_team("A", w.ball_pos()[:2])[0])
+    _ref(w, 1, ground_bad={"A2"})                       # the runner down short of the line to gain: 2nd down
+    assert w.state == "dead" and w.down == 2 and abs(w.los - x_ball) < 1e-6
+    w.place("A2", w.los_world() + FC.TO_GAIN + 0.4, 0.0, 0.0)
+    _play_state(w, "A2", "A", w.los)
+    w.to_gain = w.los + FC.TO_GAIN - 0.0
+    w.down = 2
+    _ref(w, 1, ground_bad={"A2"})                       # beyond it: first down, the new line to gain 10 yd on
+    assert w.down == 1 and abs(w.to_gain - min(FC.HALF_L, w.los + FC.TO_GAIN)) < 1e-9
+    assert any(e["ev"] == "first_down" for e in w.events)
+    los = w.los
+    _play_state(w, "A2", "A", los)
+    w.down = 4
+    w.place("A2", w.los_world() - 1.0, 0.0, 0.0)
+    _play_state(w, "A2", "A", los)
+    w.down = 4
+    _ref(w, 1, ground_bad={"A2"})                       # 4th down short: the other team at the spot
+    assert w.offense == "B" and any(e["ev"] == "turnover_on_downs" for e in w.events)
+
+
+def test_forward_progress_stops_the_runner():
+    """AF-D4: a runner in contact with an opponent gaining less than PROGRESS_M in PROGRESS_S is dead at its most
+    forward point; contact that stops (longer than CONTACT_GAP_S) restarts the count."""
+    w = F.World(seed=3)
+    _clear(w, ("A2", "B1"))
+    _play_state(w, "A2", "A", -2.0)
+    n = int(round(FC.PROGRESS_S / FC.CONTROL_DT))
+    _ref(w, n - 5, touch=lambda: {"A2": {"B1"}, "B1": {"A2"}})
+    assert w.state == "play"
+    _ref(w, 20)                                         # the contact ends: no forward progress rule
+    assert w.state == "play"
+    _ref(w, n + 2, touch=lambda: {"A2": {"B1"}, "B1": {"A2"}})
+    assert w.state == "dead"
+    ev = [e for e in w.events if e["ev"] == "tackle"]
+    assert ev and ev[-1]["how"] == "forward_progress" and ev[-1]["by"] == ["B1"]
+    assert w.stats["B1"]["tackles"] == 1
+
+
+def test_fumble_is_live_cover_and_pickup():
+    """AF-D10: a fumble is loose and live; a downed opponent touching it recovers it there (a change of possession)."""
+    w = F.World(seed=4)
+    _clear(w, ("A2", "B1"))
+    _play_state(w, "A2", "A", -2.0)
+    w._fumble("A2", 200.0)
+    assert w.ball_state == "loose" and w.state == "play"
+    _ref(w, 3)
+    assert w.state == "play"                            # live: nothing on the ground ends it
+    w.fallen["B1"] = w.k
+    _ref(w, 1, ball_touch={"B1"}, ball_cover={"B1"})
+    assert w.state == "dead" and w.offense == "B"
+    rec = [e for e in w.events if e["ev"] == "recovery"]
+    assert rec and rec[-1]["how"] == "cover" and rec[-1]["team"] == "B"
+    assert w.team_stats["A"]["turnovers"] == 1
+
+
+def test_fumble_out_of_bounds_and_timeout_gain_nothing():
+    w = F.World(seed=5)
+    _clear(w, ("A2",))
+    _play_state(w, "A2", "A", -2.0)
+    x0 = float(F.to_team("A", w.ball_pos()[:2])[0])
+    w._fumble("A2", 200.0)
+    w.d.qpos[w._bq:w._bq + 3] = [w.d.qpos[w._bq] + 3.0, FC.HALF_W + 0.2, 0.1]   # forward and out of bounds
+    _ref(w, 1)
+    assert w.offense == "A" and w.down == 2 and abs(w.los - x0) < 1e-6           # never ahead of the fumble
+    w2 = F.World(seed=5)
+    _clear(w2, ("A2",))
+    _play_state(w2, "A2", "A", -2.0)
+    w2._fumble("A2", 200.0)
+    w2.d.qpos[w2._bq:w2._bq + 3] = [w2.d.qpos[w2._bq] - 1.0, 2.0, 0.08]      # on the ground, out of everybody's reach
+    _ref(w2, int(FC.LOOSE_MAX_S / FC.CONTROL_DT) + 1)
+    assert w2.state == "dead" and w2.offense == "A" and any(e.get("why") == "loose_timeout" for e in w2.events)
+
+
+def test_declared_kicks():
+    """AF-D3: a punt nets 40 yd (never inside the receiver's 20); a field goal only in range: 3 points, a kickoff, a
+    unit; the try's kick 1 point."""
+    w = F.World(seed=6)
+    _steps(w, int(AR.READY_LONG_S / FC.CONTROL_DT) + 2)
+    assert w.state == "ready" and w.offense == "A"
+    assert not w.declare_kick("A", "field_goal")         # out of range: refused
+    los = w.los
+    assert w.declare_kick("A", "punt")
+    assert w.offense == "B" and abs(w.los - max(FC.PUNT_MIN, -(los + FC.PUNT_NET))) < 1e-9
+    w.los = 10.0
+    w.state = "ready"
+    assert w.declare_kick("B", "field_goal")
+    assert w.score["B"] == 3 and w.offense == "A" and abs(w.los - FC.KICKOFF_START) < 1e-9
+    assert w.stopped and w.stopped["kind"] == "score"
+    w.resume()
+    w.los = -14.0                                        # a punt from deep: the receiver at its own 20, not beyond
+    w.offense, w.state = "A", "ready"
+    w.declare_kick("A", "punt")
+    assert w.offense == "B" and w.los >= FC.PUNT_MIN - 1e-9
+
+
+def test_touchdown_and_the_try():
+    w = F.World(seed=7)
+    _clear(w, ("A2",))
+    w.place("A2", FC.HALF_L + 0.6, 0.0, 0.0)
+    _play_state(w, "A2", "A", 12.0)
+    _ref(w, 1)
+    assert w.score["A"] == 6 and w.try_team == "A" and w.referee("A")["try_options"] == [1, 2]
+    w.choose_try("A", 2)
+    assert w.try_pts == 2 and abs(w.los - (FC.HALF_L - FC.TRY2)) < 1e-9
+    w2 = F.World(seed=7)
+    _clear(w2, ("A2",))
+    w2.place("A2", FC.HALF_L + 0.6, 0.0, 0.0)
+    _play_state(w2, "A2", "A", 12.0)
+    _ref(w2, 1)
+    _ref(w2, int(AR.TRY_CHOICE_S / FC.CONTROL_DT) + 1)  # no choice: the kick
+    assert w2.score["A"] == 7 and w2.offense == "B" and w2.stopped["kind"] == "score"
+
+
+def test_snap_rules_formation_false_start_offside():
+    w = F.World(seed=8)
+    _steps(w, int(AR.READY_LONG_S / FC.CONTROL_DT) + 2)
+    assert w.state == "ready"
+    los = w.los_world()
+    w.place("A1", los - 2.0, 0.0, 0.0)                  # the snapper away from the ball: refused
+    w._snap("A1", 2)
+    assert w.state == "ready" and any(e["ev"] == "snap_refused" for e in w.events)
+    w.formation()
+    _steps(w, 60)
+    w.place("B1", los - 0.1, 1.0, math.pi)              # a defender in the neutral zone: offside
+    w._snap("A1", 2)
+    assert any(e["ev"] == "foul" and e["why"] == "offside" and e["team"] == "B" for e in w.events)
+    w3 = F.World(seed=8)
+    _steps(w3, int(AR.READY_LONG_S / FC.CONTROL_DT) + 2)
+    los3 = w3.los_world()
+    w3.formation()                                      # (the standing skill drifts ~3 cm/s: placed afresh)
+    for r in F.TEAM_ROBOTS["A"][2:]:                   # the line taken off: illegal formation
+        w3.place(r, los3 - 3.0, 4.0 + w3.rob[r].idx * 0.6 - 8.0, 0.0)
+    _steps(w3, 60)
+    w3._snap("A1", 2)
+    assert any(e["ev"] == "foul" and e["why"] == "illegal_formation" for e in w3.events)
+    w4 = F.World(seed=8)
+    _steps(w4, int(AR.READY_LONG_S / FC.CONTROL_DT) + 2)
+    w4.formation()
+    for r in ("A3", "A4"):                              # two robots walking forward: false start
+        w4._set_prog(r, {"type": "walk", "v": [0.5, 0.0, 0.0]})
+    _steps(w4, 30)
+    w4._snap("A1", 2)
+    assert any(e["ev"] == "foul" and e["why"] == "false_start" for e in w4.events)
+
+
+def test_live_foul_gives_the_better_result():
+    """AF-D5: a defensive foul during the play is flagged; the play goes on and the offence gets the better of the
+    play's result and the penalty (a touchdown stands; a loss becomes the penalty)."""
+    w = F.World(seed=9)
+    _clear(w, ("A2", "B1"))
+    w.place("A2", FC.HALF_L + 0.6, 0.0, 0.0)
+    _play_state(w, "A2", "A", 10.0)
+    w._flag("B", "head_contact", "B1", "A2")
+    _ref(w, 1)
+    assert w.score["A"] == 6                             # declined: the touchdown stands
+    w2 = F.World(seed=9)
+    _clear(w2, ("A2", "B1"))
+    _play_state(w2, "A2", "A", -2.0)
+    w2.place("A2", w2.los_world() - 1.5, 0.0, 0.0)
+    _play_state(w2, "A2", "A", -2.0)
+    w2._flag("B", "head_contact", "B1", "A2")
+    _ref(w2, 1, ground_bad={"A2"})                     # a loss of 1.5 m: the 15 yd penalty and a first down instead
+    assert w2.down == 1 and abs(w2.los - (-2.0 + FC.PEN15)) < 1e-6
+    assert any(e["ev"] == "foul_settled" and e["accepted"] for e in w2.events)
+
+
+def test_late_hit_is_a_dead_ball_foul():
+    w = F.World(seed=10)
+    _clear(w, ("A2", "B1"))
+    _play_state(w, "A2", "A", -2.0)
+    _ref(w, 1, ground_bad={"A2"})
+    los = w.los
+    assert w.state == "dead"
+    w.place("B1", w.rob["A2"].xy(w.d)[0] + 0.5, 0.0, math.pi)
+    w.d.qvel[w.rob["B1"].rv] = -1.5                     # B1 runs into A2 after the whistle
+    _ref(w, int(FC.LATE_S / FC.CONTROL_DT) + 2)
+    imp = FC.LATE_NS / 10 + 1.0                         # 12 steps of this exceed LATE_NS
+    _ref(w, 12, opp_imp=lambda: {("A2", "B1"): imp}, touch=lambda: {"A2": {"B1"}, "B1": {"A2"}})
+    fl = [e for e in w.events if e["ev"] == "foul" and e["why"] == "late_hit"]
+    assert fl and fl[-1]["robot"] == "B1" and fl[-1]["enforced"]
+    assert abs(w.los - (los + FC.PEN15)) < 1e-6 and w.down == 1
+
+
+def test_unpile_lifts_robots_in_a_pile():
+    w = F.World(seed=11)
+    _clear(w, ("A2", "B1", "B2"))
+    _play_state(w, "A2", "A", -2.0)
+    _ref(w, 1, ground_bad={"A2"})
+    for r in ("B1", "B2"):
+        w.fallen[r] = w.k
+    w._standing = lambda r: False                       # no physics in this scene: they stay down
+    _ref(w, int(FC.UNPILE_S / FC.CONTROL_DT) + 1, touch_any=lambda: {"B1": {"B2"}, "B2": {"B1"}})
+    ev = [e for e in w.events if e["ev"] == "unpile"]
+    assert ev and set(ev[-1]["robots"]) == {"B1", "B2"}
+    assert w.fallen["B1"] is None and w.fallen["B2"] is None and w.stats["B1"]["injured"] == 0
+    d = float(np.hypot(*(w.rob["B1"].xy(w.d) - w.rob["B2"].xy(w.d))))
+    assert d >= 2 * F.ROBOT_R + FC.UNPILE_GAP - 1e-6
+
+
+def test_safety_and_play_time_bound():
+    w = F.World(seed=12)
+    _clear(w, ("A2",))
+    w.place("A2", -FC.HALF_L - 0.8, 0.0, 0.0)
+    _play_state(w, "A2", "A", -FC.HALF_L + 0.5)
+    _ref(w, 1, ground_bad={"A2"})                       # down in its own end zone: a safety, B receives
+    assert w.score["B"] == 2 and w.offense == "B" and abs(w.los - FC.KICKOFF_START) < 1e-9
+    w2 = F.World(seed=12)
+    _clear(w2, ("A2",))
+    _play_state(w2, "A2", "A", -2.0)
+    _ref(w2, int(AR.PLAY_MAX_S / FC.CONTROL_DT) + 1)    # nobody tackles: the play ends by its bound
+    assert w2.state == "dead" and any(e["ev"] == "play_time" for e in w2.events)
+
+
+def test_exploit_stub_match_plays_and_replays():
+    """A scripted 8 v 8 match plays real downs (a snap, the play ends) and replays bit-exactly from its logged acts."""
+    w = F.World(seed=3, scripted={"A": 2, "B": 2})
+    for _ in range(3000):
+        if w.stopped:
+            w.resume()
+        w.advance()
+    evs = [e["ev"] for e in w.events]
+    assert evs.count("snap") >= 1, evs
+    ends = {"tackle", "dead", "touchdown", "incomplete", "recovery", "interception", "play_time", "safety", "foul"}
+    assert ends & set(evs[evs.index("snap"):]), evs
+    w2 = F.World(seed=3, scripted={"A": 2, "B": 2})
+    for _ in range(3000):
+        if w2.stopped:
+            w2.resume()
+        w2.advance()
+    assert w.state_sha() == w2.state_sha()
+
+
+
+def test_encroachment_needs_the_neutral_zone():
+    """AF-D5: contact before the snap is a foul only by a robot in the neutral zone (or beyond), in the last second
+    before the snap (judged at the snap: walking back after a play is not); lining-up bumps on the own side are not"""
+    for x_off, foul in ((1.2, False), (0.1, True)):
+        w = F.World(seed=13)
+        _clear(w, ("A3", "B1"))
+        _steps(w, int(AR.READY_LONG_S / FC.CONTROL_DT) + 2)
+        assert w.state == "ready"
+        los = w.los_world()
+        w.place("B1", los + x_off, 0.0, math.pi)
+        w.place("A3", los - 0.4, 0.0, 0.0)
+        w.d.qvel[w.rob["B1"].rv] = -1.0                 # B1 moves toward the offence
+        n0 = len(w.events)
+        _ref(w, 30, opp_imp=lambda: {("A3", "B1"): 1.0}, touch=lambda: {"A3": {"B1"}, "B1": {"A3"}})
+        assert not any(e["ev"] == "foul" for e in w.events[n0:])        # judged at the snap
+        w.formation()
+        w._snap("A1", 2)
+        got = any(e["ev"] == "foul" and e["why"] == "encroachment" for e in w.events[n0:])
+        assert got == foul, (x_off, w.events[n0:])

@@ -9,6 +9,8 @@
 # Until 10-31 no CI job ran these files: tools/check stage 2 runs only the [[exploits]] tests, and only by hand. Two
 # soccer_hsl tests failed on main after #489 (implicit PD damping; a third until c7eb737f0) without any check turning
 # red (TESTFIX3).
+# (amfootball 11-05: its module-level test files, about 4 min; test_af_tasks.py / test_series_stats.py are unittest
+# classes, run by the sport's own checks.)
 # A sport joins the list once its files pass on main and are cheap (soccer_hsl: test_soccer_hsl.py about 4 min on a
 # loaded CI host, test_gpu_kit.py 1 s: its GPU parity part skips itself without the GPU kit; racing_full, framework
 # v0.1: test_racing_full.py about 1 min, test_platform_seat.py about 30 s on 4 CPUs, test_race.py about 1 min).
@@ -20,6 +22,7 @@ declare -A FILES=(
   [billiards_g1]="tests/test_billiards_g1.py tests/test_b9.py tests/test_headcam.py tests/test_lowlevel.py tests/test_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py tests/test_retest_level.py"
   [javelin]="tests/test_javelin.py tests/test_javelin_field.py tests/test_javelin_b9.py tests/test_javelin_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py"
   [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_pp_platform_level.py"
+  [amfootball]="tests/test_amfootball.py tests/test_af_perf.py tests/test_af_ws2.py tests/test_af_ws3.py tests/test_af_twin.py"
   [drone]="tests/test_specleak.py"
   [stuntcar]="tests/test_specleak.py"
   [soccer_ssl]="tests/test_specleak.py"

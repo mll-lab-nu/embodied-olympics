@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f4dc9ca7ab61a3b41c8d41996e7eafb0fa8f94fe171f2c23c907519aa2cbf50e",
+   "digest": "sha256:45b6051e5384308d0a06d6f247db1ec8e60b75aa2e515535b5d86d84ae57e847",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.36"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:1fa00b471d02d7e4b75f3526952dfa6bc57dd3725a4b5f31f9241a92bf032a59",
+   "digest": "sha256:bbdeab8ed31f3cf65b02637533f71e4887ec0184614adc3837c740567ab1c8cf",
    "ref": "stuntcar-judge@stuntcar-22+core-0.4"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:993fe57b59388a14142bda90c3ef5dcbe6eaa17dcb2cf97b0abe421667ca6033",
+   "digest": "sha256:82faaeb757c4aabb3280697a546ffe957150ed3b037d412d22c1e7fc25569fc6",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-22+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:65ed8cf48db5ce259e3c8e1d62ad68a83ab621e9958ba10b729b40dd9d74005f",
+   "digest": "sha256:74049eb29211366554fbb23a014133a8b75213f2639b50b9d896ac0716770b9f",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-22+core-0.4"
   },
   "renderer": {
    "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.36"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3f61d00933fc5afadc3cf7778d14ffd9ff7718d370706531e3cf0dd2cee81a58",
+   "digest": "sha256:97527b32c055258d0f1dbcc1e3f98edf2d35046d12f0e50e50c99e6cbebbb899",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.36",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",

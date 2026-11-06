@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:38ce3a1dcad7391abc0763b0ab05aa050c7fa06d065b64a44c6ad10139f02603",
+   "digest": "sha256:7190c0bac53eb6651d16483cb7ab4326db723cf039d1620f064781b5736bfadf",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.36"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:69b9e7c8c3b53f4f9aedc2f376f563ca263eda44164300fa2b382093c9ce4ef6",
+   "digest": "sha256:c207061bc5dcbef9f94e91cd0a8aaf27d6d1369e4053561f2595c204ef37fe4d",
    "ref": "badminton_g1-judge@badminton-g1-12+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6860b58a603c4104afb1ac33239eb08edd259cb329686ed1aa9309ebdc6b7d1f",
+   "digest": "sha256:fc33e184bd7dd40720fc9a1fd62ec8c5e427f65f6a995b047f31d620ff7dd5b5",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-12+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-12+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:9a95968c856dfdd596d5c9b7cba1715e26e5df1e9bb9b0a8ba71aa595bace742",
+   "digest": "sha256:208edcd4784e4ce8dbe5fcef9de6d62ae4da8c8154ec10d9ccc31d5aae325b91",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-12+core-0.4"
   },
   "renderer": {
    "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.36"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
    "digest": "sha256:da3166171235b61a79d49147ad1536a56db729210c792d4adfb1a6a813ce684c",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:24edbf2b2ea48e644330d5c11ef3215386c271f3ac4c1738a0a09ab30a35958c",
+   "digest": "sha256:5992ef90c5f39b92bfa7eaa2d9f786de462bdee7050106386a2b7cc34b3b8b95",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.36",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
