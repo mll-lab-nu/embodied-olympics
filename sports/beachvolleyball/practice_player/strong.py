@@ -1870,12 +1870,13 @@ RX_RALLY = True                     # their rally balls too (none of our touches
                                     # balls a palm's 34 % -> 89 %; vs the BOSS 94 -> 109 of 224; off, with them, 82)
 DEFEND_AFTER = (2.4, 1.0)           # m (off the net, either side of the middle): where both wait for their attack once
                                     # our ball is over (task 61, cluster vs the BOSS, 224 games: 2.8 m 106 won, 2.4 m 109)
-SERVED_DEFEND = (2.2, 0.3)          # m: the same once our service is on its way (it left them where they served from),
-SERVED_ROLE_DX = 0.6                # m: our server's spot this much further off the net, its partner's nearer: 2.8 and
-                                    # 1.6 m (task 69: the BOSS's ball after our service, its second touch's policy's,
+SERVED_DEFEND = (1.9, 0.3)          # m: the same once our service is on its way (it left them where they served from),
+SERVED_ROLE_DX = 0.4                # m: our server's spot this much further off the net, its partner's nearer: 2.3 and
+                                    # 1.5 m (task 69: the BOSS's ball after our service, its second touch's policy's,
                                     # blind to where we stand, comes down at the palms 1.9 m off the net in the middle,
-                                    # 80 % within 0.9 m of it; vs the BOSS, 560 games: our service's points won
-                                    # 62.8 -> 65.6 %, untouched 12.1 -> 6.3 % of them; 2.4 m and 1.0 m apart before)
+                                    # 80 % within 0.9 m of it; 2.8 and 1.6 m with the receiving policy on their rally
+                                    # balls: our service's points 62.8 -> 65.6 %; with RX_RALLY_WEIGHTS, whose returns
+                                    # from deeper hit the net more, 2.3 and 1.5 m: +2.0, +2.0, +1.2 pp on three seed sets)
 PARTNER_READY = True                # their service: once the receiving policy has picked the receiver, its partner
                                     # leaves the policy and waits beside where the receiver meets the service, for the
                                     # second touch (the policy's pass comes down near its receiver: across 0.1 +- 0.9 m,
