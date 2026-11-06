@@ -277,3 +277,15 @@ digest = "sha256:dd5d7579605d3a329b47ede3fa34213d2625deb5bb5ade99d9a2b5d128812ce
 name = "robot-coding-bench/tennis_g1-match-engineer-standard"
 digest = "sha256:f442d3fa5b5c5cd697aee554e635447eaca4c6907bd1b3000662bac5f647c703"
 
+[[tasks]]
+name = "robot-coding-bench/amfootball-duel-wallclock-program-lowlevel-persistent-standard"
+digest = "sha256:7b28da5ea7450fc3db56b1b0e826e6ec7d7cbc90ae6348e8803af40f31a4befc"
+
+[[tasks]]
+name = "robot-coding-bench/amfootball-duel-wallclock-program-lowlevel-standard"
+digest = "sha256:dfbd204f45660c95c32b08ee1075c1b087014aba775c842635d35e7719d6e38d"
+
+[[tasks]]
+name = "robot-coding-bench/amfootball-match-wallclock-program-lowlevel-standard"
+digest = "sha256:b7ac4529669d9af497822d4c498c49624eea21c38351d18dba95a63038f67a4d"
+
