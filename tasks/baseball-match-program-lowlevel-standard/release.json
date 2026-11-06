@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "baseball-match-engineer/97d968f057d1",
+  "class": "baseball-match-engineer/43f29695fa8d",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:e17c35042e9cab4e70d699305acc8aeb9dccfafc172c3341bac717cabb1f4a82",
-  "lock": "sha256:67b22abe513acb26c5cac97a1eae6228b55735a7f5112032b2e827202e178c4c",
-  "taskspec": "sha256:294569e644b839780cb701d5ae87d7a09fb6aa3bc66efbf50b833721317f7e40"
+  "instruction": "sha256:2c03a5e3617caa5fa145b242bb5021b233479309b04eba9800880a8df5c496ce",
+  "lock": "sha256:a1effd68e780a45e7e2cf0b4c812560b22757aaafb2b65753f116ff778700a5f",
+  "taskspec": "sha256:b59605e6e89244bae8a81cc5ba98d5231d9e274b6a89b4c98dece02ac631b2cd"
  },
- "release": "sha256:97d968f057d19b98e10340ab6181727cef6be862000a3d1f6562a8f72cb58a8c",
+ "release": "sha256:43f29695fa8dab08f5f429c281361844adc013af95f22da5f68f94174fd63e91",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

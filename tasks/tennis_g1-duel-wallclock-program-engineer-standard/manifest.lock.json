@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a074178081ee26e25d98d6798ad1bd69c46dd28146f03a6a21613975f2fe3f11",
+   "digest": "sha256:8d9d90167a00d1e7726634344239655316a1c48e36ecbac6a2d70343965c4aa1",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.34"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:92c52f517bba7fd28a18fd702e81683974f1784e9279811721493deee0ee9734",
+   "digest": "sha256:16906bbb9a50bb09d8823590b9529cdf9fbdf912e0890fc9458987602358a1d8",
    "ref": "tennis_g1-judge@tennis_g1-10+core-0.5.34"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:440e55745a94b5f21efc090b59e73a79f111f32507b89b7d609cf0f54a4ca3ca",
+   "digest": "sha256:a964c81d3a4884a919258b64d7f1494ebea4adaf9a5272e12918c1379dedb90e",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-10+core-0.5.34"
   },
@@ -24,17 +24,17 @@
    "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5.34"
   },
   "practice_world": {
-   "digest": "sha256:f9f3e66b0ff7d07e2241e150be34fc4ef2ed0968db885ca857f39c712fb3d16d",
+   "digest": "sha256:d89141e8e8ad49abf37d0cc30dffa73707ab84aaa5a67261b663a4147183d5c0",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5.34"
   },
   "renderer": {
-   "digest": "sha256:fe2e7e7f4928bae665139b224791a646e501f90ac9b70e397ca2d47310843c04",
+   "digest": "sha256:473caea39ef3902af899f39d7281bafdbcfda366f31dc3b2c0f1e40aafbcdce4",
    "in": "official_runtime",
-   "ref": "renderers@0.5.34"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
-   "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
+   "digest": "sha256:c55ac504c7b8dabac60d492d4b7184f70a698b5b82638ae1ad59ca498777c7f8",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,11 +44,11 @@
    "ref": "tennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8121ed58d0da0ad7a32b5a1b96dcacbc68448eb5f0dfdd582d3215470c80e712",
+   "digest": "sha256:75c5453bdc6ead849d3bdf074014d6e8addebccb27372ecd071b69ea8cd96631",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:d1ee4af34425f9a6c01ad1f043d6272778830aae1eec403e67aa354fae4f9e2e",
+   "digest": "sha256:cdaa4d989f37900989a45abdcf49ef3cb586f5e9086b8c27a0e03b9588163233",
    "in": "seat_runtime",
    "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5.34"
   },
@@ -58,7 +58,7 @@
    "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5.34"
   },
   "world_plugin": {
-   "digest": "sha256:27c4065ceedae6ffe54d7c9b5717bf20ae529fbd5a29da59a02acd9da1414013",
+   "digest": "sha256:76000eb84ef941887f1c6f7b5989230ba304d7691850a65f079f843df1e17025",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-10+core-0.5.34"
   }
@@ -74,7 +74,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.34",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -90,7 +90,7 @@
   "gaps": [
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s, Chi 11-05), not calibrated by the sport's legal full-load test yet (sports/tennis_g1/fullload.json)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/tennis_g1/fullload.json)"
    },
    {
     "path": "private.seed_pool",
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "tennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:5ba98e220268b949babfb1487ce6995602a5b96be1b061193c8c9fba3bfde205",
+   "source": "sha256:5534af60fd9f2b5660568b5826eda2ad9ff6bcb3312cbae708f6bd3613c1c51c",
    "stale": null
   },
   "resolver": "framework.task.lock",
