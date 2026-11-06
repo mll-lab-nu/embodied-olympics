@@ -2,16 +2,17 @@
 # paddle on the right wrist mount (re-weighed to a real racket), the Engineer track (open robot control; schema:
 # framework/skilleval/toolkit.py). Everything the seat gets is listed here, the same for every player: the robot's model
 # and a robot-only simulator of it (lib/g1_robot_sim.py: the match's robot and arbiter without the venue), the robot
-# library's own code as the simulator runs it. No walking policy (framework v0.1: [seat.low] policies = []; lib/g1_hold.py
-# fills the library rig's walker slot without one). No task
-# skill: no stroke, striker, planner or ball model is given (our reference player's learned whole-body striker is not
-# shipped). The seat has this file as /opt/ro/toolkit.toml. Changing it changes
+# library's own code as the simulator runs it, and the GPU training kit's twin of the match world (lib/table_twin.py:
+# your robot with the match's ball, table, net and referee rules, read from the simulator's own files, which are listed
+# here too). No walking policy (framework v0.1: [seat.low] policies = []; lib/g1_hold.py fills the library rig's walker
+# slot without one). No task skill: no stroke, striker or planner is given (our reference player's learned whole-body
+# striker is not shipped). The seat has this file as /opt/ro/toolkit.toml. Changing it changes
 # the task: bump [toolkit] version and the sport's revision, refresh the sha256 (python3 -m skilleval.toolkit check
 # sports/tabletennis_g1/seat/toolkit.toml --fix).
 
 [toolkit]
 id = "tabletennis_g1-g1-low"
-version = "3.0.3"                      # 3.0.3 (g1tt-12, #654 BLACKBOX): the manifest says nothing of the platform opponent; 3.0.2 (C4, 11-03, #609): the GPU kit's rl.py with no training example or training script, gpu_rl lists the environment only; 3.0.1: the sha256 of bodies/servo.py and selfcollision.py after main 7de9d955d (no API change); 3.0.0 (g1tt-10, framework v0.1): no walking policy (FALCON, AGILE and Unitree's policy out of the seat; lib/g1_hold.py), walk refused, g1-7 (implicit PD damping); 2.0.0 (g1tt-9, 10-31 decision (a)): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and chain: sport.toml [seat.low.train_kit]); 1.1.0 (g1tt-9): g1-6 (#417: gains clipped at the stability bound, Unitree's
+version = "3.1.0"                      # 3.1.0 (C4-twin, 11-06): the twin with the ball, table, net and the referee's rules (lib/table_twin.py: TableTwin, ShotSampler, BallFlight, mirror; the match world's model g1_tt_match_twin.xml; the simulator's g1world.py, g1duel.py, serve.py, ballmodel.py and scene/ whose constants it reads); 3.0.3 (g1tt-12, #654 BLACKBOX): the manifest says nothing of the platform opponent; 3.0.2 (C4, 11-03, #609): the GPU kit's rl.py with no training example or training script, gpu_rl lists the environment only; 3.0.1: the sha256 of bodies/servo.py and selfcollision.py after main 7de9d955d (no API change); 3.0.0 (g1tt-10, framework v0.1): no walking policy (FALCON, AGILE and Unitree's policy out of the seat; lib/g1_hold.py), walk refused, g1-7 (implicit PD damping); 2.0.0 (g1tt-9, 10-31 decision (a)): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and chain: sport.toml [seat.low.train_kit]); 1.1.0 (g1tt-9): g1-6 (#417: gains clipped at the stability bound, Unitree's
                                        # deployment gains, the joint sensors, latency 0), bodies/sensing.py, the armature
 sport = "tabletennis_g1"
 level = "low"
@@ -222,7 +223,7 @@ source = "seat/g1_tt_twin.xml"
 sha256 = "d8f8ad48fa7d6e1eddfbc9f8b9df65ad434af665f6dc10d59d9d9db7cdb0de83"
 api = ["MJCF of your G1 with the paddle exactly as the match models it, as one self-contained file for the GPU training kit (lib/g1_robot_sim.py robot_xml at the origin: the floor at z = -0.76 as in the match's frame, 1 ms implicit-fast, elliptic cones; collision meshes inline, visual meshes dropped, the same physics checked), written by seat/make_twin.py"]
 license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1: /opt/ro/bodies/unitree_g1/LICENSE)"
-notes = "the robot alone: no table, net or ball (the ball and the referee are the match's own Python physics, sim/ballmodel.py and sim/g1world.py)"
+notes = "the robot alone (GpuTwin); the match world with the ball, table and net is match_world_model (gpu_table: TableTwin)"
 
 [[tools]]
 name = "execution_chain"
@@ -232,6 +233,74 @@ source = "seat/g1_tt_chain.json"
 sha256 = "240ddda5b19fb6cdbbe2f050528ccf94970d7334203cfdfcde75eff35f3b15f5"
 api = ["the match's execution chain of the joint interface as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): joint rows of all 29 joints through bodies/control/opencontrol.py OpenArbiter (10 ms rows held over the 1 ms physics steps, saturated at the ranges and speed limits, your kp / kd clipped at the stability bound, no feed-forward), Unitree's torque-speed curves and URDF torques, the joint sensors' noise in the PD (body.toml [sensing]), no action latency; written by seat/make_twin.py"]
 license = "the repository's"
+
+[[tools]]
+name = "gpu_table"
+kind = "library"
+file = "/opt/ro/lib/table_twin.py"
+source = "seat/lib/table_twin.py"
+sha256 = "2daa1e171e4c0e71e74bbe7ff2609f0786ab291dc3049376bc132384bcbbc822"
+version = "1.0.0"
+api = ["TableTwin(num_envs, device): GpuTwin of the match world with your robot ('/opt/ro/g1_tt_match_twin.xml', '/opt/ro/g1_tt_chain.json'): in every world the ball, the table, the net and the floor of the match, its contacts as the referee scans them and its rules as data: .launch(ids, p, v, w, kind=RALLY | SERVE | FREE, at_step=k) / .serve(ids, pos, height) (the match's toss) / .step(rows, ...) / .events, .hit_now, .landed, .bounce_* / .over, .winner, .code (CODES: the referee's reason) / .hold, .fallen, .reflexes (the robot's rules) / .racket()", "ShotSampler(device, seed).rally(n, ...) / .serves(n, ...): the opponent's legal shots and services into your half (ranges as arguments)", "BallFlight(n, device).fly(p, v, w): batched flights of the venue's ball to its first contact events", "mirror(x), .shot['p'|'v'|'w'] and .shot_step, .launch(..., at_step=k): cross-world state transfer: your return in one world as another world's incoming ball, or a state of the match world at its step k"]
+module = "table_twin"
+class = "TableTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "MuJoCo Warp batch of the match world's model (sim/g1world.py scene_xml(('A',))), the robot through the match's execution chain (GpuTwin), the referee of sim/g1duel.py and sim/serve.py on tensors with their own constants (imported from those files), checked against the match world by seat/table_parity.py"
+license = "the repository's"
+
+[[tools]]
+name = "match_world_model"
+kind = "model"
+file = "/opt/ro/g1_tt_match_twin.xml"
+source = "seat/g1_tt_match_twin.xml"
+sha256 = "dd07a1c080d562378963aaa649081f1714886d316a98f08b8f4767a3d8169558"
+api = ["MJCF of the match's world with your robot alone (robot A), self-contained: the venue's ball (2.7 g, 20 mm, its ellipsoid fluid model: drag, viscous drag, the Magnus lift of its spin), the table with the system-identified ball-table contact, the net, the floor, the G1 with the racket and the match's ball-blade contact pair; written by seat/make_twin.py from sim/g1world.py scene_xml(('A',)), the same physics checked"]
+license = "BSD-3-Clause (Unitree G1 model, MuJoCo Menagerie: /opt/ro/bodies/unitree_g1/LICENSE); the venue's ball and ball-table contact: Apache-2.0"
+
+[[tools]]
+name = "match_world"
+kind = "library"
+file = "/opt/ro/lib/g1world.py"
+source = "sim/g1world.py"
+sha256 = "37362916b8e94d411887fe3314e7b25a9c05e7b21ae1bb21e84221809c75b6a2"
+version = "g1tt-12"
+api = ["the match's world (the simulator's own file): its constants (CONTROL_DT, SUBSTEPS, TABLE_X, TABLE_Y, NET_Z, BALL_R, HOME, READY_Q, MERGE_GAP_S, the reflexes' REFLEX / COLLISION_REFLEX_N / REFLEX_RECOVER_S, FALL_Z), own(side, v), scene_xml(sides); lib/table_twin.py reads its constants from it"]
+
+[[tools]]
+name = "match_referee"
+kind = "library"
+file = "/opt/ro/lib/g1duel.py"
+source = "sim/g1duel.py"
+sha256 = "78cd5be7f6de1c3abbcfc6f38145ef9c3e76b5354d35f74f648689c2918cba3c"
+version = "g1tt-12"
+api = ["the match's referee (the simulator's own file): Game._scan / _on_event / _referee_time and their constants (EXPEDITE_RETURNS, POINT_LIMIT_S, DEAD_STEPS, HIDE); lib/table_twin.py runs these rules on tensors"]
+
+[[tools]]
+name = "serve_rules"
+kind = "library"
+file = "/opt/ro/lib/serve.py"
+source = "sim/serve.py"
+sha256 = "9df67f8e99c788fa78b8ee3fa32a428687faa9be3669568babee66c8c8dec009"
+version = "g1tt-12"
+api = ["the service's rules (the simulator's own file): toss_problem, vz_for_height, ServeJudge, SERVE_MIN_DEPTH (D13), SERVE_MAX_X (D14), LET_LIMIT, SERVE_STEPS, TOSS_REST_STEPS"]
+
+[[tools]]
+name = "ball_model"
+kind = "library"
+file = "/opt/ro/lib/ballmodel.py"
+source = "sim/ballmodel.py"
+sha256 = "db30b7f4d93060a30d4e6b34805822b8c79331563398f279a3f86210f03e3846"
+version = "g1tt-12"
+api = ["the ball-only copy of the venue (scene/tt_venue.xml) on MuJoCo C (the simulator's own file); lib/table_twin.py BallFlight batches the same venue on MuJoCo Warp"]
+
+[[tools]]
+name = "venue_scene"
+kind = "data"
+file = "/opt/ro/lib/scene"
+source = "sim/scene"
+sha256 = "92c3ba1ac16b10797e14c1d53cae87a236e0eb3cb642e82ce42aa599590a1ff2"
+api = ["scene/tt_venue.xml: the venue (ball, table, net, floor, the ball-table pair) as the match loads it"]
+license = "Apache-2.0 (the system-identified ball and ball-table contact)"
 
 [[tools]]
 name = "gpu_twin"

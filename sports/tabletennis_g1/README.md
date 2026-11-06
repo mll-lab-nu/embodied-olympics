@@ -14,6 +14,7 @@ feasibility gate needed).
 | Opponent | `sim/opponent.py` (private): a peer G1 on the same joint interface, driven by our learned whole-body striker (`lowlevel/reference/striker.py`, `g1tt_striker.npz` = branch g1-tt checkpoint p1_last, actor only) at 50 Hz, its commands at the seat's timing (core 0.5.0: e = r + L, L = 0); perception: levels 1-2 the ball's position at 100 Hz with the cameras' latency and 2.0 / 0.6 cm noise, level 3 the lagged true state with the true spin (declared asymmetry TP1), level 4 BOSS the true state (TP2; not an official level since g1tt-11); strokes chosen by the striker's measured capability (`lowlevel/reference/rallyplan.py`, `g1tt_capnet.npz`), serves from `lowlevel/reference/ttplan.py`, planned in their own process (`sim/opp_worker.py`); a platform seat (g1tt-10, core 0.5.6 `core/platform_seat.py`: `Match.platform_observe` after each step, `Sport.platform_program` on the seat's own CPUs off the world thread, its commands through `Match.apply`); platform parity (core 0.4.7 / 0.5.0): every command at the seat's L, the ball at the seat camera's latency (g1tt-2) |
 | Oracle | `builtin_players.OpenReference`: camera-only decisions (the family's reference perception) + the striker driving all 29 joints (live: a 50 Hz control thread, `lowlevel/reference/control_loop.py`) |
 | Practice | `sim/devworld.py`: the ball machine (opponent `none`: the other side is off the field, robot B is not built), the practice player (opponent `practice_player`, below), self-play in the duel (`self`); never the official opponent |
+| GPU twin | `seat/lib/table_twin.py` (`TableTwin`, C4-twin, 11-06): the training kit's twin of the match world with your robot, the ball, the table, the net and the referee's rules, from the simulator's own files (below) |
 | Feasibility | `screen/b9.py` (the strict B9 in this world and interface) and its record `tests/b9_record.json`; `screen/serve_cal.py` (the G1 serve repertoire), `screen/levels.py` (the level matrix and the mirror matches) |
 
 ## The opponent's decisions (not published to seats)
@@ -57,6 +58,74 @@ is never a task level (`tests/test_tabletennis_g1.py` `test_retest_level_is_neve
 
 Variants: `partner:Partner` (up to g1tt-11: a camera-only program of its own with an earlier striker checkpoint,
 `partner_body.npz`; vs L1 1/10 at g1tt-10, too weak for C3-strong), kept selectable.
+
+## GPU training kit: the twin with the ball, table and net
+
+The Engineer seat's GPU kit (`docs/gpu_training_kit.md`) has the official twin of the G1 with its racket
+(`seat/g1_tt_twin.xml`, `seat/g1_tt_chain.json`, `bodies.gpu.twin.GpuTwin`) and, since C4-twin (11-06), the match world
+around it: `seat/lib/table_twin.py`, in the seat as `/opt/ro/lib/table_twin.py` next to the simulator's own
+`g1world.py`, `g1duel.py`, `serve.py`, `ballmodel.py` and `scene/`, whose constants it imports (nothing copied). Its
+model is the match's world with robot A alone (`seat/make_twin.py`: `sim/g1world.py scene_xml(("A",))`, self-contained,
+`seat/g1_tt_match_twin.xml`), so the ball, table, net and floor are the match's MuJoCo bodies with the match's contact
+pairs.
+
+| Part | What it does | As in the match |
+|---|---|---|
+| ball | 2.7 g, 20 mm; the venue's ellipsoid fluid model (quadratic and viscous drag, the Magnus lift of its spin), 1 ms implicit-fast steps | `sim/scene/tt_venue.xml`; MuJoCo 3.3.7 integrates the fluid force with the diagonal of its velocity derivative, as MuJoCo Warp does |
+| table, net, floor | the system-identified ball-table pair (restitution, friction: the spin changes at the bounce), the net assembly, the floor | the same model and pairs |
+| blade | the match's ball-blade pair on the racket of your G1 under the match's execution chain | `g1world.BLADE_PAIR`, `GpuTwin` |
+| contacts | the ball's contact kinds per physics step (your half's top, the opponent's, the table's side, your blade, your robot, net, floor), merged within `MERGE_GAP_S`, in the referee's order | `g1world.World._contacts`, `g1duel.Game._scan` |
+| rally rules | the bounce on the half that must receive, two bounces, own half, volley, double touch, the ball on your robot (out or not), missed, out, expedite, the point's time limit | `g1duel.Game._on_event`, `_referee_time` |
+| service | `serve(ids, pos, height)`: the toss device (`toss_problem`, `TOSS_REST_STEPS`, `vz_for_height`), Law 2.6.4 every physics step, ServeJudge's verdicts and codes (D13, D14, lets, the let limit); `launch(kind=SERVE)`: the opponent's service just struck | `serve.py`, `g1duel.Game.toss` / `_serve_event` / `_serve_decided` |
+| your robot's rules | your robot touching the net assembly; the speed and table reflexes and the fall | `g1duel.Game._scan`, `g1world.Robot.after_substep` |
+| `ShotSampler`, `BallFlight` | the opponent's legal rally shots and services into your half (ranges as arguments), kept by their flights in the venue on MuJoCo Warp | the venue of `ballmodel.py` |
+| cross-world state transfer | `shot` / `shot_step` (your return once off the blade), `mirror` (the other side's frame), `launch(ids, p, v, w, kind, at_step=k)`: one world's return is another world's incoming ball; a state read from the match world at its step k starts in the twin at its step k | the match's two sides share one ball (`g1world.own`) |
+
+Not in the twin: the opponent robot (the incoming ball is a launch state), the score sequence and the change of service,
+the serve clock, the review window and the head cameras (the twin gives the ball's true state; the match program sees it
+only through its cameras). The reflex hold starts at the next control step and is held by the chain's PD.
+
+Parity (`seat/table_parity.py`; `tests/test_gpu_kit.py`: `test_match_twin_files_are_the_match`,
+`test_ball_table_net_are_the_match`, `test_table_twin_defaults_are_the_match`, `test_shot_between_worlds`,
+`test_table_parity_between_worlds`; the C4-twin check is `pytest sports/tabletennis_g1/tests -k "are_the_match or
+between_worlds"`): the match world (`g1duel.Game` / `g1world.World`, MuJoCo 3.3.7, joint sensing off on both sides)
+and the twin from the same states and rows: incoming rally shots, services and random shots read from the match at a
+step k and launched there in the twin (the ball every step, the referee's events and points), your tosses (verdict and
+code) and random swings of the waist and right arm meeting aimed balls (blade contact, the ball's velocity and spin
+after it). The numbers: `sport.toml [seat.low.train_kit]` (they go into the Engineer tasks' instructions).
+On 11-06 (`python seat/table_parity.py --n 1024 --serve 256 --contact 512`, seed 0; the twin on one GPU in 148 s, the
+match side on 46 CPU processes in 106 s):
+
+| Trial | Measure | Measured | Tolerance (`TOL`) |
+|---|---|---|---|
+| incoming balls (964 compared; 60 decided before their step k) | the ball before its first contact, max | 0.006 mm | 0.05 mm |
+| | through its table bounces, median / p95 / max | 0.002 / 0.12 / 16.5 mm | 0.05 mm median; 0.5 mm p95 from 100 samples |
+| | the referee's events in the same order | 99.9% | 95% |
+| | the same point (winner, reason) / at the same step | 100% / 97.7% | 95% / reported |
+| | your robot's reflexes at the same steps | 100% | reported |
+| | the ball until the point, median / p95 / max | 0.003 / 0.57 / 237 mm | reported (after a blade contact) |
+| your tosses (256; 252 served) | the same verdict, reason and step | 100% | 95% |
+| random swings meeting aimed balls (512; 500 hits) | blade contact in both or neither | 100% | 90% |
+| | the ball's velocity after the contact, median / p95 | 0.003 / 0.013 m/s | 0.05 / 0.5 m/s |
+| | its spin after the contact, median | 0.014 rad/s | reported |
+| | its position 0.2 s later, median / p95 | 0.5 / 4.6 mm | reported |
+
+The ball's flight is the match's to float precision (both integrate the fluid force the same way); the bounce on the
+table is the same contact model, with float32 on the GPU against float64 in the match. After a blade or robot
+contact single trajectories drift apart by mm, as the robot's do, and a decision on the ball's position (out, own half)
+can fall one control step apart; the referee's outcomes agree. The test in CI-sized form (`TT_PARITY_N`, default 12
+incoming balls, 4 tosses, 6 swings) checks the same tolerances (the bounce p95 from 100 samples on); it skips without
+the kit or without a Python with the match's MuJoCo 3.3.7 (`RO_MATCH_PYTHON`).
+
+`diag/twin_swing_cem.py` (platform only, not in the seat) is a training example on the twin: the cross-entropy method
+finds an open-loop forehand that returns a narrow family of rally shots onto the opponent's half, judged by the twin's
+referee. On 11-06 (`--envs 2048 --iters 10`, one GPU): the
+valid hits rose from 7% to 16% of the worlds in 10 iterations and the mean swing hits 30% of 2048 held-out shots, but
+no return landed yet (reward 1 needs the ball onto the opponent's half: a sparse reward this open-loop search does not
+reach in 10 iterations). It shows the loop and the speed, not a skill: 2048 worlds of 1.2 s (120 control steps) took
+109 s an episode (the referee runs every 1 ms physics step in torch), and the shot pools 499 s (`ShotSampler` keeps
+about 2% of its draws in these narrow ranges; each draw is a batched flight of 1.5 s on MuJoCo Warp, 1.8 s for 1024
+balls).
 
 ## Revision history
 
