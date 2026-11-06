@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One cheap credential probe of a model seat's account, made before a Run starts (framework/run/credprobe.py).
+"""One cheap credential probe of a model seat's account, made before a Run starts (framework/run/credprobe.py runs it).
 
 The seat's metering proxy (think_proxy.py) holds the seat's credential for the whole session; a credential that went
 stale (a subscription whose login was replaced, a revoked key) answers every model call 401 / 403 and the seat cannot
@@ -7,7 +7,7 @@ play. Before every start of a Run, the Runner calls this script once per model s
 variables in this process's environment only (loaded from their files by framework/backends/docker.py CRED_LOADER:
 the Runner's own process never holds a value), and refuses the start when the account rejects the probe.
 
-    python3 credprobe_child.py ROUTE [--model NAME] [--timeout S]
+    python3 cred_probe.py ROUTE [--model NAME] [--timeout S]
 
 ROUTE is the seat's gateway route (framework/backends/model_seats.py seat_route): anthropic, openrouter, chatgpt,
 azure, azure_sol, or a native-harness vendor route (think_proxy.py VENDOR_ROUTES). The probe reads the same variables
@@ -37,9 +37,9 @@ import sys
 import urllib.error
 import urllib.request
 
-# the seat's metering proxy (players/metering/think_proxy.py): its route tables, upstreams and no-redirect opener;
+# the seat's metering proxy (think_proxy.py, next to this file): its route tables, upstreams and no-redirect opener;
 # imported only, nothing is served. Run with python -I (no script dir on sys.path): the path is added here.
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "players", "metering"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import think_proxy as tp  # noqa: E402
 
 CLAUDE_CODE_SYSTEM = "You are Claude Code, Anthropic's official CLI for Claude."

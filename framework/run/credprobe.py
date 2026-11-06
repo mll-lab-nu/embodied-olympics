@@ -9,7 +9,8 @@ the seat's login dir at its setup), so it plays on whatever is in those files: w
 stale credentials.
 
 So before each start the Runner makes ONE cheap probe call per model seat with the seat's own credentials
-(credprobe_child.py: the vendor's no-cost usage / key endpoint where one exists, else a one-token call),
+through the players' probe (players/metering/cred_probe.py: per gateway route, the provider's no-cost usage / key
+endpoint where one exists, else a one-token call; this module names no provider and only passes the seat's route),
 run in a child process that loads the values from their files itself (docker.CRED_LOADER: this process holds names and
 paths only). A seat whose account rejects the probe (401, or a JSON 403) makes the row credentials.<seat>.live unmet
 (category harness: never waived), the start is refused before anything ran (a refused Run does not count against the
@@ -33,7 +34,7 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-PROBE = Path(__file__).resolve().parent / "credprobe_child.py"
+PROBE = REPO / "players" / "metering" / "cred_probe.py"   # the players' per-route probe definitions
 TIMEOUT_S = float(os.environ.get("EO_CREDENTIAL_PROBE_TIMEOUT_S", 30.0))
 WAIT_POLL_S = 5.0
 # the runner's environment variables the probe's child may see (no credential among them): the upstream overrides the

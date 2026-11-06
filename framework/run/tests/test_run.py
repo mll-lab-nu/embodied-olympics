@@ -919,7 +919,7 @@ class ProbedFakeBackend(FakeBackend):
 
 class CredentialProbe(Base):
     """Before every start (reruns too) each model seat's delivered credentials are probed once (framework/run/
-    credprobe.py, framework/run/credprobe_child.py): a rejected one refuses the start (credentials stale, event
+    credprobe.py, players/metering/cred_probe.py): a rejected one refuses the start (credentials stale, event
     credentials_stale), a re-delivery to the same files is read by the next start."""
 
     def setUp(self):
