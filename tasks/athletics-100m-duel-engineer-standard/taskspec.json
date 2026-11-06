@@ -247,7 +247,7 @@
   "max_unit_sim_s": 124.3,
   "max_units": 3,
   "rule": {
-   "ref": "athletics/100m-duel@athletics-10",
+   "ref": "athletics/100m-duel@athletics-11",
    "text": "The winner: the duel: the side that won more races wins (each race: the faster finisher, else the robot that got farther without finishing, a disqualified robot last); if level (races without a winner), the better best valid time; then the farther best distance; then (last resort, not from the rulebook) a draw fixed by the seed; there are no draws."
   },
   "wall_bound_s": 8473.1
