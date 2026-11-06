@@ -33,6 +33,7 @@ jobs:
           python3 tools/olympiad/test_run_plan.py              # run_round / monitor plans = sport.toml + tasks/
           python3 tools/ci/test_robot_limits.py                 # check-robot-limits S2: a replayed preview sport only warns
           python3 tools/ci/test_hidden_seeds.py                 # check-hidden-seeds: a private set of any schema version fails
+          python3 tools/ci/test_agent_cap.py                    # check-task-fields: the agent-limit cap, per-sport exceptions
           python3 tools/test_check.py                            # tools/check stage 5 reference check (official levels only)
           python3 tools/test_docker_limits.py                    # every container our tools start has --pids-limit / --memory
           python3 tools/olympiad/test_live_queue_resume.py     # run_round --missing over two hosts' results

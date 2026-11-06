@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # task.toml: name matches folder, required metadata (the task protocol v1.0, the task taxonomy), deliverable dir, agent timeout cap.
-t="$1"; python3 - "$t" <<'PY'
+t="$1"; python3 - "$t" "$(cd "$(dirname "$0")" && pwd)" <<'PY'
 import sys, tomllib, pathlib
 t = pathlib.Path(sys.argv[1]); d = tomllib.load(open(t / "task.toml", "rb")); rc = 0
 def fail(m):
@@ -18,13 +18,16 @@ elif m["mode"] != suffix: fail(f"[metadata].mode = {m['mode']!r} but the directo
 if "tier" in m: fail("[metadata].tier was removed in protocol v1.0 (use mode)")
 if "/app/output/" not in d.get("artifacts", []): fail('top-level artifacts must include "/app/output/"')
 if not d.get("agent", {}).get("timeout_sec"): fail("[agent].timeout_sec required")
-else:   # 5 h since 2026-10-19 (soccer_hsl: a full 2 x 10 min match at x10 took 3.9 h of the former 4 h) with the usual
-        # 30 min of preparation; a task with a longer one (taskspec.json timing.prepare_s, e.g. soccer_hsl's Engineer
-        # standard: 2 h) gets the difference on top
-    import json
-    ts = t / "taskspec.json"
-    prep = float(((json.loads(ts.read_text()) if ts.is_file() else {}).get("timing") or {}).get("prepare_s") or 0)
-    cap = 18000 + max(0.0, prep - 1800)
-    if d["agent"]["timeout_sec"] > cap: fail(f"[agent].timeout_sec > {cap / 3600:g}h cap (5 h + preparation beyond 30 min)")
+else:   # the cap: tools/ci/agent_cap.py (5 h + the preparation beyond 30 min; a sport's own cap with its reason in
+        # tools/ci/agent_cap_exceptions.toml)
+    sys.path.insert(0, sys.argv[2])
+    from agent_cap import cap_for
+    try:
+        cap, reason = cap_for(t)
+    except ValueError as e:
+        fail(str(e)); cap, reason = None, None
+    if cap is not None and d["agent"]["timeout_sec"] > cap:
+        fail(f"[agent].timeout_sec > {cap / 3600:g}h cap " + (f"(the sport's exception: {reason})" if reason else
+                                                              "(5 h + preparation beyond 30 min)"))
 sys.exit(rc)
 PY
