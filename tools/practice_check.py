@@ -11,6 +11,7 @@ environment/practice_player tree is mounted apart (/practice_player) and the pra
 The numeric consistency tests of the fully open practice (fw-v1):
 
     python3.12 tools/practice_check.py TASK_DIR --numeric [--seat S] [--seat-image IMAGE | --build-seat | --no-seat]
+                                       [--probe PROBE.json]
 
 One practice world (sport.toml [devworld.numeric]: its seed, opponent none, the calls), run by core/practice.py
 numeric_run in containers of its own (no network, limited):
@@ -18,7 +19,9 @@ numeric_run in containers of its own (no network, limited):
   sandbox  the sim image on the practice sandbox tree (the task's environment[/seat]/practice_sandbox; a task without
            one: tools/gen_package.build_sandbox of its sim directory, in a temporary directory)
   seat     the seat's image with its sandbox at /opt/practice, as the agent imports it (--build-seat: built from the
-           task's player directory; --seat-image: a built one; --no-seat: skipped)
+           task's player directory; --seat-image: a built one; --no-seat: skipped), run by the sandbox's interpreter
+           (sport.toml [devworld.sandbox] python, else python3)
+--probe PROBE.json: the probe ({"seed", "opponent", "calls"}) instead of sport.toml [devworld.numeric]
 (a) seat vs sandbox: the same code in the two images; every number of the world's ground truth after every call (the
     ball, the joints, k, the scores) within 1e-9 (seat vs full is reported too);
 (b) sandbox vs full: the same image, the public-only tree against the full code; the state hash (Match.state_digest,
@@ -218,8 +221,10 @@ def player_dir(task: Path) -> Path:
     return seat if (seat / "Dockerfile").is_file() else task / "environment"
 
 
-def in_container(image: str, sport: str, name: str, workdir: str, env: dict, args: list, mounts=()) -> dict:
-    """`python3 -m core.practice ARGS` in a container of `image` (no network, limited) -> its last JSON line."""
+def in_container(image: str, sport: str, name: str, workdir: str, env: dict, args: list, mounts=(),
+                 python: str = "python3") -> dict:
+    """`PYTHON -m core.practice ARGS` in a container of `image` (no network, limited) -> its last JSON line. python: the
+    seat's sandbox interpreter in the seat's image (sport.toml [devworld.sandbox] python), else python3."""
     cmd = ["docker", "run", "--rm", "--name", f"numeric-{name}-{os.getpid()}", "--network", "none", "--cpus", "2",
            *docker_limits.args(sport, pids=512, memory="8g"), "--user", f"{os.getuid()}:{os.getgid()}",
            "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", "-w", workdir]
@@ -227,7 +232,7 @@ def in_container(image: str, sport: str, name: str, workdir: str, env: dict, arg
         cmd += ["-v", f"{src}:{dst}:ro"]
     for k, v in env.items():
         cmd += ["-e", f"{k}={v}"]
-    r = subprocess.run(cmd + [image, "python3", "-m", "core.practice", *args], capture_output=True, text=True,
+    r = subprocess.run(cmd + [image, python, "-m", "core.practice", *args], capture_output=True, text=True,
                        timeout=3600)
     lines = [x for x in r.stdout.splitlines() if x.startswith("{")]
     if r.returncode != 0 or not lines:
@@ -244,14 +249,16 @@ def build_seat_image(task: Path) -> tuple[str | None, str | None]:
     return (tag, None) if b.returncode == 0 else (None, (b.stderr or b.stdout)[-1500:])
 
 
-def numeric(task: Path, seat: str | None, seat_image: str | None, build_seat: bool, no_seat: bool) -> int:
+def numeric(task: Path, seat: str | None, seat_image: str | None, build_seat: bool, no_seat: bool,
+            probe_file: str | None = None) -> int:
     image, env = practice_env((task / "environment" / "docker-compose.yaml").read_text(), seat)
     sim = task / "environment" / "sim"
     sport = env.get("RO_SPORT")
     decl = tomllib.loads((sim / "sport" / "sport.toml").read_text())
-    probe = (decl.get("devworld") or {}).get("numeric")
+    probe = (json.loads(Path(probe_file).read_text()) if probe_file
+             else (decl.get("devworld") or {}).get("numeric"))
     if not probe:
-        raise SystemExit(f"{sport}: no sport.toml [devworld.numeric] probe")
+        raise SystemExit(f"{sport}: no sport.toml [devworld.numeric] probe (or --probe FILE)")
     env = {k: v for k, v in env.items() if k not in ("PRACTICE_PORT", "PRACTICE_WORLDS")}
     env.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
     full_env = {**env, "RO_PLUGIN": "/srv/sport/plugin.py"}
@@ -291,8 +298,10 @@ def numeric(task: Path, seat: str | None, seat_image: str | None, build_seat: bo
                 ref = save("sandbox", runs["sandbox"])
                 seat_env = {**env, "RO_PLUGIN": "/opt/practice/sport/plugin.py", "SEAT": env.get("PRACTICE_SEAT", "A")}
                 seat_env.pop("PRACTICE_SEAT", None)
+                import generate                  # tools/generate.py: the sport's sandbox interpreter
                 runs["seat"] = in_container(seat_image, sport, "seat", "/opt/practice", seat_env,
-                                            arg + ["--against", "/ref/a.json"], [(ref, "/ref/a.json")])
+                                            arg + ["--against", "/ref/a.json"], [(ref, "/ref/a.json")],
+                                            python=generate.sandbox_python(decl) or "python3")
                 if "error" not in runs["seat"]:     # the agent's world against the official code (reported)
                     runs["seat_vs_full"] = in_container(
                         image, sport, "compare", "/srv", {}, ["--compare", "/ref/a.json", "/ref/b.json"],
@@ -330,8 +339,12 @@ def main(argv):
         if "--seat-image" in argv:
             i = argv.index("--seat-image")
             seat_image, argv = argv[i + 1], argv[:i] + argv[i + 2:]
+        probe_file = None
+        if "--probe" in argv:
+            i = argv.index("--probe")
+            probe_file, argv = argv[i + 1], argv[:i] + argv[i + 2:]
         task = Path([x for x in argv if not x.startswith("--")][0]).resolve()
-        return numeric(task, seat, seat_image, "--build-seat" in argv, "--no-seat" in argv)
+        return numeric(task, seat, seat_image, "--build-seat" in argv, "--no-seat" in argv, probe_file)
     task = Path(argv[0]).resolve()
     image, env = practice_env((task / "environment" / "docker-compose.yaml").read_text(), seat)
     sport = env.get("RO_SPORT")
