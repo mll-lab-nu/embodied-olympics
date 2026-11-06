@@ -58,6 +58,10 @@ class View:
         return self.g.referee(team)
 
 
+PLAY_MAX_S = 45.0                       # af_referee.PLAY_MAX_S: a play still running after this is dead (the runner's
+                                        # spot; a hand-off that never comes: the world's referee ends it there too)
+
+
 class Arena:
     def __init__(self, seed, coaches, half_s=600.0, p_tackle=0.75, p_fall_hit=0.5):
         self.seed = int(seed)
@@ -418,6 +422,8 @@ class Arena:
                 return self._dead(h, "out_of_bounds")
             if self.fallen[h] is not None:
                 return self._dead(h, "down")
+            if (self.k - p["k0"]) * DT >= PLAY_MAX_S:       # the referee's termination bound of a play
+                return self._dead(h, "play_time")
             tack = [o for o in self.touch[h] if self.cmd[o].get("type") == "tackle" and self.fallen[o] is None]
             if tack and self.rng.random() < self.p_tackle * DT * 3:
                 self.fallen[h] = self.k
