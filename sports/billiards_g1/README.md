@@ -96,6 +96,40 @@ observes, how it acts and its level. This section is what it does; no seat gets 
   (`Match.decide`); neither the seat's copy (`seat/eightball.py`, made by `seat/make_twin.py`) nor the practice
   sandbox holds `eightball_opponent.py`.
 
+## Levels (the opponent ladder)
+
+Three official levels (the unified level rule of 11-06, billiards_g1-12): L1 < L2 < L3, the hardest kept, no warm-up
+level, the practice player a separate non-official tier. L1 is the former level 1, L2 the former level 3, L3 the former
+level 4 (privileged; it was called the BOSS); the former level 2 is dropped. Each program is unchanged, so the golden
+case of the former level 4 replays bit-identically as `eightball-L3-s1`.
+
+The ladder (screen/level_ladder.py and screen/practice_player_strength.py; 11-06, an HPC cluster's CPU cores in
+portable float mode, one core a rack, fresh seeds 9001+, outside the public and hidden sets; L2 v L1: 50 racks on seeds 9001-9025, 30 of them on a
+second cluster in the same portable mode). Level against level: both
+players decide exactly as the scripted opponent decides its turns in a match, each seed played twice with the other
+player breaking. Wins with Wilson 95 % intervals; ball share (the sport's continuous score) with a bootstrap over racks.
+
+| Pair (former levels) | Racks | Higher level wins | Wilson 95 % | Higher level's ball share (95 %) |
+|---|---|---|---|---|
+| L2 v L1 (3 v 1) | 50 | 34 | [0.54, 0.79] | 0.582 [0.557, 0.607] |
+| L3 v L2 (4 v 3) | 20 | 16 | [0.58, 0.92] | 0.587 [0.541, 0.637] |
+| dropped: 2 v 1 | 20 | 11 | [0.34, 0.74] | 0.540 [0.493, 0.590] |
+| dropped: 3 v 2 | 20 | 17 | [0.64, 0.95] | 0.563 [0.530, 0.595] |
+
+| Opponent | Truth reference wins (seeds 9001-9020) | Practice player (mode strong, 60 s a turn) wins (5 of its 60 cluster tasks cancelled by the cluster) |
+|---|---|---|
+| L1 | 15/20 [0.53, 0.89] | 15/19 [0.57, 0.92] |
+| L2 (former 3) | 5/20 [0.11, 0.47] | 10/17 [0.36, 0.78] |
+| L3 (former 4) | 1/20 [0.01, 0.24] | 4/19 [0.09, 0.43] |
+| former 2 (dropped) | 4/20 [0.08, 0.42] | not measured |
+
+Why the former level 2 goes: the reference with the true positions wins about as often against it as against the
+former level 3 (4/20 and 5/20 here; 21/40 and 16/40 in stage 5), and level against level it does not separate from
+level 1 (11/20, ball share 0.540 [0.493, 0.590]); dropping the former level 1 instead would leave no level the
+reference beats most of the time (15/20 against L1), the level where the camera-only reference and the models score
+(the camera reference won 9/20 against level 1; Opus 5.5 won 1 of its 6 matches against the former level 3, now L2),
+and the golden case `eightball-L1-s2` would have to be re-recorded. Every pair of adjacent levels separates by wins and by ball share, and the reference's wins fall with every level.
+
 ## The practice player (not given to seats)
 
 the black-box practice player (core/practice_player.py): our own player program, not an official level its own code (practice_player/: pp_eyes.py its eyes, pp_stroke.py its strokes with the rest or, the cue ball near a cushion behind it, the hand's V on the rail top, pp_plan.py its shot choice with its own look-ahead on the image's pooltool (pp_sim.py), pp_player.py its turns); it reads nothing of its opponent's; framework/task/practice.py refuses a practice player that is official, holds an official file or imports an official module C3 (main 76d8c58b5, 11-02), its modes (/new scene {"practice_player": MODE}): strong (default), the strongest program we have: the true table (truth_state), its own shot choice (pp_plan.py) and strokes with the 11-02 improvements; l1, about level 1: the head camera's looks, its own shot choice (pp_plan.py), plain strokes (the 11-02 version 3a21e5a77) whole strokes of joint rows, as a low-level seat (the high level's stroke skill is private) head-camera looks a turn (it takes 6: both long sides); the sport's own limit is 12 a shot one call: its looks' perception, its look-ahead, then its candidates rehearsed in the toolkit's stroke stage within a work budget (pp_player.MODES work: strong 100, l1 60 inverse-kinematics builds and stage runs, then a rescue's 40) and a thinking cap (MODES wall: strong 60 s, l1 180 s; the seat's /new scene think_s 20-600 s): the cap plus the stage run under way (a few s to 15 s on one cluster core), with room for a machine twice as slow one core: the duel's machine plan (2 seats x 16 + world 12 + system 2 + 2 practice players) is 48 of 48 vCPU (11-03, task 39). Given more cores, mode strong rehearses its candidates side by side, one worker process a core (pp_pool, up to 4); on one core it rehearses fewer in its thinking cap (MODES wall) the low-level seat's toolkit as /srv/robot (stage.py, stroke_codec.py, kit/, bodies/) C3 11-02: mode strong, in a practice world with opponent practice_player, its own seat (never yours) reads every ball's true position and its own coming shot's scatter at contact (eightball.scatter: the draw the table adds to its stroke; state.practice_player.truth {balls, scatter}); never yours, never your commands
@@ -119,6 +153,14 @@ plugin.REVISION; billiards_g1-9 (the review of 11-05): each shot within 120 s, t
                                       # billiards-3: the planning opponent (levels 1-3, every stroke checked by the
                                       # rules, a kick search when snookered), the toss in eightball, ball_share, the
                                       # sight camera at the cue ball's 5 cm cell (eightball), eightball-duel-turn-2 (duel); billiards-2: the coin toss (duel); billiards-3: the planning opponent (levels 1-3, every stroke checked by the rules, a kick search when snookered), the toss in eightball, ball_share, the sight camera at the cue ball's 5 cm cell
+
+billiards_g1-12 (2026-11-06, the unified level rule): three official levels of format eightball, L1 < L2 < L3 (no
+warm-up level, the hardest kept, no level named BOSS): the former level 2 dropped, the former level 3 is L2 and the
+former level 4 (privileged) is L3; each program unchanged (`eightball_opponent.LEVELS`, the key `privileged`,
+`trial_decision`); the golden case `eightball-L4-s1` renamed `eightball-L3-s1` (its header level 3: identical replay);
+`screen/b9.py` keeps the B9 record's planner (the former level 2's settings); the opponent ladder in "Levels" above;
+the seat's rules copy is toolkit 1.1.3 (comments only). Hidden seeds: the eightball cells are re-registered by the
+release batch (eightball/L1 = the former L1, L2 = the former L3, L3 = the former L4).
 
 billiards_g1-11 (2026-11-06, after billiards_g1-10): the scripted opponent (then levels 1-4: LEVELS, the shot planner, the
 privileged level's trials and its reading of your strokes) moved out of eightball.py into `eightball_opponent.py` (private), the
