@@ -79,7 +79,7 @@
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
     "path": "integrity.tolerance",
-    "source": "sports/javelin/fullload.json: ADHOC-20261106T104231-ee1610/run-1 on gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load"
+    "source": "sports/javelin/fullload.json: ADHOC-20261106T104842-aa2456/run-1 on gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load"
    },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

@@ -125,7 +125,7 @@
   },
   {
    "backend_id": "apptainer-gcp-chi1gpu-local",
-   "code_note": "SOLOCARD 11-06, pair SH: a 100m and a 110mh solo at once on the two MIG halves of one card (seats both at full load together 400 s); world CPU (5 s samples) max 1.0 core of 6, CPU pressure 0",
+   "code_note": "SOLOCARD 11-06, pair SH: a 100m and a 110mh solo at once on the two MIG halves of one card (seats both at full load together 400 s); world CPU (5 s samples) max 1.0 core of 6, CPU pressure 0; the other half's seat at full load during 100 of its 132 s of match",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 5307,
@@ -208,7 +208,7 @@
   },
   {
    "backend_id": "apptainer-gcp-chi1gpu-local",
-   "code_note": "SOLOCARD 11-06, pair SP2: a persistent 100m and a persistent 110mh solo at once on the two MIG halves of one card (seats both at full load together 460 s); world CPU during play about 1 core of 6; after match_end the series video uses all 6 for ~30 s",
+   "code_note": "SOLOCARD 11-06, pair SP2: a persistent 100m and a persistent 110mh solo at once on the two MIG halves of one card (seats both at full load together 460 s); world CPU during play about 1 core of 6; after match_end the series video uses all 6 for ~30 s; NOTE: the other half was still building its images during this match (its seat not yet loaded); one host stall of 56 ms (world lag max 47.6 ms), likely that build (docker runs outside the slot's CPUs)",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 5296,
@@ -413,7 +413,7 @@
   },
   {
    "backend_id": "apptainer-gcp-chi1gpu-local",
-   "code_note": "SOLOCARD 11-06, pair SH: a 100m and a 110mh solo at once on the two MIG halves of one card (seats both at full load together 400 s); world CPU (5 s samples) max 1.0 core of 6, CPU pressure 0",
+   "code_note": "SOLOCARD 11-06, pair SH: a 100m and a 110mh solo at once on the two MIG halves of one card (seats both at full load together 400 s); world CPU (5 s samples) max 1.0 core of 6, CPU pressure 0; the other half's seat at full load during its whole match (172 s)",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 7086,
@@ -496,7 +496,7 @@
   },
   {
    "backend_id": "apptainer-gcp-chi1gpu-local",
-   "code_note": "SOLOCARD 11-06, pair SP2: a persistent 100m and a persistent 110mh solo at once on the two MIG halves of one card (seats both at full load together 460 s); world CPU during play about 1 core of 6; after match_end the series video uses all 6 for ~30 s",
+   "code_note": "SOLOCARD 11-06, pair SP2: a persistent 100m and a persistent 110mh solo at once on the two MIG halves of one card (seats both at full load together 460 s); world CPU during play about 1 core of 6; after match_end the series video uses all 6 for ~30 s; the other half's seat at full load during its whole match (129 s)",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 5119,

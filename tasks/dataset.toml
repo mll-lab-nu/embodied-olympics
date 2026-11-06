@@ -159,11 +159,11 @@ digest = "sha256:331fff563b8dddc97b8d836a34ac497c45bdf348b1e3370e942962391c4fbb7
 
 [[tasks]]
 name = "robot-coding-bench/javelin-solo-engineer-persistent-standard"
-digest = "sha256:7a39414b0784da367e6c8063a62d546e529b27a658d9b55d55129544924199b6"
+digest = "sha256:1c003335c556ce1143e34306e566c7e00cfeaae729adbf23e53b72f419f04910"
 
 [[tasks]]
 name = "robot-coding-bench/javelin-solo-engineer-standard"
-digest = "sha256:4357b3920165dd5ff1703c604896c805fc40dc9bc79114883e31d8a30725339a"
+digest = "sha256:6cd87ef57ed8be0210dec10e0033e450e4c701524d8346f28e77de934e59df75"
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-passing-engineer-standard"
