@@ -8,11 +8,12 @@ before the service (as in training: the policy holds its ready stance while no b
 the receiver nearer its predicted landing gets it, the other goes on seeing none.
 
     python receiver/bench.py WHO SIGHT N SEED LO HI OUT.jsonl     (in sports/beachvolleyball, the repository on the path)
-WHO: L1 | L2 | L3 | boss (the level's match and waiting spots). SIGHT: truth (the ball's true state, L steps old: the
-BOSS's) | eyes:S (peer.Eyes at scale S: the levels' fitted flights; the windsocks read by it) | level (the level's own:
-eyes at scripted.LEVELS' scale, the truth for the BOSS) | rule1102 (the user's rule of 11-02, task 41's branch 046fdd6de:
-every level waits staggered (READY_STAGGER), L1-L3 see alike (eyes 0.25), the BOSS the truth; they differ in reaction:
-the policy sees the ball REACT control steps after the service, L1 25, L2 20, L3 15, the BOSS 5).
+WHO: L1 | L2 | L3 (the level's match and waiting spots; L3 the privileged level, level 4 before revision 35). SIGHT:
+truth (the ball's true state, L steps old: L3's) | eyes:S (peer.Eyes at scale S: the levels' fitted flights; the
+windsocks read by it) | level (the level's own: eyes at scripted.LEVELS' scale, the truth for L3) | rule1102 (the
+user's rule of 11-02, task 41's branch 046fdd6de: every level waits staggered (READY_STAGGER), the peer levels see
+alike (eyes 0.25), L3 the truth; they differ in reaction: the policy sees the ball REACT control steps after the
+service, L1 25, L2 20, L3 5; the peer level 3 of revisions 18-34, dropped in 35, 15).
 BV_X1=F: a virtual clock at x1: each decision takes effect ceil(F x its compute seconds x 100) steps later on top of the
 lead (0 or unset: on time). RX_WEIGHTS: the policy's npz (default receiver/receiver_g1.npz).
 One JSON line per service (bv_rx_seat's fields: good, why, part, toucher, ...; plus compute_ms, refused, who).
@@ -44,7 +45,7 @@ from tactics import Flight  # noqa: E402
 
 X1 = float(os.environ.get("BV_X1") or 0)
 PRE = 0.4                                                       # s: the policy runs this long before the service
-REACT = {1: 25, 2: 20, 3: 15, scripted.BOSS: 5}                 # rule1102: control steps
+REACT = {1: 25, 2: 20, scripted.TOP: 5}                 # rule1102: control steps
 JOINTS = [f"{s}_{j}_joint" for s in ("left", "right") for j in
           ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")] + \
          ["waist_yaw_joint", "waist_roll_joint", "waist_pitch_joint"] + \
@@ -204,14 +205,14 @@ def setting(level, sight):
         e = scripted.tech_of(level).get("eyes")
         return (f"eyes:{e:g}" if e else "truth"), 0, None
     if sight == "rule1102":
-        return ("truth" if level == scripted.BOSS else "eyes:0.25"), REACT[level], scripted.READY_STAGGER
+        return ("truth" if level == scripted.TOP else "eyes:0.25"), REACT[level], scripted.READY_STAGGER
     return sight, 0, None
 
 
 def main():
     who, sight = sys.argv[1], sys.argv[2]
     n, seed, lo, hi, path = int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), int(sys.argv[6]), sys.argv[7]
-    level = {"L1": 1, "L2": 2, "L3": 3, "boss": scripted.BOSS}[who]
+    level = {"L1": 1, "L2": 2, "L3": scripted.TOP}[who]
     sight, react, ready = setting(level, sight)
     sport = load_plugin(str(SPORT / "plugin.py"))
     base = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A", action_level="low",

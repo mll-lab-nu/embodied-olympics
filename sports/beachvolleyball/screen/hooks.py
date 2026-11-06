@@ -12,7 +12,7 @@ import sensitivity as SE
 FORMAT = "match"
 ACTION_LEVEL = "high"
 DELAY = 0
-LEVELS = [2, 3]                         # the official levels (sport.toml [official]; L1 is a warm-up)
+LEVELS = [1, 2, 3]                      # the official levels (sport.toml [official]; three since revision 35)
 REFERENCE = "reference_truth"           # the replicas and the impairments see the truth: they pair with it (the camera
 REFERENCE_TRUTH = "reference_truth"     # reference, variant "reference", is the [reference] check's: tools/check stage 5)
 REPLICAS = ["rep1", "rep2"]

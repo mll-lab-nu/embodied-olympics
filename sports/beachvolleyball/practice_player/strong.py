@@ -92,10 +92,10 @@ PUSH_SHORT = PUSH[1] + PUSH[2]                   # m: so its palm meets the ball
 G = np.array([0.0, 0.0, -9.81])
 M_EFF = 0.43                  # kg: a palm's effective mass in a stroke (/spec impact; measured 0.34-0.66, median 0.43)
 BLOCK_MEFF = 6.0              # kg: a palm's in a block (the wrist's yaw on its stop; /spec impact: 5.1-11.9)
-PUSH_MEFF = 1.1               # kg: a palm's in an active block (the arm bent, pushing; the BOSS's receives: 0.8-1.9,
+PUSH_MEFF = 1.1               # kg: a palm's in an active block (the arm bent, pushing; L3's receives: 0.8-1.9,
                               # median 1.1)
 PUSH_SPEED = 1.15             # an active block's palm speed along the normal at the contact per m/s of its swing (the
-                              # BOSS's receives: 0.8-1.4, median 1.18)
+                              # L3's receives: 0.8-1.4, median 1.18)
 RETURN_CLEAR = 0.4            # m: an active block's return clears the net by this much at best (its score)
 BLOCK_ELEV = np.radians(np.arange(0.0, 90.1, 5.0))    # a block's normals tried: every 5 deg of elevation, azimuth
 BLOCK_AZ = np.radians(np.arange(0.0, 360.0, 5.0))
@@ -1730,7 +1730,7 @@ RX_POLICY = True                    # their service received by our copy of the 
                                     # robots from their service's situation to our first touch, on our camera estimate
 RX_RALLY = False                    # their rally balls too (none of our touches since theirs, coming down on our half,
                                     # seen while still on their side): the receiving policy until our first touch.
-                                    # Off: those are the decisions' (cluster, 11-03: vs the BOSS 19/112 off, 14/112 on)
+                                    # Off: those are the decisions' (cluster, 11-03: vs L3 19/112 off, 14/112 on)
 READY = True                        # their service: once the receiving policy has picked the receiver, its partner
                                     # leaves the policy and waits beside where the receiver meets the service, for the
                                     # second touch (the policy's pass comes down near its receiver: across 0.1 +- 0.9 m,
@@ -1750,7 +1750,7 @@ SECOND_SPOT = (1.3, 0.0)            # m (off the net, y): where the partner wait
 RCV_BACK = 1.4                      # m off the net: the receiver, handed over to the decisions while the second touch's
                                     # policy plays, walks back to it, its arms back where they were when the receiving
                                     # policy took over (else it ran on into the net with its arms out: 144 of our 155
-                                    # net faults against the BOSS; 79 then)
+                                    # net faults against L3; 79 then)
 SECOND_CLEAR = 0.8                  # m: the spot moved along y this far from where the ball comes down, if nearer
 SECOND_AFTER, SECOND_MAX = 0.3, 3.0     # s
 SECOND_CAPS = {"vx_max_m_s": 0.8, "vx_back_max_m_s": 0.8, "vy_max_m_s": 0.5, "wz_max_rad_s": 1.0}

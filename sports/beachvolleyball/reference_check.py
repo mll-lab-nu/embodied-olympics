@@ -104,7 +104,7 @@ def ladder(rows) -> str:
     """The matches' results (reference_match rows with level, seed) as a Markdown table, a row per level: matches won,
     the points (ours : theirs), our legal services of served, our good receives of their legal services, our falls,
     the mean game time of a match."""
-    name = {1: "L1", 2: "L2", 3: "L3", 4: "BOSS"}
+    name = {1: "L1", 2: "L2", 3: "L3"}
     out = ["| Level | Won | Points (ours : theirs) | Our legal services | Our receives (good / their legal) | Our falls "
            "| Mean match (game s) |", "|---|---|---|---|---|---|---|"]
     for lv in sorted({r["level"] for r in rows}):

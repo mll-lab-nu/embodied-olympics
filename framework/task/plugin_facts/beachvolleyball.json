@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:b43d73cc61b74f85a255134297a17e49305d1d7cb6d7990668bb2c738fcb5ced",
+ "source": "sha256:3639381bb3790483d6cc25e8a828f91c7abc5fee58894a7e50d6a763c207d1ee",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-engineer-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-34",
+   "revision": "beachvolleyball-35",
    "seats": {
     "A": {
      "actions": [
@@ -178,7 +178,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-34",
+   "revision": "beachvolleyball-35",
    "seats": {
     "A": {
      "actions": [
@@ -345,7 +345,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-34",
+   "revision": "beachvolleyball-35",
    "seats": {
     "A": {
      "actions": [

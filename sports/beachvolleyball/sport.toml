@@ -5,7 +5,7 @@ name = "beachvolleyball"
 title = "Beach volleyball 2 v 2"
 summary = "two Unitree G1 humanoids a side on sand, on an 8.4 x 4.2 m court (a 1.56 m net, the official ball): at the high level FALCON's walking policy carries them and the simulator also swings their arms for your hits, at the low level you drive every joint of the robots yourself (open robot control: no walking policy is given); they play the ball with their rubber palms (a palm of its effective mass at the contact: a hard stroke comes from the whole arm, or a wrist on its stop); three hits a side, the net and the wind (FIVB beach rules, one set to 15)"
 protocol = "realtime"
-revision = "beachvolleyball-34"       # bump on any change that alters play; the history: README.md
+revision = "beachvolleyball-35"       # bump on any change that alters play; the history: README.md
 physics = "MuJoCo 3.3.7, 2 ms steps with elliptic friction cones: four Unitree G1s of the robot library (bodies/unitree_g1: MuJoCo Menagerie's model, Unitree's motor torque-speed curves and limits), each driven through the library's joint-group arbiter with FALCON's released walking policy on the legs (50 Hz; at the low level the players' robots through its open-control arbiter, every joint the player's, no walking policy, and the platform's robots on its own running policy); the ball outside MuJoCo: a point mass with drag in the match's wind (its own 1 ms steps) meeting palms and bodies (of their effective mass at the contact, the robot getting the opposite impulse) and the net by an impulse law, resting on the server's palm before the service"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -102,9 +102,7 @@ seats = ["A"]
 first_meaning = "your side, named first: it serves first when the seed's coin toss falls 0, else the scripted pair serves first (FIVB 7.1: the toss's winner takes the service)"
 opponent = true
 levels = [1, 2, 3]
-boss = 4                              # level 4 (the BOSS): a single match may name it; outside the tasks and the official checks
-peer_text = "Levels 1-3 are the platform's scripted programs for the other side, level 1 the weakest and level 3 the strongest; how they decide is not published. They are peers of a player in what they see (asymmetry BP1): the ball's position as the camera reference sees it (its measured noise, misses and camera latency; no image is drawn), the wind as the windsocks read it with an error, and their own robots' state as a player observes it; nothing of your side's robots or commands. They act as a player does: rows of joint targets (the same rule for gains, feed-forward torques) through the same open-control arbiter, at the same 10 ms step and limits; their legs move by the platform's running policy (their server stands on FALCON while it serves). Their commands take effect no sooner than yours ([parity])."
-boss_text = "Level 4, the BOSS, is a platform program for the other side and the strongest opponent; it is not a peer (asymmetry BP2) and how it decides is not published. It observes the true ball and wind, your robots' true state and your commands in force. It acts as the levels do: the same G1 model and limits, rows of joint targets through the same open-control arbiter, the platform's running policy on the legs (its server on FALCON while it serves)."
+peer_text = "Levels 1-3 are the platform's scripted programs for the other side, level 1 the weakest and level 3 the strongest; how they decide is not published. Levels 1 and 2 are peers of a player in what they see (asymmetry BP1): the ball's position as the camera reference sees it (its measured noise, misses and camera latency; no image is drawn), the wind as the windsocks read it with an error, and their own robots' state as a player observes it; nothing of your side's robots or commands. Level 3 is not a peer (asymmetry BP2): it observes the true ball and wind, your robots' true state and your commands in force. Every level acts as a player does: rows of joint targets (the same rule for gains, feed-forward torques) through the same open-control arbiter, at the same 10 ms step and limits; their legs move by the platform's running policy (their server stands on FALCON while it serves). Their commands take effect no sooner than yours ([parity])."
 [formats.duel]                        # two coaches: each commands its side's two robots
 seats = ["A", "B"]
 first = ["A", "B"]                    # the first order; who serves first is the coin toss (FIVB 7.1, first_toss)
@@ -121,19 +119,19 @@ id = "BP1"
 what = "observation"
 channel = "truth"
 formats = ["match"]
-levels = [1, 2, 3]
-text = "the levels see the true ball with the camera reference's fitted noise and misses (fitted when the players also had the sideline and end cameras, before revision 16: it sees the ball better than your head cameras alone), 2 control steps late like your cameras, the wind as the windsocks read it with an error, and their own robots' exact state; the platform's walker that moves their robots steps around every robot by its true position, yours included (a player at this level has no walker); they read nothing else of your side"
+levels = [1, 2]
+text = "levels 1 and 2 see the true ball with the camera reference's fitted noise and misses (fitted when the players also had the sideline and end cameras, before revision 16: it sees the ball better than your head cameras alone), 2 control steps late like your cameras, the wind as the windsocks read it with an error, and their own robots' exact state; the platform's walker that moves their robots steps around every robot by its true position, yours included (a player at this level has no walker); they read nothing else of your side"
 
 [[asymmetry]]
 id = "BP2"
 what = "observation"
 channel = "truth"
 formats = ["match"]
-levels = [4]
-text = "the BOSS knows the true ball and wind with no noise or latency, your robots' true state (where they stand, how they move) and your commands in force (joint rows, walking commands), so it can foresee where a hit under way sends the ball; its walker steps around every robot by its true position"
+levels = [3]
+text = "level 3 knows the true ball and wind with no noise or latency, your robots' true state (where they stand, how they move) and your commands in force (joint rows, walking commands), so it can foresee where a hit under way sends the ball; its walker steps around every robot by its true position"
 
-[platform_seat]                       # core 0.5.6 (v0.1 1.4, 10-31: core/platform_seat.py): the scripted pair (L1-L3,
-formats = ["match"]                  # the BOSS) plays as a player seat: its program (scripted.Seat) in a process of its
+[platform_seat]                       # core 0.5.6 (v0.1 1.4, 10-31: core/platform_seat.py): the scripted pair (L1-L3)
+formats = ["match"]                  # plays as a player seat: its program (scripted.Seat) in a process of its
                                       # own on the seat budget of the task's track (cpus: the default), on its own copy of
                                       # the match fed what the world applied, L steps late (plugin platform_observe); its
                                       # commands received like the player's acts (r = the step the world is at when they
@@ -260,7 +258,7 @@ max_units = 33                        # rallies, each a unit with its debrief (t
 max_unit_sim_s = 15.02                # a rally: its 15 s cap and the step that ends it (two control steps of rounding)
 max_sim_s = 495.66                    # 33 x 15.02 s
 typical_sim_s = 100                   # the instructions' "about N" (framework/task/instruction.py match_duration): g4 x1
-                                      # matches of revisions 31-32 (single vs L1-BOSS, duel seeds 1, 2) ran 5052-14254
+                                      # matches of revisions 31-32 (single vs every level, duel seeds 1, 2) ran 5052-14254
                                       # steps, median about 10,080 (101 s of game time)
 typical_units = 9                     # about 22 rallies, each debrief up to 25 s (about 9 min): match_duration counts 60 s
                                       # a unit, so 9 units; the instructions then say about 10 minutes
@@ -489,7 +487,7 @@ platform_levels = [21]                # a retest-only level of the match format 
                                       # [formats.match] or [official] levels); the platform's growth re-test sets it
                                       # (RCB_LEVEL); the platform seat then plays the other side with this practice player
                                       # (plugin.py PPProgram; README.md)
-strength = "measured in process (screen/pp_strength.py: side A against the scripted pair, the first server by the match's coin toss; 11-04, tasks 42 and 45, revision 32: level 1's second touch 0.05 m): it wins 48/48 games against level 1, 37/48 against level 2, 17/48 against level 3 and 147/560 (26 %) against the BOSS; the reference program with cameras only wins 0/40 against it"
+strength = "measured in process (screen/pp_strength.py: side A against the scripted pair, the first server by the match's coin toss; 11-04, tasks 42 and 45, revision 32: level 1's second touch 0.05 m): it wins 48/48 games against level 1, 37/48 against level 2 and 147/560 (26 %) against level 3 (level 4 then; the peer level 3 of then, dropped in revision 35: 17/48); the reference program with cameras only wins 0/40 against it"
 
 [devworld.practice_player.variants.camera_partner]# C3.6: the weaker practice player of before
 player = "partner:Partner"
@@ -509,7 +507,7 @@ practice_package = "open"             # package 1, the fully open practice (the 
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "aero.py", "court.py", "impact.py", "referee.py", "robot.py",
                   "scenery.py", "waiting.py", "wind.py", "world.py", "scene", "camera_lod"]   # camera_lod: the players' cameras' simplified G1 meshes (tabletennis_g1's)
 public_practice = ["seat", "lowlevel/cases/public.jsonl"]
-private_official = ["scripted.py", "boss.py", "peer.py", "fit_eyes.py", "levels.py", "baselines.py", "builtin_players.py", "fast.py", "grade.py",
+private_official = ["scripted.py", "privileged.py", "peer.py", "fit_eyes.py", "levels.py", "baselines.py", "builtin_players.py", "fast.py", "grade.py",
                     "reference_check.py", "sensitivity.py", "audit.py", "drill.py", "drill_feeds.json",
                     "plan.py", "navigate.py", "tactics.py", "strokes.py", "strokes.npz", "strokes_opt.json", "serves.json",
                     "strokefit.py", "servefit.py", "serves_opt.json", "serves_fast.json", "serves_fast_opt.json", "b9.py",
@@ -536,7 +534,9 @@ mirror = "exact"
 [official]
 seeds = [1, 2, 3]                     # public development seeds (official only while no hidden set is registered)
 first_any = true
-levels = [1, 2, 3]                    # L1 official again (task 30, 11-04): at revision 32 every simple baseline loses to it,
+levels = [1, 2, 3]                    # revision 35 (the unified level rule of 11-06): three official levels, L3 the
+                                      # privileged level (level 4 up to 34); the peer level 3 of revisions 18-34 dropped
+                                      # (README.md, the calibration). L1 official again (task 30, 11-04): at revision 32 every simple baseline loses to it,
                                       # fixed, random, reflect and middle each 0/20 on seeds 1-20, with the true state and with
                                       # cameras (point share <= 0.016; cluster job 7178427, baselines.py); up to revision 31 L1 was a
                                       # warm-up (the camera reflect baseline won 10/20 at revision 20)
@@ -613,7 +613,7 @@ physics = ["ballistics", "wind", "drag", "collision", "locomotion"]
 min_world_vcpu = { match = 6, duel = 10, default = "VCPUMIN" }   # VCPUMIN on g4 (2026-11-03: GCP g4-standard-48,
                                       # AMD EPYC 9B45, SMT on, N vCPU = N/2 whole cores, pinned; revision 30, the
                                       # reference program, x1, L = 2, CPU rendering, eo + harbor, one match per
-                                      # machine): single vs L3 at 6 vCPU, seeds 1-2: late observations 0/2572,
+                                      # machine): single vs the then L3 at 6 vCPU, seeds 1-2: late observations 0/2572,
                                       # 0/2799, late camera frames 0, world lag p99 0.9-1.0 ms, late acts 0, replays
                                       # identical; duel at 10 vCPU, seeds 1-2: 0/4537, 0/2559, late camera frames 0,
                                       # lag p99 1.4-1.5 ms, late acts 0, replays identical (12, the cap, passes too).

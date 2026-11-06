@@ -44,7 +44,7 @@ class Idle:
 
 def test_declared_and_never_offered():
     assert P["RETEST_LEVELS"] == (21,)
-    assert 21 not in DECL["formats"]["match"]["levels"] and DECL["formats"]["match"]["boss"] != 21
+    assert 21 not in DECL["formats"]["match"]["levels"]
     assert 21 not in DECL["official"]["levels"]
     assert "practice_player" in DECL["package"]["private_official"]
 

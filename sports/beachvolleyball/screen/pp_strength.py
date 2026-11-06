@@ -1,5 +1,5 @@
 """The practice player's strength (sport.toml [devworld.practice_player] strength; C3 "how to check"): its default mode
-(practice_player/strong.py Strong) on side A of a match world against the scripted pair at a level (1-3, 4 = BOSS), its
+(practice_player/strong.py Strong) on side A of a match world against the scripted pair at a level (1-3; 3 the privileged level), its
 side's true ball and wind as the practice world gives them (plugin.with_truth), nothing rendered, in this process; the
 first server by the match's coin toss (PP_PIN=1: the practice player first).
 
@@ -34,7 +34,7 @@ PINNED = bool(os.environ.get("PP_PIN"))        # PP_PIN=1: the practice player s
 PLUGIN = str(HERE / "plugin.py")
 
 
-def pp_match(level=4, seed=1, cls=None) -> dict:
+def pp_match(level=3, seed=1, cls=None) -> dict:
     t0 = time.monotonic()
     sport = load_plugin(PLUGIN)
     cfg = MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",

@@ -31,7 +31,7 @@ BEFORE = 50                                                     # control steps 
 
 def main():
     who, sight, seed, j, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
-    level = {"L1": 1, "L2": 2, "L3": 3, "boss": scripted.BOSS}[who]
+    level = {"L1": 1, "L2": 2, "L3": scripted.TOP}[who]
     sight, react, ready = bench.setting(level, sight)
     sport = load_plugin(PLUGIN)
     decl = spec_mod.load(PLUGIN)

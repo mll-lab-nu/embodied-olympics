@@ -1,4 +1,5 @@
-"""The scripted pair of the match format (levels 1-3, peers: information-equivalent to a player): two robots that
+"""The scripted pair of the match format (levels 1 and 2, peers: information-equivalent to a player; level 3, the
+privileged level: privileged.py): two robots that
 see the ball as a player's cameras do (peer.py Eyes: its true position plus noise fitted to the camera reference's
 perception, 50 Hz, the camera latency, filtered by their own least-squares fit of its flight; the wind read off the
 windsocks and measured by the ball's flights; never the other side's robots: the receivers where the rules put them),
@@ -6,16 +7,16 @@ command their robots through the same arbiter as a player's (rows of joint targe
 planner (plan.py, previews on their own robots). A level is how noisy their sight is (eyes: a scale of the fitted
 noise, 1 the camera reference's), how late they react, how far off they aim, how many touches they play (touches: a
 beginner plays every ball straight back over; L2 and L3 pass to the partner, who attacks) and whether they serve at
-the receiver that has returned their services worse (target: L2, L3). The upper bound (b9.py) and the BOSS (boss.py)
+the receiver that has returned their services worse (target: L2). The upper bound (b9.py) and L3 (privileged.py)
 read the true state instead (no eyes: read_m, wind_m_s).
 
 They receive with a block (a still straight arm, its wrist on its stop: plan.py), its normal for a pass to the
-partner's spot SET or, a level of one touch, back over the net (L3 and the BOSS: an active block, back over when it can,
+partner's spot SET or, a level of one touch, back over the net (every level: an active block, back over when it can,
 else the pass, whose partner blocks it back over when no stroke is in time; tactics.Flight.block_aim), standing where the arm meets
 the ball (plan.block_plan), planned a step a play (receive: a cheap first plan right after the ball is seen, then each
 play one walk's preview and the arm aimed on it, the arm planned again on the trunk at the contact near the end; each
 play's cost bounded, the latest plan in force; the upper bound plans its own way, block_best). Before the other side's
-service their receivers walk to READY (L3 and the BOSS staggered: READY_STAGGER); a peer plays a flight once its
+service their receivers walk to READY (staggered: READY_STAGGER); a peer plays a flight once its
 reading is steady (STEADY). They serve with two hands, as players do (a recipe of serves.json: servefit.py): the server
 turns to aim it, then its left palm tosses the ball (aimed by the toss's previews on the world's copy) while its right
 arm winds up and strikes it near the
@@ -24,14 +25,14 @@ the pass, aimed into the other
 half, and once it stands picks of the strokes whose contact the ball's path meets in time the one the model sends
 nearest the aim; a stroke is made only once its preview with the ball (the world's copy) sends it in. Every level aims
 its next service by half its last one's landing error. The partner keeps GIVE out of the hitter's way. The levels are set so that simple
-players lose to each and L2, L3 beat L1 (the internal screening notes).
+players lose to each and L2 beats L1, L3 beats L2 (levels.py; README.md, the calibration).
 
 Planning off the world thread (core 0.4.1, Match.platform_commands): in a match the pair's plays that plan (a block,
 an attack, a stroke, a service: searches over previews) never run inside Match.step. A control step's play runs there
 only if it plans nothing (the commands it sends take effect at the next step); a play that would plan is made instead
 in the pair's own process (planproc: a thread of the world's process held its GIL and stalled the world's steps) from
 a snapshot (Ahead: the world copied at step k, pickled, and stepped on PLAN_LEAD steps, SERVE_LEAD
-for a service's stroke, RX_LEAD for a touch's first receive play (L3's and the BOSS's receive plays: RX_FRESH's
+for a service's stroke, RX_LEAD for a touch's first receive play (the levels' receive plays: RX_FRESH's
 rx_lead), with the commands in force; a peer's rally as of
 the snapshot), as the play of step k + lead, and its commands take effect then,
 handed to the Host by due() and recorded as command rows (the replay applies them and never plans); meanwhile the pair
@@ -76,14 +77,14 @@ READY = (4.0 * SCALE, 1.3 * SCALE)
                                # m: where the pair's receivers wait for a service (off the net, either side of the
                                # middle: b9.py WAIT; the runner goes forwards at 3 m/s, backwards at 1)
 READY_NEAR = (3.4 * SCALE, 1.3 * SCALE)
-                               # m: L3's and the BOSS's (tech "ready"): a high service dropping short is reached (the
-                               # reference's, 40 matches against the BOSS on the 12 m court: its first touch the body
+                               # m: the levels' (tech "ready"): a high service dropping short is reached (the
+                               # reference's, 40 matches against level 4, now L3, on the 12 m court: its first touch the body
                                # 10 of 61 from 4.0, 0 of 52 from 3.4; 100 services of every kind: 28 points of the
                                # receive from 3.4, 19 from 4.0, 28 from 3.0, which misses more deep ones)
 READY_STAGGER = ((2.1 * SCALE, 1.3 * SCALE), (4.2 * SCALE, 1.3 * SCALE))
                                # m: staggered receivers (tech "ready" as two spots), one near the net for the short
                                # services, one deep (beach volleyball has no positional fault: FIVB 7.4); task 27's
-                               # bench, 0.35 and 0.7 of the half: the BOSS 19 of 60 short services received against 3
+                               # bench, 0.35 and 0.7 of the half: L3 19 of 60 short services received against 3
                                # (0.7 court), any 34 of 100 against 30; the old service limit (no short services) 29 of
                                # 60 against 31
 SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (prepare): FALCON on the legs only, which
@@ -97,7 +98,7 @@ SERVE_LEAD = 100               # a service's (its search previews up to SERVE_PR
                                # SETTLE, its rows SERVE_AT after the whistle (when servefit rehearsed the recipes:
                                # SETTLES); a recipe served before is previewed once (Team.serve_memo)
 
-SWING, SWING_RISE = 2.0, 1.2                           # L3's and the BOSS's active pass (tech "swing", "rise"): the palm
+SWING, SWING_RISE = 2.0, 1.2                           # the levels' active pass (tech "swing", "rise"): the palm
                                                        # pushing along its normal at 2 m/s through the contact (the most
                                                        # the arm's joint speeds give, plan.block_push), its pass rising
                                                        # 1.2 m (the bent arm's palm, tactics.PUSH_MEFF, sends few passes
@@ -105,12 +106,12 @@ SWING, SWING_RISE = 2.0, 1.2                           # L3's and the BOSS's act
 PUSH_Z0 = (1.0, 1.3, 1.6)                              # m: a block back over the net (the last touch) met first at these
                                                        # heights in turn (plan.block_plan): a pass coming down steeply
                                                        # goes over only met higher
-RX = {"iters": 100, "normals": 9}                      # the levels' and the BOSS's block search per play (receive:
+RX = {"iters": 100, "normals": 9}                      # the levels' block search per play (receive:
                                                        # plan.block_meet's IK rounds and normals; its cost bounded)
-RX_FRESH = {"rx_lead": 2, "rx_grid": (0.06, 0.12)}     # L3's and the BOSS's receive plays: planned rx_lead control
+RX_FRESH = {"rx_lead": 2, "rx_grid": (0.06, 0.12)}     # the levels' receive plays: planned rx_lead control
                                                        # steps ahead (in place of RX_LEAD and PLAN_LEAD): the fresher
                                                        # a play (its snapshot to its effect), the better the receive
-                                                       # (task 30's seat bench, the BOSS, 200 services: lead 20 46
+                                                       # (task 30's seat bench, L3, 200 services: lead 20 46
                                                        # received well, 10 71, 5 82); live, as far ahead as such plays
                                                        # take (live_lead). rx_grid: m, a play that previews the walk
                                                        # tries its goal moved this far too (6 ways each), each in a
@@ -124,17 +125,17 @@ LIVE_Q, LIVE_N, LIVE_MAX = 0.5, 8, 60                  # planned at least as far
                                                        # previews start from (late, the walk starts later than
                                                        # planned, the arm's rows skip the steps past or are refused;
                                                        # later still on time, the walk starts later: task 30's seat
-                                                       # bench at x2, the BOSS, 200 services: lead 2 18 received
+                                                       # bench at x2, L3, 200 services: lead 2 18 received
                                                        # well, these 29, the 0.9 quantile 26, 0.8 x these 21); at
                                                        # most LIVE_MAX control steps (a play's state that old is
                                                        # worth little)
 # L1, a beginner: slow (0.25 s), aims loose, serves high, short and in the middle, plays every ball straight back.
-# eyes: the level's sight, x the camera reference's noise (revision 18, task 27's bench: L3 1 -> 0.25 received 7 -> 17
+# eyes: the level's sight, x the camera reference's noise (revision 18, task 27's bench: the then L3 1 -> 0.25 received 7 -> 17
 # of 100 legal services on the 0.7 court; revisions 18-23 graded the levels by sight, 4, 1, 0.25). target: serves at
 # the receiver that returns them worse. legs: each
-# level's walker (World.give; the user's decisions of 10-22: the runner for every level and the BOSS, FALCON only for
+# level's walker (World.give; the user's decisions of 10-22: the runner for every level, FALCON only for
 # the players; the server on SERVE_LEGS while it serves).
-# The levels see and receive alike (the user's decision of 11-02, task 41): the same sight (EYES: L3's s of revision
+# The levels see and receive alike (the user's decision of 11-02, task 41): the same sight (EYES: the then L3's s of revision
 # 18-23) and the same receive (RECEIVE: the active block, the receivers staggered, rx_lead, rx_grid); they differ only in
 # reaction (react: control steps, 0.25, 0.20, 0.15 s), touches, aim and services.
 # Their service is received by task 42's policy (tech "policy"; the user's decision of 11-02, rev 25): both receivers
@@ -154,17 +155,18 @@ LEVELS = {1: {"react": 25, "aim_m": 3.0, "touches": 1, "eyes": EYES, "serve_x": 
               **RECEIVE, "second_react": 25, "second_err": 0.07},
           2: {"react": 20, "aim_m": 1.2, "touches": 2, "eyes": EYES, "serve_x": (2.0 * SCALE, 5.6 * SCALE),
               "serve_y": 1.8 * SCALE, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner",
-              "families": ("mid", "short", "deep"), **RECEIVE, "second_react": 15, "second_err": 0.05},
-          3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": EYES, "serve_x": (1.5 * SCALE, 5.6 * SCALE),
-              "serve_y": 2.3 * SCALE, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
-              "families": ("mid", "short", "deep"), "serves": "serves_fast.json", **RECEIVE,
-              "second_react": 5, "second_err": 0.0}}
-                                                       # serves: the level's service table (default serves.json; L3
-                                                       # and the BOSS: the flat, fast ones, servefit.py --fast; recipes;
-                                                       # L3 no apex wish: -HIGH)
+              "families": ("mid", "short", "deep"), **RECEIVE, "second_react": 15, "second_err": 0.05}}
+                                                       # serves: the level's service table (default serves.json; L3:
+                                                       # the flat, fast ones, servefit.py --fast; recipes)
+                                                       # (revision 35, the unified level rule of 11-06: three official
+                                                       # levels; the peer level 3 of revisions 18-34 dropped, level 4
+                                                       # became L3: README.md "Revision history", the calibration)
 LATENCY = 2                                            # control steps: a look usable this late (sport.toml
                                                        # [observation] latency_steps: a player's frames)
-BOSS = 4                                               # the BOSS's level (boss.py: non-peer, the strongest; team())
+TOP = 3                                                # L3, the strongest level (privileged.py: non-peer; team())
+KEYS = {1: 1, 2: 2, TOP: 4}                            # a level's random streams' name (stream(cfg, "scripted/<key>")):
+                                                       # the numbers of revision 34 (L3 was level 4), so each level
+                                                       # draws as it did
 COURT = (HALF_L, HALF_W, NET_TOP, ANTENNA_Y, SERVICE_LINE)
 SET = (1.8, 0.0)                                       # where the pass goes (x from the net, y): the attack is made there
 DEFEND = 4.0 * SCALE                                   # m off the net: where the pair waits after its attack
@@ -172,7 +174,7 @@ GIVE = 0.8                                             # m: the partner keeps at
                                                        # stands (two robots after one ball meet arm to arm)
 RISE = 0.8                                             # m: a block's pass rises at least this above the contact
                                                        # (a tech's "rise"; its "swing", m/s: the levels' and the
-                                                       # BOSS's receive an active block, plan.block_push)
+                                                       # L3's receive an active block, plan.block_push)
 SERVE_TURN = 0.7                                       # rad: the server faces at most this far off the net
 SERVE_AT = 150                                         # control steps from the whistle to a service's rows: as its
                                                        # recipes were rehearsed (servefit.SETTLES), FALCON's stance
@@ -210,7 +212,7 @@ BEST_ITERS = 200                                       # rounds of its arm's pos
 BEST_AIM = 2                                           # times its walk's goal is moved by where a preview stops it;
 BEST_PREVIEWS = 2                                      # times its arm is planned again on a preview's trunk;
                                                        # (a tech may bound the search: tries, iters, aims, previews and
-                                                       # normals, plan.block_meet's; the BOSS's, in real time)
+                                                       # normals, plan.block_meet's; L3's, in real time)
 BEST_TILT, BEST_WAIST = math.radians(5.0), 0.35        # rad: a trunk leaning more is turned back by the waist (its roll
                                                        # and pitch at most this far)
 BEST_BALL, BEST_AFTER = True, 10                       # its previews fly the true ball too (World.preview ball): a block
@@ -220,7 +222,7 @@ RECEIVED = (0.6, 0.15)                                 # m: a preview's receive 
 BEST_LEAN = (math.radians(65.0), 0.3)                  # rad: a block's normal rising above this, the trunk leaned back
                                                        # as far (at most 0.3 rad: Team.braced)
 BEST_REAIM = 2                                         # times its walk's goal is moved by its heel's miss of the path
-RX_FIX = 0.5                                           # s before the contact: the levels' and the BOSS's walk no longer
+RX_FIX = 0.5                                           # s before the contact: the levels' walk no longer
                                                        # planned again, only the arm (receive)
 RX_LATE = 0.12                                         # s before the contact: nothing planned again
 RX_THERE = 0.03                                        # m: a walk's preview stopping this near its stance is not
@@ -281,10 +283,10 @@ class Team:
         self.control = "open" if robots[0] in match.W.open else "arbiter"   # its robots' arbiter: its strokes' table and
                                                         # its services' recipes measured on it
         self.gains = OPEN_ARM_GAINS if self.control == "open" else {}   # its strokes' and services' gains (world.py)
-        self.g = stream(match.cfg, f"scripted/{level}")
+        self.g = stream(match.cfg, f"scripted/{KEYS.get(level, level)}")
         ball = match.W.spec["ball"] | {"air_density_kg_m3": match.W.spec["air_density_kg_m3"]}
         if self.tech.get("eyes"):                       # a peer: its sight (peer.Eyes), the windsocks, then flights
-            self.eyes = peer.Eyes(self.tech["eyes"], stream(match.cfg, f"eyes/{level}"),
+            self.eyes = peer.Eyes(self.tech["eyes"], stream(match.cfg, f"eyes/{KEYS.get(level, level)}"),
                                   LATENCY if lag is None else 0)   # (a seat's world: L steps late already)
             self.winds, self.wind_seen = [self.eyes.socks(match.W.wind)], -1
             self.flight = Flight(ball, self.winds[0])
@@ -644,7 +646,7 @@ class Team:
         """Their service received by the policy (receiver/receiver.py, task 42's: a 50 Hz network that gives the
         runner a walking command and the waist and arms their targets) in place of the planner, both our robots, every
         RX_EVERY control steps from their toss until the first touch: the ball seen `react` control steps after the
-        service (a level by its eyes, a steady flight; the BOSS the truth) and given to the robot nearer where it
+        service (a peer level by its eyes, a steady flight; L3 the truth) and given to the robot nearer where it
         comes down (by the pair's flight; none if it is not coming to us), the other seeing none until then; from
         then the other is the planner's, on its way to where the pass goes (RX_SPOT, clear of the receiver: 11-03, the
         partners stood 1.3 m off the pass and the pair won 3 % of the rallies after a good receive). True while it
@@ -700,7 +702,7 @@ class Team:
         self.flight.wind = np.r_[np.mean(self.winds, axis=0), 0.0]
 
     def peer(self) -> bool:
-        """Whether the pair sees as a peer (its level's eyes; the upper bound, b9.py BEST, and the BOSS read the truth)."""
+        """Whether the pair sees as a peer (its level's eyes; the upper bound, b9.py BEST, and L3 read the truth)."""
         return bool(self.tech.get("eyes")) and self.eyes is not None
 
     def look(self):
@@ -721,8 +723,8 @@ class Team:
         return [(k, (h * RECEIVERS[0], y)) for k, y in zip(them, (-RECEIVERS[1], RECEIVERS[1]))]
 
     def stand_ready(self):
-        """Their service to come: our robots to where receivers wait for it (READY, tech "ready": L3's and the
-        BOSS's READY_NEAR; either side of the middle as placed), facing the net. tech "ready" may be two spots
+        """Their service to come: our robots to where receivers wait for it (READY, tech "ready": the levels' and
+        L3's READY_NEAR; either side of the middle as placed), facing the net. tech "ready" may be two spots
         (READY_STAGGER): the receiver on y < 0 waits at the first, the other at the second."""
         h, ready = self.m.side_of_robot(self.robots[0]), self.tech.get("ready", READY)
         self.planned = "ready"
@@ -741,7 +743,7 @@ class Team:
     # ------------------------------------------------------------------ receiving: a block
     def plan_block(self, path, h, nxt, last, ball=None):
         """Our block of this touch (a pass to SET, or back over for a level of one touch; ball: the ball now as the
-        pair judges it, for its previews, or None): the levels' and the BOSS's in steps (receive); the upper bound
+        pair judges it, for its previews, or None): the levels' in steps (receive); the upper bound
         (tech "late") blocks its own way (block_best)."""
         if self.tech.get("late") is not None:
             self.plans()
@@ -750,7 +752,7 @@ class Team:
         return self.receive(path, h, nxt, last, ball)
 
     def receive(self, path, h, nxt, last, ball=None):
-        """The levels' and the BOSS's block, planned a step a play (each play's cost bounded: a real-time plan comes
+        """The levels' block, planned a step a play (each play's cost bounded: a real-time plan comes
         within its lead), the latest one always in force. Its first play: rx_start. Each later play, with the ball as
         the pair judges it now (ball: for its previews; a foreseen one, none): nothing new while the commands in force
         receive the ball in their preview (RX_KEEP); while the contact is more than RX_FIX s
@@ -1577,10 +1579,10 @@ class Team:
 
 
 def team(match, robots, level, **kw) -> Team:
-    """The platform's pair of a level: Team (levels 1-3) or, level BOSS, the BOSS (boss.py)."""
-    if level == BOSS:
-        import boss
-        return boss.Boss(match, robots, level, **kw)
+    """The platform's pair of a level: Team (levels 1, 2) or, level TOP (L3), privileged.Privileged."""
+    if level == TOP:
+        import privileged
+        return privileged.Privileged(match, robots, level, **kw)
     return Team(match, robots, level, **kw)
 
 
@@ -1634,10 +1636,10 @@ def rx_state(W, i) -> dict:
 
 
 def tech_of(level: int) -> dict:
-    """A level's tech (LEVELS; the BOSS's: boss.TECH)."""
-    if level == BOSS:
-        import boss
-        return boss.TECH
+    """A level's tech (LEVELS; L3's: privileged.TECH)."""
+    if level == TOP:
+        import privileged
+        return privileged.TECH
     return LEVELS[level]
 
 
@@ -1664,7 +1666,7 @@ class Seat:
     starts its rows then: Volley.platform_apply).
 
     What the pair reads is what it read in the world: a level (1-3) its own robots and the ball through its eyes
-    (peer.Eyes: the true ball with the fitted noise; no further latency: its copy is L steps late), the BOSS the copy
+    (peer.Eyes: the true ball with the fitted noise; no further latency: its copy is L steps late), L3 the copy
     itself (the truth, your robots and your commands in force). Without a wall clock (core/local.py, the golden
     recordings) a planned play is waited for at the last boundary where it still takes effect at its step: the
     match is a function of its inputs; live (MatchConfig.slowdown set) it is sent as soon as it is planned. The copy
@@ -1803,7 +1805,7 @@ def recipes(control: str = "arbiter", table: str = "serves.json") -> list:
     high level's): the right arm's stroke (strokes.rows params, windup, hold), the left palm's toss (its start, its
     velocity in the robot's frame), the contact step and the ball's centre then (ball_at: the robot's frame), the ball
     sent out (point, v_out: its state just after), its family (mid, short, deep) and how robust it is. table: another
-    table (serves_fast.json: L3's and the BOSS's); missing or without rows of the control: serves.json's."""
+    table (serves_fast.json: L3's); missing or without rows of the control: serves.json's."""
     path = Path(__file__).resolve().parent / table
     got = [r for r in json.loads(path.read_text()) if r["control"] == control] if path.exists() else []
     return got or (recipes(control) if table != "serves.json" else [])
