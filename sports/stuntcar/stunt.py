@@ -25,9 +25,10 @@ landing hill (level 3). Design and every parameter's source or estimate: interna
 gen-2 flat-ground formats (trick, distanceflight; provisional decisions 10-21): every run filled to the rated 690 bar; a jump
 counts once the car has been off the floor for 5 control steps; landing roll beyond 30 deg fails (5-30 deg costs
 execution), pitch beyond 15 deg fails; an air 180 (yaw) adds 0.6 to the degree of difficulty like one roll; the long
-jump measures from the take-off line to the first touchdown (a take-off past the line is a foul). No hard g line in the
-flat formats (10-22, option c): the peak load deducts (peak - 3.5 g) / 0.5 g from the execution without limit; only
-the damage the model has scores 0: the body touching anything (suspension bottomed out) or a tip-over.
+jump measures from the take-off line to the first touchdown (a take-off past the line is a foul). The peak load
+deducts (peak - 3.5 g) / 0.5 g from the execution; damage scores 0: the body touching anything, a tip-over, and
+(stuntcar-23) a hard landing, a crash that ends the run: a sink at touchdown above SCORE crash_sink_m_s (5.0 m/s) or
+a landing load above SCORE crash_land_g (10 g; the 10 ms mean vertical load in the first 0.5 s after touchdown).
 
 10-18 replica stunts (the reference video, no rules yet): features.py (one big vehicle, the curling wave wall, built
 through course["features"]), fan.py (the underbody suction fan: Run.fan, applied every control step), replica.py (the
@@ -733,7 +734,21 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              # stuntcar-12 (11-02, EXPLOIT-STUNT #1): the heading at touchdown, the body x axis to the course axis (the
              # nearer of forward and switch), is judged from 0 deg: E minus 0.02 per deg up to 10 deg, then 0.1 per deg;
              # beyond 45 deg the jump fails (crosswise)
-             head_soft_deg=10.0, head_per_deg_soft=0.02, head_per_deg=0.1, head_fail_deg=45.0)
+             head_soft_deg=10.0, head_per_deg_soft=0.02, head_per_deg=0.1, head_fail_deg=45.0,
+             # stuntcar-23: a hard landing is a crash (flat formats). PARAMETERS to confirm, est.:
+             #   crash_sink_m_s  the sink at touchdown (normal to the surface) above which the car is damaged: 5.0 m/s
+             #                   (a free drop of 1.27 m): from there the 0.15 m bump travel runs out even with the four
+             #                   corner-down jets at full during the contact (drop tests in this model: 4.5 m/s stays
+             #                   on the springs at 8.4 g, 5.0 m/s reaches the bump stops); without thrust a level
+             #                   landing bottoms out from 3.3-4.0 m/s, which the load line judges
+             #   crash_land_g    the landing load above which the car is damaged: 10 g, the most vertical load (10 ms
+             #                   mean, as peak_g) in the first land_window_s after touchdown; every landing that stays
+             #                   on the springs and dampers, jets at full included, peaks below 9 g; above 10 g the
+             #                   bump stops took the blow (level without thrust from 4 m/s: 12 g; pitched 10 deg or
+             #                   rolled 15 deg from 3-3.5 m/s); the reference car's unveiling stunts landed at ~3 g
+             #                   under thrust; the E deduction for load (from peak_ok_g) and sink (from sink_ok) stays
+             #                   as the graded band below both lines
+             crash_sink_m_s=5.0, crash_land_g=10.0, land_window_s=0.5)
 # The trick show's degree of difficulty (gen-2, 10-23 evening; published in /spec scoring and RULES): from the
 # attitude trajectory between lift-off and touchdown (the true attitude and body rates, every control step), with no
 # axis labels and no trick list: any manoeuvre the car can fly counts.
@@ -1168,13 +1183,25 @@ class Jump:
         self.mt = dict(touchdown_t=None, touchdown_x=None, touchdown_y=None, touchdown_vn=None, touchdown_pitch_deg=None,
                        touchdown_roll_deg=None, touchdown_slope_deg=0.0, four_wheels_t=None, wheel_lift=False,
                        min_clearance=1e9, peak_g=0.0, roll_deg=0.0, max_height=0.0, liftoff_x=None, liftoff_heading_deg=None,
-                       touchdown_heading_deg=None, rot_deg=None)
+                       touchdown_heading_deg=None, rot_deg=None, land_g=0.0, hard_landing=None)
         self.roll_acc = 0.0
         self.z0 = 0.0                           # the CG height at lift-off
         self.rot = np.zeros(3)                  # the body-rate integral (rad) about body x, y, z in the air
         self.qs, self.ws = [], []               # the attitude (w, x, y, z) and body rates every control step in the air
         self.lift = 0
         self.over = set()                       # stuntcar-12: the row's vehicles some part of the car passed over in the air
+
+
+def hard_landing(mt):
+    """stuntcar-23: why a landing damaged the car (a crash), or None: the sink at touchdown above
+    SCORE crash_sink_m_s or the landing load (the 10 ms mean vertical load in the first land_window_s) above
+    crash_land_g."""
+    sc = SCORE
+    if mt["touchdown_vn"] is not None and abs(mt["touchdown_vn"]) > sc["crash_sink_m_s"]:
+        return f"hard landing (sink {abs(mt['touchdown_vn']):.2f} m/s > {sc['crash_sink_m_s']} m/s)"
+    if mt["land_g"] > sc["crash_land_g"]:
+        return f"hard landing (landing load {mt['land_g']:.1f} g > {sc['crash_land_g']} g)"
+    return None
 
 
 def jump_confirmed(run, j):
@@ -1242,6 +1269,7 @@ class Run:
         self.air_by_group = {g: 0.0 for g in GROUPS}
         self.max_abs_y = 0.0
         self._acc_hist = []
+        self._acc_mean = []                        # the 10 ms mean vertical load of the last 10 substeps (stuntcar-23)
         self._still = 0.0
         self._braked = False
         self._free, self._free_x, self._free_t, self._free_psi = 0, None, None, None
@@ -1336,9 +1364,16 @@ class Run:
         self._acc_hist.append(float((R @ acc)[2]) / G)
         if len(self._acc_hist) > 10:
             self._acc_hist.pop(0)
+        mean = sum(self._acc_hist) / len(self._acc_hist)
+        self._acc_mean.append(mean)
+        if len(self._acc_mean) > SUB:
+            self._acc_mean.pop(0)
         if self.jumps:
             j = self.jumps[-1]
-            j.mt["peak_g"] = max(j.mt["peak_g"], sum(self._acc_hist) / len(self._acc_hist))
+            j.mt["peak_g"] = max(j.mt["peak_g"], mean)
+            td = j.mt["touchdown_t"]
+            if td is not None and self.k * DT < td + SCORE["land_window_s"]:   # stuntcar-23: the landing load
+                j.mt["land_g"] = max(j.mt["land_g"], mean)
             j.mt["max_height"] = max(j.mt["max_height"], float(d.qpos[2]))
             if j.mt["touchdown_t"] is None:
                 j.roll_acc += float(d.qvel[3]) * self.m.opt.timestep
@@ -1416,7 +1451,8 @@ class Run:
                               touchdown_pitch_deg=math.degrees(math.asin(max(-1, min(1, R[2, 0])))),
                               touchdown_roll_deg=math.degrees(math.atan2(R[2, 1], R[2, 2])), touchdown_slope_deg=math.degrees(b),
                               roll_deg=math.degrees(cur.roll_acc), touchdown_heading_deg=round(psi, 2),
-                              rot_deg=[round(math.degrees(float(v)), 2) for v in cur.rot])
+                              rot_deg=[round(math.degrees(float(v)), 2) for v in cur.rot],
+                              land_g=max(self._acc_mean))         # the touchdown step's own substeps included
         if cur is not None and cur.mt["touchdown_t"] is not None:
             m_ = cur.mt
             if m_["four_wheels_t"] is None and all(tyre):
@@ -1429,6 +1465,12 @@ class Run:
             self.max_abs_y = max(self.max_abs_y, abs(y))
         sp = float(np.linalg.norm(d.qvel[0:3]))
         self._still = self._still + DT if sp < 0.2 else 0.0
+        if (c.get("flat") and cur is not None and cur.mt["touchdown_t"] is not None and cur.mt["hard_landing"] is None
+                and self.crash is None and t <= cur.mt["touchdown_t"] + SCORE["land_window_s"]):
+            why = hard_landing(cur.mt)                 # stuntcar-23: a hard landing damages the car: a crash
+            if why:
+                cur.mt["hard_landing"] = why
+                self.crash = dict(t=t, with_=why)
         if hit and self.crash is None:
             self.crash = dict(t=t, with_=hit)
         self._tipped = self._tipped + DT if R[2, 2] < SCORE["tip_up"] and any(tyre) else 0.0
@@ -1459,6 +1501,8 @@ class Run:
         res = dict(jump=j.index + 1, cleared=False, min_clearance_m=round(min(mt["min_clearance"], 99.0), 3),
                    peak_g=round(mt["peak_g"], 3), touchdown_x=_r(mt["touchdown_x"]), touchdown_y=_r(mt["touchdown_y"]),
                    sink_m_s=_r(mt["touchdown_vn"]), roll_deg=round(mt["roll_deg"], 1), max_height_m=round(mt["max_height"], 3))
+        if c.get("flat") and mt["touchdown_t"] is not None:
+            res["landing_g"] = round(mt["land_g"], 3)   # stuntcar-23: the landing load the crash rule judges
         turns = round(mt["roll_deg"] / 360.0)
         res["turns"] = int(abs(turns)) if abs(mt["roll_deg"] - 360.0 * turns) <= sc["turn_tol_deg"] else 0
         res["trick"] = "straight" if res["turns"] == 0 else f"roll_{res['turns']}"
@@ -1499,6 +1543,8 @@ class Run:
         line = c.get("takeoff_line")
         if td is None:
             fail = "no landing"
+        elif mt.get("hard_landing"):                    # stuntcar-23: a crash (the car is damaged)
+            fail = mt["hard_landing"]
         elif line is not None and mt["liftoff_x"] is not None and mt["liftoff_x"] > line:
             fail = f"took off past the take-off line ({mt['liftoff_x'] - line:.2f} m)"
         elif not res["cleared"]:

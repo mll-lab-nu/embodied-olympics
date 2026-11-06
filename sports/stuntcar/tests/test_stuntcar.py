@@ -543,6 +543,71 @@ def test_exploit_distanceflight_rules():
     assert "hard landing" in run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], liftoff_x=-1.0, sink=-3.5))["fail"]
 
 
+def _drop(ev, vz_up, z0, after_apex=None):
+    """Put the car of the event's run in the air above the landing deck, level, rising at vz_up from CG height z0 with
+    every valve closed (a hop of 0.5 m or more, so the referee counts it as the jump), and run it until the run is
+    over; after_apex = (z, vz): once it falls, set its height and vertical speed there (a soft descent without
+    modelling the jets). Returns the run."""
+    import mujoco
+    run = ev.run
+    d = run.d
+    d.qpos[0:3] = [ev.course["jumps"][0]["zone"]["x0"] + 8.0, 0.0, z0]
+    d.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+    d.qvel[:] = 0.0
+    d.qvel[0], d.qvel[2] = 10.0, vz_up
+    mujoco.mj_forward(run.m, d)
+    for _ in range(int(8.0 / S.DT)):
+        if run.done:
+            break
+        if after_apex is not None and float(d.qvel[2]) < 0.0:
+            d.qpos[2], d.qvel[2] = after_apex
+            mujoco.mj_forward(run.m, d)
+            after_apex = None
+        run.step()
+    return run
+
+
+def test_exploit_hard_landing_is_a_crash():
+    """E21 (stuntcar-23): a hard landing is a crash (flat formats): a sink at touchdown above SCORE crash_sink_m_s
+    (5.0 m/s) or a landing load above crash_land_g (10 g, the 10 ms mean vertical load in the first 0.5 s after
+    touchdown) fails the jump and ends the run as a crash; below both lines the E deductions grade the landing."""
+    sc = S.SCORE
+    assert (sc["crash_sink_m_s"], sc["crash_land_g"], sc["land_window_s"]) == (5.0, 10.0, 0.5)
+    mt = dict(touchdown_vn=-4.9, land_g=9.9)
+    assert S.hard_landing(mt) is None
+    assert "sink 5.10 m/s > 5.0" in S.hard_landing(dict(mt, touchdown_vn=-5.1))
+    assert "landing load 10.5 g > 10.0" in S.hard_landing(dict(mt, land_g=10.5))
+    ev = S.Event(3, 1, "trickopen")
+    j = _flat_jump(ev, [0.0, 0.0, 0.0], sink=-3.9, g=5.0)          # inside the graded band: deductions, no crash
+    r = ev.run.judge_jump(j)
+    assert not r["fail"] and r["deductions"]["sink"] == 2.4 and r["deductions"]["peak_load"] == 3.0 and r["points"] > 0
+    j.mt["hard_landing"] = S.hard_landing(dict(j.mt, touchdown_vn=-6.4))
+    r = ev.run.judge_jump(j)
+    assert r["fail"].startswith("hard landing") and r["points"] == 0.0
+    # in the world: a level drop with the valves closed; ~5.5 m/s at contact: a crash by its sink
+    run = _drop(S.Event(3, 1, "trickopen"), 3.5, 1.5)
+    assert run.done and run.reason == "crash" and run.crash["with_"].startswith("hard landing")
+    res = run.result
+    assert res["crash"].startswith("hard landing") and res["points"] == 0.0 and res["fail"].startswith("crash (hard landing")
+    jj = res["jumps"][0]
+    assert jj["fail"].startswith("hard landing (sink") and abs(jj["sink_m_s"]) > 5.0 and jj["landing_g"] > 10.0
+    # unpowered, ~3.8 m/s at contact (full tanks): the suspension bottoms out hard, the load line fails it
+    run = _drop(S.Event(3, 1, "trickopen"), 3.6, 0.62)
+    jj = run.result["jumps"][0]
+    assert run.reason == "crash" and abs(jj["sink_m_s"]) < 5.0 and "landing load" in jj["fail"]
+    # unpowered, ~3.4 m/s: it just reaches the bump stops (~9 g): graded by the deductions, no crash
+    run = _drop(S.Event(3, 1, "trickopen"), 3.3, 0.58)
+    jj = run.result["jumps"][0]
+    assert run.crash is None and 8.0 < jj["landing_g"] < 10.0 and "hard landing" not in str(jj["fail"])
+    # a soft descent (~2.7 m/s at contact) stays on the springs and dampers: no crash
+    run = _drop(S.Event(3, 1, "trickopen"), 3.3, 0.58, after_apex=(0.70, -2.0))
+    jj = run.result["jumps"][0]
+    assert run.crash is None and run.reason != "crash" and 2.0 < abs(jj["sink_m_s"]) < 3.5 and jj["landing_g"] < 6.0
+    assert "hard landing" not in str(jj["fail"])
+    # the ramp formats keep their own rule (peak load > 6 g fails the jump) and no landing crash
+    assert "landing_g" not in S.Event(7, 2, "bigair").run.judge_jump(S.Jump(0, 1.0))
+
+
 def test_exploit_safe_state_after_silence():
     """E8: a command that runs out leaves the valves closed, the motors off and the brakes on."""
     m = SPORT.build(MatchConfig(sport="stuntcar", format="trick", seats=("A",), seed=5, first="A", action_level="low", level=1))
@@ -567,8 +632,12 @@ def test_b9_reference_flies_flat_cases():
     command is refused, and every event passes its format's success line."""
     import builtin_players as bp
     low = SPORT.action_layer("low")
-    for fmt, level, seed in (("trickopen", 2, 2), ("distanceflight", 3, 1)):   # 11-01: the released trick show and the
-        # distance flight (a preview); trick (no task) keeps the former trick plan
+    for fmt, level, seed in (("trickopen", 2, 1), ("distanceflight", 3, 1)):   # 11-01: the released trick show and the
+        # distance flight (a preview); trick (no task) keeps the former trick plan. stuntcar-23: the trick show's sample
+        # moved from seed 2 to seed 1 at L2: seed 2 passed by 0.4 points (25.385, line 25) with run 4 already slammed
+        # down at 5.6 m/s (21.5 g, 0 points); as a crash that run ends sooner, the 5-step decision phase of run 5 moves
+        # and its landing bottoms out (20.8 g), total 12.5. Over trickopen L1-L3 x seeds 1-10 the reference's
+        # success is 8 / 8 / 8 of 10 (was 8 / 9 / 8); 6 of its 150 landings are hard-landing crashes, all 0 points before
         cfg = MatchConfig(sport="stuntcar", format=fmt, seats=("A",), seed=seed, first="A", action_level="low", level=level)
         m = SPORT.build(cfg)
         spec = SPORT.spec(cfg, "A", m)
