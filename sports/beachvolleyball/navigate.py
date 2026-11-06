@@ -11,7 +11,9 @@ default) and stands; it walks again only if it drifts LEAVE away (the policy sta
 spot more), then facing `face` (as with hold_face).
 walking (sport.toml [spec] walking): vx_max_m_s, vy_max_m_s, wz_max_rad_s, accel_m_s2, vy_gain (the share of a
 sideways command the policy reaches), min_speed_m_s, min_turn_rad_s (slower commands it takes as 0),
-heading_gain_1_s (the turn per rad of heading error).
+heading_gain_1_s (the turn per rad of heading error); vx_back_max_m_s, if given, the backward cap (else vx_max_m_s:
+one cap both ways); yaw_ff, if given: [(forward command m/s, turn rad/s)], a turn added by the forward command (a
+policy that turns by itself as it runs: its drift cancelled; the walker's cap bounds the sum).
 Around the other robots (others, x and y each): a robot within PASS_CLEAR of the straight way to the goal (ahead, not
 at the goal) is passed PASS_SIDE beside it, on the side away from the way (the detour point); the way is checked every
 PASS_EVERY control steps and the detour dropped within PASS_NEAR of its point.
@@ -127,10 +129,15 @@ class Navigator:
                                                                      # (until it will coast there)
             self.v = self.v * w["min_speed_m_s"] / sp
         b = rz(-h) @ self.v                                          # the robot's frame, within the walking limits
-        k = max(abs(b[0]) / w["vx_max_m_s"], abs(b[1]) / (w["vy_gain"] * w["vy_max_m_s"]))
+        k = max(abs(b[0]) / (w["vx_max_m_s"] if b[0] >= 0 else w.get("vx_back_max_m_s", w["vx_max_m_s"])),
+                abs(b[1]) / (w["vy_gain"] * w["vy_max_m_s"]))
         if k > 1.0:
             b, self.v = b / k, self.v / k
-        return np.array([b[0], b[1] / w["vy_gain"], turn])
+        return np.array([b[0], b[1] / w["vy_gain"], turn + self.yaw_ff(b[0])])
+
+    def yaw_ff(self, vx: float) -> float:
+        """The turn added at a forward command vx (the walker's yaw_ff: its own turn as it runs, cancelled)."""
+        return float(np.interp(vx, *zip(*self.w["yaw_ff"]))) if "yaw_ff" in self.w else 0.0
 
     def twin(self) -> "Navigator":
         """A copy to predict with: the same goal and state (a step replaces its arrays, never changes them)."""
@@ -150,6 +157,16 @@ def rows(nav: Navigator, state: dict, steps: int) -> list:
     """The walking policy's commands for the next `steps` control steps of a walk with `nav` from `state` (x, y, yaw,
     vx, vy, walk), the robot moving as the lag model says (nav.lag; sideways it reaches vy_gain of the command): a
     prediction for planning, `nav` itself untouched."""
+    return predict(nav, state, steps)[0]
+
+
+def reach(nav: Navigator, state: dict, steps: int) -> np.ndarray:
+    """Where the lag model (rows) puts the robot (x, y) after `steps` control steps of the walk."""
+    return predict(nav, state, steps)[1]
+
+
+def predict(nav: Navigator, state: dict, steps: int):
+    """(rows, the robot's (x, y) at their end)."""
     nav, w, lag = nav.twin(), nav.w, nav.lag
     p, h = np.array([state["x"], state["y"]], float), float(state["yaw"])
     act = rz(-h) @ np.array([state["vx"], state["vy"]], float)        # the robot's velocity, its frame
@@ -163,5 +180,5 @@ def rows(nav: Navigator, state: dict, steps: int) -> list:
         act = act + np.array([(b[0] - act[0]) / ((lag[0] if b[0] > act[0] else lag[1]) * RATE),
                               (b[1] - act[1]) / (lag[2] * RATE)])
         p = p + rz(h) @ act / RATE
-        h += cmd[2] / RATE
-    return out
+        h += (cmd[2] - nav.yaw_ff(cmd[0])) / RATE                   # (the walker's own turn: cancelled)
+    return out, p

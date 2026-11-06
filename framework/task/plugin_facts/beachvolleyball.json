@@ -1,45 +1,37 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:cbb339f26fae42e9255147256d55160c6675e32cdf239bf9c739a726498d3d93",
+ "source": "sha256:b43d73cc61b74f85a255134297a17e49305d1d7cb6d7990668bb2c738fcb5ced",
  "sport": "beachvolleyball",
  "tasks": {
-  "beachvolleyball-duel-athlete-standard": {
+  "beachvolleyball-duel-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
-   "layer_level": "high",
+   "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-6",
+   "revision": "beachvolleyball-34",
    "seats": {
     "A": {
      "actions": [
-      "move",
-      "hit",
-      "toss"
+      "joints",
+      "plan"
      ],
      "cameras": [
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
+       "height": 240,
        "name": "head1",
-       "width": 360
+       "width": 424
       },
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
+       "height": 240,
        "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
+       "width": 424
       }
      ],
      "entities": [
@@ -68,6 +60,7 @@
       "impact",
       "intents",
       "net",
+      "open_control",
       "play",
       "protocol",
       "rally_cap_s",
@@ -76,7 +69,8 @@
       "rows",
       "rules",
       "seat",
-      "serve_attempt",
+      "server",
+      "serves_per_turn",
       "service",
       "service_order",
       "set_points",
@@ -86,8 +80,10 @@
       "switch_every",
       "team_format",
       "tiebreaks",
+      "toolkit",
       "walker",
       "walking",
+      "walking_note",
       "wind",
       "wind_max_m_s",
       "windsock_full_speed_m_s",
@@ -97,31 +93,23 @@
     },
     "B": {
      "actions": [
-      "move",
-      "hit",
-      "toss"
+      "joints",
+      "plan"
      ],
      "cameras": [
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
+       "height": 240,
        "name": "head1",
-       "width": 360
+       "width": 424
       },
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
+       "height": 240,
        "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
+       "width": 424
       }
      ],
      "entities": [
@@ -150,6 +138,7 @@
       "impact",
       "intents",
       "net",
+      "open_control",
       "play",
       "protocol",
       "rally_cap_s",
@@ -158,7 +147,8 @@
       "rows",
       "rules",
       "seat",
-      "serve_attempt",
+      "server",
+      "serves_per_turn",
       "service",
       "service_order",
       "set_points",
@@ -168,8 +158,10 @@
       "switch_every",
       "team_format",
       "tiebreaks",
+      "toolkit",
       "walker",
       "walking",
+      "walking_note",
       "wind",
       "wind_max_m_s",
       "windsock_full_speed_m_s",
@@ -186,38 +178,27 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-6",
+   "revision": "beachvolleyball-34",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "walk",
-      "plan",
-      "release",
-      "walk_plan",
-      "toss"
+      "plan"
      ],
      "cameras": [
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
+       "height": 240,
        "name": "head1",
-       "width": 360
+       "width": 424
       },
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
+       "height": 240,
        "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
+       "width": 424
       }
      ],
      "entities": [
@@ -255,7 +236,8 @@
       "rows",
       "rules",
       "seat",
-      "serve_attempt",
+      "server",
+      "serves_per_turn",
       "service",
       "service_order",
       "set_points",
@@ -268,6 +250,7 @@
       "toolkit",
       "walker",
       "walking",
+      "walking_note",
       "wind",
       "wind_max_m_s",
       "windsock_full_speed_m_s",
@@ -278,33 +261,22 @@
     "B": {
      "actions": [
       "joints",
-      "walk",
-      "plan",
-      "release",
-      "walk_plan",
-      "toss"
+      "plan"
      ],
      "cameras": [
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
+       "height": 240,
        "name": "head1",
-       "width": 360
+       "width": 424
       },
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
+       "height": 240,
        "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
+       "width": 424
       }
      ],
      "entities": [
@@ -342,7 +314,8 @@
       "rows",
       "rules",
       "seat",
-      "serve_attempt",
+      "server",
+      "serves_per_turn",
       "service",
       "service_order",
       "set_points",
@@ -355,99 +328,7 @@
       "toolkit",
       "walker",
       "walking",
-      "wind",
-      "wind_max_m_s",
-      "windsock_full_speed_m_s",
-      "windsocks",
-      "world"
-     ]
-    }
-   }
-  },
-  "beachvolleyball-match-athlete-standard": {
-   "camera_job": false,
-   "control_dt": 0.01,
-   "layer_delay_steps": 0,
-   "layer_level": "high",
-   "protocol": "realtime",
-   "reply_views": false,
-   "revision": "beachvolleyball-6",
-   "seats": {
-    "A": {
-     "actions": [
-      "move",
-      "hit",
-      "toss"
-     ],
-     "cameras": [
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head1",
-       "width": 360
-      },
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
-      }
-     ],
-     "entities": [
-      "1",
-      "2"
-     ],
-     "side": "A",
-     "skills_available": [],
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "air_density_kg_m3",
-      "ball",
-      "body",
-      "cameras",
-      "cap_points",
-      "court",
-      "duel_format",
-      "falls",
-      "field",
-      "flight",
-      "format",
-      "gravity_m_s2",
-      "head_camera",
-      "images",
-      "impact",
-      "intents",
-      "net",
-      "play",
-      "protocol",
-      "rally_cap_s",
-      "revision",
-      "robot",
-      "rows",
-      "rules",
-      "seat",
-      "serve_attempt",
-      "service",
-      "service_order",
-      "set_points",
-      "side",
-      "situation",
-      "skill_contract",
-      "switch_every",
-      "team_format",
-      "tiebreaks",
-      "walker",
-      "walking",
+      "walking_note",
       "wind",
       "wind_max_m_s",
       "windsock_full_speed_m_s",
@@ -464,38 +345,27 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-6",
+   "revision": "beachvolleyball-34",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "walk",
-      "plan",
-      "release",
-      "walk_plan",
-      "toss"
+      "plan"
      ],
      "cameras": [
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
+       "height": 240,
        "name": "head1",
-       "width": 360
+       "width": 424
       },
       {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
+       "focal_px": 308.5794880789839,
+       "fovy_deg": 42.5,
+       "height": 240,
        "name": "head2",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
+       "width": 424
       }
      ],
      "entities": [
@@ -533,7 +403,8 @@
       "rows",
       "rules",
       "seat",
-      "serve_attempt",
+      "server",
+      "serves_per_turn",
       "service",
       "service_order",
       "set_points",
@@ -546,313 +417,7 @@
       "toolkit",
       "walker",
       "walking",
-      "wind",
-      "wind_max_m_s",
-      "windsock_full_speed_m_s",
-      "windsocks",
-      "world"
-     ]
-    }
-   }
-  },
-  "beachvolleyball-team-athlete-standard": {
-   "camera_job": false,
-   "control_dt": 0.01,
-   "layer_delay_steps": 0,
-   "layer_level": "high",
-   "protocol": "realtime",
-   "reply_views": false,
-   "revision": "beachvolleyball-6",
-   "seats": {
-    "A1": {
-     "actions": [
-      "move",
-      "hit",
-      "toss"
-     ],
-     "cameras": [
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head1",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
-      }
-     ],
-     "entities": [
-      "1"
-     ],
-     "side": "A",
-     "skills_available": [],
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "air_density_kg_m3",
-      "ball",
-      "body",
-      "cameras",
-      "cap_points",
-      "court",
-      "duel_format",
-      "falls",
-      "field",
-      "flight",
-      "format",
-      "gravity_m_s2",
-      "head_camera",
-      "images",
-      "impact",
-      "intents",
-      "net",
-      "play",
-      "protocol",
-      "rally_cap_s",
-      "revision",
-      "robot",
-      "rows",
-      "rules",
-      "seat",
-      "serve_attempt",
-      "service",
-      "service_order",
-      "set_points",
-      "side",
-      "situation",
-      "skill_contract",
-      "switch_every",
-      "team_format",
-      "tiebreaks",
-      "walker",
-      "walking",
-      "wind",
-      "wind_max_m_s",
-      "windsock_full_speed_m_s",
-      "windsocks",
-      "world"
-     ]
-    },
-    "A2": {
-     "actions": [
-      "move",
-      "hit",
-      "toss"
-     ],
-     "cameras": [
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head1",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
-      }
-     ],
-     "entities": [
-      "1"
-     ],
-     "side": "A",
-     "skills_available": [],
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "air_density_kg_m3",
-      "ball",
-      "body",
-      "cameras",
-      "cap_points",
-      "court",
-      "duel_format",
-      "falls",
-      "field",
-      "flight",
-      "format",
-      "gravity_m_s2",
-      "head_camera",
-      "images",
-      "impact",
-      "intents",
-      "net",
-      "play",
-      "protocol",
-      "rally_cap_s",
-      "revision",
-      "robot",
-      "rows",
-      "rules",
-      "seat",
-      "serve_attempt",
-      "service",
-      "service_order",
-      "set_points",
-      "side",
-      "situation",
-      "skill_contract",
-      "switch_every",
-      "team_format",
-      "tiebreaks",
-      "walker",
-      "walking",
-      "wind",
-      "wind_max_m_s",
-      "windsock_full_speed_m_s",
-      "windsocks",
-      "world"
-     ]
-    },
-    "B1": {
-     "actions": [
-      "move",
-      "hit",
-      "toss"
-     ],
-     "cameras": [
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head1",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
-      }
-     ],
-     "entities": [
-      "1"
-     ],
-     "side": "B",
-     "skills_available": [],
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "air_density_kg_m3",
-      "ball",
-      "body",
-      "cameras",
-      "cap_points",
-      "court",
-      "duel_format",
-      "falls",
-      "field",
-      "flight",
-      "format",
-      "gravity_m_s2",
-      "head_camera",
-      "images",
-      "impact",
-      "intents",
-      "net",
-      "play",
-      "protocol",
-      "rally_cap_s",
-      "revision",
-      "robot",
-      "rows",
-      "rules",
-      "seat",
-      "serve_attempt",
-      "service",
-      "service_order",
-      "set_points",
-      "side",
-      "situation",
-      "skill_contract",
-      "switch_every",
-      "team_format",
-      "tiebreaks",
-      "walker",
-      "walking",
-      "wind",
-      "wind_max_m_s",
-      "windsock_full_speed_m_s",
-      "windsocks",
-      "world"
-     ]
-    },
-    "B2": {
-     "actions": [
-      "move",
-      "hit",
-      "toss"
-     ],
-     "cameras": [
-      {
-       "focal_px": 243.5464469616422,
-       "fovy_deg": 58.0,
-       "height": 270,
-       "name": "head1",
-       "width": 360
-      },
-      {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
-       "height": 270,
-       "name": "sideline",
-       "width": 480
-      }
-     ],
-     "entities": [
-      "1"
-     ],
-     "side": "B",
-     "skills_available": [],
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "air_density_kg_m3",
-      "ball",
-      "body",
-      "cameras",
-      "cap_points",
-      "court",
-      "duel_format",
-      "falls",
-      "field",
-      "flight",
-      "format",
-      "gravity_m_s2",
-      "head_camera",
-      "images",
-      "impact",
-      "intents",
-      "net",
-      "play",
-      "protocol",
-      "rally_cap_s",
-      "revision",
-      "robot",
-      "rows",
-      "rules",
-      "seat",
-      "serve_attempt",
-      "service",
-      "service_order",
-      "set_points",
-      "side",
-      "situation",
-      "skill_contract",
-      "switch_every",
-      "team_format",
-      "tiebreaks",
-      "walker",
-      "walking",
+      "walking_note",
       "wind",
       "wind_max_m_s",
       "windsock_full_speed_m_s",

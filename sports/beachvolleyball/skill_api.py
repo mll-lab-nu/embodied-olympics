@@ -1,7 +1,8 @@
 """The skill API of beach volleyball (framework/skilleval/contract.py): one skill, hit, the core motor skill of volleyball for a
 humanoid robot (a bump, a set, an attack and a service are all hits; where the ball should go is the player's
 decision, how the palm gets there is the skill). The high level's act `hit` IS the skill (the platform implements it:
-plan.py, the swing previewed on the world); the low level's players implement it (/app/output/skill/hit.py) from the toolkit; it
+plan.py, previewed on the world: an IK swing, a stroke of its library (strokes.py) above 5 m/s, a block for a still
+palm); the low level's players implement it (/app/output/skill/hit.py) from the toolkit; it
 is evaluated after the match (API test on hidden requests, competition test: our fixed reference strategy with the
 player's hit).
 
@@ -33,8 +34,9 @@ HIT = SkillContract(
         "speed": {**NUM, "min": -5.0, "max": 15.0, "unit": "m/s",
                   "doc": "the palm's speed along n at that moment (only this part acts on the ball)"},
     },
-    returns="one low-level command (walk, plan, walk_plan, release: the low level's act body) or None; then step() "
-    "every 20 ms returns the next command or None, until 0.3 s after the contact (optional function)",
+    returns="one low-level command (joints or plan: the low level's act body) or None; then step() "
+    "every 20 ms returns the next command or None, until 0.3 s after the contact (optional function: a diagnostic "
+    "after the match, not scored; its ranges do not limit your hits in the match)",
     measured="the robot alone (robot 1 of the match's world, the other robots parked out of the way, no ball), "
     "standing at the case's spot facing its heading, the arms at rest, still for 0.3 s; hit() at that moment, then "
     "step() every 20 ms; at the control step in_s after the call (10 ms resolution): the palm's centre (both: the "

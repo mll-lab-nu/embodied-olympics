@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:06a0ed9d78c6f651ef0fa5157f5206014107f717da51e17b0d6095bb31089aa3",
+   "digest": "sha256:a18cacc8db48972e5a9259d56ff0492901f34c03e91ffe8c17962c1da7efbf12",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-29+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-29+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:6a7b095894fe5961dd4f819184bbde1f932a7c8300669956fca0266ad4c929c4",
+   "digest": "sha256:e1d32690dbd107f55b7eb139aaa3545e6e21a00d973619ae5e163ef10511cd52",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-29+core-0.2"
   },
@@ -34,7 +34,7 @@
    "ref": "renderers@0.5.37"
   },
   "robot_assets": {
-   "digest": "sha256:63870a60623b110b9c01a7a2432dc80654485c1b0c12158ba9ae9f840fc4e7a6",
+   "digest": "sha256:9499c84d6cb34ddc8c1e7c06a054d741eb501c433128e81e55cca38c12e7916c",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
@@ -44,11 +44,11 @@
    "ref": "soccer-hsl-team-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3cca86a57dc382a726a387bf0d978373e08d537a8e445738da81267c316b831a",
+   "digest": "sha256:6758a2a83d4f0562b4cef57fe5c76f7af8ef2d06860dce9c9d6396d7cb70a47c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:0f7b3ecfd6f4f2bb2390f0cbaa6ec27c9bcacb91b8984777b316917755071fd6",
+   "digest": "sha256:1b54a41b9a86686d340277612b2c456dbe9fd0c47b3cdec1451f11a627abbdc5",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-29+core-0.2"
   },
@@ -58,7 +58,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:b8aabf995fefcd8ec757d076ac115f26c04821f0818ce1ca9907e5438c030a1d",
+   "digest": "sha256:b7458a939be2a5593e826f4906695a5dbc375bc25cf4914646fbe8c2bfc81832",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -128,7 +128,7 @@
   },
   "legacy_task_id": "soccer_hsl-team_match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:1d20188119666e69f1896dc3e4855e9389806c3eecb3db3a8697aad5128f0f15",
+   "source": "sha256:d223107e0e8d94e89134aa6ca9553c90c46eb23ca751333ee562410491016916",
    "stale": null
   },
   "resolver": "framework.task.lock",

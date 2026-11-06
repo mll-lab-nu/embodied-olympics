@@ -49,7 +49,7 @@ STILL = 30                        # control steps standing before the call
 
 def cfg(seed: int, level: str = "low") -> MatchConfig:
     return MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=seed, first="A",
-                       action_level=level, level=1)
+                       action_level=level, level=1, params=P.PIN)
 
 
 _SPEC: dict = {}
@@ -82,7 +82,7 @@ class _Seat:
     """The match object the low level's checks need (its schema), for robot 1 of the practice simulator."""
 
     def schema(self, seat):
-        return P.low_schema(("1",))
+        return P.low_schema(("1",), open_control=P.OPEN, walker=P.PLAYER_WALKER)
 
 
 def send(sim, body) -> int:
@@ -93,8 +93,6 @@ def send(sim, body) -> int:
         cmd = P.PlanLayer().parse("A", body, _Seat(), {})
     except Refused:
         return 1
-    if cmd["type"] == "toss":
-        return 1                                           # (no ball to toss in the API test)
     return int(sim.act(cmd) is not None)
 
 

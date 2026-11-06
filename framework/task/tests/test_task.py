@@ -254,10 +254,10 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual((ts["format"], ts["scoring"]["result"]), ("match", "winner"))
         _, _, _, ts, _ = built("curling_g1-match-engineer-standard", "curling_g1")         # a level ladder
         self.assertEqual(ts["slots"]["sides"][1]["controller"]["params"]["levels"], ["L1", "L2", "L3", "L4"])
-        _, _, _, ts, _ = built("beachvolleyball-team-athlete-standard", "beachvolleyball")
+        _, _, _, ts, _ = built("soccer_hsl-team-athlete-standard", "soccer_hsl")
         self.assertEqual(ts["format"], "team")
-        self.assertEqual([len(s["robots"]) for s in ts["slots"]["sides"]], [2, 2])
-        _, _, _, ts, _ = built("beachvolleyball-duel-athlete-standard", "beachvolleyball")
+        self.assertEqual([len(s["robots"]) for s in ts["slots"]["sides"]], [3, 3])
+        _, _, _, ts, _ = built("beachvolleyball-duel-engineer-standard", "beachvolleyball")
         self.assertEqual([[len(x["robots"]) for x in s["seats"]] for s in ts["slots"]["sides"]], [[2], [2]])
         _, _, _, ts, gaps = built("racing_full-race-engineer-standard", "racing_full")
         self.assertEqual((ts["format"], ts["scoring"]["result"], len(ts["slots"]["sides"])), ("multi", "ranking", 6))
@@ -442,8 +442,8 @@ class Instruction(unittest.TestCase):
         self.assertTrue(instruction.opponent_kind(ts).startswith("a scripted player built into the world"))
         _, _, _, ts, _ = built("drone-racing-athlete-standard", "drone")       # alone on the course
         self.assertIsNone(instruction.opponent_kind(ts))
-        _, _, _, ts, _ = built("beachvolleyball-team-athlete-standard", "beachvolleyball")  # a team format: one seat
-        self.assertEqual(instruction.opponent_kind(ts), "a team of two AI agents, one per robot")    # per player
+        _, _, _, ts, _ = built("soccer_hsl-team-athlete-standard", "soccer_hsl")  # a team format: one seat
+        self.assertEqual(instruction.opponent_kind(ts), "a team of three AI agents, one per robot")    # per player
 
     def test_seat_gpu_and_cpu_text(self):
         """Chapter 5 states the vCPU unit and the official seat GPU (half an RTX PRO 6000, its equivalence)."""

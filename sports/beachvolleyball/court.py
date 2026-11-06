@@ -1,12 +1,13 @@
 """The beach volleyball court and the ball's flight (physics facts only; referee.py judges them).
 
-The court of a 2 v 2 mini game for robots the size of a 9-year-old (a Unitree G1, 1.32 m) that walk about 0.8 m/s
-(sport.toml D7): 6 x 3.05 m, x from -3 to 3 (the net at x = 0), y from -1.525 to 1.525; the lines belong to the
-court; the service lines 1.5 m from the net (D12). Net 3.55 m long, its top 1.60 m up (just above the G1's stretch
-height), 1 m deep; antennae at y = +-1.525 (the sidelines), 0.8 m above the net. The ball is a point of mass and size
-(0.21 kg, 0.21 m) under gravity and drag in the match's wind (aero.Ball); it meets palms (the robots' hands), robot
-bodies and the net by the impulse law of impact.py, without spin; it is not in MuJoCo (a mocap body shows it). Every
-contact is reported as an event for the referee, with the highest point the ball reached since its last contact.
+The court (sport.toml D7): 8.4 x 4.2 m (the official 16 x 8 m, scaled to what two G1s receive: 12 x 6 m times SCALE),
+x from -HALF_L to HALF_L (the net at x = 0), y from -HALF_W to HALF_W; the lines belong to the court; no service line
+(the official rule). Net 2 x NET_HALF long (1.25 m beyond each sideline), its top 1.56 m up (D7: the official 2.24 m /
+2.43 m scaled by standing reach), 1 m deep; antennae at the sidelines, 0.8 m above the net. The
+ball is the official one, a point of mass and size (0.27 kg, 0.213 m) under gravity and drag in the match's wind
+(aero.Ball); it meets palms (the robots' hands), robot bodies and the net by the impulse law of impact.py, without
+spin; it is not in MuJoCo (a mocap body shows it). Every contact is reported as an event for the referee, with the
+highest point the ball reached since its last contact.
 """
 from __future__ import annotations
 
@@ -17,11 +18,15 @@ import numpy as np
 import aero
 import impact
 
-HALF_L, HALF_W = 3.0, 1.525                       # D7
-SERVICE_LINE, SERVICE_APEX = 1.5, 4.0             # D12: a service comes down beyond the line (m from the net), its
-                                                  # ball's centre rising at least SERVICE_APEX m
-NET_TOP, NET_DEPTH, NET_HALF = 1.60, 1.0, 1.775
-ANTENNA_Y, ANTENNA_TOP, ANTENNA_R = 1.525, 1.60 + 0.8, 0.005
+SCALE = 0.7                                       # D7 (revision 18): the court of revisions 8-17 (12 x 6 m) times
+                                                  # this (task 27's bench: the upper-bound receiver 56 of 100 legal
+                                                  # services on 0.7, 44 on 0.8; the user's range 0.7-0.8, 10-31)
+HALF_L, HALF_W = 4.2, 2.1                         # D7: 8.4 x 4.2 m (12 x 6 m times SCALE)
+SERVICE_LINE, SERVICE_APEX = 0.0, 0.0             # the official service rule (the user's decision of 10-22; D12 a note):
+                                                  # no service line, no apex minimum (0: the tools that judge a legal
+                                                  # service, servefit.py, b9.py, keep working)
+NET_TOP, NET_DEPTH, NET_HALF = 1.56, 1.0, HALF_W + 1.25   # D7 (revision 15; 2.24 in revisions 8-14)
+ANTENNA_Y, ANTENNA_TOP, ANTENNA_R = HALF_W, NET_TOP + 0.8, 0.005
 G = np.array([0.0, 0.0, -9.81])
 
 
@@ -44,12 +49,11 @@ class Ball:
         self.p = self.p + self.v * dt
         self.top = max(self.top, float(self.p[2]))
 
-    def hit(self, n, v_surface, e: float) -> bool:
-        """An impulse against a surface (normal n towards the ball); False if they were separating."""
-        v, _ = impact.bounce(self.v, np.zeros(3), n, v_surface, e, 0.0, self.r, 0.4)
-        moved = not np.array_equal(v, self.v)
-        self.v = v
-        return moved
+    def hit(self, n, v_surface, e: float, m_eff: float = math.inf) -> float:
+        """An impulse against a surface (normal n towards the ball) of effective mass m_eff (inf: fixed): the impulse
+        on the ball along n (N s), 0 if they were separating."""
+        self.v, P = impact.bounce(self.v, n, v_surface, e, self.m, m_eff)
+        return P
 
     def state(self) -> list[float]:
         return [round(float(x), 6) for x in (*self.p, *self.v, self.top)]

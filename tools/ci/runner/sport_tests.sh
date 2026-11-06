@@ -18,6 +18,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
+  [beachvolleyball]="tests/test_beachvolleyball.py tests/test_drill.py tests/test_gpu_kit.py tests/test_planner_speed.py tests/test_specleak.py tests/test_retest_level.py tests/test_series_stats.py"
   [curling_g1]="tests/test_curling_g1.py tests/test_delivery.py tests/test_feasibility.py tests/test_lowlevel.py tests/test_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py tests/test_retest_level.py"
   [billiards_g1]="tests/test_billiards_g1.py tests/test_b9.py tests/test_headcam.py tests/test_lowlevel.py tests/test_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py tests/test_retest_level.py"
   [javelin]="tests/test_javelin.py tests/test_javelin_field.py tests/test_javelin_b9.py tests/test_javelin_practice.py tests/test_gpu_kit.py tests/test_specleak.py tests/test_series_stats.py"
@@ -46,9 +47,13 @@ declare -A FILES=(
 # half of all untaken penalty kicks, with explicit PD damping (main 404505390) as with implicit (#489): its walking
 # skill's stand creeps forward ~7 cm/s and turns ~5 deg/s, and lurches forward after a backward walk, so the keeper
 # moves more than 0.1 m in set, gets the in-place penalty and stands off its line (TESTFIX3 10-31; the T1 holds).
+# test_b9_receives_legal_services (beachvolleyball): not a failure, too long for a file's 1200 s: its 100 services take
+# over an hour; run it in the sport's image (python3 -m skilleval.runtest /srv/sport/plugin.py <test>; tools/check
+# stage 6 runs [modes] b9_test only for a legacy skill task), the CI its first 6 (test_b9_first_services_received).
 # billiards_g1 test_exploit_out_of_turn: slow, not failing: it plays a service match per configuration, about 22 min
 # alone on 4 CPUs of a cluster node, over the runner's 20 min a file (tools/check stage 2 runs it with the other exploit tests).
 declare -A SKIP=(
+  [beachvolleyball:tests/test_beachvolleyball.py]="test_b9_receives_legal_services"
   [billiards_g1:tests/test_billiards_g1.py]="test_exploit_out_of_turn"
   [soccer_hsl:tests/test_soccer_hsl.py]="test_scripted_keeper_holds_its_line_at_a_penalty_kick"
 )

@@ -353,7 +353,9 @@ Read by tests only.
 
 | Variable | Default | Meaning | Read in |
 |---|---|---|---|
-| `RO_SCENE_VARIANT` | sport.toml [scene] variant, else `arena` | The scene variant (visual only). | sports/beachvolleyball/scenery.py |
+| `RO_SCENE_VARIANT` | sport.toml [scene] variant, else `outdoor` | The scene variant (visual only). | sports/beachvolleyball/scenery.py |
+| `RO_GL` | `osmesa` | Screening script: the MuJoCo GL backend (`MUJOCO_GL`, `PYOPENGL_PLATFORM`) of its match container. | sports/beachvolleyball/screen/pp_duel.py |
+| `RO_MAX_STEPS` | unset | Screening script: stop each match after this many control steps (`play.py --max-steps`). | sports/beachvolleyball/screen/pp_duel.py |
 
 ### billiards_g1
 

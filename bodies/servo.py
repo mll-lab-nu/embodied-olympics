@@ -196,6 +196,14 @@ class Actuators:
             t += self.m.actuator_biasprm[self.aid, 2] * d.qvel[self.vadr]
         return t
 
+    def __setstate__(self, state):
+        """A copy (copy.deepcopy with the model shared, as a world's copy) or an unpickled stage: its damping view
+        rebuilt on its own model's actuator_biasprm (a copied view would be an array of its own, and the damping it
+        writes would never reach the model: the model keeps the last damping the original wrote)."""
+        self.__dict__.update(state)
+        if self.implicit:
+            self._bias = (self.m.actuator_biasprm.reshape(-1), self.aid * self.m.actuator_biasprm.shape[1] + 2)
+
     def write(self, d, tau, kd=None):
         """One physics step: tau (the servo torque) through the stage into the motors; returns the torque at the start
         of the step. kd: the damping in tau (per motor), integrated implicitly when the stage is implicit (the class);

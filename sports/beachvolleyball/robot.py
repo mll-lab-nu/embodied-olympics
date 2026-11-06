@@ -6,14 +6,18 @@ sport:
   contacts  robot k's collision geoms (the library's, its palms) get contact bit k: they touch the sand, the net and
             the other robots, never their own robot (the library keeps robots apart: contype 4 / conaffinity 0)
   accent    the torso in the team's colour (a mount parameter of the library)
-  camera    the library's head camera (head_left: the D435i stand-in), tilted HEAD_PITCH (a mount parameter)
+  camera    the library's head camera (head_left) made the real G1's: the D435i's colour camera (69.4 x 42.5 deg)
+            where Unitree's URDF puts it on the trunk, tilted 30 deg up (HEAD_PITCH; the real one looks 47.6 deg down)
 /spec robot (spec()): the 29 joints in the arbiter's order (ranges, the speed and torque limits), the arm chains with
 the palms (the planner's kinematics), the walking (sport.toml [spec] walking), the head camera in the trunk's frame.
 """
 from __future__ import annotations
 
+import copy
 import math
+import tomllib
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import mujoco
 import numpy as np
@@ -23,14 +27,29 @@ from bodies import selfcollision as SC
 from bodies.control.arbiter import layout
 from bodies.unitree_g1.body import STAND_Z  # noqa: F401  (world.py: RB.STAND_Z)
 
-B = load_body("unitree_g1")
+# this sport's robot physics step (sport.toml [timing] physics_dt_s; the robot library's default, 1 ms, stays as it is):
+# the library's G1 is shared by every sport in a process, so the sport steps a copy of it at its own physics step (as
+# sports/badminton_g1/robot.py). The seat ships this file without sport.toml (sport.toml [seat] files): SEAT_PHYSICS_DT
+# there, the same step (test_physics_step_declared)
+SEAT_PHYSICS_DT = 0.002
+_TOML = Path(__file__).resolve().parent / "sport.toml"
+PHYSICS_DT = (float(tomllib.loads(_TOML.read_text())["timing"]["physics_dt_s"]) if _TOML.is_file()
+              else SEAT_PHYSICS_DT)
+B = copy.copy(load_body("unitree_g1"))
+B.substeps = int(round(B.dt / PHYSICS_DT))         # robot physics substeps per 10 ms control step (2 ms: 5)
+assert abs(B.substeps * PHYSICS_DT - B.dt) < 1e-12, "sport.toml physics_dt_s must divide the control step"
 N = 4
 PALM = {"left": (0.106, -0.010, 0.008), "right": (0.108, 0.009, 0.010)}   # the box centre in the wrist_yaw_link frame
 PALM_HALF = (0.065, 0.026, 0.052)                  # x along the hand, y the palm's normal, z across the hand
 ROBOT_MASK = (1 << N) - 1                          # contact bits 0..3: the robots; the sand and the net touch them all
 FALL_Z = 0.45                                      # m: a pelvis lower than this has fallen
 UPRIGHT = (0.6, math.radians(30))                  # standing again: the pelvis above 0.6 m, the trunk within 30 deg
-HEAD_PITCH = -0.12                                 # rad: the head camera's tilt (a mount parameter): up by 7 deg
+HEAD_PITCH = -math.radians(30)                     # rad, + down: the head camera tilted 30 deg up (the user's decision
+                                                   # of 2026-11-02, revision 23; level before: the receivers saw the
+                                                   # serve in 40 % of the frames to the net, 30 deg up 90 %). The real
+                                                   # G1's D435i looks 0.8308 rad down (URDF d435_joint): a deviation
+D435I_POS = (0.0576235, 0.01753, 0.41987)          # m: the D435i on torso_link (Unitree g1_29dof.urdf d435_joint)
+D435I_FOVY = 42.5                                  # deg: the D435i's colour camera, 69.4 x 42.5 (Intel's D435 brief)
 CAMERA = "head_left"
 JOINTS = layout(B)[0]                              # the arbiter's order: legs (left, right), waist, left arm, right arm
 ARM_REST = list(B.decl["rest"]["other_arm"]) + list(B.decl["rest"]["arm"])     # left, right (the rig's arm: right)
@@ -40,19 +59,23 @@ def prefix(i: int) -> str:
     return f"r{i}_"
 
 
-def add_palms(root: ET.Element, pre: str) -> None:
-    """Each hand's palm: a massless box geom (contact) and a site at its centre (kinematics), both <side>_palm."""
+def add_palms(root: ET.Element, pre: str, robot: int | None = None) -> None:
+    """Each hand's palm: a massless box geom (contact) and a site at its centre (kinematics), both <side>_palm. With
+    robot k its contact bits as contact_bits gives them, in the XML: MuJoCo builds each body's collision tree when it
+    compiles and leaves out the geoms whose contype and conaffinity are both 0, so bits set only after compiling never
+    touch the sand, the net or another robot (only the explicit <pair>s). Without (the toolkit's model) 0 / 0."""
     bodies = {b.get("name"): b for b in root.find("worldbody").iter("body")}
+    bits = (0, 0) if robot is None else (1 << robot, ROBOT_MASK & ~(1 << robot))
     for side, pos in PALM.items():
         link, at = bodies[f"{pre}{side}_wrist_yaw_link"], " ".join(map(str, pos))
         ET.SubElement(link, "geom", name=f"{pre}{side}_palm", type="box", pos=at, size=" ".join(map(str, PALM_HALF)),
-                      rgba="0 0 0 0", contype="0", conaffinity="0", mass="0", group="3")
+                      rgba="0 0 0 0", contype=str(bits[0]), conaffinity=str(bits[1]), mass="0", group="3")
         ET.SubElement(link, "site", name=f"{pre}{side}_palm", pos=at, size="0.01", group="5")
 
 
 def palm_pairs(root: ET.Element, pre: str, start: int) -> int:
     """The palms in the robot's self-collision (bodies/selfcollision.py): against its trunk, legs and other arm, as
-    the arms' own links are; the library's plan, made from the XML, leaves them out (contype 0 until contact_bits).
+    the arms' own links are; the library's plan, made from the XML before add_palms, leaves them out.
     Named on after the mount's pairs (<tag>_<start + k>), so the rig's Monitor records them too. The number added."""
     names = {f"{pre}left_palm", f"{pre}right_palm"}
     p = SC.plan(root, B.decl["self_collision"], prefix=pre,
@@ -64,11 +87,23 @@ def palm_pairs(root: ET.Element, pre: str, start: int) -> int:
     return len(mine)
 
 
+def d435i(root: ET.Element, p: str) -> None:
+    """The head camera of robot prefix p as the real G1's: the D435i where the URDF puts it, tilted HEAD_PITCH, its
+    colour camera's field of view (the library's head_left: the depth camera's 58 deg, 3 cm off)."""
+    b = next(b for b in root.iter("body") if b.get("name") == f"{p}head_cam")
+    b.set("pos", " ".join(repr(x) for x in D435I_POS))
+    b.set("quat", " ".join(repr(x) for x in (math.cos(HEAD_PITCH / 2), 0.0, math.sin(HEAD_PITCH / 2), 0.0)))
+    c = next(c for c in b.iter("camera") if c.get("name") == f"{p}{CAMERA}")
+    c.set("pos", "0 0 0")
+    c.set("fovy", repr(D435I_FOVY))
+
+
 def mount(root: ET.Element, i: int, accent) -> None:
     """Robot i into the scene's XML tree (placed later: World.place) with its palms, self-collision on (the robot
     library's pairs and the palms')."""
     got = B.mount(root, prefix(i), (0.0, 0.0, 0.0), 0.0, hand=None, accent=accent, head_pitch=HEAD_PITCH)
-    add_palms(root, prefix(i))
+    d435i(root, prefix(i))
+    add_palms(root, prefix(i), i)
     palm_pairs(root, prefix(i), got["selfcol_pairs"])
 
 
@@ -78,9 +113,7 @@ def robot_only_xml(meshes: bool = True) -> str:
     geoms (looks, and the collision hulls) left out."""
     root = ET.fromstring(B.robot_only_xml(hand=None, fixed_base=False, self_collision=meshes))   # (the pairs name
                                                                                                 # mesh geoms)
-    for b in root.iter("body"):
-        if b.get("name") == "head_cam":
-            b.set("quat", " ".join(repr(x) for x in (math.cos(HEAD_PITCH / 2), 0.0, math.sin(HEAD_PITCH / 2), 0.0)))
+    d435i(root, "")
     add_palms(root, "")
     if meshes:
         palm_pairs(root, "", len(root.find("contact")))
@@ -135,7 +168,10 @@ def stand(walker: str) -> list:
     if walker == "agile":
         from bodies.unitree_g1.agile import Agile
         return [float(x) for x in Agile(B.decl).default] + [0.0, 0.0, 0.0] + ARM_REST
-    return list(B.decl["walk"]["falcon"]["default_angles"][:15]) + ARM_REST
+    falcon = (B.decl.get("walk") or {}).get("falcon")       # (the seat's practice copy holds no walker files: the body's
+    if falcon is None:                                      # [legs] stance, FALCON's default_angles' same numbers, waist 0)
+        return [float(x) for x in B.decl["legs"]["stance"]] + [0.0, 0.0, 0.0] + ARM_REST
+    return list(falcon["default_angles"][:15]) + ARM_REST
 
 
 def keep_out(m, standing) -> dict:
