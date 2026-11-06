@@ -1,0 +1,427 @@
+{
+ "what": "B9 of tabletennis_g1 (screen/b9.py): the upper-bound receiver (true flight, the study's robust stroke options, up to 4 tries per serve and stance) driving the G1 through this sport's joint interface with the learned striker (lowlevel/reference/g1tt_striker.npz), the reaction delay 1 (the striker's command one control step after the state it read), the family's execution scatter (1 cm / 1.5 deg / 5 %), strict (a self-collision > 20 N or a fall fails the try). Best single fixed ready stance of the receiver.",
+ "image": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 (sha256:e863659c...)",
+ "date": "2026-10-21",
+ "stances": {
+  "mid_c": [
+   0.0,
+   -1.52
+  ],
+  "left_c": [
+   -0.3,
+   -1.52
+  ],
+  "right_c": [
+   0.3,
+   -1.52
+  ],
+  "mid": [
+   0.0,
+   -1.65
+  ],
+  "left": [
+   -0.3,
+   -1.65
+  ],
+  "right": [
+   0.3,
+   -1.65
+  ]
+ },
+ "sets": {
+  "library": {
+   "what": "the 318 library services (legal services a Franka on its rail made under the real Panda limits, wallclock-15 serve study; 282 of them >= 0.2 m deep)",
+   "rows": 282,
+   "rules": {
+    "depth>=0.2,|x|<=9.0": {
+     "serves": 282,
+     "best_stance": "mid_c",
+     "returned": 213,
+     "rate": 0.7553,
+     "wilson95": [
+      70.2,
+      80.2
+     ],
+     "any_stance": 239,
+     "per_stance": {
+      "mid_c": 213,
+      "left_c": 210,
+      "right_c": 185,
+      "mid": 206,
+      "left": 209,
+      "right": 166
+     }
+    },
+    "depth>=0.3,|x|<=9.0": {
+     "serves": 189,
+     "best_stance": "left_c",
+     "returned": 174,
+     "rate": 0.9206,
+     "wilson95": [
+      87.3,
+      95.1
+     ],
+     "any_stance": 181,
+     "per_stance": {
+      "mid_c": 173,
+      "left_c": 174,
+      "right_c": 156,
+      "mid": 173,
+      "left": 172,
+      "right": 142
+     }
+    },
+    "depth>=0.3,|x|<=0.6": {
+     "serves": 168,
+     "best_stance": "left_c",
+     "returned": 159,
+     "rate": 0.9464,
+     "wilson95": [
+      90.1,
+      97.2
+     ],
+     "any_stance": 164,
+     "per_stance": {
+      "mid_c": 158,
+      "left_c": 159,
+      "right_c": 142,
+      "mid": 157,
+      "left": 157,
+      "right": 128
+     }
+    },
+    "depth>=0.4,|x|<=9.0": {
+     "serves": 112,
+     "best_stance": "left",
+     "returned": 106,
+     "rate": 0.9464,
+     "wilson95": [
+      88.8,
+      97.5
+     ],
+     "any_stance": 107,
+     "per_stance": {
+      "mid_c": 104,
+      "left_c": 105,
+      "right_c": 100,
+      "mid": 105,
+      "left": 106,
+      "right": 91
+     }
+    },
+    "depth>=0.4,|x|<=0.6": {
+     "serves": 97,
+     "best_stance": "left",
+     "returned": 95,
+     "rate": 0.9794,
+     "wilson95": [
+      92.8,
+      99.4
+     ],
+     "any_stance": 96,
+     "per_stance": {
+      "mid_c": 93,
+      "left_c": 94,
+      "right_c": 90,
+      "mid": 94,
+      "left": 95,
+      "right": 82
+     }
+    }
+   },
+   "gate": {
+    "depth_min": 0.3,
+    "x_max": 0.6,
+    "stance": "left",
+    "serves": 168,
+    "returned": 157,
+    "rate": 0.9345,
+    "wilson95": [
+     88.7,
+     96.3
+    ]
+   }
+  },
+  "synthetic": {
+   "what": "360 synthetic legal services of the G1 study (compete.py: tossed and struck behind the end line, speeds over the net 1.8-6 m/s, spin up to 34 rad/s, every depth 0.2-1.3 m; only those >= 0.3 m deep were run)",
+   "rows": 321,
+   "rules": {
+    "depth>=0.2,|x|<=9.0": {
+     "serves": 321,
+     "best_stance": "left",
+     "returned": 271,
+     "rate": 0.8442,
+     "wilson95": [
+      80.1,
+      88.0
+     ],
+     "any_stance": 294,
+     "per_stance": {
+      "mid_c": 185,
+      "left_c": 227,
+      "right_c": 136,
+      "mid": 234,
+      "left": 271,
+      "right": 196
+     }
+    },
+    "depth>=0.3,|x|<=9.0": {
+     "serves": 321,
+     "best_stance": "left",
+     "returned": 271,
+     "rate": 0.8442,
+     "wilson95": [
+      80.1,
+      88.0
+     ],
+     "any_stance": 294,
+     "per_stance": {
+      "mid_c": 185,
+      "left_c": 227,
+      "right_c": 136,
+      "mid": 234,
+      "left": 271,
+      "right": 196
+     }
+    },
+    "depth>=0.3,|x|<=0.6": {
+     "serves": 241,
+     "best_stance": "left",
+     "returned": 219,
+     "rate": 0.9087,
+     "wilson95": [
+      86.6,
+      93.9
+     ],
+     "any_stance": 231,
+     "per_stance": {
+      "mid_c": 138,
+      "left_c": 181,
+      "right_c": 99,
+      "mid": 189,
+      "left": 219,
+      "right": 151
+     }
+    },
+    "depth>=0.4,|x|<=9.0": {
+     "serves": 291,
+     "best_stance": "left",
+     "returned": 250,
+     "rate": 0.8591,
+     "wilson95": [
+      81.4,
+      89.4
+     ],
+     "any_stance": 271,
+     "per_stance": {
+      "mid_c": 165,
+      "left_c": 207,
+      "right_c": 119,
+      "mid": 214,
+      "left": 250,
+      "right": 175
+     }
+    },
+    "depth>=0.4,|x|<=0.6": {
+     "serves": 220,
+     "best_stance": "left",
+     "returned": 202,
+     "rate": 0.9182,
+     "wilson95": [
+      87.4,
+      94.8
+     ],
+     "any_stance": 212,
+     "per_stance": {
+      "mid_c": 122,
+      "left_c": 164,
+      "right_c": 85,
+      "mid": 172,
+      "left": 202,
+      "right": 134
+     }
+    }
+   },
+   "gate": {
+    "depth_min": 0.3,
+    "x_max": 0.6,
+    "stance": "left",
+    "serves": 241,
+    "returned": 219,
+    "rate": 0.9087,
+    "wilson95": [
+     86.6,
+     93.9
+    ]
+   }
+  }
+ },
+ "attempts": [
+  {
+   "attempt": 1,
+   "venue": "services >= 0.2 m deep (the family's rule before 0.3 m), no service zone",
+   "library": 0.7553,
+   "synthetic": null,
+   "verdict": "fails"
+  },
+  {
+   "attempt": 2,
+   "venue": "D13 = 0.3 m (the Franka sport's value since revision 16/13)",
+   "library": 0.9206,
+   "synthetic": 0.8442,
+   "verdict": "library passes, synthetic fails (wide services)"
+  },
+  {
+   "attempt": 3,
+   "venue": "D13 = 0.3 m + D14 the service zone |x| <= 0.6 m",
+   "library": 0.9345,
+   "synthetic": 0.9087,
+   "verdict": "both pass with one stance (left: -0.30, -1.65)"
+  },
+  {
+   "attempt": "3b",
+   "venue": "D13 = 0.4 m + D14",
+   "library": 0.9794,
+   "synthetic": 0.9182,
+   "verdict": "more margin, a larger deviation (not taken)"
+  }
+ ],
+ "replay_sample": [
+  {
+   "id": "ext0001",
+   "tip": [
+    [
+     0.21769290434431446,
+     1.3332699363643652,
+     0.2179359262732441
+    ],
+    [
+     0.5308493632975216,
+     -2.6011567570448677,
+     1.9865737931448426
+    ],
+    [
+     1.2996637742370003,
+     0.9542334919661696,
+     0.358027576087891
+    ]
+   ],
+   "tip_t": 0.03,
+   "stance": [
+    -0.3,
+    -1.65
+   ],
+   "opt": {
+    "t": 1.307,
+    "p": [
+     0.716,
+     -1.0629,
+     0.104
+    ],
+    "n": [
+     -0.2948,
+     0.8441,
+     0.4479
+    ],
+    "v": [
+     -0.6907,
+     1.9778,
+     1.0496
+    ]
+   },
+   "rng": 1473300751,
+   "returned": true
+  },
+  {
+   "id": "ext0055",
+   "tip": [
+    [
+     0.15331067021894068,
+     1.297377801587939,
+     0.3247804997993855
+    ],
+    [
+     -1.2506307054196115,
+     -3.2838266245869274,
+     -1.0510445794379037
+    ],
+    [
+     23.506016934922187,
+     -8.94501363528313,
+     0.021894821746013517
+    ]
+   ],
+   "tip_t": 0.03,
+   "stance": [
+    -0.3,
+    -1.65
+   ],
+   "opt": {
+    "t": 0.914,
+    "p": [
+     -0.6513,
+     -0.825,
+     0.1258
+    ],
+    "n": [
+     0.2022,
+     0.8656,
+     0.4581
+    ],
+    "v": [
+     0.2325,
+     0.9952,
+     0.5267
+    ]
+   },
+   "rng": 2567799482,
+   "returned": true
+  },
+  {
+   "id": "lab0026",
+   "tip": [
+    [
+     0.16761929388446917,
+     1.3385490694774334,
+     0.20257886726815055
+    ],
+    [
+     -1.0026275906376252,
+     -2.522823883017651,
+     1.6689855149161645
+    ],
+    [
+     7.172767520935826,
+     -1.8123116700280444,
+     0.558264254568679
+    ]
+   ],
+   "tip_t": 0.03,
+   "stance": [
+    -0.3,
+    -1.65
+   ],
+   "opt": {
+    "t": 1.168,
+    "p": [
+     -0.6817,
+     -0.8171,
+     0.1077
+    ],
+    "n": [
+     0.3562,
+     0.8591,
+     0.3675
+    ],
+    "v": [
+     0.8271,
+     1.9948,
+     0.8532
+    ]
+   },
+   "rng": 218297342,
+   "returned": true
+  }
+ ],
+ "delay": 1
+}

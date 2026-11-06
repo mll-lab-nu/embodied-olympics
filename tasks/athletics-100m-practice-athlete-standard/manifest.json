@@ -1,0 +1,113 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/olympiad/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client"
+   ]
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "seed_pool": {
+   "cell": "100m-practice",
+   "kind": "seed_pool",
+   "ref": "private://athletics/hidden-seeds"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "bodies/unitree_g1/meshes",
+   "core/",
+   "renderers/",
+   "sports/athletics/lowlevel/cases/public.jsonl",
+   "sports/athletics/plugin.py",
+   "sports/athletics/policy/LICENSE.g1_running",
+   "sports/athletics/policy/NOTICE.md",
+   "sports/athletics/policy/g1_running.npz",
+   "sports/athletics/run_policy.py",
+   "sports/athletics/seat/LICENSE.unitree_g1",
+   "sports/athletics/seat/g1_chain.json",
+   "sports/athletics/seat/g1_robot.xml",
+   "sports/athletics/seat/g1_twin.xml",
+   "sports/athletics/seat/lib/track_gpu.py",
+   "sports/athletics/seat/lib/track_twin_model.py",
+   "sports/athletics/seat/make_twin.py",
+   "sports/athletics/seat/toolkit.toml",
+   "sports/athletics/seat/track_parity.py",
+   "sports/athletics/seat/track_twin.json",
+   "sports/athletics/skill_api.py",
+   "sports/athletics/sport.toml",
+   "sports/athletics/track.py"
+  ],
+  "deny": [
+   "sports/athletics/builtin_players.py",
+   "sports/athletics/grade.py",
+   "sports/athletics/lowlevel/boundary/run.py",
+   "sports/athletics/lowlevel/cases/hidden.jsonl",
+   "sports/athletics/lowlevel/evaluator.py",
+   "sports/athletics/lowlevel/reference/policy.npz",
+   "sports/athletics/lowlevel/reference/run.py",
+   "sports/athletics/lowlevel/reference_110mh/policy.npz",
+   "sports/athletics/lowlevel/reference_110mh/run.py",
+   "sports/athletics/lowlevel/reference_results.json",
+   "sports/athletics/reference_player.py"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/unitree_g1/body.toml",
+    "name": "unitree_g1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/athletics/sport.toml",
+   "name": "athletics"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "athletics-100m-practice-athlete"
+}

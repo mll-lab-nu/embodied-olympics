@@ -187,10 +187,15 @@ The Runner's binding of one match: seed, first side, opponent codes. Never a tas
 | `EO_FS_CAPTURE_CAP` | 5 GB | Size cap of one seat's file-system capture (bytes or a size like `2G`). | framework/run/fullsave.py |
 | `EO_INTEGRITY_ABORT` | `on` | `off`: do not stop a match on an integrity fault (diagnostic runs). | framework/run/monitor.py |
 | `EO_MONITOR_POLL_S` | `5` | Seconds between the monitor's polls of a running match. | framework/run/monitor.py |
+| `EO_SEAT_AUTH_MAX_CONSECUTIVE` | `5` | Model calls in a row a seat's account may reject (401 / 403) at any time of the session before the monitor stops the match (`seat_auth_lost`). | framework/run/monitor.py |
+| `EO_SEAT_AUTH_NO_SUCCESS_S` | `120` | Seconds of rejected calls (at least 2) with none reaching the model before the monitor stops the match (`seat_auth_lost`). | framework/run/monitor.py |
 | `EO_LINK_BACKOFF_MAX_S` | `60` | Longest back-off of the monitor when the match's host is unreachable. | framework/run/monitor.py |
 | `EO_FORCE_END_S` | `60` | Seconds after an abort that the host did not carry out before the monitor forces the end. | framework/run/monitor.py |
 | `EO_MAX_REFUSALS` | `6` | How many times a Run may be refused (host busy) before it gives up. | framework/run/runner.py |
 | `EO_REFUSED_WAIT_S` | `300` | Seconds to wait after a refusal before the next try. | framework/run/runner.py |
+| `EO_CREDENTIAL_PROBE` | `on` | `off`: no live credential probe of the model seats before each start of a Run. | framework/run/credprobe.py |
+| `EO_CREDENTIAL_PROBE_TIMEOUT_S` | `30` | Seconds one seat's credential probe call may take (no answer: no verdict, the start goes ahead). | framework/run/credprobe.py |
+| `EO_CREDENTIAL_WAIT_S` | `0` | Seconds the Runner waits for re-delivered credential files after a stale probe before it stops (0: stop at once). | framework/run/credprobe.py |
 | `EO_GRACE_S` | `120` | The seat containers' grace after the end of a match. | framework/run/tasks.py |
 | `EO_CPU_UNIT` | `thread` | Per-seat CPUs count logical CPUs (`thread`) or physical cores (`core`). | framework/run/tasks.py |
 | `EO_JUDGE_LOCAL` | unset | `1`: run the verifier in this process even when its docker image is present. | framework/run/judging.py |
