@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:e78a3f163ad480b2fe3e07436f72c3a74e45c02fd0f5d5d9ff66e157315531cf",
+   "digest": "sha256:b7e39cc46e559bc8816fbbdacee5019eef807e883f9c43e708bad74d498c28c3",
    "in": "seat_runtime",
    "ref": "amfootball-practice@amfootball-2+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "amfootball-practice-player@amfootball-2+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:9e5b983ed859a2a5ae85c55bd202fb8f6382f60669ca888b266c23fa1be0b777",
+   "digest": "sha256:ca9423a426ccd5ebd6e1e2f5e9c094df7bc420534bae0c5fef4350fcc08e4f83",
    "in": "official_runtime",
    "ref": "amfootball-practice-world@amfootball-2+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "amfootball-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c813c720947d706f5ab541a98979e974383a35fe7ee338a0cebe0feff6d6a359",
+   "digest": "sha256:a0912ace448a2a510f8ca66d2ec2e2cf4e96580f3b565f144f4be4573ad001b9",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "amfootball-toolkit@amfootball-2+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:14d7b0b7ab6613a606dab57026f9e8948fdfcf294a0583ef01d9c8cbe97a60c3",
+   "digest": "sha256:78d523bf96b23ebbb2398279620e903cc55a866beed626b7a5ecd774b2e77004",
    "in": "official_runtime",
    "ref": "amfootball-world-decl@amfootball-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6b2dbd5a600057f9870aa871f3bf508527f76fcf01249c940101ada533846596",
+   "digest": "sha256:de9c30a9ea6c2b89f08bd5b89e3550a3436ccc7d65ffd9403d6bdf88989b0939",
    "in": "official_runtime",
    "ref": "amfootball-world@amfootball-2+core-0.2"
   }
@@ -124,8 +124,8 @@
   },
   "legacy_task_id": "amfootball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:0a7abdff69729e9a86689327eebab3415d20aa892d61e38edd1711e53b1f8893",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:4685545642deb95ab74de123026f8f9c9e051ab0b82a6404268d5c2bdd483ccf",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "amfootball-2+core-0.2"
