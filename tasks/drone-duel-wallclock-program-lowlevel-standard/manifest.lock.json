@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:373a7453822b10900e65e4be7ce1ef2ffa1b5ff2bead1eae47b134263cbd1880",
+   "digest": "sha256:49a5e5f0857acc18f0ea515f977ef2f6634225e96bba43c408c3c6741c1a948d",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:bb99dc8174edea34e75018b2c8125cc7015bc3aad74d12363e8e42b2b445b068",
+   "digest": "sha256:376c4108920551bf5dffea2ff9692bc4cdb7d7de0522bf4de52637eb99e18ee3",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:29a75f2a6cc62779d38e09641fc41f0376dbd2bc1da2b33ca516f3fdcfbbb6ee",
+   "digest": "sha256:dbf0bcaac253ae24601dc52f8d846bcd6ec5f2da5f8e8edd6eda07932c612f25",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:12e525995d0b7dfd830c16efb5446304ec357e557952afb206df476cdec67a3b",
+   "digest": "sha256:454a20687e7800302a38f996700706b048295b5abc0c4b8c5291e09ccd4cdab2",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "drone-toolkit@drone-race-22+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:9ca414a11eceae548c6972d75855eb2bd690ba2850bf54c11fde63bea5189f87",
+   "digest": "sha256:4c4edbfbb5b279ce84bf71f2b900b6f182cda0da91b451f7f2ee37bc19594926",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3f28b67c829d9d89a632ec838929301c084d7245c9a9bbcc0ba0ce5317a9c772",
+   "digest": "sha256:0f7303c31ccde81aba086dea83be2bd31fd05e08fdf409da2449d1ac8b33ef05",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }
@@ -77,10 +77,10 @@
    "commitment": {
     "cell": "duel",
     "count": 20,
-    "published": "sha256:e014a2c1e05b46f557ed97996dfd05cd9146048d9062a5e52721a8f26692889a",
+    "published": "sha256:f0d2173bd396d8619db4143a20e049240085f20128e70e172a071ca540f5b9e0",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:280ae56b10b8fab70575ef2cd13aaa7189d6da0fb5f88123b3a08bcd2ac657c2",
+   "digest": "sha256:4c1b644ab4f011a171fa5dc61c4b3da49fd5ca79deb3e9d37ad2bee0d1c2fe9d",
    "ref": "private://drone/hidden-seeds"
   }
  },
@@ -117,7 +117,7 @@
   "legacy_task_id": "drone-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:818e8bbb25a99a0a0d2611991ee1f1592852b5ac79c4cb83a8161e5e5c579b88",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-22+core-0.2"
