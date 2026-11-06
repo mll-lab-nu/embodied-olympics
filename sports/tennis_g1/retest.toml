@@ -42,9 +42,9 @@ en = "platform level 2"
 
 [[retest.opponent]]
 tier = "strong"
-id = "L4"
-level = 4
-en = "platform level 4 (the true ball)"
+id = "L3"
+level = 3
+en = "platform level 3 (the true ball; level 4 until tennis_g1-10)"
 
 [[retest.opponent]]
 tier = "strongest"
@@ -52,7 +52,7 @@ id = "PP"
 level = 21
 retest_only = true
 en = "the practice player (retest-only level 21)"
-note = "level 21 (sport.toml [devworld.practice_player] platform_levels = [21]; sim/platform_side.py RETEST[21]): the world's opponent on robot B is the practice player (practice_player/strong.py StrongPartner, the BOSS's program with its own network file, on the true ball) at the joint layer; never offered to a seat. Measured in practice-world conditions (screen/pp_record.json, PPSTRONG-TENNIS 11-04, Wilson 95 % on its point share): vs level 4 0.49 [0.43, 0.56] (20 seeds, 12/20 games), vs the reference program 0.66 [0.59, 0.72] (20 seeds, 19/20 games)"
+note = "level 21 (sport.toml [devworld.practice_player] platform_levels = [21]; sim/platform_side.py RETEST[21]): the world's opponent on robot B is the practice player (practice_player/strong.py StrongPartner: level 3's networks with its own corner aim 1.0 since tennis_g1-11, its own network file, on the true ball) at the joint layer; never offered to a seat. Measured in practice-world conditions (screen/pp_record.json, PPSTRONG-TENNIS 11-06, Wilson 95 % on its point share): vs level 3 0.772 [0.726, 0.812] (40 seeds, 40/40 games)"
 
 [capabilities]
 # a1 3D space; a2 physical dynamics; a3 embodiment / execution; a4 time / latency; b1 rules; b2 strategy / reading the opponent; b3 teamwork

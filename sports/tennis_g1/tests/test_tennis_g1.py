@@ -524,32 +524,35 @@ def test_same_inputs_same_digest_and_replay():
 
 
 def test_platform_levels_at_seat_parity():
-    """The official opponents (sim/platform_side.py LEVELS = sport.toml levels): L1-L3 the trained rally networks F1,
-    F2b, F3 on the cameras, the BOSS (4) c8 on the true ball (tennis_g1-10; F3 before), all with the S1C2 drop serve; every command carries its
+    """The official opponents (sim/platform_side.py LEVELS = sport.toml levels; tennis_g1-11: exactly three): L1, L2 the
+    trained rally networks F1, F2b on the cameras, L3 c8 on the true ball (level 4 until tennis_g1-10; the camera F3
+    level 3 of then dropped), all with the S1C2 drop serve; every command carries its
     decision step and takes effect at decision + L + the level's own delay_steps (tennis_g1-6, option 1: 2 steps by
     design, the timing the networks were fine-tuned for; the seat's rule is r + L, L = 0: core 0.5.0, no D; without a
-    wall clock the core receives it at the step the level hands it over); L1-L3 decide on camera frames exactly camera_latency_steps
-    old (the seat's latency), the BOSS on the truth of the decision step (sport.toml [[asymmetry]] TG1L4); the ball
+    wall clock the core receives it at the step the level hands it over); L1, L2 decide on camera frames exactly camera_latency_steps
+    old (the seat's latency), L3 on the truth of the decision step (sport.toml [[asymmetry]] TG1L3); the ball
     each plays is flown on to its command's effect step (LEVELS ball_lead_steps = delay_steps, as tennis_g1-4/5's lead
     D + L and the 2026-10-29 level table; 2026-11-01: at the decision step's ball L1-L2 levelled out)."""
     import tomllib
     import platform_side as PS
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
     assert sorted(PS.LEVELS) == decl["formats"]["match"]["levels"] == decl["official"]["levels"]
-    assert [PS.LEVELS[i]["rally"] for i in (1, 2, 3, 4)] == ["rally_f1", "rally_f2b", "rally_f3", "rally_c8"]
-    assert all(PS.LEVELS[i]["ball"] == "camera" for i in (1, 2, 3)) and PS.LEVELS[4]["ball"] == "truth"
+    assert sorted(PS.LEVELS) == [1, 2, 3]                        # tennis_g1-11: exactly three official levels
+    assert [PS.LEVELS[i]["rally"] for i in (1, 2, 3)] == ["rally_f1", "rally_f2b", "rally_c8"]
+    assert all(PS.LEVELS[i]["ball"] == "camera" for i in (1, 2)) and PS.LEVELS[3]["ball"] == "truth"
+    assert PS.LEVELS[3].get("seed_level") == 4                     # L3 plays bit for bit as the level 4 of before
     # tennis_g1-8 (the 11-03 recalibration): the levels' style (no timing or information lever)
-    style = {i: (PS.LEVELS[i].get("ball_noise_m", 0.0), PS.LEVELS[i].get("aim_corner_p", 0.0)) for i in (1, 2, 3, 4)}
-    assert style == {1: (0.0, 0.0), 2: (0.02, 0.0), 3: (0.0, 0.1), 4: (0.0, 0.1)}, style
-    boss = [a for a in decl["asymmetry"] if a.get("channel") == "truth"]
-    assert len(boss) == 1 and boss[0]["levels"] == [4]
+    style = {i: (PS.LEVELS[i].get("ball_noise_m", 0.0), PS.LEVELS[i].get("aim_corner_p", 0.0)) for i in (1, 2, 3)}
+    assert style == {1: (0.0, 0.0), 2: (0.02, 0.0), 3: (0.0, 0.1)}, style
+    truth = [a for a in decl["asymmetry"] if a.get("channel") == "truth"]
+    assert len(truth) == 1 and truth[0]["levels"] == [3]
     from core import spec as spec_mod
     assert "reaction_delay_steps" not in decl["timing"]           # core 0.5.0 refuses it (spec.check_removed)
     lat, L = decl["observation"]["latency_steps"], spec_mod.layer_delay(decl, "low")
     assert L == 0
-    assert all(PS.LEVELS[i]["delay_steps"] == 2 for i in (1, 2, 3, 4))
-    assert all(PS.LEVELS[i]["ball_lead_steps"] == PS.LEVELS[i]["delay_steps"] for i in (1, 2, 3, 4))
-    for level in (1, 4):
+    assert all(PS.LEVELS[i]["delay_steps"] == 2 for i in (1, 2, 3))
+    assert all(PS.LEVELS[i]["ball_lead_steps"] == PS.LEVELS[i]["delay_steps"] for i in (1, 2, 3))
+    for level in (1, 3):
         S, m = _build(level=level, seed=3)
         assert m.platform._init()["lead"] == L + PS.LEVELS[level]["ball_lead_steps"] == 2   # the player's ball lead
         seen = []
@@ -561,17 +564,17 @@ def test_platform_levels_at_seat_parity():
             m.step()
         assert seen
         for info in seen:
-            if level == 4:
+            if level == 3:
                 assert info["truth"] == info["state"]
             elif "camera" in info:
                 assert info["state"] - info["camera"] == lat, info
 
 
 
-def test_reference_program_is_level_3():
+def test_reference_program_is_f3():
     """Our reference program (builtin_players.TrainedReference, the oracle) and the trained player's defaults play
-    level 3's networks (sim/platform_side.py LEVELS[3]: F3 + S1C2 since tennis_g1-5), so the reference stays the
-    level-3 program on a seat when the levels change."""
+    F3 + S1C2 (since tennis_g1-5; the networks of the camera level 3 of tennis_g1-5..10, dropped from the levels in
+    tennis_g1-11), with the levels' drop serve, so the reference stays the same program when the levels change."""
     import inspect
     import platform_side as PS
     import builtin_players as bp
@@ -579,7 +582,8 @@ def test_reference_program_is_level_3():
     import g1player as gp
     for f in (bp.TrainedReference.__init__, gp.Player.__init__):
         ps = inspect.signature(f).parameters
-        assert (ps["rally"].default, ps["serve"].default) == (PS.LEVELS[3]["rally"], PS.LEVELS[3]["serve"]), f
+        assert (ps["rally"].default, ps["serve"].default) == ("rally_f3", "serve_s1c2"), f
+    assert all(PS.LEVELS[i]["serve"] == "serve_s1c2" for i in PS.LEVELS)
 
 
 def test_screening_frames_are_as_old_as_a_match_delivers_them():
@@ -614,9 +618,9 @@ def test_trained_players_keep_their_timing():
     it decided on, the timing its networks were fine-tuned for: the platform's levels (LEVELS delay_steps, tested in
     test_platform_levels_at_seat_parity) and our reference program on the seat (TrainedReference.DELAY_STEPS, its own
     program's choice: without a wall clock the command decided at k is the one it returns at k + 2; the seat itself
-    keeps the platform's timing, L = 0). Since tennis_g1-9 the practice player (practice_player/strong.py, the BOSS's
-    program in its own code and network file) keeps the same 2 steps (HOLD_STEPS; tests/test_npc.py
-    test_strong_is_the_boss); it imports no official module and loads only its own network file."""
+    keeps the platform's timing, L = 0). Since tennis_g1-9 the practice player (practice_player/strong.py, level 3's
+    networks with its own corner aim since tennis_g1-11, in its own code and network file) keeps the same 2 steps
+    (HOLD_STEPS; tests/test_npc.py test_strong_is_level3s_program); it imports no official module and loads only its own network file."""
     import inspect
     import platform_side as PS
     import builtin_players as bp
@@ -654,16 +658,16 @@ def test_trained_players_keep_their_timing():
         assert not mods & {"g1policy", "g1player", "camball", "torch", "onnxruntime"}, (f.name, mods)
     sys.path.insert(0, str(SPORT / "practice_player"))
     import strong as ST
-    assert ST.StrongPartner.HOLD_STEPS == PS.LEVELS[4]["delay_steps"] == 2
-    assert ST.StrongPartner.LEAD_STEPS == PS.LEVELS[4]["ball_lead_steps"] == 2
+    assert ST.StrongPartner.HOLD_STEPS == PS.LEVELS[3]["delay_steps"] == 2
+    assert ST.StrongPartner.LEAD_STEPS == PS.LEVELS[3]["ball_lead_steps"] == 2
     import tomllib
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
     # BLACKBOX (the maintainer 11-04): the seat's texts state the bound (never earlier than a seat's act), not the
     # levels' own delay (README.md keeps it)
     op, name = decl["spec"]["opponent"], decl["formats"]["match"]["opponent_name"]
-    l4 = next(a for a in decl["asymmetry"] if a["id"] == "TG1L4")["text"]
-    assert "no earlier than" in op and "no earlier than" in l4
-    assert not any("2 control steps" in t or "delay" in t for t in (op, name, l4))
+    l3 = next(a for a in decl["asymmetry"] if a["id"] == "TG1L3")["text"]
+    assert "no earlier than" in op and "no earlier than" in l3
+    assert not any("2 control steps" in t or "delay" in t for t in (op, name, l3))
     assert "DELAY_STEPS" in inspect.getsource(bp.TrainedReference.play)
 
 
@@ -906,5 +910,5 @@ def test_seat_texts_keep_the_opponent_a_black_box():
     assert hits == [], hits
     decl = tomllib.loads(raw)
     op = decl["spec"]["opponent"]
-    assert "how it decides is not published" in op and "levels 1-4" in op
-    assert [a["id"] for a in decl["asymmetry"]] == ["TG1L4"]
+    assert "how it decides is not published" in op and "levels 1-3" in op
+    assert [a["id"] for a in decl["asymmetry"]] == ["TG1L3"]

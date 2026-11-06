@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d4b828027fe3a4862bba5759468af874f0af074a0a4e97047229eec4def88d76",
+   "digest": "sha256:6e5bb16d1b208988e338ea962ee0d3c26a5e83032cd26fd513a182591df91665",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:ddaaf11ad1322eb09bc7451b457bd90811d60fc0335a08a327555c3c448aa435",
-   "ref": "tennis_g1-judge@tennis_g1-10+core-0.5"
+   "digest": "sha256:30bc2a6ffe42a7c83f0c5a15322d3f0b2abd2be500dd372d3a06ff26fd9896a8",
+   "ref": "tennis_g1-judge@tennis_g1-11+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0a09208f51d9c1cc8f68a642ffafcda7aecde00c78e179db5f1dc65dab5b69dd",
+   "digest": "sha256:8e48ee73d5f8fdcc56c7738861616c26ee7a7ed18b0d2c71517425a411611fb3",
    "in": "seat_runtime",
-   "ref": "tennis_g1-practice@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-practice@tennis_g1-11+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:eaf62efc164fe0906a0b651e8f0ac3e64b9a11f68a3b9bf60ec2c1cbc9d3115e",
+   "digest": "sha256:e602d0bf06e761c0f5357f951ec60e9364c499692521a7c3e68d693f9c591197",
    "in": "official_runtime",
-   "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-practice-player@tennis_g1-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:b261d3e2d412d07c0e546fbb872eaa5639789877dba59f9181d165776273c419",
+   "digest": "sha256:27af96d81fd5f58799805290a0f12d89cc58104bde3a59cce1ad34c8c9dcd14c",
    "in": "official_runtime",
-   "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-practice-world@tennis_g1-11+core-0.5"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:5e484cb0f027bbee7fa62536d83fc744c324558dc90409d550e2f10299cd22fd",
+   "digest": "sha256:d824a40b0c988d9c2dc69939bab9ea5b91415019716250382b2229440d0f4157",
    "in": "seat_runtime",
    "ref": "tennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:26376630bcd8a3da91bf3ffe8ef956bca702bf797401ba7491d38320c29d91ef",
+   "digest": "sha256:0afcbbcadc8c029a40769766082f7b7a457202bfb8a714bf5fcc6e8922352727",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:12a242e4cfd6e3fd93c14414b8c301ed07950f7ebd80d0110a69478c98dafcfa",
    "in": "seat_runtime",
-   "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-toolkit@tennis_g1-11+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:90e12ed9ab4aa4b77376789256bfb09f6a18462171e516d284f1287ceb120b9e",
+   "digest": "sha256:a1875add6604ec3626399d14957f79f22e1c48cdf18ac88381c5676db527097b",
    "in": "official_runtime",
-   "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-world-decl@tennis_g1-11+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:66a6f487cac8f3c2db55fcf34b07aae66e7413eec13bf21ca491ce328764e837",
+   "digest": "sha256:e93482fad2bf2f8ad0b646f03cbdb7313bc6712d23a51ce06416c06844200241",
    "in": "official_runtime",
-   "ref": "tennis_g1-world@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-world@tennis_g1-11+core-0.5"
   }
  },
  "compat": {
@@ -69,12 +69,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:47e5eb5928fc89564e235774ee8467c373e0a49e34e27fb5201b32d2f56d61bc",
+  "digest": "sha256:34cacf1bc4cbb00a351ea16a88977ce112141abfb278cdf46ab510eb3d530cd5",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:bcc33db37476dc38183cc613bdde463a548683cb7f88b3d6f29cedf182a2e5ef",
+   "digest": "sha256:622ffacc24d33fb61c24fb40fdd262c341ada3cfa218a28a8ae0768b4ba491f4",
    "ref": "private://tennis_g1/opponent"
   }
  },
@@ -95,7 +95,7 @@
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
-    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+    "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
    },
    {
     "path": "integrity.tolerance",
@@ -118,16 +118,16 @@
   },
   "legacy_task_id": "tennis_g1-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:cbf80d73aec5444f82ea07c27a8dfb0f4eda9a5abaeaca50d62b9446e5109065",
+   "source": "sha256:3c2c0471faa1dbe7b4560686e393734d26621ff5a253d6ba078076f875cf0ebe",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "tennis_g1-10+core-0.5"
+  "sport_revision": "tennis_g1-11+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "tennis-g1-match-engineer",
  "taskspec": {
-  "digest": "sha256:5ba3a516ba5653ef8e947b40dd9469d4daaf5235963027c7b1ecb440e20f800a",
+  "digest": "sha256:fa7a48d2c524ec4f77f2b9e6b2fc548629ff3faf2697cc19480e0c30577a93e9",
   "path": "taskspec.json"
  }
 }

@@ -1,7 +1,7 @@
 # Tennis (G1) · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control a legged humanoid (Unitree G1, 29 DOF) in a Tennis (G1) match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
+You control a legged humanoid (Unitree G1, 29 DOF) in a Tennis (G1) match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images six control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L4: level 4 reads the ball's true position and velocity at each decision instead of your two cameras (no camera latency, no detection or fit error); everything else as levels 1-3: its robot's state at latency 0 (as yours), its commands in effect no earlier than yours, the same joints, limits and drop serve rules.
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images six control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L3: level 3 reads the ball's true position and velocity at each decision instead of your two cameras (no camera latency, no detection or fit error); everything else as levels 1 and 2: its robot's state at latency 0 (as yours), its commands in effect no earlier than yours, the same joints, limits and drop serve rules.
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
@@ -68,7 +68,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 5. Resources & Practice
 ### Practice
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), the practice player (a strong practice opponent on the other robot: it reads its robot's state and the ball's true state (its own side; yours never does), commands its robot at the joint layer, serves and rallies; it is the same program as the official level 4 (its measured strength: sport.toml [devworld.practice_player] strength); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id), `corners` (a variant of the practice player (its measured strength: sport.toml [devworld.practice_player.variants.corners] strength); in the practice service `game practice` only) or `scripted` (the practice player of before, weak (it serves, it hardly returns a ball): it plays from its robot's state and its two cameras' images; in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), the practice player (a strong practice opponent on the other robot: it reads its robot's state and the ball's true state (its own side; yours never does), commands its robot at the joint layer, serves and rallies; a program of its own, not an official level's program, stronger than the official level 3 (its measured strength: sport.toml [devworld.practice_player] strength); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id), `corners` (a variant of the practice player (its measured strength: sport.toml [devworld.practice_player.variants.corners] strength); in the practice service `game practice` only) or `scripted` (the practice player of before, weak (it serves, it hardly returns a ball): it plays from its robot's state and its two cameras' images; in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools

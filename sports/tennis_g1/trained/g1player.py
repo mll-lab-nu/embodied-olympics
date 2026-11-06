@@ -1,9 +1,9 @@
-"""The trained G1 tennis player on a seat's interface (tennis_g1): the platform's opponents L1-L3 and BOSS (in the
+"""The trained G1 tennis player on a seat's interface (tennis_g1): the platform's opponents L1-L3 (in the
 world's plugin, sim/platform_side.py) and our reference program (builtin_players.TrainedReference) run this same code.
 
 Each decision (every 2 control steps, 50 Hz) it reads what a seat reads: the state of the observation (its robot's
 joints, IMU, pelvis, racket position, the referee's serve and point fields; state latency 0) and the camera frames a
-seat's observe delivers (the newest taken camera_latency_steps before the decision), or, for the BOSS only, the
+seat's observe delivers (the newest taken camera_latency_steps before the decision), or, for L3 only (level 4 until tennis_g1-10), the
 ball's true state. It answers with a seat's joint-level commands: joints {q, kp, kd} (the policies' own gains)
 and its drop serve's toss {pos, height 0}.
 
@@ -27,7 +27,7 @@ How it plays (the training harness's game driver, eo/train/harness/g1game_drive.
                   program 2 = L + their own 2-step timing (sim/platform_side.py LEVELS ball_lead_steps,
                   builtin_players.TrainedReference.BALL_LEAD_STEPS; tennis_g1-4/5: D + L = 2); the F networks were
                   fine-tuned with a random command delay of 0-3 control steps); no estimate yet: the harness's
-                  stand-in ball (6 m ahead, 0.9 m high, at rest); truth (BOSS): the true ball of the decision step,
+                  stand-in ball (6 m ahead, 0.9 m high, at rest); truth (L3): the true ball of the decision step,
                   flown on by ball_lead_steps
 """
 from __future__ import annotations
@@ -176,7 +176,7 @@ class Player:
         self.tracker.new_flight((st.get("point"), played), k_hit=played,
                                 toward="you" if bs == "coming to you" else "opponent" if bs == "going to the opponent"
                                 else None)
-        if truth is not None:                            # (BOSS) the true ball, flown on to the effect step
+        if truth is not None:                            # (L3) the true ball, flown on to the effect step
             p, v = truth
             return self.tracker.sim.fly(np.asarray(p, float), np.asarray(v, float), self.lead * DT)
         for kf, tiles in frames or ():
