@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:863fd5ed7c8046a8bca940b8a13fecbbc3bd17f9eb2ca5ee493373eb0de3b368",
+   "digest": "sha256:f5caa6ca8eb5c4c0f0b1c2ed2059f4dc4e6cfaee20b392af861e44fe4a6c3ad2",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:efae2cb008ac5f18cbbbe58f3e4e41ce13bde35cf6739aa39349378525a493a0",
+   "digest": "sha256:9db2e98c526db61bf8c53b05fc48e9fe355b1d9f71a1d4f142605b38ebf21ab2",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
@@ -44,21 +44,21 @@
    "ref": "athletics-100m-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:558841bde97e77567a4e2f94dc42d5410f523c11e2aca9553ca92a4943136b69",
+   "digest": "sha256:5196b8333ad5e33f87cd7a95d62c63fa309c0ac210ff644b49536bea1317bdee",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:15d012b5d98d7c61c8475efac64f0ad77960ab4738b54e62f9bf2d8e47ab6612",
+   "digest": "sha256:7daa4b98041d6f6264f55465cfb659a4ff6fa67b231a589f692b434391fba1ce",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:1aa8d04ad25949cc16f2d0b31559f75924b6b1a44fb6d2439672434b7d193f5c",
+   "digest": "sha256:c94401bd08d7af1950423fd9830214818d58a046db084ccd9cb6ad8edb882095",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:452f9cfb0176b9083cdcec1c6780d1826c237fdb6473e9405f8cafc0f8e56ff9",
+   "digest": "sha256:ab328e8df248079b29c8e44607b0524b86f085ffc2f2f609ca59244ebefa63b0",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:1c1fe6674b7aae9180919ced8c3405bfd1113279eb49a417fa7ad3e156df8ca0",
+  "digest": "sha256:08a1bab8aa275ba7cfeaa9a7428f9144380707a0306fbf60c61cc5c4e54903f8",
   "path": "instruction.md"
  },
  "private": {
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:3ac1f58621e2c9a503bb2ac57a4d65166c0092498630479a37d75312559ea349",
+   "source": "sha256:e12949b302e447f59177b242d5b3e6c1cc123169c9751186fdd9f18f14474208",
    "stale": null
   },
   "resolver": "framework.task.lock",

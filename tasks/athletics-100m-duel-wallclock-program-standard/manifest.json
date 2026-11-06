@@ -60,8 +60,12 @@
    "sports/athletics/seat/g1_chain.json",
    "sports/athletics/seat/g1_robot.xml",
    "sports/athletics/seat/g1_twin.xml",
+   "sports/athletics/seat/lib/track_gpu.py",
+   "sports/athletics/seat/lib/track_twin_model.py",
    "sports/athletics/seat/make_twin.py",
    "sports/athletics/seat/toolkit.toml",
+   "sports/athletics/seat/track_parity.py",
+   "sports/athletics/seat/track_twin.json",
    "sports/athletics/skill_api.py",
    "sports/athletics/sport.toml",
    "sports/athletics/track.py"

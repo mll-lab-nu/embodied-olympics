@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:13ba99f65cc239d0d61fdc0e68fa8970224434a6a8b6a8354a3c9cae535e9ab3",
+   "digest": "sha256:f7e52277e6e52fd4cb3160a12fc47b2a283346ba9dc914aae887213d37b47536",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-10"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-10"
   },
   "practice_world": {
-   "digest": "sha256:a22d5476f06bf83f936480f69d6415bdddc6fbbaef7244f799470548e57c9813",
+   "digest": "sha256:04ee7c094ebcd7d727618b9004ef98b49ad7ebd0115e92f11860aefa96143dbb",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-10"
   },
@@ -44,21 +44,21 @@
    "ref": "athletics-110mh-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:307e9b929c8695779877eb2cfc77d4f4fb2ca9817d692f3b8938cb8b5790a401",
+   "digest": "sha256:624bc6285113b5abdbf4832e062729e416ecba273913a1ef17a8a020b7d69679",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:13a203ca0866ecf9fc524ed436b074afae5eae5ffe69cd7b9470321ef8f23f81",
+   "digest": "sha256:c144a3d5f428af7d3bc463a749f92ddaa66814a72f7a8525e147e7ab657521f5",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:82093e8473c865589d44d7ac7d9351dfc75735c2f6dbb4f5b5b00cd48eaaeee0",
+   "digest": "sha256:067f2f00418191a55c3c179d345dc8b8dda6dbcba83d1f386d697f3da63f4661",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:452f9cfb0176b9083cdcec1c6780d1826c237fdb6473e9405f8cafc0f8e56ff9",
+   "digest": "sha256:ab328e8df248079b29c8e44607b0524b86f085ffc2f2f609ca59244ebefa63b0",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ebbf40a87e7681121d2f259420defb648c8733e7966e89d52b22a3231b344336",
+  "digest": "sha256:a6a1a9b0316eb3b41fd36b5452e41d81e2bbbef28f09077fae162b00a1f91688",
   "path": "instruction.md"
  },
  "private": {
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-110mh-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:3ac1f58621e2c9a503bb2ac57a4d65166c0092498630479a37d75312559ea349",
+   "source": "sha256:e12949b302e447f59177b242d5b3e6c1cc123169c9751186fdd9f18f14474208",
    "stale": null
   },
   "resolver": "framework.task.lock",
