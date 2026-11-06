@@ -201,6 +201,7 @@ def test_zcode():
     assert "--mode yolo" in line and "--output-format=stream-json" in line and "sid=; " in line, line
     for name in REQUIRED_OFF + ("AskUserQuestion", "ExitPlanMode"):
         assert name in line.split("--disallowed-tools", 1)[1].split("--output-format", 1)[0], name
+    assert "grep -o -m1 '\"sessionId\":\"sess_" in line, line      # the id kept before the run ends
     a._resume = True
     assert "sid=$(cat $HOME/.zcode-seat-session" in run(a, FakeEnv())
     try:                                                     # 1,040,000 + 34,000 > the server's window

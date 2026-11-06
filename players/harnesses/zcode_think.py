@@ -159,7 +159,14 @@ class ZCodeThink(SeatThink, BaseInstalledAgent):
 
     def _command(self, instruction_var: str) -> str:
         session = (f'sid=$(cat {SESSION_FILE} 2>/dev/null); ' if self._resume else "sid=; ")
-        return (f"{PATH_SETUP}cd /app 2>/dev/null || true; {session}"
+        # the session id is kept as soon as this run's first event names it: a session cut off at match end (the seat
+        # stopped mid-turn) never reaches the copy after the run, and the next match of a persistent line resumes it
+        early = (f"off=$(stat -c %s {OUTPUT} 2>/dev/null || echo 0); "
+                 "( for i in $(seq 1 600); do "
+                 f"s=$(tail -c +$((off+1)) {OUTPUT} 2>/dev/null | grep -o -m1 '\"sessionId\":\"sess_[^\"]*\"' | "
+                 "head -1 | cut -d'\"' -f4); "
+                 f"if [ -n \"$s\" ]; then printf '%s\\n' \"$s\" > {SESSION_FILE}; break; fi; sleep 1; done ) & ")
+        return (f"{PATH_SETUP}cd /app 2>/dev/null || true; {session}{early}"
                 f'zcode --prompt "${instruction_var}" --cwd "$PWD" --mode yolo '
                 f"--disallowed-tools {shlex.quote(self._disallowed())} --output-format=stream-json --no-color "
                 f'${{sid:+--resume "$sid"}} </dev/null 2>>/logs/agent/zcode.stderr.log | tee -a {OUTPUT}; '
