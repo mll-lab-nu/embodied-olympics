@@ -158,6 +158,7 @@ The verdict is a pure function of the sealed evidence and the Judge.
 ## 6. Where the design lives
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the parts, a task's life, tracks, formats and competitions.
+- [SEEDS.md](SEEDS.md): public and hidden seeds, the reveal after an evaluation, reproducing official results.
 - `core/sport.py` (the World plugin contract, docstring), [core/README.md](../core/README.md),
   [CONTRIBUTING.md](../CONTRIBUTING.md) ("Add a sport"), [competitions/README.md](../competitions/README.md),
   `framework/competition/fwspec/` (the `eo-*` schemas: taskspec, world-plugin, world-report, fixture, run, evidence,
