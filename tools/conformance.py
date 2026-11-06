@@ -61,6 +61,10 @@ A run writes OUT/results.json, OUT/results.md (a short table) and the run's file
 OUT/seat_<s>: the seat's /app/output, the call log, the probe; OUT/obs: the raw replies). Standard library only,
 python >= 3.11, docker + docker compose v2 on the host that runs it (--remote: rsync this repo and the task to HOST,
 run there, copy OUT back).
+
+Exit: 0 every check passed (or n/a), 1 a check failed, 3 nothing failed but a stack did not fit on this host (the task
+needs more logical CPUs than the host has, or other trials held the cores for $CONFORMANCE_ALLOC_WAIT_S, default
+1200 s): its row says "skipped: no capacity" and its checks did not run.
 """
 from __future__ import annotations
 
@@ -590,6 +594,43 @@ class Task:
 
 
 # ------------------------------------------------------------------ the compose stack
+SKIPPED_NO_CAPACITY = 3          # exit code: nothing failed, a stack did not fit on this host (conformance.sh: a warning)
+ALLOC_WAIT_S = float(os.environ.get("CONFORMANCE_ALLOC_WAIT_S", "1200"))   # how long a busy host is waited for
+
+
+class NoCapacity(RuntimeError):
+    """The task's cpusets do not fit on this host: never (the host has fewer logical CPUs than the task's machine,
+    e.g. a 48-vCPU duel on a 32-thread host) or not within ALLOC_WAIT_S (other trials hold the cores)."""
+
+
+def task_cpus(compose: Path) -> tuple[int, int]:
+    """(the logical CPUs the task's cpusets need: world + seats + platform seat, the host's usable logical CPUs)."""
+    import pool_alloc
+    seats, sim, _g, plat = pool_alloc.sizes_from_compose(compose)
+    return sim + plat + sum(seats.values()), sum(len(c["threads"]) for c in pool_alloc.topology())
+
+
+def alloc_pool(project: str, compose: Path, wait_s: float = ALLOC_WAIT_S) -> dict:
+    """tools/pool_alloc.py alloc for the trial; a host too small for the task -> NoCapacity at once; a host whose cores
+    are held by other trials -> retried every 30 s up to wait_s, then NoCapacity."""
+    need, have = task_cpus(compose)
+    if need > have:
+        raise NoCapacity(f"the task needs {need} logical CPUs (world + seats + platform seat), this host has {have}")
+    end = time.time() + wait_s
+    while True:
+        r = sh([sys.executable, str(REPO / "tools" / "pool_alloc.py"), "alloc", "--trial", project,
+                "--compose", str(compose), "--json"], timeout=120)
+        if r.returncode == 0:
+            return json.loads(r.stdout)
+        why = (r.stderr or r.stdout).strip()[-300:]
+        if r.returncode != 3:                            # 3: no room; anything else is an error of the tool
+            raise RuntimeError(f"pool_alloc failed ({why})")
+        if time.time() >= end:
+            raise NoCapacity(f"{why}; waited {wait_s:.0f} s for other trials to free cores")
+        log(f"pool_alloc: no room yet ({why}); retrying in 30 s")
+        time.sleep(30)
+
+
 class Stack(dk.ComposeProject):
     """The task's compose stack (framework/backends/docker.py ComposeProject: override, tags, lean, up, down, exec,
     cp, cgroup readings), plus this tool's own: the per-seat pool cpusets of the trial and the limits row."""
@@ -599,11 +640,7 @@ class Stack(dk.ComposeProject):
         env = dict(env)
         pool_alloc = None
         if "RCB_POOL_CPUS_" in task.compose.read_text():     # D4: disjoint cpusets for this trial (tools/pool_alloc.py)
-            r = sh([sys.executable, str(REPO / "tools" / "pool_alloc.py"), "alloc", "--trial", project,
-                    "--compose", str(task.compose), "--json"], timeout=120)
-            if r.returncode != 0:
-                raise RuntimeError(f"pool_alloc: no room on this host ({(r.stderr or r.stdout).strip()[-300:]})")
-            pool_alloc = json.loads(r.stdout)
+            pool_alloc = alloc_pool(project, task.compose)
             for k, v in pool_alloc.items():
                 env.setdefault(k, v)
             log(f"pool cpusets: {pool_alloc}")
@@ -1577,6 +1614,10 @@ class Run:
                    **{f"PLAYER_MODE_{s}": "oracle" for s in self.seats}, **extra, **self.a.env_over}
             try:
                 self.stack = Stack(self.task, self.out, env, keep=self.a.keep)
+            except NoCapacity as e:                   # not a failure of the task: its checks did not run here
+                self.rows.append(row("stack", None, {"stack": gname, "skipped": "no capacity"},
+                                     f"skipped: no capacity ({e})"))
+                continue
             except RuntimeError as e:
                 self.rows.append(row("stack", False, {"stack": gname}, str(e)))
                 continue
@@ -1652,7 +1693,8 @@ def markdown(meta: dict, rows: list[dict]) -> str:
            f"checks {','.join(meta['checks'])}", "", "| check | result | key numbers | note |", "|---|---|---|---|"]
     for r in rows:
         nums = json.dumps(brief(r), ensure_ascii=False)
-        out.append(f"| {r['check']} | {mark[r['pass']]} | {nums[:400].replace('|', '/')} | "
+        res = "SKIP" if (r.get("numbers") or {}).get("skipped") else mark[r["pass"]]
+        out.append(f"| {r['check']} | {res} | {nums[:400].replace('|', '/')} | "
                    f"{r['note'][:300].replace('|', '/')} |")
     return "\n".join(out) + "\n"
 
@@ -1849,7 +1891,9 @@ def main(argv):
     md = markdown(meta, rows)
     (out / "results.md").write_text(md)
     print(md)
-    return 0 if all(r["pass"] is not False for r in rows) else 1
+    if any(r["pass"] is False for r in rows):
+        return 1
+    return SKIPPED_NO_CAPACITY if any((r.get("numbers") or {}).get("skipped") == "no capacity" for r in rows) else 0
 
 
 if __name__ == "__main__":
