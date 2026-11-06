@@ -24,14 +24,19 @@ low-18.
   comes towards nobody. The levels and the reference made 0 baskets in 10 games each against an idle seat (format
   match against L1, L2 and L3; the reference in the duel), 8 of 10 games ended 0 : 0, and the idle seat won the coin
   toss in 7 of 8.
-* **D25** (world.World._contact_down): a robot of the team without the ball that is down (fallen, D20) or not upright
-  (rule D's test: the pelvis below 0.60 m, the trunk more than 34 degrees from vertical, or a body link on the floor)
-  and touches the ball's holder or the held ball, in a world step that starts with the ball held, fouls the holder
-  whatever its approach: the referee's event `contact_down` (robot, fouled, on: ball or holder), then D6's
-  holder-contact path with rule `contact_down` (the holder's team's check ball replayed; team fouls, from the 7th a
-  point). It is judged after the rest of the step's referee, only while play is still live. A loose or flying ball
-  that hits a lying robot, a lying robot that touches nobody and the holder's own lying mate are no foul. Tests: E45,
-  E46 (`test_exploit_down_defender_*`).
+* **D25** (world.World._down_first, _contact_down): a robot of the team without the ball that is down (fallen, D20) or
+  not upright (rule D's test: the pelvis below 0.60 m, the trunk more than 34 degrees from vertical, or a body link on
+  the floor) and whose body moves into the ball's holder or the ball it holds faster than 0.10 m/s at the impact (D6's
+  floor; its contacting link's velocity (the feet's strike boxes count as the body) towards the holder or the ball's centre at the first contact, the holder and
+  its ball one target, measured anew only after 0.5 s without a contact, as D6's chains), in a world step that starts
+  with the ball held, fouls the holder: the referee's event `contact_down` (robot, fouled, on: ball or holder, the
+  speed), then D6's holder-contact path with rule `contact_down` (the holder's team's check ball replayed; team fouls,
+  from the 7th a point). It is judged after the rest of the step's referee, only while play is still live. A holder
+  that walks into a still lying robot draws no foul (left alone, a lying robot's links move below 0.02 m/s; measured
+  at the impact, as D6 judges an approach before it, never what the contact sets moving: 24 holder-into-lying impacts
+  at 0.3-1.0 m/s, the lying body below 0.001 m/s into the holder; a falling defender's body hits the held ball at 1.0-1.8 m/s), nor a loose or flying ball that hits a lying robot,
+  a lying robot that touches nobody or the holder's own lying mate. Tests: E45, E46 (`test_exploit_down_defender_*`),
+  E42 (a lying defender shoved into the holder at 0.6 m/s is called).
 * **Not in the GPU twin** (`seat/lib/basketball_twin_gpu.py`): its referee calls D6 only; a seat that trains on the twin
   does not see D25 (a falling or lying defender on the holder) called.
 

@@ -1521,10 +1521,11 @@ def _geom_of(w, robot):
 
 
 def test_exploit_down_defender_on_the_holder_is_a_foul():
-    """E45 (D25, low-19): a robot of the team without the ball that is down or not upright (rule D's test) and touches
-    the ball's holder or the held ball (held at the start of the world step) fouls the holder, whatever its approach
-    (rule contact_down, no approach judged): the holder's team's check ball replayed, team fouls and their points as for
-    any foul. Here an idle team's A1, placed 1.1 m in front of the holder, sinks and falls onto the held ball."""
+    """E45 (D25, low-19): a robot of the team without the ball that is down or not upright (rule D's test) and whose body
+    moves into the ball's holder or the held ball (held at the start of the world step) faster than DOWN_MOVING_V at
+    the impact fouls the holder (rule contact_down, the approach its body's speed): the holder's team's check ball
+    replayed, team fouls and their points as for any foul. Here an idle team's A1, placed 1.1 m in front of the holder,
+    sinks and falls onto the held ball (its body at about 1-1.8 m/s)."""
     m = SPORT.build(IDLE_A)
     w = m.w
     assert w.holder == "B1" and set(w.plain) == {"A1", "A2", "A3"}
@@ -1533,7 +1534,8 @@ def test_exploit_down_defender_on_the_holder_is_a_foul():
     st = w.stopped
     assert len(ev) == 1 and ev[0]["robot"] == "A1" and ev[0]["fouled"] == "B1" and ev[0]["on"] in ("ball", "holder"), ev
     assert st and st["kind"] == "foul" and st["rule"] == "contact_down" and st["k"] == ev[0]["k"], st
-    assert st["robot"] == "A1" and st["fouled"] == "B1" and st["replay"] and "approach" not in st, st
+    assert st["robot"] == "A1" and st["fouled"] == "B1" and st["replay"] and st["approach"] > 0.5, st
+    assert ev[0]["approach"] == st["approach"] > W.DOWN_MOVING_V == W.PUSH_MOVING_V, (ev, st)
     assert st["penalty"] == 0 and w.team_fouls == {"A": 1, "B": 0} and w.score == {"A": 0, "B": 0}, (st, w.team_fouls)
     played = w.played
     m.resume()
@@ -1548,10 +1550,11 @@ def test_exploit_down_defender_on_the_holder_is_a_foul():
 
 
 def test_exploit_down_defender_away_from_the_holder_is_no_foul():
-    """E46 (D25, low-19): a lying robot that touches neither the ball's holder nor the held ball is no foul (the idle
-    team's A1 moved 3 m to the holder's side: all three fall, nothing is called); neither is a loose or flying ball that
-    hits a lying robot (nobody held it at the step's start), nor a lying robot of the holder's own team that touches the
-    holder; a lying defender that touches the held ball is."""
+    """E46 (D25, low-19): no D25 foul for a lying robot that touches neither the ball's holder nor the held ball (the idle
+    team's A1 moved 3 m to the holder's side: all three fall, nothing is called), nor for one the holder is moved into
+    (the lying body does not move into it at the impact; D6 neither: a lying robot comes towards nobody), nor for a
+    loose or flying ball that hits a lying robot (nobody held it at the step's start), nor for the holder's own mate;
+    the impact's speed decides (DOWN_MOVING_V)."""
     import mujoco
 
     m = SPORT.build(IDLE_A)
@@ -1563,16 +1566,46 @@ def test_exploit_down_defender_away_from_the_holder_is_no_foul():
     assert all(w.fallen[r] is not None for r in ("A1", "A2", "A3")), w.fallen
     assert not [e for e in w.events if e["ev"] in ("contact_down", "stoppage")] and w.stopped is None, w.stopped
     assert w.holder == "B1" and w.team_fouls == {"A": 0, "B": 0}
-    # on the referee's step (World._after_step with a world step's contacts), in this world: A1 lies on the floor
-    ga, gb1, gb2 = _geom_of(w, "A1"), _geom_of(w, "B1"), _geom_of(w, "B2")
-    w._after_step([(w.bg, ga)], None)  # a loose or flying ball (nobody held it at the step's start) hits the lying A1
+    # on the referee's step (World._after_step with this step's impacts, _down_first's record): A1 lies on the floor
+    ia = w.idx["A1"]
+    gb1, gb2 = _geom_of(w, "B1"), _geom_of(w, "B2")
+    w._down_v = {("A1", "ball"): 1.0}
+    w._after_step(set(), None)  # a loose or flying ball (nobody held it at the step's start) hits the lying A1
     assert w.stopped is None
-    assert w._down_touches([(gb1, gb2)], "B1") is None and w._down_touches([(w.bg, gb2)], "B1") is None  # B1's own mate
-    down = w._down_touches([(ga, gb1)], "B1")  # the lying A1 touches the holder B1: a candidate, not upright
-    assert down and down[1] == {"A1"} and "A1" in down[2] and not w.upright(w.idx["A1"]), down
-    w._after_step([(w.bg, ga)], "B1")  # the lying A1 touches the ball B1 holds: called
+    w._down_seen, w._down_v = set(), {}
+    w._down_first(gb1, gb2, "B1", w.robot_geoms["B1"])  # B1's own mate: never recorded
+    w._down_first(w.bg, gb2, "B1", w.robot_geoms["B1"])
+    assert w._down_v == {}, w._down_v
+    w._down_v = {("A1", "ball"): W.DOWN_MOVING_V}  # the lying A1's body into the held ball at 0.10 m/s: not called
+    w._after_step(set(), "B1")
+    assert w.stopped is None and not w.upright(ia)
+    w._down_v = {("A1", "ball"): 0.5}  # at 0.5 m/s: called
+    w._after_step(set(), "B1")
     st = w.stopped
-    assert st and st["rule"] == "contact_down" and st["robot"] == "A1" and st["fouled"] == "B1" and st["replay"], st
+    assert st and st["rule"] == "contact_down" and st["robot"] == "A1" and st["fouled"] == "B1" and st["approach"] == 0.5, st
+    # the holder moved into a still lying defender: A1 placed 2.4 m in front of B1 falls towards it and lies; B1, the
+    # ball in its hand, is shoved at 0.4 m/s at A1's torso until they touch and 0.5 s on: no foul
+    m = SPORT.build(IDLE_A)
+    w = m.w
+    ia, ib = w.idx["A1"], w.idx["B1"]
+    u = w.xy(ia) - w.xy(ib)
+    u = u / float(np.linalg.norm(u))
+    w.place("A1", *(float(x) for x in w.xy(ib) + 2.4 * u), math.atan2(-u[1], -u[0]))
+    mujoco.mj_forward(w.m, w.d)
+    _run(m, 120)
+    assert w.fallen["A1"] is not None and w.stopped is None
+    fv, kc = w.rigs[ib].fvadr, None
+    for _ in range(300):
+        if m.phase().state != "playing" or (kc is not None and w.k - kc > W.PUSH_WINDOW_K):
+            break
+        dv = w.d.xpos[w.torso[ia]][:2] - w.xy(ib)
+        w.d.qvel[fv : fv + 2] = 0.4 * dv / max(float(np.linalg.norm(dv)), 1e-6)
+        m.step()
+        if kc is None and [c for c in w.contacts if c[0] == w.k and {c[1], c[2]} == {"A1", "B1"}]:
+            kc = w.k
+    assert kc is not None, "B1 never reached the lying A1"
+    assert not [e for e in w.events if e["ev"] == "contact_down"], [e for e in w.events if e["ev"] == "contact_down"]
+    assert not [e for e in w.events if e["ev"] == "stoppage" and e.get("kind") == "foul"], w.stopped
 
 
 def test_exploit_holder_walking_into_a_defender_is_no_foul():
