@@ -167,7 +167,7 @@ def _vendored(name: str) -> str:
         spec.loader.exec_module(mod)
         return mod.outputs()[name]
     head = ("# Vendored by sports/basketball3x3/screen/pp_vendor.py from sports/basketball3x3/{src} (the practice player\n"
-            "# is official level 3's program, repackaged: README.md, the practice player). Do not edit: rerun the script.\n")
+            "# plays official level 3's players without the level's handicaps: README.md, the practice player). Do not edit.\n")
     if name == "reference_play.py":
         return head.format(src="builtin_players.py") + (HERE / "builtin_players.py").read_text()
     src = (HERE / "coach.py").read_text()
@@ -181,13 +181,18 @@ def test_exploit_practice_player_is_a_black_box():
     directory (practice_player/, mounted only by its own container) holds no file with the content of a private file
     of the sport (the scripted team, the reference, its walker, the skill's reference / evaluator / boundary, the
     hidden cases) and its code imports only the standard library, numpy, Pillow and its own modules; the vendored
-    official level 3's program (reference_play.py, levels.py) is exactly what screen/pp_vendor.py writes from the
-    current sources (never a fork)."""
+    official level 3's players (reference_play.py, levels.py) are exactly what screen/pp_vendor.py writes from the
+    current sources (never a fork); what makes it a tier of its own (the true ball, no reaction delay, asked every
+    world step) is team.py's, and its cadence is the declared one (team.EVERY = [devworld.practice_player] every)."""
     pp = DECL["devworld"]["practice_player"]
     assert pp["official"] is False and pp["player"] == "team:PracticeTeam" and pp["truth_state"] is True
     if not PP_DIR.is_dir():  # (a simulator directory without the practice player: nothing to check here)
         print("practice_player/ not shipped here: skipped")
         return
+    tree = ast.parse((PP_DIR / "team.py").read_text())  # (read, not imported: its modules are its container's)
+    every = [n.value.value for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", None) == "EVERY"
+                                                                                 for t in n.targets)]
+    assert every == [pp["every"]] and pp["every"] < 5, (every, pp["every"])  # (the levels decide every 5: coach.EVERY)
     secret = set()
     for rel in DECL["package"]["private_official"]:
         p = HERE / rel
@@ -333,7 +338,7 @@ def test_practice_player_plays_on_its_truth():
 def test_retest_level_21_is_the_practice_player():
     """The retest-only platform level 21 ([devworld.practice_player] platform_levels; the growth re-test): format match
     with the practice player as team B (plugin.PPTeam) as it plays a practice world (team B's observation with the true
-    ball, a decision every 5 steps, the seat's action layer, its robots on FALCON), never a task level and never
+    ball, a decision every PP_EVERY steps, the seat's action layer, its robots on FALCON), never a task level and never
     offered (not in [formats.match] levels or [official]); refused in the duel."""
     levels = DECL["devworld"]["practice_player"]["platform_levels"]
     assert levels == [21] and 21 not in DECL["formats"]["match"]["levels"]

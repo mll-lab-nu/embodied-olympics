@@ -1180,8 +1180,9 @@ class Basketball3x3:
             )
         elif m.practice:  # a practice world (devworld.py)
             opp = {"none": "nobody (practice): your team alone on the court, every check ball yours",
-                   "practice_player": "the practice player (practice): the official level 3's program on its own side's "
-                                      "true ball position, its robots walking on FALCON's released policy, the platform's",
+                   "practice_player": "the practice player (practice, a non-official tier above the official levels): "
+                                      "level 3's players without the scripted team's handicaps, on its own side's true "
+                                      "ball position, its robots walking on FALCON's released policy, the platform's",
                    "self": "your own other seat (practice: both teams yours)"}.get(m.practice, "practice")
         else:
             opp = "another player's team (one seat commanding its three robots)" if coach else "another team of players"

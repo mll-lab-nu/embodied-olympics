@@ -151,7 +151,8 @@ class OnTime(BP.Reference):
     PLACE_S from the referee's placement (live_in_s), on the placement's decision grid (ScriptedTeam), so its check-ball
     play starts exactly PLACE_S after the placement, as its data was measured: the walk-in programs at phase 0, the
     table's throws at their start. low-18: its robots off the ball play by its level's row of LEVEL_STYLE (`style`;
-    level 3's by default: the practice player is L3's program): the press, the ball-side slide, the spacing."""
+    level 3's by default: the practice player plays L3's players, practice_player/team.py): the press, the ball-side
+    slide, the spacing."""
 
     def __init__(self, spec, seat, seed=0, style=None):
         self.style = dict(LEVEL_STYLE[3] if style is None else style)

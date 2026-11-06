@@ -10,6 +10,56 @@ an IK library, a practice simulator), the GPU training kit and the twin, on half
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## low-19 (the owner 11-06: three official levels; the practice player a tier of its own)
+
+Revision `basketball3x3-low-19+core-0.5.37`: no physics change and no change to the official levels (the throw data's
+world marker moved to low-19: the low-12 table, walk-in data and B9 throws carry over). The owner's level rule of
+11-06: exactly three official levels L1 < L2 < L3 per sport, no warm-up level, L3 the hardest official opponent and
+never the practice player's program, the practice player our strongest program. basketball3x3 already had exactly
+three levels (`[formats.match] levels = [1, 2, 3]`, no warm-up level, no other name), so only the practice player
+changed.
+
+* **The official levels** (unchanged; "The scripted levels" below):
+
+  | Level | Perception | Program | Parameters |
+  |---|---|---|---|
+  | L1 coarse | each robot its own head camera and state | the holder walks its facing's program and throws its nominal throw (`coach.coarse_throw`, never re-aimed); the others off the ball (`LEVEL_STYLE[1]`: spacing, the press at 1.2 m with open hands, the ball-side slide; no pick-up, chase or crash) | a decision every 5 steps (`coach.EVERY`), a 3-step reaction delay (`coach.LEAD_STEPS`), one act a decision |
+  | L2 shooter | as L1 | the reference's walk-in shot, L1's coarse aim on half its check balls (`L2_COARSE_SHARE` 0.5); the others as L1's | as L1 |
+  | L3 reference | as L1 | the reference team (`coach.Level3`: walk-in shot with its legs predicted to the effect step, pick-up, chase, crash) under the camera reference coach's act scheduler (`coach.TeamQueue`); `LEVEL_STYLE[3]`: the arms-up press at 1.075 m (1.2 m after a foul), the ball-side slide with the arms forward | as L1 |
+
+* **The practice player is no longer official level 3's program**: it plays level 3's players (`practice_player/
+  levels.py`, still vendored from coach.py by `screen/pp_vendor.py`, never a fork) with the platform side's handicaps
+  lifted (`practice_player/team.py`), a declared non-official tier above L3:
+  - perception: the ball's true position and velocity (declared `truth_state`, as since low-16), not the head cameras;
+  - delay: none (its acts take effect at the step it decides for, as since low-16; L3: 3 steps);
+  - cadence (new): it is asked every world step (`[devworld.practice_player] every = 1` = `team.EVERY`; L3 and
+    low-18's practice player: every 5 steps), so each robot's next command goes out about five times sooner. The
+    retest-only platform level 21 (`plugin.PPTeam`, `PP_EVERY`) follows the declaration.
+* **The ladder and the practice player's strength** (11-06; cluster B CPU nodes, portable float mode, one game per core,
+  in process; fresh seeds 301-320, never used for tuning; the first check ball alternating with the seed and, head to
+  head, both seats; a coin-toss game or a draw is level, no win; Wilson 95 % intervals on wins, a by-game bootstrap on
+  point shares; raw lines and the table: `screen/levels_1106/`):
+
+  | Pair | Games | Won / lost / level | Win rate [95 %] | Points | Point share [95 %] |
+  |---|---|---|---|---|---|
+  | L2 vs L1 (head to head, both seats) | 20 | 18 / 2 / 0 | 0.90 [0.70, 0.97] | 146:68 | 0.699 [0.615, 0.778] |
+  | L3 vs L2 (head to head, both seats) | 20 | 20 / 0 / 0 | 1.00 [0.84, 1.00] | 252:100 | 0.725 [0.681, 0.770] |
+  | L3 vs L1 (head to head, both seats) | 20 | 20 / 0 / 0 | 1.00 [0.84, 1.00] | 252:28 | 0.906 [0.866, 0.945] |
+  | the reference (truth, stage 5's hook) vs L1 / L2 / L3 | 20 each | 20 / 0 / 0; 20 / 0 / 0; 0 / 16 / 4 | 1.00; 1.00; 0.00 [0.00, 0.16] | 274:36; 278:154; 174:266 | 0.891; 0.651; 0.389 [0.353, 0.425] |
+  | the practice player vs L1 | 20 | 20 / 0 / 0 | 1.00 [0.84, 1.00] | 282:26 | 0.922 [0.887, 0.956] |
+  | the practice player vs L2 | 20 | 20 / 0 / 0 | 1.00 [0.84, 1.00] | 282:64 | 0.830 [0.779, 0.880] |
+  | the practice player vs L3 | 20 | 19 / 0 / 1 | 0.95 [0.76, 0.99] | 184:70 | 0.735 [0.688, 0.785] |
+  | the practice player vs the camera reference coach (the practice world's configuration) | 20 | 20 / 0 / 0 | 1.00 [0.84, 1.00] | 274:92 | 0.764 [0.708, 0.821] |
+  | low-18's practice player (every 5 steps) vs L3 | 20 | 13 / 2 / 5 | 0.65 [0.43, 0.82] | 154:110 | 0.579 [0.519, 0.636] |
+
+  The order L1 < L2 < L3 holds head to head (both lower bounds above 0.5; low-18's seeds 1-10: 17 / 1 / 2 and 19 / 0 /
+  1) and the reference's point share falls with the level (stage 5 on seeds 1-20: 0.815, 0.634, 0.365). The practice
+  player beats every level and the reference; against L3 its share rose from 0.579 at L3's cadence to 0.735 on the same
+  seeds (paired +0.156 [+0.082, +0.230]). Its cost: about 8 000 calls a game instead of 1 800, a call's time median
+  0.2 ms, p99 10 ms, at most 0.21 s (a walk-in plan); in a realtime practice world it decides on its own thread
+  (core/practice.py RTPracticePlayer), so a slow call only delays its own next decision.
+* **Goldens**: unchanged (none plays the practice player); `tools/golden.py replay`: 3/3 identical.
+
 ## low-18 (the owner 11-05 / 11-06: the levels' robots play off the ball)
 
 Revision `basketball3x3-low-18+core-0.5.37`: no physics change (the throw data's world marker moved to low-18: the
@@ -333,23 +383,28 @@ gated on `MatchConfig.params["practice"]`, which a match never has.
     flight (nobody's, live at once).
   - The score and the check-ball count stay as they are.
 * **Package `api`:** no ground truth for the seat, no in-seat sandbox.
-* **The practice player is official level 3's program** (the owner 11-04: the practice player may be the same program
-  as an official level, as soccer_ssl's Sumatra is its level 4's).
+* **The practice player is a tier of its own above official level 3** (low-19, the owner's level rule of 11-06: the
+  official level 3 is never the practice player's program; up to low-18 it was L3's program, which the owner had
+  allowed on 11-04 as soccer_ssl's Sumatra was its level 4's).
   - What it is: `practice_player/team.py` `PracticeTeam`, L3's three players (`coach.Level3`) under the reference coach's
-    act scheduler (`builtin_players.CoachReference`, as `coach.TeamQueue`). One act a call, every 5 world steps, at
-    the seat's action layer (walk / joints / plan / grip; its seat is offered the walker).
+    act scheduler (`builtin_players.CoachReference`, as `coach.TeamQueue`). One act a call, a call every world step
+    (`team.EVERY` = `[devworld.practice_player] every` = 1; low-16 to low-18: every 5, as L3), at the seat's action
+    layer (walk / joints / plan / grip; its seat is offered the walker).
   - How it is packaged: `reference_play.py` (= `builtin_players.py`) and `levels.py` (= `coach.py` up to
     `robot_player`, `import reference_play as BP`, without the brain's `core.parity`) are vendored by
     `screen/pp_vendor.py`. `tests/test_practice.py` E31 keeps them byte-equal to what the script writes from the current
     sources, and checks that no file of `practice_player/` has a private file's content or imports an official module
     (as `framework/task/practice.py` does).
-  - It differs from the official L3 in two ways, both for the practice world:
+  - It differs from the official L3 in three ways, all in its favour (low-16: the first two; low-19: the third):
     - perception: mode `truth` (default; declared `truth_state`). Its seat's observation carries the ball's true
       position and velocity (`referee.practice_truth`, `devworld.pp_truth`; yours never does) in place of the head
       cameras' estimate; mode `camera` (scene `{"practice_player": "camera"}`) is the official L3's head cameras;
     - timing: it decides for its acts' effect step as the practice world times it (`layer_delay_steps`, 0), where the
-      official L3 decides 3 steps ahead (`coach.LEAD_STEPS`, the platform side's reaction delay).
-* **Strength** (`screen/pp_strength.py`, in process, mode truth, its robots on FALCON as in its practice world; the first
+      official L3 decides 3 steps ahead (`coach.LEAD_STEPS`, the platform side's reaction delay);
+    - cadence: it is asked every world step when nothing of its is in flight, where the official L3 decides every 5
+      (`coach.EVERY`): each robot's next command goes out about five times sooner.
+* **Strength, low-19**: "low-19" at the top (`screen/levels_1106/`). **Up to low-18** (L3's program at L3's cadence):
+  (`screen/pp_strength.py`, in process, mode truth, its robots on FALCON as in its practice world; the first
   check ball alternating with the seed; a coin-toss game counts as level; low-18 on a 48-vCPU CPU VM,
   `screen/pp_strength_1106/`; low-16's numbers, `screen/pp_strength_1104/`, in brackets; summary
   `screen/pp_strength_summary.py`):
@@ -371,7 +426,8 @@ gated on `MatchConfig.params["practice"]`, which a match never has.
 * **The retest-only platform level 21** (`[devworld.practice_player] platform_levels = [21]`; the growth re-test's
   strongest tier, as soccer_hsl / badminton_g1 / flagfootball):
   - format match with the practice player as team B: `plugin.PPTeam`, team B's coach-seat observation with the true
-    ball, a decision every 5 steps, the seat's action layer, `decided_step` = the state's step, its robots on FALCON;
+    ball, a decision every `PP_EVERY` steps (the declared `every`: 1 since low-19, 5 before), the seat's action layer,
+    `decided_step` = the state's step, its robots on FALCON;
   - only `RCB_LEVEL=21`: never in `[formats.match] levels`, `[official]` or a seed cell, nothing a seat is told;
     refused in the duel;
   - the simulator directory holds `practice_player/` only with main's #661 (`tools/sportlib.retest_levels`), which also

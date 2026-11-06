@@ -28,7 +28,8 @@ import time
 
 
 def one(tree, opp, seed, mode="truth"):
-    mode, _, every = mode.partition("@")   # "truth@1": called every world step (sport.toml every = 1) instead of every 5
+    mode, _, every = mode.partition("@")   # "truth@5": called every 5 world steps (low-18's cadence) instead of its own
+    # (practice_player/team.py EVERY: low-19 every world step)
     sd = tree + "/sports/basketball3x3"
     sys.path[:0] = [tree, tree + "/framework", sd, sd + "/practice_player"]
     from core import local
@@ -52,6 +53,15 @@ def one(tree, opp, seed, mode="truth"):
             return tap["m"]
 
     first = "A" if int(seed) % 2 else "B"
+    calls = []  # the practice player's call times (s): its cost a call
+
+    def timed(f, view):
+        t = time.perf_counter()
+        try:
+            return f(view)
+        finally:
+            calls.append(time.perf_counter() - t)
+
     if opp in ("L1", "L2", "L3"):
         cfg = MatchConfig(sport="basketball3x3", format="match", seats=("A",), seed=int(seed), first=first,
                           level=int(opp[1]), action_level="low", params={"walker": W.WALKER})
@@ -71,7 +81,7 @@ def one(tree, opp, seed, mode="truth"):
                     st = dict(view.get("state") or {})
                     st["referee"] = dict(st.get("referee") or {}, practice_truth=devworld.pp_truth(tap["m"].w))
                     view = dict(view, state=st)
-                return pp.act(view)
+                return timed(pp.act, view)
 
         players, render = {"A": Fed()}, mode != "truth"
     else:
@@ -103,6 +113,8 @@ def one(tree, opp, seed, mode="truth"):
                     return coach.act(dict(view, truth_ball=[float(x) for x in tap["m"].w.ball_pos()]))
 
             other, render = Truth(), mode != "truth"
+        pp_act = pp.act
+        pp.act = lambda view: timed(pp_act, view)  # its calls timed
         players = {"A": pp, "B": other}
     t0 = time.time()
     r = local.play(Tap(), cfg, players, plugin=P, render=render)
@@ -118,7 +130,9 @@ def one(tree, opp, seed, mode="truth"):
             "fga": [sum(st[x]["fga"] for x in w.robots if x[0] == t) for t in ("A", "B")],
             "fgm": [sum(st[x]["fgm"] for x in w.robots if x[0] == t) for t in ("A", "B")],
             "falls": [sum(st[x]["falls"] for x in w.robots if x[0] == t) for t in ("A", "B")],
-            "fouls": dict(w.team_fouls)}
+            "fouls": dict(w.team_fouls), "pp_every_s": getattr(pp, "local_every_s", None),
+            "pp_calls": len(calls), "pp_call_ms": {q: round(1000 * float(__import__("numpy").percentile(calls, x)), 2)
+                                                   for q, x in (("p50", 50), ("p99", 99), ("max", 100))} if calls else None}
 
 
 def main():

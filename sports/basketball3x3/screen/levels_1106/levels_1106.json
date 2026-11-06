@@ -1,0 +1,353 @@
+{
+ "rows": [
+  {
+   "pair": "L2 vs L1 (head to head, both seats)",
+   "n": 20,
+   "won": 18,
+   "lost": 2,
+   "level": 0,
+   "win_rate": 0.9,
+   "win_ci95": [
+    0.699,
+    0.972
+   ],
+   "points": [
+    146,
+    68
+   ],
+   "point_share": 0.699,
+   "share_ci95": [
+    0.615,
+    0.778
+   ],
+   "kind": "h2h",
+   "seeds": [
+    301,
+    302,
+    303,
+    304,
+    305,
+    306,
+    307,
+    308,
+    309,
+    310
+   ]
+  },
+  {
+   "pair": "L3 vs L2 (head to head, both seats)",
+   "n": 20,
+   "won": 20,
+   "lost": 0,
+   "level": 0,
+   "win_rate": 1.0,
+   "win_ci95": [
+    0.839,
+    1.0
+   ],
+   "points": [
+    252,
+    100
+   ],
+   "point_share": 0.725,
+   "share_ci95": [
+    0.681,
+    0.77
+   ],
+   "kind": "h2h",
+   "seeds": [
+    301,
+    302,
+    303,
+    304,
+    305,
+    306,
+    307,
+    308,
+    309,
+    310
+   ]
+  },
+  {
+   "pair": "L3 vs L1 (head to head, both seats)",
+   "n": 20,
+   "won": 20,
+   "lost": 0,
+   "level": 0,
+   "win_rate": 1.0,
+   "win_ci95": [
+    0.839,
+    1.0
+   ],
+   "points": [
+    252,
+    28
+   ],
+   "point_share": 0.906,
+   "share_ci95": [
+    0.866,
+    0.945
+   ],
+   "kind": "h2h",
+   "seeds": [
+    301,
+    302,
+    303,
+    304,
+    305,
+    306,
+    307,
+    308,
+    309,
+    310
+   ]
+  },
+  {
+   "pair": "reference (truth) vs L1",
+   "n": 20,
+   "won": 20,
+   "lost": 0,
+   "level": 0,
+   "win_rate": 1.0,
+   "win_ci95": [
+    0.839,
+    1.0
+   ],
+   "points": [
+    274,
+    36
+   ],
+   "point_share": 0.891,
+   "share_ci95": [
+    0.849,
+    0.93
+   ],
+   "kind": "reference"
+  },
+  {
+   "pair": "reference (truth) vs L2",
+   "n": 20,
+   "won": 20,
+   "lost": 0,
+   "level": 0,
+   "win_rate": 1.0,
+   "win_ci95": [
+    0.839,
+    1.0
+   ],
+   "points": [
+    278,
+    154
+   ],
+   "point_share": 0.651,
+   "share_ci95": [
+    0.613,
+    0.691
+   ],
+   "kind": "reference"
+  },
+  {
+   "pair": "reference (truth) vs L3",
+   "n": 20,
+   "won": 0,
+   "lost": 16,
+   "level": 4,
+   "win_rate": 0.0,
+   "win_ci95": [
+    0.0,
+    0.161
+   ],
+   "points": [
+    174,
+    266
+   ],
+   "point_share": 0.389,
+   "share_ci95": [
+    0.353,
+    0.425
+   ],
+   "kind": "reference"
+  },
+  {
+   "pair": "practice player (low-19) vs L1",
+   "n": 20,
+   "won": 20,
+   "lost": 0,
+   "level": 0,
+   "win_rate": 1.0,
+   "win_ci95": [
+    0.839,
+    1.0
+   ],
+   "points": [
+    282,
+    26
+   ],
+   "point_share": 0.922,
+   "share_ci95": [
+    0.887,
+    0.956
+   ],
+   "pp_call_ms_median_of_games": {
+    "p50": 0.19,
+    "p99": 10.28,
+    "max": 206.19
+   },
+   "pp_calls_per_game_median": 8049,
+   "fg": [
+    141,
+    159,
+    13,
+    171
+   ],
+   "kind": "pp1"
+  },
+  {
+   "pair": "practice player (low-19) vs L2",
+   "n": 20,
+   "won": 20,
+   "lost": 0,
+   "level": 0,
+   "win_rate": 1.0,
+   "win_ci95": [
+    0.839,
+    1.0
+   ],
+   "points": [
+    282,
+    64
+   ],
+   "point_share": 0.83,
+   "share_ci95": [
+    0.779,
+    0.88
+   ],
+   "pp_call_ms_median_of_games": {
+    "p50": 0.2,
+    "p99": 11.08,
+    "max": 208.98
+   },
+   "pp_calls_per_game_median": 7688,
+   "fg": [
+    141,
+    164,
+    32,
+    168
+   ],
+   "kind": "pp1"
+  },
+  {
+   "pair": "practice player (low-19) vs L3",
+   "n": 20,
+   "won": 19,
+   "lost": 0,
+   "level": 1,
+   "win_rate": 0.95,
+   "win_ci95": [
+    0.764,
+    0.991
+   ],
+   "points": [
+    184,
+    70
+   ],
+   "point_share": 0.735,
+   "share_ci95": [
+    0.688,
+    0.785
+   ],
+   "pp_call_ms_median_of_games": {
+    "p50": 0.2,
+    "p99": 9.72,
+    "max": 207.56
+   },
+   "pp_calls_per_game_median": 8273,
+   "fg": [
+    92,
+    155,
+    35,
+    163
+   ],
+   "kind": "pp1"
+  },
+  {
+   "pair": "practice player (low-19) vs the camera reference coach",
+   "n": 20,
+   "won": 20,
+   "lost": 0,
+   "level": 0,
+   "win_rate": 1.0,
+   "win_ci95": [
+    0.839,
+    1.0
+   ],
+   "points": [
+    274,
+    92
+   ],
+   "point_share": 0.764,
+   "share_ci95": [
+    0.708,
+    0.821
+   ],
+   "pp_call_ms_median_of_games": {
+    "p50": 4.38,
+    "p99": 5.38,
+    "max": 192.81
+   },
+   "pp_calls_per_game_median": 7664,
+   "fg": [
+    137,
+    159,
+    46,
+    167
+   ],
+   "kind": "pp1"
+  },
+  {
+   "pair": "practice player at low-18's cadence vs L3",
+   "n": 20,
+   "won": 13,
+   "lost": 2,
+   "level": 5,
+   "win_rate": 0.65,
+   "win_ci95": [
+    0.433,
+    0.819
+   ],
+   "points": [
+    154,
+    110
+   ],
+   "point_share": 0.579,
+   "share_ci95": [
+    0.519,
+    0.636
+   ],
+   "pp_call_ms_median_of_games": {
+    "p50": 0.16,
+    "p99": 28.66,
+    "max": 236.78
+   },
+   "pp_calls_per_game_median": 1735,
+   "fg": [
+    77,
+    148,
+    55,
+    160
+   ],
+   "kind": "pp5"
+  },
+  {
+   "pair": "practice player vs L3: share at low-19's cadence minus low-18's (paired by seed)",
+   "kind": "paired",
+   "n": 20,
+   "diff": 0.156,
+   "diff_ci95": [
+    0.082,
+    0.23
+   ]
+  }
+ ],
+ "failed": []
+}

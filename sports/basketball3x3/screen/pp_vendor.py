@@ -1,7 +1,8 @@
-"""The practice player's vendored program (the owner 2026-11-04: the practice player may be the same program as an
-official level, as soccer_ssl's Sumatra is its level 4's, declared in README.md and the PR; repackaged in its own
-directory so that framework/task/practice.py's digest and import checks hold: no file of practice_player/ has an
-official file's content or imports an official module).
+"""The practice player's vendored code (the owner 2026-11-06: the official level 3 is never the practice player's
+program; the practice player is a separate, non-official tier: official level 3's players with the platform side's
+handicaps lifted, practice_player/team.py, declared in sport.toml [devworld.practice_player] and README.md). Its copy of
+the players' code is repackaged in its own directory so that framework/task/practice.py's digest and import checks hold:
+no file of practice_player/ has an official file's content or imports an official module.
 
     python3 sports/basketball3x3/screen/pp_vendor.py           # (re)write practice_player/reference_play.py, levels.py
     python3 sports/basketball3x3/screen/pp_vendor.py --check   # exit 1 if they differ from what the sources give
@@ -10,8 +11,9 @@ official file's content or imports an official module).
   practice_player/levels.py          = coach.py up to robot_player (OnTime, ShootNow, Level3: the levels' players) +
                                        a header, `import builtin_players as BP` -> `import reference_play as BP`, without
                                        `from core import parity` (the brain's, not the players')
-tests/test_practice.py checks that the files are what this script writes from the current sources (the practice player
-is official level 3's program, never a fork of it). Not part of the simulator (tools/sportlib.py leaves screen/ out).
+tests/test_practice.py checks that the files are what this script writes from the current sources (the players' code
+is official level 3's, never a fork of it; what makes the practice player its own tier is in practice_player/team.py).
+Not part of the simulator (tools/sportlib.py leaves screen/ out).
 """
 from __future__ import annotations
 
@@ -21,7 +23,7 @@ from pathlib import Path
 SPORT = Path(__file__).resolve().parents[1]
 OUT = SPORT / "practice_player"
 HEADER = ('# Vendored by sports/basketball3x3/screen/pp_vendor.py from sports/basketball3x3/{src} (the practice player\n'
-          '# is official level 3\'s program, repackaged: README.md, the practice player). Do not edit: rerun the script.\n')
+          '# plays official level 3\'s players without the level\'s handicaps: README.md, the practice player). Do not edit.\n')
 
 
 def reference_play(src: str) -> str:
