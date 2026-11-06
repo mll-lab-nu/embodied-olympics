@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:58e943b38ec0e7f87f8d5b4392fee4d7f9850f9b0e1d505f1468f3ee665db2e4",
+   "digest": "sha256:3367076b449bebc284a1a4cb55a7ee854c7f3ef9aead9f28257b5a55cd72eb34",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-11"
   },
@@ -24,7 +24,7 @@
    "ref": "athletics-practice-player@athletics-11"
   },
   "practice_world": {
-   "digest": "sha256:2282db61bcc7851ad4c4b945d5815d56d55421cfaae4558906418cf3bd039e0d",
+   "digest": "sha256:a7656ed9fcc6b9deec2188f43d5b76f1d81ab529825f7a12705eb956aa96bc9a",
    "in": "official_runtime",
    "ref": "athletics-practice-world@athletics-11"
   },
@@ -44,11 +44,11 @@
    "ref": "athletics-100m-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:50bbe9f6b8efe211f50f0ca63760050510c2f89418a1d9f5fac23d3cd9216e31",
+   "digest": "sha256:523a4b91024c8cb873863ee91cd96dfbe379831ad8f70176842d8e1544be5913",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:e7baae687f0dbe97507167cd565dab0ca736587926e37b1713e30e7a38846199",
+   "digest": "sha256:f0438c87a47f2ca8def67612cb9a98d975e7796ff17251487931a936b63814ee",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-11"
   },
@@ -58,7 +58,7 @@
    "ref": "athletics-world-decl@athletics-11"
   },
   "world_plugin": {
-   "digest": "sha256:3c00d9becf402f1343ca1117cdadb42d4d7abaad689c36f89203fc97faa167b5",
+   "digest": "sha256:72662cdf6a5ca180f4be49c5b8b01ee092e1455fcdea5bf54e504cf479f15e12",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-11"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "athletics-100m-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:b0f1952821ee2a5e552fb980db602162c8c638847c142af7d227e1784c925b24",
+   "source": "sha256:f387b3eb8626eaf0f02e473539b2745198d1f05f01ef1d5e23e788ef700007a9",
    "stale": null
   },
   "resolver": "framework.task.lock",

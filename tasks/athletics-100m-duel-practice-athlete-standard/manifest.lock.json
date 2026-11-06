@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ed478a4800cb32feeca029e8b97261fad8b937e5e2299dafc48ffc69452a25d0",
+   "digest": "sha256:0dd27e474552081552a8af1a6d33acc61f41dd318180593d13f716d567e6a1be",
    "in": "seat_runtime",
    "ref": "athletics-practice@athletics-11"
   },
@@ -39,7 +39,7 @@
    "ref": "athletics-100m-duel-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:61d27f03c71d82ac1a1a052ad8747b4123efbc5dddb9defae300763d91197323",
+   "digest": "sha256:d3601c663faf5034f943ea22f27156576ec3a9523d6480b3b8a9236a8275980b",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -48,7 +48,7 @@
    "ref": "athletics-world-decl@athletics-11"
   },
   "world_plugin": {
-   "digest": "sha256:3c00d9becf402f1343ca1117cdadb42d4d7abaad689c36f89203fc97faa167b5",
+   "digest": "sha256:72662cdf6a5ca180f4be49c5b8b01ee092e1455fcdea5bf54e504cf479f15e12",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-11"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "athletics-100m-duel-practice-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:b0f1952821ee2a5e552fb980db602162c8c638847c142af7d227e1784c925b24",
+   "source": "sha256:f387b3eb8626eaf0f02e473539b2745198d1f05f01ef1d5e23e788ef700007a9",
    "stale": null
   },
   "resolver": "framework.task.lock",
