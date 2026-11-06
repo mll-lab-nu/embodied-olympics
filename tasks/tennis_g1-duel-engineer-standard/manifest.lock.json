@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1a0a078cd35d845fe5bca8d54dc3026829f41940b52e81f6b182d9c54f9aba04",
+   "digest": "sha256:df90cb2728e62783bab3aa8dc7320af1072505ab69b06696bc2a1bf1396d251f",
    "in": "official_runtime",
    "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:0deadd6a865e3c246812b55e3a439424002b9bed7f48f3a4bab726b64e71d920",
-   "ref": "tennis_g1-judge@tennis_g1-10+core-0.5.34"
+   "digest": "sha256:fe5662914ae67aaaabdabdeb4da475bd0fe43ac0c4dc51fc7be750fa451f8f05",
+   "ref": "tennis_g1-judge@tennis_g1-10+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5a2ec01134b1db5d2d13406d3343f71adec71fa5a3b091df2324c60e20d24d41",
+   "digest": "sha256:47c2e8ee88d52f7b0587a419845923045259de2fc004a3345f5a4913694f693a",
    "in": "seat_runtime",
-   "ref": "tennis_g1-practice@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-practice@tennis_g1-10+core-0.5"
   },
   "practice_player": {
    "digest": "sha256:eaf62efc164fe0906a0b651e8f0ac3e64b9a11f68a3b9bf60ec2c1cbc9d3115e",
    "in": "official_runtime",
-   "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:164ab791ffd61e0ce9192fbe354bd975684d296eaf7768064fea50b1d4b0ed62",
+   "digest": "sha256:ab0ad35eff3cb9b83b6d72dda0f60f03bff296c8b611fa457ebd21bcc0a9183b",
    "in": "official_runtime",
-   "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:512803fae107ec34c6589b88495b0aed9461506d4fef9d5bc54ef310c58a57df",
+   "digest": "sha256:0cab0f3c9f18630ce6124e7df5da3de86f5b091ef6346e6ba7b9060de1a4188b",
    "in": "seat_runtime",
    "ref": "tennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c12ce1c7294d272c6f97861e0fc0b14eb319f8b034e722aacf8203076cafb546",
+   "digest": "sha256:35e6c8e64026b976efd8b55fb12e7f087caef3f598a965294ad10fc38674ac3e",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:cdaa4d989f37900989a45abdcf49ef3cb586f5e9086b8c27a0e03b9588163233",
    "in": "seat_runtime",
-   "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:a3674981ca92a028a03d87fb814ad63c870b806d98de9ca55c10b56538845f2c",
+   "digest": "sha256:19a8c7c65e8e01106db10ca595797e8ad261ff3d73d6e4b4d42bf6b08932f60a",
    "in": "official_runtime",
-   "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:7438f645b26658727352fb6ff2cb959472f3157ee2d80b9b50e6039f129946e8",
+   "digest": "sha256:66a6f487cac8f3c2db55fcf34b07aae66e7413eec13bf21ca491ce328764e837",
    "in": "official_runtime",
-   "ref": "tennis_g1-world@tennis_g1-10+core-0.5.34"
+   "ref": "tennis_g1-world@tennis_g1-10+core-0.5"
   }
  },
  "compat": {
@@ -109,16 +109,16 @@
   },
   "legacy_task_id": "tennis_g1-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:e8d45b2f52725b7a021cb6182903e5c3892b58183ee635f696ecff1540283ea4",
+   "source": "sha256:cbf80d73aec5444f82ea07c27a8dfb0f4eda9a5abaeaca50d62b9446e5109065",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "tennis_g1-10+core-0.5.34"
+  "sport_revision": "tennis_g1-10+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "tennis-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:8cddf63ddb6ebac143e2193ac21b1ba122e78f427686c7d4df4c1b753bb6e0bc",
+  "digest": "sha256:cd4065153b77e768cb07b64bfc5eec24c64c997eb5200fa87177de8952277a40",
   "path": "taskspec.json"
  }
 }

@@ -311,7 +311,7 @@
   "max_unit_sim_s": 745.0,
   "max_units": 8,
   "rule": {
-   "ref": "baseball/duel@baseball-g1-13+core-0.5",
+   "ref": "baseball/duel@baseball-g1-14+core-0.5",
    "text": "The winner: more runs; level after the two innings, up to 2 extra innings, each half begun with the batter due last in that half on second (Little League's tournament tie-breaker); still level after them (not from the rulebook): more hits; then fewer walks issued; then (last resort) a drawing of lots made from the match seed; there are no draws."
   },
   "wall_bound_s": 14120.2
