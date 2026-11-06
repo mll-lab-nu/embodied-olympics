@@ -15,9 +15,10 @@ scripted levels L1-L3 serves calibration and the growth re-test. The Athlete tra
 | downs | 4 to gain 10 yd | the same (10 yd = 3.05 m) |
 | scoring | TD 6, try 1 (kick) / 2 (play from the 2), FG 3, safety 2 | the same; kicks are declared and the referee executes them (AF-D3) |
 | kicks | kicked | kickoff: the receiver at its own 25; punt: 40 yd net, never inside the receiver's 20; field goal: good from the opponents' 25 or closer; 1-point try: good |
-| dead ball | runner down by contact, forward progress (officials' judgement) | any part but hands and feet on the turf, or < 0.15 m of progress in 1 s while in contact with an opponent (AF-D4) |
+| dead ball | runner down by contact, forward progress (officials' judgement) | any part but hands and feet on the turf, or < 0.15 m of progress in 1 s while in contact with an opponent (AF-D4); the dead ball rolls on 2 s out of play (no robot touches it), then it is spotted |
+| ball spot | between the hash marks (inbounds lines 70 ft 9 in from the side lines); outside them on the nearer one; an incomplete pass at the previous spot | the same, the hash marks at y = +-0.94 m (the NFL's, scaled) |
 | fumbles | live | live: an upright robot's closed arm picks it up and may advance; a downed robot covering it recovers it there |
-| fouls | the rulebook | only measurable ones (AF-D5): offside / encroachment, false start, formation, delay of game, illegal forward pass, pass interference, head contact, late hits, roughing the passer; no holding |
+| fouls | the rulebook | only measurable ones (AF-D5): offside / encroachment, false start, formation, delay of game, illegal forward pass, pass interference (the real rule's three conditions, by contact impulse), late hits; no holding; no safety fouls (head contact, roughing the passer, unnecessary roughness: robots run no injury risk) |
 | time | 4 x 15 min, 40 s play clock | 2 x 10 min, 25 s play clock, no timeouts (AF-D6); overtime NCAA style (AF-D7) |
 | safety | | a robot down 20 s sits out a down; after a dead ball the referee separates robots still piled up |
 
@@ -38,3 +39,40 @@ All deviations, each with its reason, are in `sport.toml [[deviations]]` (AF-D1 
 | `practice_player/` | the black-box practice player (the strongest program on the declared true state) |
 | `series_stats.py`, `retest.toml`, `retest_metrics.py`, `grade.py` | the persistent series feed, the growth re-test, reward.json |
 | `tests/` | `test_amfootball.py` (rules, exploits), `test_af_twin.py` (the twin), `test_af_tasks.py` (tasks, review windows, practice, the broadcast scene), `test_series_stats.py` |
+
+## Revisions
+
+- **amfootball-1** (11-05): the first version (from flagfootball rc-14).
+- **amfootball-2** (11-06; the user's items A-C of 11-06): changes play, so earlier results do not carry over.
+  - Fouls: head contact, roughing the passer and unnecessary roughness are no longer called (they protect players from
+    injury; robots run none). The late hit stays (a game-order rule: contact after the ball is dead by a robot on its
+    feet closing on the other), its threshold re-measured on 19 L3 v L3 games: clean play's dead-ball contact by such a
+    robot per dead ball and pair p99 455-873 N s, max 1513 (piles; the walking skills pressing into each other), so
+    LATE_NS = 1550 N s (it was 310, called 0.3 a match in clean play); a deliberate late tackle with the platform's
+    tackle skill measures about 344 N s and is no longer called (the rule now catches only far harder hits; the window
+    impulse cannot tell a late tackle from pile pressure at the T1's speeds). Pass interference
+    follows the real rule (NFL 8-5): from the release of a forward pass until a robot touches the ball, the robot that
+    initiated the contact with the pass's target (or the target with a defender) while not playing the ball
+    (`af_referee._playing_ball`: farther than the other robot from where the pass comes down, by more than 0.2 m, or
+    not going for that point), at least PI_NS within 0.5 s; the defence's only on a pass not completed; the offence's
+    10 yd; PI_NS = 20 N s (PROVISIONAL: 88 target-opponent contacts in flight from 204 forward passes of 19 L3 v L3
+    games, incidental contacts of at most 3 control steps <= 14 N s but one 188 N s hit). Encroachment (10 N s)
+    unchanged.
+  - Dead ball: the ball keeps its physics for DEAD_ROLL_S = 2 s out of play (its contact with every robot masked:
+    nobody kicks, carries or catches it), then the officials spot it. The lateral spot by the rule: where the ball
+    died between the hash marks (y = +-0.94 m, the NFL's 18 ft 6 in apart scaled 1/3; the NFHS marks, a third of the
+    field from each side line, would be +-2.71 m and put the formation's wide robots on the side line), else the
+    nearer hash mark (out of bounds too); an incomplete pass, a replayed down or a penalty from the previous spot
+    returns to the previous spot; kicks, touchbacks, scores, tries and overtime series start in the middle. The
+    formation after kicks stands at the lateral spot. The next snap's timing (SPOT_S from the dead moment) unchanged.
+    The rolling ball's spin is held to 50 rad/s (ROLL_W_MAX): the ellipsoid tumbling end over end faster than ~90 rad/s
+    diverges under the implicitfast integrator at 5 ms (an L3 v L3 game's 166 rad/s pass reset the whole world).
+  - The skill layer's throw cap THROW_VMAX 4.7 -> 6.0 m/s. Evidence (11-06, handoff amfb_pass_1106: jswing.py,
+    vmax.py): a joint-level swing of the T1's right arm in this world (builtin_players' THROW_SWING with the shoulder
+    pitch driven through to -3.2 rad, its range ending at -3.276, the hand opened 0.10-0.14 s into the forward swing)
+    releases 6.0-6.4 m/s at 48-59 deg, never fumbled, the thrower upright (the old swing: 4.8-5.5); the arm's E4310
+    motors (17.59 rad/s) allow about 6.8 m/s from the shoulder pitch alone (lever 0.389 m; 13.1 m/s with all four arm
+    joints at their limits aligned, an upper bound); torque is not the bound (25 N m over 2.5 rad reaches the speed
+    limit); the one-arm grip limit (60 N) holds the ball to about 8.4 m/s (centripetal 0.33 v^2 / 0.39 m). Range on the
+    42 deg arc from 0.88 m to 0.70 m: 4.7 m/s 2.4 m (7.9 game yd), 6.0 m/s 3.8 m (12.4 yd). The B9 test throws at
+    least 0.95 x 6.0 m/s at the joint level.

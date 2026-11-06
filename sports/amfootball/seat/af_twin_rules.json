@@ -158,11 +158,13 @@
  },
  "contact": {
   "window_s": 0.5,
-  "head_ns": 200.0,
-  "pi_ns": 300.0,
-  "late_ns": 310.0,
+  "pi_ns": 20.0,
+  "pi_play_v": 0.3,
+  "pi_play_r": 0.6,
+  "pi_side_m": 0.2,
+  "late_ns": 1550.0,
   "late_s": 0.5,
-  "note": "af_contact.digest every control step: opp_imp the normal impulse between two robots of different teams over the control step's physics steps, head_imp the impulse on a robot's head geoms (head_links) by an opponent, touch; the referee calls head contact, pass interference and late hits when the impulse over window_s reaches head_ns, pi_ns, late_ns (af_referee)"
+  "note": "af_contact.digest every control step: opp_imp the normal impulse between two robots of different teams over the control step's physics steps, head_imp the impulse on a robot's head geoms (head_links) by an opponent (a reading only: no foul), touch; the referee calls pass interference when the impulse over window_s between the pass's target and an opponent reaches pi_ns from the release until the ball is touched, by the robot that moved into the other while not playing the ball (pi_side_m, pi_play_v, pi_play_r: af_referee._playing_ball), and late hits when it reaches late_ns from late_s after the ball is dead (af_referee)"
  },
  "progress": {
   "window_s": 1.0,

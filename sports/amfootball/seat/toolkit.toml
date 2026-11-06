@@ -257,7 +257,7 @@ name = "af_twin_rules"
 kind = "data"
 file = "/opt/robot/af_twin_rules.json"
 source = "seat/af_twin_rules.json"
-sha256 = "05eefa45c976bb53af1ca62a84b3c5dd2a6f33d7348673402d9965989bf8713a"
+sha256 = "2b5cae319d5f59473ef329ef500bd3b79fba778df0836f11b946e418a62436b4"
 api = ["the match world's numbers the twin reads (af_world.py, af_scene.py, afconst.py): the field and its lines (the 25-yard kickoff spot, the field-goal range, the punt, the 2-point try), the ball (shape, mass, drag), the fall rule, the referee's hold after a placement, the head and covering links, the catch and the hold (AF-D9), the grip (slip, the hand's opening), the contact thresholds (AF-D5) and the forward-progress reading (AF-D4), the formations; written by seat/make_af_twin.py"]
 license = "the repository's"
 

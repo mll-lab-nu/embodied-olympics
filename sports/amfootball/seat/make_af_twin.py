@@ -363,13 +363,17 @@ def rules() -> dict:
                                 "fumble_exclude_s) or covered by a downed robot's trunk, waist or forearm (cover_links); nobody's "
                                 "after loose_max_s: "
                                 "dead (af_referee._loose_step)"),
-        "contact": dict(window_s=_c(FC, "CONTACT_WINDOW_S"), head_ns=_c(FC, "HEAD_NS"), pi_ns=_c(FC, "PI_NS"),
+        "contact": dict(window_s=_c(FC, "CONTACT_WINDOW_S"), pi_ns=_c(FC, "PI_NS"), pi_play_v=_c(FC, "PI_PLAY_V"),
+                        pi_play_r=_c(FC, "PI_PLAY_R"), pi_side_m=_c(FC, "PI_SIDE_M"),
                         late_ns=_c(FC, "LATE_NS"), late_s=_c(FC, "LATE_S"),
                         note="af_contact.digest every control step: opp_imp the normal impulse between two robots of "
                              "different teams over the control step's physics steps, head_imp the impulse on a robot's "
-                             "head geoms (head_links) by an opponent, touch; the referee calls head contact, pass "
-                             "interference and late hits when the impulse over window_s reaches head_ns, pi_ns, "
-                             "late_ns (af_referee)"),
+                             "head geoms (head_links) by an opponent (a reading only: no foul), touch; the referee "
+                             "calls pass interference when the impulse over window_s between the pass's target and an "
+                             "opponent reaches pi_ns from the release until the ball is touched, by the robot that "
+                             "moved into the other while not playing the ball (pi_side_m, pi_play_v, pi_play_r: "
+                             "af_referee._playing_ball), and late hits when it reaches late_ns from late_s after the "
+                             "ball is dead (af_referee)"),
         "progress": dict(window_s=_c(FC, "PROGRESS_S"), min_m=_c(FC, "PROGRESS_M"),
                          contact_gap_s=_c(FC, "CONTACT_GAP_S"),
                          note="af_referee's carrier step: while the runner touches an opponent (a gap of at most "

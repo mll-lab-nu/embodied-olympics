@@ -10,8 +10,11 @@ HALF_L = 50 * YD                    # 15.24: the goal lines at x = +-HALF_L (100
 END_D = 10 * YD                     # 3.048: end zone depth
 END_X = HALF_L + END_D              # 18.288: the end lines
 HALF_W = 80 * YD / 3                # 8.128: the side lines (53 1/3 yd = 160 ft wide)
-HASH_Y = 0.5 * 18.5 * YD / 3        # 0.94: the hash marks (NFL 18 ft 6 in apart, scaled); every dead ball is spotted
-                                    # midway between the side lines in this version (the marks are drawn only)
+HASH_Y = 0.5 * 18.5 * YD / 3        # 0.94: the hash marks (the NFL's inbounds lines: 70 ft 9 in from each side line, 18 ft
+                                    # 6 in apart, scaled 1/3; NFHS 53 ft 4 in from the side lines would put them at +-2.71
+                                    # and the formation's wide robots on the side line). A dead ball between them is
+                                    # spotted where it died, outside them (or out of bounds) on the nearer one; an
+                                    # incomplete pass returns to the previous spot (AF-D4)
 TO_GAIN = 10 * YD                   # 3.048: 10 yd for a first down
 KICKOFF_START = -HALF_L + 25 * YD   # -7.62: after a kickoff the receiving team's series starts at its own 25 (AF-D3)
 FG_RANGE = HALF_L - 25 * YD         # 7.62: a field goal may be declared with the scrimmage line at or beyond the opp. 25
@@ -27,7 +30,11 @@ HALF_S = 600.0                      # AF-D6: two halves of 10 minutes
 PLAY_CLOCK_S = 25.0
 KICK_CLOCK_S = 5.0                  # a declared punt or field goal runs this much game clock
 CATCH_Z = 0.70                      # the height a pass is aimed at: the receiving cradle (as flagfootball FF-D5)
-THROW_VMAX = 4.7                    # m/s: the skill layer's throw cap (flagfootball B9)
+THROW_VMAX = 6.0                    # m/s: the skill layer's throw cap (amfootball-2; flagfootball B9's 4.7 was one fixed
+                                    # joint-level swing): in this world a joint-level swing of the T1's right arm (the
+                                    # shoulder pitch driven to -3.2, release 0.10-0.14 s into the swing) releases 6.0-6.4
+                                    # m/s at 48-59 deg, no fumble, the thrower upright; the E4310 arm motors (17.59 rad/s)
+                                    # allow ~6.8 m/s from the shoulder pitch alone; the one-arm grip (60 N) ~8.4 m/s
 THROW_WINDUP_S = 0.4
 WALK_LO = (-1.0, -1.0, -2.0)        # the walking skill's command range (rl/skills/booster_t1_23dof/loco.npz)
 WALK_HI = (2.0, 1.0, 2.0)
@@ -44,17 +51,32 @@ SET_V = 0.3                         # (one robot moving sideways or backwards ex
 LINE_MIN = TEAM_SIZE - 3            # illegal formation: fewer than this many offensive robots within LINE_DEPTH behind
 LINE_DEPTH = 1.0                    # the scrimmage line at the snap (NFL 7 of 11; 8-man football 5 of 8)
 NEUTRAL = 0.265                     # the neutral zone: the ball's length
-# contact fouls (AF-D5): impulse over CONTACT_WINDOW_S between two opponents, by the robot that moved into the other.
-# PROVISIONAL (11-05, WS1 calibration on L3 v L3, 6 seeds x 60 000 steps, mover-attributed windows, thresholds off):
-# head contact p99.9 187 N s (max 188); contact on a downed robot by an upright mover p99.9 300 N s (max 301); any
-# opponent pair in play p99 436 N s; each threshold just above the normal play's 99.9th percentile (PI: no pass-target
-# sample yet, set near the in-play p99); recalibrate when the levels or the skills change (WS2's tackle)
+# contact fouls (AF-D5, amfootball-2): robots run no injury risk, so the safety fouls (head contact, roughing the
+# passer, unnecessary roughness) are not called; the game-order fouls are: encroachment (af_referee.ENCROACH_NS), the
+# late hit and pass interference, each against the robot that moved into the other (contact impulse between two
+# opponents). Calibration (11-06, L3 v L3 on the camera model, 19 full games: 10 on amfootball-1, 9 on amfootball-2;
+# scratch afr/calib.py): PI: from the release until the ball is touched, the window impulse of every pass target -
+# opponent contact (per pass and opponent, n = 88 from 204 forward passes): p50 5-10 N s, p90 20-64; contacts of at
+# most 3 control steps (incidental brushes) at most 14 N s but for one 188 N s hit: PI_NS 20 N s, PROVISIONAL (few
+# coverage samples: the levels throw ~11 forward passes a match). Late hit: per dead ball and opponent pair, the most
+# window impulse from LATE_S after the dead moment by a robot on its feet closing at af_referee.LATE_V or more (n =
+# 153): p50 11-17 N s, p90 70-118, p99 455-873, max 1513 (a robot standing on a downed one in a pile; the walking
+# skills pressing into each other in piles and while lining up): LATE_NS 1550 N s, just above clean play's p99.9 (the
+# max of the sample). NB a deliberate late tackle with the platform's tackle skill measured 344 N s (ram.py; it closes
+# at 0.5-0.7 m/s, like the pile pressure): at this threshold the late hit is called only for a far harder hit
 CONTACT_WINDOW_S = 0.5
-HEAD_NS = 200.0                     # N s on a robot's head geoms from one opponent (targeting)
-PI_NS = 300.0                       # N s between a defender and the pass's target while a forward pass is in the air
-LATE_NS = 310.0                     # N s by an upright opponent LATE_S after the ball is dead / on a downed robot / on
-                                    # the passer
-LATE_S = 0.5
+PI_NS = 20.0                        # pass interference (NFL 8-5): N s between the pass's target (beyond the line) and an
+                                    # opponent from the release of a forward pass until a robot touches the ball, by the
+                                    # robot that moved into the other while not playing the ball; the defence's only if
+                                    # the pass is not completed
+PI_PLAY_V = 0.3                     # a robot plays the ball (af_referee._playing_ball) while it is no more than PI_SIDE_M
+PI_PLAY_R = 0.6                     # farther than the other robot from the point P where the pass comes down to
+PI_SIDE_M = 0.2                     # CATCH_Z and closes on P at PI_PLAY_V m/s or more or stands within PI_PLAY_R of it
+                                    # (contact from farther away goes through the opponent: NFL 8-5-3)
+LATE_NS = 1550.0                    # N s by an upright robot closing at least af_referee.LATE_V from LATE_S after the
+LATE_S = 0.5                        # ball is dead (the late hit: on the downed runner, into a pile, after the whistle)
+DEAD_ROLL_S = 2.0                   # a dead ball keeps rolling this long, out of play (no robot touches it), then the
+                                    # officials spot it (the next snap's timing counts from the dead moment as before)
 # pile un-stacking (AF-D8)
 UNPILE_S = 2.0                      # this long after the ball is dead, robots still down and touching another are lifted
 UNPILE_GAP = 0.5
