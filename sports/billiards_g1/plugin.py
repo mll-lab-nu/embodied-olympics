@@ -90,7 +90,7 @@ PLATFORM_REPLY_S = 900.0                # one decision of the scripted opponent 
                                         # the internal screening notes
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
-REVISION = "billiards_g1-8"             # -8: two-handed strokes (D21), the 60 s shot time (D22), no policies in the seat, the GPU training kit in the seat; -7: the head camera as the real G1's (headcam.MOUNT, 42.5 deg); -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
+REVISION = "billiards_g1-9"             # -9: the 120 s shot time (D22), a seat's cue speed limited only by the robot (D17: the table's clip 7 m/s), at most 20 void shots a player (D10), a CPU seat; -8: two-handed strokes (D21), the 60 s shot time (D22), no policies in the seat, the GPU training kit in the seat; -7: the head camera as the real G1's (headcam.MOUNT, 42.5 deg); -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
                                         # by the rules, a kick search when snookered), the toss in eightball too, the
@@ -163,7 +163,7 @@ RETEST_LEVELS = {21: "strong"}          # format eightball's retest-only opponen
                                         # offered to a seat (not in [formats.eightball] levels, the official ladder, the seeds,
                                         # the instruction or /spec); PPOpponent
 PP_THINK_S = (20, 600)                  # s: /new scene {"think_s": T}, the practice player's thinking a turn at most (its
-                                        # default the most: its strongest; less is faster and weaker)
+                                        # default: pp_player.MODES wall, 60 s; more is slower and stronger)
 _VIEWS: OrderedDict = OrderedDict()     # drawn observations (state, look) -> PNG, a small cache
 
 
@@ -435,9 +435,11 @@ class PPOpponent:
     stroke of joint rows checked as a low-level seat's (stroke_command: the shapes and the arbiter's checks; the rules
     of the moment, eightball.Game.check). A stroke the checks refuse is asked again on the same table (the player bans
     a stroke that did not play from it), at most RETRIES times; then the match fails (the player's bug, never a result).
-    It thinks up to its mode's wall-clock cap a turn (600 s), so its strokes depend on the machine: retest only."""
+    It thinks up to THINK_S a turn (its strongest; a practice world's default is less: pp_player.MODES wall), so its
+    strokes depend on the machine: retest only."""
 
     RETRIES = 3
+    THINK_S = float(PP_THINK_S[1])
 
     def __init__(self, level: int, seed: int):
         d = os.path.join(HERE, "practice_player")
@@ -450,7 +452,9 @@ class PPOpponent:
     def decide(self, g) -> dict:
         why = None
         for _ in range(self.RETRIES):
-            body = self.player.act(pp_view(g, 1, self.mode))
+            view = pp_view(g, 1, self.mode)
+            view["state"]["practice_player"]["think_s"] = self.THINK_S
+            body = self.player.act(view)
             try:
                 dec = BilliardsMatch.decision(stroke_command(body))
                 why = g.check(1, dec)

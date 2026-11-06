@@ -133,14 +133,9 @@
  "seat_resources": {
   "cpus": 16,
   "disk": "40GiB",
-  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
-  "gpu_slice": {
-   "equivalent": "about 1.1 × an RTX 4090",
-   "memory": "48GB",
-   "mig_profile": "2g.48gb+gfx",
-   "model": "NVIDIA RTX PRO 6000 Blackwell"
-  },
-  "gpus": 1,
+  "gpu_class": null,
+  "gpu_slice": null,
+  "gpus": 0,
   "memory": "32GiB",
   "network": {
    "install": "egress",
@@ -239,13 +234,13 @@
   "max_unit_sim_s": 15,
   "max_units": 160,
   "rule": {
-   "ref": "billiards_g1/duel@billiards_g1-8",
+   "ref": "billiards_g1/duel@billiards_g1-9",
    "text": "The winner: the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 60-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break; there are no draws."
   },
-  "wall_bound_s": 17700.2
+  "wall_bound_s": 23100.2
  },
  "timing": {
-  "clock_s": 3600.0,
+  "clock_s": 6300.0,
   "control_dt_s": null,
   "grace_s": 300,
   "heartbeat": {
@@ -258,7 +253,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 18586.0
+  "wall_cap_s": 24256.0
  },
  "title": "Billiards (G1) · Duel · Engineer",
  "tools": {

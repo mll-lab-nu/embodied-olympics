@@ -361,6 +361,16 @@ def test_exploit_engine_failure_is_deterministic():
         rec = shoot(m, "A", BREAK)["rec"]
         assert rec["void"] and m.g.pos == p0 and m.g.k == 1 and m.g.n_shots == {0: 0, 1: 0} and m.to_move() == "A"
         assert not m.g.break_done and m.g.ball_in_hand == "kitchen"
+        for _ in range(E8.MAX_VOID_SHOTS - 1):                     # D10: a player has MAX_VOID_SHOTS void shots a game
+            assert shoot(m, "A", BREAK)["rec"]["void"]
+        rec = shoot(m, "A", BREAK)["rec"]                          # the next one is a counted foul, nothing moves
+        assert not rec.get("void") and rec["foul"].startswith("engine:") and rec["potted"] == [], rec
+        assert m.g.n_shots == {0: 1, 1: 0} and m.g.voids == {0: E8.MAX_VOID_SHOTS, 1: 0} and m.to_move() == "B"
+        assert m.g.ball_in_hand == "kitchen" and {k: v for k, v in m.g.pos.items() if k != "cue"} == {
+            k: v for k, v in p0.items() if k != "cue"}
+        import tomllib
+        toml = tomllib.loads((Path(PLUGIN).parent / "sport.toml").read_text())
+        assert toml["termination"]["max_units"] >= 2 * (E8.MAX_SHOTS + E8.MAX_VOID_SHOTS)
     finally:
         E8.simulate = real
 
@@ -504,6 +514,28 @@ def test_exploit_two_hands():
         assert g.pos == pos and g.turn == 1 and g.ball_in_hand == "kitchen", (off, g.turn, g.ball_in_hand)
 
 
+def test_cue_speed_only_the_robots_limits():
+    """D17: 0.3-1.75 m/s is the platform skill's range, no rule: the table takes a seat's own stroke at its measured
+    speed, up to TABLE_V_MAX, whatever V_RANGE (the skill's strokes) says."""
+    assert E8.V_RANGE[1] < 2.0 and E8.TABLE_V_MAX == 7.0
+    real, seen = E8.simulate, []
+
+    def spy(pos, phi, V, a, b, **kw):
+        seen.append(V)
+        return real(pos, phi, V, a, b, **kw)
+
+    E8.simulate = spy
+    try:
+        for v0, want in ((2.5, 2.5), (4.0, 4.0), (9.0, 7.0)):
+            g = E8.Game(1, 0)
+            g.execute = lambda p, pos, dec, v=v0: {"contact": True, "V0": v, "phi": 90.0, "theta": 0.0, "a": 0.0, "b": 0.0}
+            seen.clear()
+            g.shoot(0, {"type": "shoot", "aim_deg": 90.0, "speed": 1.5, "spin_x": 0.0, "spin_y": 0.0, "bridge": "cloth"})
+            assert abs(seen[0] - want) <= 0.1 * want and seen[0] <= E8.TABLE_V_MAX, (v0, seen)
+    finally:
+        E8.simulate = real
+
+
 def test_exploit_shot_time():
     """D22: a shot sent more than SHOT_CLOCK_S of the shooter's own chess clock after its previous shot (or after the
     match began) is a foul and is not played: nothing moves, the other player has ball in hand; within it the shot is
@@ -515,15 +547,15 @@ def test_exploit_shot_time():
     other = "B" if seat == "A" else "A"
     before = dict(m.g.pos)
     clocks = {s: (3600.0 - 20.0 if s == "A" else 3600.0) for s in ("A", "B")}
-    clocks[seat] -= E8.SHOT_CLOCK_S + 15.0                                        # 75 s after its last shot
+    clocks[seat] -= E8.SHOT_CLOCK_S + 15.0                                        # 135 s after its last shot
     out = shoot(m, seat, playable(m, seat, AIMS, 0.8, call="safety"), clocks)
     rec = out["rec"]
     assert rec["foul"].startswith("shot time") and rec["potted"] == [] and m.g.pos == before, rec
     assert m.to_move() == other and m.g.ball_in_hand == "anywhere", (m.to_move(), m.g.ball_in_hand)
-    clocks[other] -= 30.0                                                         # 30 s: played
+    clocks[other] -= 100.0                                                        # 100 s (the review inside): played
     rec = shoot(m, other, playable(m, other, AIMS, 0.8, call="safety"), clocks)["rec"]
     assert not (rec.get("foul") or "").startswith("shot time"), rec
-    assert E8.SHOT_CLOCK_S == 60.0
+    assert E8.SHOT_CLOCK_S == 120.0
 
 
 def test_fall_rule():
