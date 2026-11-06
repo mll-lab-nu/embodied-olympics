@@ -35,7 +35,7 @@ shape), everybody stands, and the centre snaps once every trunk has been still f
 position history (`_still`); with the play clock nearly out a legal formation stops where it is and snaps. A robot
 beyond the line steps back before it walks across; the defence comes back straight or diagonally past the offence.
 
-The levels differ only in decisions (STANDARDS A2: strictly L1 < L2 < L3; the practice player plays level 3 on the
+The levels differ only in decisions (STANDARDS A2: strictly L1 < L2 < L3; the practice player plays level 4 on the
 true state):
   L1  offence: dives behind a static wall (the line steps forward and stands), a single hitch pass on 3rd and long,
       no steering on offence; 4th down: field goal in range, else punt; tries: 1. defence: three rush straight at
@@ -50,6 +50,11 @@ true state):
       late hits (everyone stops at the whistle). defence: alignment to the strength, run/pass read, contain on the
       edges, an alley-filling safety, at most two tacklers on the carrier (the rest cut off its lanes: fewer piles),
       interception tries, blitzes on obvious passing downs.
+  L4  the practice player's (practice_player/team.py; never an official level): level 3 with the quick passing game
+      (concept "quick", _pass4): a spread formation whose receivers sit on the line facing the quarterback, the
+      throw to the receiver with the most room at its catch point (the defenders in front of or beside it at their
+      closing speed) and a clear low lane, at once when one is open; with nobody open under pressure or late the
+      quarterback runs: no blind throw-away (in the 11-06 matches 7 of 8 interceptions came from those).
 """
 from __future__ import annotations
 
@@ -101,6 +106,10 @@ LEVELS = {
             d_align="fixed", cover="man", blitz=False, contain=False, alley=False, max_tacklers=8,
             tackle_r=1.4, intercept=False, pursue="angle", chase_v=1.5, d_late=False, loose=True),
     3: dict(_L3),
+    # level 4: the practice player's (never an official level): L3 + the quick passing game (_pass4: receivers sit
+    # in the holes of the coverage facing the quarterback, a throw scored by the defenders' time to the catch point,
+    # the arc chosen over the line when the low lane is blocked)
+    4: dict(_L3, p4=True, concepts=("quick",), pass_base=0.6, throw_away=False),
 }
 FORWARD_M = 0.3                      # a pass lands at least this far ahead of the passer (a lateral is a live ball)
 REACH_M = 2.45                       # the quarterback throws within this (the throw's longest arc at THROW_VMAX ~2.5 m)
@@ -125,6 +134,19 @@ ONSIDE_M = 0.3                       # at the snap every trunk this far on its o
 QB_PASS_M = 0.45                     # the quarterback passes only from this far behind the line (the ball leaves ahead
                                      # of the trunk; a release beyond the line is an illegal forward pass)
 QB_DEPTH = 1.4                      # the quarterback's depth behind the line (short shotgun)
+# the quick passing game (level 4, _pass4)
+BALL_K = 0.5 * 1.204 * 0.12 * math.pi * 0.075 ** 2 / 0.33   # the ball's drag per metre (/spec ball: cd 0.12, the
+                                     # junior ball's 0.15 m diameter, 0.33 kg)
+RELEASE_Z = 0.88                     # the wound-up hand's ball height at the release (drills 11-06: 0.85-0.90 m)
+LANE_Z = 1.35                        # a ball below this height is blocked by a robot under it (T1 1.2 m + arms)
+LANE_R = 0.42                        # ... within this of the robot's trunk axis
+Q4_SPOT = (-1.8, 0.9)                # the quarterback's throwing spot (dx, dy in units of s): a drop to the strong
+                                     # side, beside and behind the guard (from behind the centre the guards stand in
+                                     # the low lanes; a pass must land Q4_FORWARD_M ahead of the passer)
+                                     # each receiver's landmark (dx, dy in units of s): hitches, the back's flat
+Q4_DEF_V = 1.3                       # m/s: a defender's closing speed (the throw's threat model)
+Q4_DEF_R = 0.5                       # a defender this near the catch point (in front of or beside the receiver) can
+                                     # break the pass up; one behind the receiver cannot reach the ball first
 HANDOFF_M = 0.8                      # the hand-off is given with the two trunks this near (the rule's limit: 1.0)
 GENTLE_REP_M = 0.55                  # the formation walk: teammates push only this near ...
 GENTLE_OMNI_M = 1.2                  # ... and the last metre is walked facing downfield (further: facing the way it
@@ -141,6 +163,12 @@ DEAD_STOP_S = 1.0                    # whistle_stop: everyone stands this long a
 
 def _wrap(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+def _q4_face(p, q):
+    """the quick game's sitting receiver at p: facing the passer at q, turned Q4_TURN toward +x"""
+    a = math.atan2(q[1] - p[1], q[0] - p[0])
+    return _wrap(a - Q4_TURN if a > 0 else a + Q4_TURN)
 
 
 def _unit(v):
@@ -304,6 +332,20 @@ def walk_cmd(me, tgt, face=None, vmax=1.6, others=(), stop_m=0.15, face_always=F
 SPOTS = {"C": (-0.45, 0.0), "GS": (-0.85, 0.8), "GW": (-0.85, -0.8), "TE": (-0.8, 1.62), "SE": (-0.8, -3.4),
          "Q": (-QB_DEPTH, -0.35), "RB": (-2.45, 0.35), "WR": (-1.55, 3.0)}
 SPOTS_TIGHT = dict(SPOTS, SE=(-0.8, -2.4), WR=(-1.5, 2.3), RB=(-2.3, 0.35))   # short yardage / goal line
+SPOTS4 = dict(SPOTS, TE=(-0.8, 1.8), SE=(-0.8, -2.9), WR=(-0.8, 3.0), Q=(-1.4, 0.0), RB=(-2.0, 0.6))
+                                     # the quick game's formation: the receivers spread on the line (0.8 m behind
+                                     # it, as SPOTS' ends: at 0.4 m a robot stopping within FORM_STOP_M of its spot
+                                     # was often offside, the set never began: 8 delay-of-game fouls a match, 11-06)
+Q4_SLANT = {}                        # routes for the wide receivers (role -> end point (dx, dy in units of s)): none.
+                                     # Shallow crosses and slants were tried (11-06): the walking skill keeps neither a
+                                     # heading nor turns while it walks (asked 1 rad/s it turns 0.1-0.2), so a receiver
+                                     # on a route reached its catch window late and facing away (CATCH_FACING 70 deg)
+Q4_TURN = 0.8                        # rad: a sitting receiver faces the passer turned this far toward the goal: within
+                                     # CATCH_FACING (1.22) of the ball, and after the catch a short turn upfield
+Q4_FORWARD_M = 0.7                   # a quick pass lands this far ahead of the passer's trunk at least (the ball leaves
+                                     # ~0.35 m ahead of it: nearer, the pass goes backward, a live ball)
+Q4_SIT = ("TE", "WR", "SE")          # the receivers sit on the line facing the quarterback: quick passes, the gain
+                                     # after the catch
 # routes: (waypoints, settle time); waypoint (dx from the line, dy in units of s); a receiver settles at its last one
 ROUTES = {
     "te_stick": ([(0.3, 1.7), (0.8, 1.3)], 1.3),
@@ -331,6 +373,8 @@ PLAYS = {
     "screen": dict(TE="te_block", WR="wr_go", SE="se_go", RB="rb_swing", reads=("RB",), quick=True, release=True),
     "bubble": dict(TE="te_block", WR="wr_bubble", SE="se_go", RB="rb_block", reads=("WR",), quick=True),
     "pa": dict(TE="te_seam", WR="wr_slant", SE="se_hitch", RB="rb_block", reads=("TE", "WR", "SE"), fake=True),
+    # level 4's quick game (_pass4: slants and a check-down; these routes only name the shape)
+    "quick": dict(TE="te_stick", WR="wr_hitch", SE="se_slant", RB="rb_flat_s", reads=("WR", "TE", "SE", "RB")),
 }
 # runs: the hole (dy in units of the run's side r) and the lead blocker
 RUN_HOLE = {"dive": 0.4, "power": 1.2, "sweep": 3.0, "sneak": 0.25, "draw": 0.3}
@@ -550,6 +594,8 @@ class Playbook:
                 run, pas = self.tally.get("run"), self.tally.get("pass")
                 if run and pas and run[0] >= 3 and pas[0] >= 3:
                     p = float(np.clip(p + 0.15 * np.sign(pas[1] / pas[0] - run[1] / run[0]), 0.1, 0.9))
+        if lv.get("pass_share") is not None:             # a fixed share of pass plays (the reference's runs only)
+            p = float(lv["pass_share"])
         kind = "pass" if rng.random() < p else "run"
         if kind == "run":
             runs = list(lv["runs"])
@@ -661,10 +707,22 @@ class Playbook:
         n_line = sum(1 for ro in roles if ro in LINE)
         if n_line < min(LINE_MIN, len(roles)):          # a short team: the backs stand in the line's band
             spots = dict(spots, Q=(-1.0, spots["Q"][1]), RB=(-1.0, 1.0), WR=(-1.0, 2.6))
+        quick = self.lv.get("p4") and play.get("concept") == "quick" and not play.get("tight") and \
+            n_line >= min(LINE_MIN, len(roles))
+        if quick:
+            spots = SPOTS4
+        q_spot = np.array([los + Q4_SPOT[0], self._clip_y(y0 + Q4_SPOT[1] * s, 1.0)])
         f = {}
         for ro, r in roles.items():
             dx, dy = spots[ro]
-            f[r] = (np.array([los + dx, self._clip_y(y0 + dy * s, 0.4)]), 0.0)
+            p = np.array([los + dx, self._clip_y(y0 + dy * s, 0.4)])
+            face = 0.0
+            if quick and ro in Q4_SLANT:                   # the wide receivers face their crosses' end points
+                dx2, dy2 = Q4_SLANT[ro]
+                face = math.atan2(y0 + dy2 * s - p[1], los + dx2 - p[0])
+            elif quick and ro in Q4_SIT:                   # the sitting receivers face the passer turned Q4_TURN
+                face = _q4_face(p, q_spot)                 # toward the goal (the run after the catch)
+            f[r] = (p, face)
         return f
 
     def _pre_snap(self, k, tr, ref):
@@ -681,7 +739,8 @@ class Playbook:
         los = float(ref["scrimmage_x"])
         y0 = float((ref.get("ball_spot") or (los, 0.0))[1])
         s0 = self.play["side"]
-        spots_t = SPOTS_TIGHT if self.play.get("tight") else SPOTS
+        spots_t = SPOTS_TIGHT if self.play.get("tight") else \
+            SPOTS4 if (self.lv.get("p4") and self.play.get("concept") == "quick") else SPOTS
         spots = [(los + spots_t[ro][0], self._clip_y(y0 + spots_t[ro][1] * s0, 0.4)) for ro in OFF_ROLES]
         inj = frozenset(r for r in self._mine_all() if tr["robots"].get(r, {}).get("injured") or r not in tr["robots"])
         cq = self.role(tr) if self.roles else {}
@@ -1000,6 +1059,8 @@ class Playbook:
                     qx < ref["scrimmage_x"] + (0.1 if self.play["kind"] == "run" else -QB_PASS_M):
                 if self.play["kind"] == "run":
                     return self._run_play(tr, ref)
+                if self.lv.get("p4") and self.play.get("concept") == "quick":
+                    return self._pass4(tr, ref)
                 return self._pass_play(tr, ref)
             return self._carry(tr, ref, h, offence)
         # the other team has the ball
@@ -1328,6 +1389,169 @@ class Playbook:
             self.thrown = True
         return out
 
+    # ---------------------------------------------------------------- the offence: the quick passing game (level 4)
+    @staticmethod
+    def _arc(v, th, h0=RELEASE_Z):
+        """the flight of a ball released at speed v, elevation th, from height h0 down to CATCH_Z: [(d, z, t)] every
+        20 ms (the drag of /spec's ball)"""
+        x, z, vx, vz, t, out = 0.0, float(h0), v * math.cos(th), v * math.sin(th), 0.0, []
+        for i in range(400):
+            sp = math.hypot(vx, vz)
+            vx -= BALL_K * sp * vx * 0.005
+            vz -= (9.81 + BALL_K * sp * vz) * 0.005
+            x += vx * 0.005
+            z += vz * 0.005
+            t += 0.005
+            if i % 4 == 3:
+                out.append((x, z, t))
+            if vz < 0 and z <= CATCH_Z:
+                out.append((x, z, t))
+                return out
+        return out
+
+    def _q4_reach(self):
+        """the longest pass the quick game throws: 92 % of the arc's range at THROW_VMAX (42 degrees)"""
+        if getattr(self, "_reach4", None) is None or self._reach4[0] != THROW_VMAX:
+            self._reach4 = (THROW_VMAX, 0.92 * self._arc(THROW_VMAX, math.radians(42.0))[-1][0])
+        return self._reach4[1]
+
+    def _throw_arc(self, R):
+        """the flight [(d, z, t)] of the skill throw at THROW_VMAX that comes down to CATCH_Z at R (the low arc, the
+        world's own solution), None out of reach"""
+        def rng(th):
+            return self._arc(THROW_VMAX, th)[-1][0]
+        lo, hi = math.radians(-10.0), math.radians(45.0)
+        if rng(hi) < R:
+            return None
+        for _ in range(16):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if rng(mid) < R else (lo, mid)
+        return self._arc(THROW_VMAX, 0.5 * (lo + hi))
+
+    def _lane_clear(self, tr, q, tgt, p0, p1, fl):
+        """no robot (but the passer and the target) stands under the ball's path where it flies below LANE_Z"""
+        u = p1 - p0
+        R = float(np.hypot(*u))
+        u = u / max(R, 1e-6)
+        for r, o in tr["robots"].items():
+            if r in (q, tgt) or o.get("injured") or o.get("fallen"):
+                continue
+            rel = np.asarray(o["xy"], float) - p0
+            along = float(rel @ u)
+            if along < 0.15 or along > R - 0.2:
+                continue
+            off = abs(float(rel[0] * u[1] - rel[1] * u[0]))
+            if off >= LANE_R:
+                continue
+            z = next((zz for d, zz, _ in fl if d >= along), fl[-1][1])
+            if z < LANE_Z:
+                return False
+        return True
+
+    def _threat(self, tr, p0, c, tt):
+        """the throw's margin at catch point c (m): the nearest defender's distance to c when the ball arrives (its
+        place then: closing at Q4_DEF_V), counting only defenders in front of or beside the receiver along the
+        throw (a defender behind the receiver cannot reach the ball first)"""
+        u = c - p0
+        R = float(np.hypot(*u))
+        u = u / max(R, 1e-6)
+        m = 9.0
+        for _, o in self._opps(tr, up=True):
+            op = np.asarray(o["xy"], float)
+            d0 = float(np.hypot(*(op - c)))
+            d1 = max(0.0, d0 - Q4_DEF_V * tt)
+            if float((op - p0) @ u) > R + 0.35 and d0 > 0.45:
+                continue                                    # behind the receiver
+            m = min(m, d1)
+        return m
+
+    def _pass4(self, tr, ref):
+        """the quick passing game: the line and the back protect, the quarterback holds its spot (stepping away from
+        the nearest rusher), the receivers sit facing it (Q4_SIT; Q4_SLANT's crosses: none); the throw goes to the
+        receiver with the most room at its catch point (the defenders in front of or beside it, at their closing
+        speed: _threat) and a clear low lane (_lane_clear), the farthest downfield preferred; with nobody open under
+        pressure or late the quarterback runs (no blind throw-away: those were intercepted)"""
+        out = {}
+        roles = self.role(tr)
+        los = float(ref["scrimmage_x"])
+        y0 = float((ref.get("ball_spot") or (los, 0.0))[1])
+        q = roles["Q"]
+        qxy = self._xy(tr, q)
+        t = self.t
+        s = self.play["side"]
+        q_spot = np.array([los + Q4_SPOT[0], self._clip_y(y0 + Q4_SPOT[1] * s, 1.0)])
+        prot = [roles[ro] for ro in ("C", "GS", "GW", "RB") if ro in roles and self._ok(tr, roles[ro])]
+        out.update(self._protect(tr, ref, prot, q))
+        recv = {}
+        for ro in tuple(Q4_SLANT) + Q4_SIT:
+            r = roles.get(ro)
+            if r is None or not self._ok(tr, r):
+                continue
+            me = self._xy(tr, r)
+            if ro in Q4_SLANT:                             # the cross: to its end point (a fixed point: the walking
+                dx, dy = Q4_SLANT[ro]                      # skill drifts off a heading it is only told to keep)
+                tgt = np.array([los + dx, self._clip_y(y0 + dy * s, 0.6)])
+                out[r] = self._go(tr, r, tgt, vmax=1.3, stop_m=0.2, avoid=False)
+            else:
+                out[r] = self._go(tr, r, me, face=_q4_face(me, qxy), avoid=False, stop_m=0.3)
+            recv[r] = ro
+        _, press = self._nearest_opp(tr, qxy)
+        qt = q_spot
+        if self.lv["evade"] and press < 1.3:               # step away from the nearest rusher, never over the line
+            o, _ = self._nearest_opp(tr, qxy)
+            away = _unit(qxy - self._xy(tr, o))
+            qt = qxy + 0.7 * away
+            qt[0] = min(float(qt[0]), los - 0.6)
+            qt[1] = self._clip_y(float(qt[1]), 1.0)
+        out[q] = self._go(tr, q, qt, face=0.0, avoid=False, face_always=True, vmax=1.0)
+        if t < 0.4:
+            return out
+        best = None
+        need = 0.6 if t < 2.0 else 0.45 if t < 3.2 else 0.3
+        if press < 1.0:
+            need = min(need, 0.4)
+        reach = self._q4_reach()
+        for r, ro in recv.items():
+            o = tr["robots"][r]
+            yaw = float(o["yaw"])
+            v = np.asarray(o.get("v", (0.0, 0.0)), float)
+            p = self._xy(tr, r) + CRADLE_AHEAD * np.array([math.cos(yaw), math.sin(yaw)])
+            fl = None
+            for _ in range(2):                             # the lead: where the cradle is when the ball arrives
+                fl = self._throw_arc(float(np.hypot(*(p - qxy))))
+                if fl is None:
+                    break
+                p = self._xy(tr, r) + CRADLE_AHEAD * np.array([math.cos(yaw), math.sin(yaw)]) + \
+                    v * (THROW_WINDUP_S + fl[-1][2])
+            if fl is None or abs(float(p[1])) > HALF_W - 0.4:
+                continue
+            R = float(np.hypot(*(p - qxy)))
+            if R > reach or float(p[0] - qxy[0]) < Q4_FORWARD_M or float(p[0]) < los - 1.1:
+                continue
+            if abs(_wrap(math.atan2(*(qxy - p)[::-1]) - yaw)) > 1.1:
+                continue                                   # it could not catch it (CATCH_FACING 70 deg)
+            fl = self._throw_arc(R)
+            if fl is None or not self._lane_clear(tr, q, r, qxy, p, fl):
+                continue
+            tt = THROW_WINDUP_S + fl[-1][2]
+            room = self._threat(tr, qxy, p, tt)
+            if room < need:
+                continue
+            val = float(p[0]) - los + 0.5 * min(room, 2.0)
+            if best is None or val > best[0]:
+                best = (val, r, p)
+        if best is not None:
+            _, r, p = best
+            self.target = r
+            self.thrown = True
+            out[q] = {"type": "throw", "to": [round(float(p[0]), 3), round(float(p[1]), 3)],
+                      "speed": round(float(THROW_VMAX), 3)}
+            return out
+        if (press < 0.8 and t > 1.0) or t > 4.0:          # nobody open: the quarterback runs (no blind throw)
+            self.handed = True
+            out[q] = self._evade(tr, ref, q)
+        return out
+
     def _protect(self, tr, ref, prot, q):
         """pass protection: each protector on the rusher it matches (between it and the quarterback, no deeper than
         the line); unmatched protectors stand in front of the quarterback"""
@@ -1390,7 +1614,7 @@ class Playbook:
                     return None
                 continue
             aim = self._lead(tr, q, roles[ro])
-            if float(np.hypot(*(aim - qxy))) > REACH_M or float(aim[0] - qxy[0]) < FORWARD_M:
+            if float(np.hypot(*(aim - qxy))) > getattr(self, "REACH_M", REACH_M) or float(aim[0] - qxy[0]) < FORWARD_M:
                 continue                                   # out of reach, or not clearly forward (a backward pass
             room, lane = self._openness(tr, qxy, aim)      # not caught is a live loose ball)
             if self.lv["reads"] > 1 and not lane:

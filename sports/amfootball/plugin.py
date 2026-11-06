@@ -911,6 +911,8 @@ class PPProgram:
             sp.loader.exec_module(mod)
             self.p = mod.Practice(view["spec"], "B", self.seed)
         body = self.p.act({"state": view["state"], "observation": {}})
+        if body and "acts" in body:                         # a batch (amfootball-2: every robot in one call)
+            return {"commands": list(body["acts"])}
         return {"commands": [body] if body else []}
 
 

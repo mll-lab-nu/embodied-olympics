@@ -169,9 +169,11 @@ player = "team:Practice"
 truth_state = true                    # the practice player's team reads the true state in a practice world (declared); the seat's own observation never does
 needs = ["rl/skills"]
 level = "high"
-every = 1                             # one act per call: 8 robots, each a fresh command every 8 steps
+every = 5                             # amfootball-2: one batch per call (every robot whose command changed), every 5
+                                      # control steps as the scripted levels decide (was: one act per call, every step:
+                                      # each robot a fresh command only every 8 steps)
 resources = { cpus = 1, memory = "1g", pids = 64 }
-strength = "PENDING (WS3, amfootball-1): the strongest program's record against L1, L2, L3 (multi-seed, 2 x 600 s) is measured before release; until then the playbook's top level on the declared true state"
+strength = "amfootball-2 (11-06, cluster B CPU, 2 x 600 s, both seat orders, n=40 per pair: 20 on amfootball-1's referee with THROW_VMAX 6.0, 20 on amfootball-2's): level 4 on the true state v L3 21-19 (margin +2.1 [-1.1, +5.3]); v the amfootball-1 practice player (level 3, one act per call) 27-13 (+5.6 [+1.7, +9.5]); per match 4.2 forward passes, 3.2 caught, 0.2 intercepted (L3: 5.1 / 0.8 / 0.6)"
 platform_levels = [21]                # retest only (the growth re-test's strongest tier; tools/sportlib.py retest_levels): at
                                       # level 21 the match format's platform seat plays team B with this practice player
                                       # (its default mode, the declared true state) in the world's container; never a task
