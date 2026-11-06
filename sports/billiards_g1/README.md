@@ -125,4 +125,4 @@ the rules and the single-player match (`Match`, which imports the opponent only 
 sandbox-cut regions left. With the boundary clean the tasks give the fully open practice (`practice.package = open`):
 the seat holds the practice sandbox at `/opt/practice` and runs it with the table's Python (`/opt/table/bin/python`,
 the simulator's stack: `[devworld] sandbox_python`). The cameras are declared per turn (`[observation] camera_rate`).
-The seat's rules copy `/opt/robot/eightball.py` is the new eightball.py (toolkit 1.1.2).
+The seat's rules copy `/opt/robot/eightball.py` is the new eightball.py (toolkit 1.1.2). Also in -11 (#780, 11-06): the practice service compiles the table's numba kernels at its start (plugin._warm_table, one background process), so a practice world's first shot no longer waits 30-60 s for them; practice only, play unchanged (golden replays identical).

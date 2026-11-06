@@ -121,3 +121,30 @@ def test_exploit_practice_world_public_only():
         raise AssertionError("set a duel world")
     except Refused:
         pass
+
+
+def test_practice_service_warms_the_table():
+    """PRACFIX 11-06 (billiards_g1-11): the practice service's own process (python3 -m core.practice) starts one
+    background process that plays plugin.WARM_SHOTS, so pooltool's numba kernels are compiled (and cached) before the
+    seat's first practice shot; any other process that imports the plugin (a world, a match, this test) starts none.
+    WARM_SHOTS itself runs in the sport's image."""
+    import os
+    sys.path.insert(0, str(HERE))
+    import plugin
+    started = []
+    real = subprocess.Popen
+    subprocess.Popen = lambda *a, **k: started.append(a)
+    old = os.environ.get("PRACTICE_PORT")
+    os.environ["PRACTICE_PORT"] = "8100"
+    try:
+        plugin._warm_table()                         # __main__ is not core.practice here: nothing started
+    finally:
+        subprocess.Popen = real
+        if old is None:
+            os.environ.pop("PRACTICE_PORT", None)
+        else:
+            os.environ["PRACTICE_PORT"] = old
+    assert started == []
+    r = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(HERE)!r}); {plugin.WARM_SHOTS}"],
+                       cwd=str(HERE), capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[-2000:]
