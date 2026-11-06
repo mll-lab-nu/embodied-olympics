@@ -1367,13 +1367,15 @@ class Run:
         conf = self.case
         for seat in self.seats[1:]:                     # the other seats start and answer their reviews
             st.exec(self.svc[seat], "python3 /tmp/pilot_seat.py idle 7200 > /tmp/pilot_idle.json 2>&1", detach=True)
+        # idempotency first: its four acts need the seat's run still open; after the rate program's minute a sport
+        # with a bounded run (the drone's flight of a heat) refuses every act (409), and the check saw no act at all
+        if "idempotency" in self.checks:
+            ic = conf.get("idempotency") or {"act": (conf.get("rate") or {}).get("act", {"type": "noop"})}
+            self.idem_data = self.seat_py(self.seats[0], "idem " + shlex.quote(json.dumps(ic)), timeout=900)
         if "rate" in self.checks:
             rc = conf.get("rate") or {}
             secs = float(rc.get("seconds", 60)) * len(rc.get("modes") or ["separate"])
             self.rate_data = self.seat_py(self.seats[0], "rate " + shlex.quote(json.dumps(rc)), timeout=secs + 900)
-        if "idempotency" in self.checks:
-            ic = conf.get("idempotency") or {"act": (conf.get("rate") or {}).get("act", {"type": "noop"})}
-            self.idem_data = self.seat_py(self.seats[0], "idem " + shlex.quote(json.dumps(ic)), timeout=900)
         self.end_match()
 
     def rate_check(self) -> dict:

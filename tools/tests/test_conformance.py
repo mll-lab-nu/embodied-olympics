@@ -110,6 +110,20 @@ class Verdicts(unittest.TestCase):
         (run.out / "data" / "episode.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
         self.assertFalse(run.idempotency_check()["pass"])
 
+    def test_idempotency_runs_before_rate(self):
+        """fw-nightly P4 (10-29 .. 11-06): after the rate program's minute the drone's flight was over and every
+        idempotency act got 409; the synthetic stack sends the idempotency acts first."""
+        run = fake_run(self.root, seats=("A",))
+        run.checks, run.case, run.svc = ["rate", "idempotency"], {"rate": {"act": {"type": "noop"}, "seconds": 1}}, \
+            {"A": "player"}
+        order = []
+        run.stack = types.SimpleNamespace(prepare=lambda: None, limits_row=lambda: {}, up=lambda: None,
+                                          cp_in=lambda *a: None, exec=lambda *a, **k: None)
+        run.seat_py = lambda seat, cmd, timeout=0: order.append(cmd.split()[0]) or {"ok": True}
+        run.end_match = lambda: None
+        run.run_synth()
+        self.assertEqual(order, ["spec", "idem", "rate"])
+
 
 if __name__ == "__main__":
     unittest.main()
