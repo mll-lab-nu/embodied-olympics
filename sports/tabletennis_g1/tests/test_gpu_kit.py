@@ -275,7 +275,7 @@ def test_table_parity_between_worlds():
     """seat/table_parity.py with a few seeded samples: match states (sim/g1duel.py Game, MuJoCo 3.3.7, in
     RO_MATCH_PYTHON) launched in the twin at their step (launch(..., at_step=k)): the ball every step, the referee's
     events and points, your service's toss and verdict, the blade contact; within the stated tolerances
-    (table_parity.TOL). The full run (hundreds of samples): python seat/table_parity.py --n 256."""
+    (table_parity.TOL). The full run: python seat/table_parity.py --n 1024 --serve 256 --contact 512."""
     torch = _kit()
     if torch is None:
         return

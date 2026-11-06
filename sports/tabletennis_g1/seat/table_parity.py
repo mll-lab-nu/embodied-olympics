@@ -46,9 +46,12 @@ WAIST, RARM = slice(12, 15), slice(22, 29)
 BACK = 0.35                        # contact trial: the robot this far behind home (in the ready pose at home its right
                                    # wrist rests on the table's end: a collision reflex at 0.11 s, on both sides)
 # stated tolerances (measured: the report's numbers; see the sport's README and the seat's notes)
+P95_MIN_N = 100
 TOL = {"flight_mm": 0.05,          # the ball before its first contact, max over every sample (mm)
        "bounce_mm_p95": 0.5,       # the ball through its table bounces, until its first other contact (net, blade,
-                                   # robot, floor), the point's end or the events differ: p95 over the samples (mm)
+                                   # robot, floor), the point's end or the events differ: p95 over the samples (mm),
+                                   # checked from P95_MIN_N flight samples (in fewer, one sample is the p95)
+       "bounce_mm_median": 0.05,   # the same, median (every run)
        "events_agree": 0.95,       # samples whose event sequences (kinds in order) are the same
        "outcome_agree": 0.95,      # samples whose point (winner, reason) is the same
                                    # (reported, no tolerance: the same steps too; after a blade contact the ball
@@ -457,8 +460,10 @@ def compare(S, cpu, tw) -> dict:
         r = rep["flight"]
         if r["flight_mm_max"] > TOL["flight_mm"]:
             rep["failures"].append(f"flight: ball before its first contact {r['flight_mm_max']:.4f} mm")
-        if r["bounce_mm_p95"] > TOL["bounce_mm_p95"]:
+        if r["n"] >= P95_MIN_N and r["bounce_mm_p95"] > TOL["bounce_mm_p95"]:
             rep["failures"].append(f"flight: ball through its bounces p95 {r['bounce_mm_p95']:.3f} mm")
+        if r["bounce_mm_median"] > TOL["bounce_mm_median"]:
+            rep["failures"].append(f"flight: ball through its bounces median {r['bounce_mm_median']:.4f} mm")
         if r["events_agree"] < TOL["events_agree"]:
             rep["failures"].append(f"flight: events agree {r['events_agree']:.3f}")
         if r["outcome_agree"] < TOL["outcome_agree"]:
