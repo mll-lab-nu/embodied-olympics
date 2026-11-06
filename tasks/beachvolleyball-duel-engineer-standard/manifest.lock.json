@@ -90,7 +90,7 @@
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
     "path": "integrity.tolerance",
-    "source": "sports/beachvolleyball/fullload.json: ADHOC-20261104T185047-52f88a/run-1 on g4-standard-48"
+    "source": "sports/beachvolleyball/fullload.json: ADHOC-20261106T155813-31bd7c/run-1 on gcp g4-standard-96 card 0 slot (48 vCPU = 3 L3 domains + 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), card 1 idle at 27849fea7a8c (CERT1106 g96/BVF, stub-load seats, dev seed 1)"
    },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "beachvolleyball-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:5017a3a6194ac175451463a063eb286aecd1e791cab3d57504b805e353171022",
+   "source": "sha256:54b35ed0538a027b8308ac24c638863c5821d364238b2b65d7855ad7fef17ff1",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "basketball3x3-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:bc89192bae759100f88e7f8389ea63b14d3e4cc28a874e23f911f8d63cee4293",
+   "source": "sha256:6da34c6ab54c622f932ef95c35244566b79818259a18d4d749a8ec9d60263cb4",
    "stale": null
   },
   "resolver": "framework.task.lock",

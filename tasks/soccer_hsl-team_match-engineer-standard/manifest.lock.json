@@ -128,7 +128,7 @@
   },
   "legacy_task_id": "soccer_hsl-team_match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:b60580e7e455c52b9329be778f33bc55d310321e4423ca0f3d1c4951720a14ab",
+   "source": "sha256:3fc87e6b701edb3f4e9970c430429891b7a84d0e97dbf0cc92a510f8272df1f8",
    "stale": null
   },
   "resolver": "framework.task.lock",

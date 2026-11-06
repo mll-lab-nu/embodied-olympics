@@ -88,6 +88,11 @@
   "core": "0.5.39",
   "declared": [
    {
+    "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/tennis_g1/fullload.json: ADHOC-20261106T145652-db6606/run-1 on gcp g4-standard-192 card 3 slot (48 vCPU = 3 L3 domains + 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), cards 0-2 running a 6-seat HSL team match at full load at the same time (combo 1) at 27849fea7a8c (CERT1106 g192/TEN3, stub-load seats, dev seed 1)"
+   },
+   {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
     "path": "seat_resources.disk",
     "source": "decisions 9 and 14 (10-21); release rule 11-02"
@@ -98,12 +103,7 @@
     "source": "sport.toml [pool] memory_mib; release rule 11-03"
    }
   ],
-  "gaps": [
-   {
-    "path": "integrity.tolerance",
-    "why": "the default tolerances (framework/task/defaults.toml [integrity]: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/tennis_g1/fullload.json)"
-   }
-  ],
+  "gaps": [],
   "generator": "gen-2",
   "images": {
    "official_runtime": {
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "tennis_g1-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:c7e07789ddea755cc44fc442fa100d1124cc1c6be5a5a74624dd572664e18036",
+   "source": "sha256:83adf0fb9bd2045a07e2eac87b1560dd8a8ca693d412b48f2488c24564353c51",
    "stale": null
   },
   "resolver": "framework.task.lock",
