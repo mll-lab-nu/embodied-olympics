@@ -10,13 +10,13 @@ an IK library, a practice simulator), the GPU training kit and the twin, on half
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
-## low-19 (a release guard: a down defender's contact with the holder is a foul, D25)
+## low-19 (a down defender's contact with the holder is a foul, D25; decided 11-06)
 
 Revision `basketball3x3-low-19+core-0.5.37`: one referee rule (D25, below); no physics change (the throw data's world
 marker moved to low-19: the low-12 table, walk-in data and B9 throws carry over), the levels and the reference as in
 low-18.
 
-* **Why** (agent NB, 11-06): a seat that sends nothing beat the official levels. With the referee's plain hold alone a
+* **Why** (measured 11-06): a seat that sends nothing beat the official levels. With the referee's plain hold alone a
   placed G1 sinks and falls in about 1.1-1.3 s (D24); the holder's defender, placed 1.1 m in front of the check spot,
   fell forward onto the held ball about 1.1 s after the placement, before the holder's play had started (the reference's
   and the levels' check-ball programs start 1.0 s after it), and knocked it loose; when its falling body hit the holder
