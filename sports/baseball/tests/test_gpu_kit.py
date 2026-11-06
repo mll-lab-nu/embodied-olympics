@@ -210,10 +210,12 @@ def test_field_twin_constants_are_the_match():
     for k in ("SLIP_MPS", "PITCH_S", "FOUL_TIP_S", "STOPPED", "TAG_M", "NEAR_M", "BAG_MARGIN", "HOME_R", "PAST"):
         assert ump[k] == getattr(referee, k), k
     assert fld["FALL_Z"] == robots.FALL_Z and fld["GETUP_S"] == 3.0
+    assert fld["SUPPORT_N"] == robots.SUPPORT_N and fld["SUPPORT_S"] == robots.SUPPORT_S
     assert abs(math.radians(60) - robots.FALL_TILT) < 1e-12
     if MATCH_MUJOCO:
         import world
         assert fld["GETUP_S"] == world.GETUP_S and fld["DAMP_KD"] == world.DAMP_KD
+        assert fld["CONTROL_DT"] == world.DT
         assert fld["BAT_DOWN"] == tuple(world.BAT_DOWN)
 
 
