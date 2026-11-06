@@ -124,3 +124,9 @@ interval; passes = forward passes / caught / intercepted per game, each side.
   1 caught, the practice player about 5 a game with about 4 caught.
 - Not in the table: 3 games (PP v L1 seed 801 both orders, PP v L2 seed 801 as team A) still running after 80 min
   were stopped.
+- **amfootball-3** (11-06, the user's decision): refusal to play (AF-D16, NFL 17-1): 12 delays of game in a row by one
+  team's offence without a snap end the match; that team forfeits and loses by 60 points (FORFEIT_MARGIN = the task's
+  [score] forfeit; the NFL records a forfeit 2-0); the count resets when that team snaps. Without it a program that
+  never snaps drags the match through both halves, both overtime series and the 2-point rounds: about 2 740 s of
+  game, ~46 min at x1 (within max_sim_s 5400, but a match nobody plays). Stated in /spec (snap) and the task's "how a
+  match is won" ([tiebreaks] text).

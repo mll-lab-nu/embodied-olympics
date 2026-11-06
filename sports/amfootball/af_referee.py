@@ -116,6 +116,7 @@ class Referee:
         self.to_gain = 0.0
         self.delays = 0
         self.down = 1
+        self.refusing = {t: 0 for t in W.TEAMS}  # AF-D16: delays of game in a row without a snap, per team
 
     # ------------------------------------------------------------------ series, formation, kicks
     def _new_series(self, team, los_t):
@@ -373,6 +374,7 @@ class Referee:
         if n_line < min(FC.LINE_MIN, len(on)):
             return self._foul_dead(off, "illegal_formation", None)
         self.state = "play"
+        self.refusing[off] = 0                             # AF-D16: a snap ends the refusal count
         self.play = dict(k0=self.k, qb=qb, snapper=snapper, handed=False, passed=False, forward=False, turnover=False,
                          carried_beyond=False, passer=None, release_k=None, target=None, poss_x=None, poss_ez=False,
                          changed=False, change_k=None, flagged=set())
@@ -1023,6 +1025,10 @@ class Referee:
         self._last_min_stop()
         off = self.offense
         y = FOULS[why][0]
+        if why == "delay_of_game" and team == off:          # AF-D16: refusal to play
+            self.refusing[team] += 1
+            if self.refusing[team] >= FC.REFUSAL_DELAYS:
+                return self._refusal(team)
         if self.state == "play" and self.play and self.play["turnover"]:
             h = self.holder or (self.air or {}).get("thrower")
             self.state = "play_over"
@@ -1081,6 +1087,15 @@ class Referee:
             self.team_stats[off]["first_downs"] += 1
             self.event("first_down", team=off, x=round(self.los, 2), by="penalty")
         return self._enter_dead("foul")
+
+    def _refusal(self, team):
+        """AF-D16 (NFL 17-1, a team refusing to play forfeits): the offence's REFUSAL_DELAYS-th delay of game in a row
+        without a snap ends the match; the other team wins by FORFEIT_MARGIN points (the task's forfeit score)."""
+        o = W.OTHER[team]
+        self.score[o] = max(self.score[o], self.score[team] + FC.FORFEIT_MARGIN)
+        self.state = "dead"
+        self.event("refusal_to_play", team=team, delays=self.refusing[team], score=dict(self.score))
+        self._finish("refusal_to_play", winner=o)
 
     # ------------------------------------------------------------------ the clock
     def _clock_restarts(self):
