@@ -1,10 +1,10 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:23f776145c928a95211ac038a0fa746f27a908edc698ac6c1147daea9d898b29",
+ "source": "sha256:a0b82c73a1a1011e558571a1afbd812d6a2dc8569b76cdc9bd4c476859c9c47d",
  "sport": "basketball3x3",
  "tasks": {
-  "basketball3x3-duel-program-persistent-standard": {
+  "basketball3x3-duel-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
@@ -169,7 +169,7 @@
     }
    }
   },
-  "basketball3x3-duel-program-standard": {
+  "basketball3x3-duel-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
@@ -334,7 +334,7 @@
     }
    }
   },
-  "basketball3x3-match-program-persistent-standard": {
+  "basketball3x3-match-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
@@ -422,7 +422,7 @@
     }
    }
   },
-  "basketball3x3-match-program-standard": {
+  "basketball3x3-match-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,

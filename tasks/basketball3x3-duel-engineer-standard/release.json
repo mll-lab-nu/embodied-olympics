@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "basketball3x3-duel-engineer/b3ae66126fd6",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:39ec6aa63cb68bfb28fd2328c51557245c91b66643830f53c2886f307c0f0522",
+  "lock": "sha256:3331a205e815ff6341d3d90b517541b2f9ec87815bb9841581be0df862d64475",
+  "taskspec": "sha256:b9e266826c9830c7ca838aeff7b9a0069d64369019c37acfe86da4f18a5da1e2"
+ },
+ "release": "sha256:b3ae66126fd6e2fcb525f7f1db803791433b147fb5dfecb31c59e419175de768",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "basketball3x3-duel-engineer"
+}

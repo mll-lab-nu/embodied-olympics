@@ -1,0 +1,124 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:b156514e70491ba6b11da93b50bcc9b8b7ad0bb3bfa7a23f16b451de6aac4ef9",
+   "in": "official_runtime",
+   "ref": "eo-host@0.5.37"
+  },
+  "judge": {
+   "digest": "sha256:3bfedcd587c86a197978fe593a71c0dd000ea62ee92956176183943a3402dbdc",
+   "ref": "amfootball-judge@amfootball-1+core-0.2"
+  },
+  "official_runtime": {
+   "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
+  },
+  "practice": {
+   "digest": "sha256:9909988f3836cdd6580d67f3e635d5f49e1cbac6eb9a32a0f1a9db97e76b546b",
+   "in": "seat_runtime",
+   "ref": "amfootball-practice@amfootball-1+core-0.2"
+  },
+  "practice_player": {
+   "digest": "sha256:8c82d7e22cb25544c30727f98797d65b9dd6e1751bc21e3ffe84179d3708c448",
+   "in": "official_runtime",
+   "ref": "amfootball-practice-player@amfootball-1+core-0.2"
+  },
+  "practice_world": {
+   "digest": "sha256:cd4c644ed93afbadb2ab79b12732687d530abfba62867e987d5159b667a93745",
+   "in": "official_runtime",
+   "ref": "amfootball-practice-world@amfootball-1+core-0.2"
+  },
+  "renderer": {
+   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "in": "official_runtime",
+   "ref": "renderers@0.5.37"
+  },
+  "robot_assets": {
+   "digest": "sha256:82232e46988398feac9d8735094a5223197c426c4e282f5589173ccf6b25696b",
+   "in": "official_runtime",
+   "ref": "booster_t1_23dof"
+  },
+  "rules": {
+   "digest": "sha256:f759db0be86dfd95e3c757b30bb5e9d0c9059ab33245592edcf2ff885914a222",
+   "in": "seat_runtime",
+   "ref": "amfootball-duel-engineer-persistent-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:d0b0fb1bb5da615f9d312a755aed8987c3eab33a3b4934c7d5a56f0b7466fe90",
+   "ref": "build:environment/seat"
+  },
+  "toolkit": {
+   "digest": "sha256:e3f4a994b7ec6b2e0b402319c365d6fbc3c736311dc09769eebcbece8c32c714",
+   "in": "seat_runtime",
+   "ref": "amfootball-toolkit@amfootball-1+core-0.2"
+  },
+  "world_decl": {
+   "digest": "sha256:0afbd67d3e229415f899c89d8dcaa49322337b929d0578eb6267d007775dd5d8",
+   "in": "official_runtime",
+   "ref": "amfootball-world-decl@amfootball-1+core-0.2"
+  },
+  "world_plugin": {
+   "digest": "sha256:b2d565dc88456cea52059e717921febade9a31486e236ecf0a3cd5777da4f3d2",
+   "in": "official_runtime",
+   "ref": "amfootball-world@amfootball-1+core-0.2"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:52a3249fe41cb8f9d73d58f5feaf10e1c1d190d8ebf067698fcb165a68620761",
+  "path": "instruction.md"
+ },
+ "private": {},
+ "provenance": {
+  "core": "0.5.37",
+  "declared": [
+   {
+    "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/amfootball/fullload.json: ADHOC-20261106T034453-ec6a4c/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45) at 61103b02d (stub-load seats, dev seed 1, --persistent)"
+   },
+   {
+    "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
+  "gaps": [
+   {
+    "path": "private.seed_pool",
+    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad-soccer@sha256:b6fbfae73399a7daee9c623eb34cfe18de63b458349b5a2b9d122c00e9f1602b"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
+   }
+  },
+  "legacy_task_id": "amfootball-duel-engineer-persistent-standard",
+  "plugin_facts": {
+   "source": "sha256:5023e8977befc9d2ed282bc66b407f9119a44fc79740fa757851a6c09b40102b",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "amfootball-1+core-0.2"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "amfootball-duel-engineer-persistent",
+ "taskspec": {
+  "digest": "sha256:b4d0ca10043040ccb6816d8a99099bb9651da6e51f1703b0606a6730a5e742a2",
+  "path": "taskspec.json"
+ }
+}

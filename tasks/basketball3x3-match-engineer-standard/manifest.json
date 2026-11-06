@@ -1,0 +1,170 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/olympiad/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client",
+    "toolkit"
+   ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "opponent": {
+   "kind": "opponent",
+   "ref": "private://basketball3x3/opponent"
+  },
+  "seed_pool": {
+   "cell": "match",
+   "kind": "seed_pool",
+   "ref": "private://basketball3x3/hidden-seeds"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "bodies/__init__.py",
+   "bodies/assembly.py",
+   "bodies/control/__init__.py",
+   "bodies/control/arbiter.py",
+   "bodies/control/opencontrol.py",
+   "bodies/hands",
+   "bodies/limits.py",
+   "bodies/realism.py",
+   "bodies/selfcollision.py",
+   "bodies/sensing.py",
+   "bodies/servo.py",
+   "bodies/sources.py",
+   "bodies/unitree_g1/LICENSE",
+   "bodies/unitree_g1/__init__.py",
+   "bodies/unitree_g1/body.py",
+   "bodies/unitree_g1/body.toml",
+   "bodies/unitree_g1/meshes",
+   "bodies/unitree_g1/model.xml",
+   "core/",
+   "renderers/",
+   "sports/basketball3x3/court.py",
+   "sports/basketball3x3/devworld.py",
+   "sports/basketball3x3/lowlevel/cases/public.jsonl",
+   "sports/basketball3x3/plugin.py",
+   "sports/basketball3x3/refwalk/LICENSE.falcon",
+   "sports/basketball3x3/refwalk/falcon_g1_29dof.npz",
+   "sports/basketball3x3/seat/LICENSES",
+   "sports/basketball3x3/seat/LICENSES/LICENSE.unitree_g1",
+   "sports/basketball3x3/seat/basketball_twin.xml",
+   "sports/basketball3x3/seat/basketball_twin_parity.py",
+   "sports/basketball3x3/seat/basketball_twin_rules.json",
+   "sports/basketball3x3/seat/g1_basketball_chain.json",
+   "sports/basketball3x3/seat/g1_basketball_robot_only.xml",
+   "sports/basketball3x3/seat/g1_robot_only.xml",
+   "sports/basketball3x3/seat/lib/basketball_twin_gpu.py",
+   "sports/basketball3x3/seat/lib/basketball_twin_model.py",
+   "sports/basketball3x3/seat/lib/g1_practice.py",
+   "sports/basketball3x3/seat/lib/g1_spec.json",
+   "sports/basketball3x3/seat/lib/kinematics.py",
+   "sports/basketball3x3/seat/make_basketball_twin.py",
+   "sports/basketball3x3/seat/meshes",
+   "sports/basketball3x3/seat/meshes/head_link.stl",
+   "sports/basketball3x3/seat/meshes/left_ankle_pitch_link.stl",
+   "sports/basketball3x3/seat/meshes/left_elbow_link.stl",
+   "sports/basketball3x3/seat/meshes/left_hip_pitch_link.stl",
+   "sports/basketball3x3/seat/meshes/left_hip_roll_link.stl",
+   "sports/basketball3x3/seat/meshes/left_hip_yaw_link.stl",
+   "sports/basketball3x3/seat/meshes/left_knee_link.stl",
+   "sports/basketball3x3/seat/meshes/left_shoulder_yaw_link.stl",
+   "sports/basketball3x3/seat/meshes/left_wrist_pitch_link.stl",
+   "sports/basketball3x3/seat/meshes/left_wrist_roll_link.stl",
+   "sports/basketball3x3/seat/meshes/left_wrist_yaw_link.stl",
+   "sports/basketball3x3/seat/meshes/logo_link.stl",
+   "sports/basketball3x3/seat/meshes/pelvis_contour_link.stl",
+   "sports/basketball3x3/seat/meshes/right_ankle_pitch_link.stl",
+   "sports/basketball3x3/seat/meshes/right_elbow_link.stl",
+   "sports/basketball3x3/seat/meshes/right_hip_pitch_link.stl",
+   "sports/basketball3x3/seat/meshes/right_hip_roll_link.stl",
+   "sports/basketball3x3/seat/meshes/right_hip_yaw_link.stl",
+   "sports/basketball3x3/seat/meshes/right_knee_link.stl",
+   "sports/basketball3x3/seat/meshes/right_shoulder_yaw_link.stl",
+   "sports/basketball3x3/seat/meshes/right_wrist_pitch_link.stl",
+   "sports/basketball3x3/seat/meshes/right_wrist_roll_link.stl",
+   "sports/basketball3x3/seat/meshes/right_wrist_yaw_link.stl",
+   "sports/basketball3x3/seat/meshes/torso_link_rev_1_0.stl",
+   "sports/basketball3x3/seat/toolkit.toml",
+   "sports/basketball3x3/skill_api.py",
+   "sports/basketball3x3/sport.toml",
+   "sports/basketball3x3/world.py"
+  ],
+  "deny": [
+   "sports/basketball3x3/builtin_players.py",
+   "sports/basketball3x3/coach.py",
+   "sports/basketball3x3/grade.py",
+   "sports/basketball3x3/lowlevel/boundary/throw.py",
+   "sports/basketball3x3/lowlevel/cases/hidden.jsonl",
+   "sports/basketball3x3/lowlevel/evaluator.py",
+   "sports/basketball3x3/lowlevel/reference/builtin_players.py",
+   "sports/basketball3x3/lowlevel/reference/throw.py",
+   "sports/basketball3x3/lowlevel/reference_results.json",
+   "sports/basketball3x3/refwalk/own_falcon.py",
+   "sports/basketball3x3/toolkit_build.py"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/unitree_g1/body.toml",
+    "name": "unitree_g1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "policies": [],
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/basketball3x3/sport.toml",
+   "name": "basketball3x3"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "basketball3x3-match-engineer"
+}

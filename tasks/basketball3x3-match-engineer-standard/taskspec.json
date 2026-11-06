@@ -1,0 +1,339 @@
+{
+ "action": {
+  "batch": true,
+  "in_flight_per_robot": 1,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "safe_action": {
+   "on_exit": "hold",
+   "on_silence": "hold_last",
+   "text": "If your program sends no command, your robots keep the commands in force (a joints command's or a plan's last row stays the target; nothing is issued for them). If your side leaves a match that goes on, every joint of its robots holds its last target by plain PD at the gains in force for the rest of the match (never zero torque; nothing balances them). Every check ball holds each joint of your robots where the referee put it by plain joint PD at the default gains (no walker; with that hold alone a placed G1 falls in about 1.1-1.3 s) until your commands replace it."
+  }
+ },
+ "action_layer": "joint",
+ "continuity": "fresh",
+ "deliverables": {
+  "final_program": "post_match",
+  "post_match": {
+   "file": "/app/output/controller.toml",
+   "text": "The match is over and its result is final: nothing you do now changes it. One last short step, never scored (within 4 minutes and about 20k output tokens; skip it if you cannot): write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. Do not change or restart the program. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead. Then end your session.",
+   "token_budget": 20000,
+   "window_s": 240.0
+  }
+ },
+ "format": "match",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 300,
+    "prep_giveback_max_s": 600
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
+  },
+  "platform_seat": {
+   "basis": "the engineer track's seat size (not measured)",
+   "vcpu": 16
+  },
+  "practice_players": {
+   "count": 1,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 1,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 47,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "api",
+  "sandbox": {
+   "in_seat": false,
+   "resettable_host": false,
+   "truth": false
+  },
+  "sidecar": {
+   "exposes": "public_and_practice_player",
+   "max_worlds": 2,
+   "opponents": [
+    "none",
+    "practice_player",
+    "self"
+   ],
+   "realtime_rehearsal": true
+  }
+ },
+ "protocol": "realtime",
+ "review": {
+  "after": "unit",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "wake": {
+   "after_window_s": 120.0,
+   "max_calls": 24,
+   "max_wakes": 16,
+   "max_wall_s": 600.0,
+   "on": [
+    "review",
+    "full_time"
+   ]
+  },
+  "why_max_chars": 2000,
+  "window_s": 120.0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "point_share",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "draws": {
+   "after": "points",
+   "allowed_by": "fixture"
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "winner"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 16,
+  "disk": "40GiB",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
+  "memory": "40GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 8192,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "match",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 360,
+    "history": 1,
+    "id": "head1",
+    "latency_steps": 2,
+    "rate_hz": 50.0,
+    "width": 480
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "head2",
+    "latency_steps": 2,
+    "rate_hz": 50.0,
+    "width": 480
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "head3",
+    "latency_steps": 2,
+    "rate_hz": 50.0,
+    "width": 480
+   }
+  ],
+  "delivery": "every_step",
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A"
+   ],
+   "meaning": "the team that holds the first check ball; the 16 check balls then alternate between the teams (D2)"
+  },
+  "robots": [
+   {
+    "body": "unitree_g1",
+    "id": "r1"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r2"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r3"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r4"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r5"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r6"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1",
+     "r2",
+     "r3"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1",
+       "r2",
+       "r3"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "controller": {
+     "kind": "scripted",
+     "params": {
+      "levels": [
+       "L1",
+       "L2",
+       "L3"
+      ]
+     },
+     "ref": "opponent"
+    },
+    "id": "B",
+    "kind": "platform",
+    "robots": [
+     "r4",
+     "r5",
+     "r6"
+    ]
+   }
+  ]
+ },
+ "sport": "basketball3x3",
+ "task_key": "basketball3x3-match-engineer",
+ "termination": {
+  "max_sim_s": 480,
+  "max_unit_sim_s": 480,
+  "max_units": 41,
+  "rule": {
+   "ref": "basketball3x3/match@basketball3x3-low-17+core-0.5.34",
+   "text": "16 check balls decide the game, 8 for each team in turn, the first team's first (game spec match.first_possession): more points after the 16th wins, and a match that reaches 480 s of world time first ends there by the same rule; if level, in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (the last resort, not from the rulebook) a seeded fair coin toss decides it, also at 0 : 0."
+  },
+  "wall_bound_s": 12600.2
+ },
+ "timing": {
+  "clock_s": null,
+  "control_dt_s": 0.02,
+  "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": 0.02,
+  "prepare_s": 7200.0,
+  "slowdown": 1.0,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 13231.0
+ },
+ "title": "Robot basketball 3x3 · Fixed opponent · Engineer",
+ "tools": {
+  "list_ref": "toolkit",
+  "policies": [],
+  "tier": "toolkit"
+ },
+ "track": "engineer",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "match"
+  }
+ }
+}

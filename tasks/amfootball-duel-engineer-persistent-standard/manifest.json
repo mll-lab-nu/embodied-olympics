@@ -1,0 +1,156 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/olympiad-soccer/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client",
+    "toolkit"
+   ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {},
+ "public_closure": {
+  "allow": [
+   "bodies/__init__.py",
+   "bodies/booster_t1_23dof/body.toml",
+   "bodies/booster_t1_23dof/model.xml",
+   "bodies/booster_t2/body.toml",
+   "bodies/booster_t2/model.xml",
+   "bodies/gainbound.py",
+   "bodies/limits.py",
+   "bodies/realism.py",
+   "bodies/selfcollision.py",
+   "bodies/servo.py",
+   "bodies/sources.py",
+   "bodies/vendor_body.py",
+   "core/",
+   "renderers/",
+   "sports/amfootball/af_contact.py",
+   "sports/amfootball/af_perf.py",
+   "sports/amfootball/af_referee.py",
+   "sports/amfootball/af_scene.py",
+   "sports/amfootball/af_skills.py",
+   "sports/amfootball/af_world.py",
+   "sports/amfootball/afconst.py",
+   "sports/amfootball/models/NOTICE.md",
+   "sports/amfootball/models/camera_lod/AL1.stl",
+   "sports/amfootball/models/camera_lod/AL2.stl",
+   "sports/amfootball/models/camera_lod/AL3.stl",
+   "sports/amfootball/models/camera_lod/AR1.stl",
+   "sports/amfootball/models/camera_lod/AR2.stl",
+   "sports/amfootball/models/camera_lod/AR3.stl",
+   "sports/amfootball/models/camera_lod/Ankle_Cross_Left.stl",
+   "sports/amfootball/models/camera_lod/Ankle_Cross_Right.stl",
+   "sports/amfootball/models/camera_lod/H1.stl",
+   "sports/amfootball/models/camera_lod/H2.stl",
+   "sports/amfootball/models/camera_lod/Hip_Pitch_Left.stl",
+   "sports/amfootball/models/camera_lod/Hip_Pitch_Right.stl",
+   "sports/amfootball/models/camera_lod/Hip_Roll_Left.stl",
+   "sports/amfootball/models/camera_lod/Hip_Roll_Right.stl",
+   "sports/amfootball/models/camera_lod/Hip_Yaw_Left.stl",
+   "sports/amfootball/models/camera_lod/Hip_Yaw_Right.stl",
+   "sports/amfootball/models/camera_lod/Shank_Left.stl",
+   "sports/amfootball/models/camera_lod/Shank_Right.stl",
+   "sports/amfootball/models/camera_lod/Waist.stl",
+   "sports/amfootball/models/camera_lod/left_foot_link.stl",
+   "sports/amfootball/models/camera_lod/left_hand_link.stl",
+   "sports/amfootball/models/camera_lod/right_foot_link.stl",
+   "sports/amfootball/models/camera_lod/right_hand_link.stl",
+   "sports/amfootball/plugin.py",
+   "sports/amfootball/rl/skills/booster_t1_23dof/getup.npz",
+   "sports/amfootball/rl/skills/booster_t1_23dof/loco.npz",
+   "sports/amfootball/seat/af_twin_parity.py",
+   "sports/amfootball/seat/af_twin_rules.json",
+   "sports/amfootball/seat/booster_t1_23dof_af_twin.xml",
+   "sports/amfootball/seat/booster_t1_23dof_chain.json",
+   "sports/amfootball/seat/booster_t1_23dof_robot_only.xml",
+   "sports/amfootball/seat/booster_t2_chain.json",
+   "sports/amfootball/seat/booster_t2_robot_only.xml",
+   "sports/amfootball/seat/lib/af_twin_gpu.py",
+   "sports/amfootball/seat/lib/af_twin_model.py",
+   "sports/amfootball/seat/lib/robot_sim.py",
+   "sports/amfootball/seat/lib/robot_sim_gpu.py",
+   "sports/amfootball/seat/make_af_twin.py",
+   "sports/amfootball/seat/toolkit.toml",
+   "sports/amfootball/skills.py",
+   "sports/amfootball/sport.toml"
+  ],
+  "deny": [
+   "sports/amfootball/SKILLS.md",
+   "sports/amfootball/af_coach.py",
+   "sports/amfootball/af_playbook.py",
+   "sports/amfootball/af_stub.py",
+   "sports/amfootball/builtin_players.py",
+   "sports/amfootball/grade.py",
+   "sports/amfootball/skill_walk.py"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/booster_t1_23dof/body.toml",
+    "name": "booster_t1_23dof"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "kit": [
+   {
+    "decl": "sports/_kit/",
+    "name": "kit"
+   }
+  ],
+  "policies": [],
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/amfootball/sport.toml",
+   "name": "amfootball"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "amfootball-duel-engineer-persistent"
+}
