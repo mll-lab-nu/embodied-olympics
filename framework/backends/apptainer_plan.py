@@ -222,7 +222,7 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
         vars_.update({k: str(v) for k, v in e.items()})
     # the reservation's variables (cpusets, the platform seat's CPUs) are the compose file's, as the compose backend
     # passes them: without them the world's RO_PLATFORM_CPUS took the compose default, CPUs of the reference machine
-    # outside the slot, and a match with a platform seat refused to start (FOOTBALL 11-03); no reservation: the world
+    # outside the slot, and a match with a platform seat refused to start; no reservation: the world
     # container's last N CPUs (base.platform_env)
     vars_.update({k: str(v) for k, v in ((plan.reservation or {}).get("env") or {}).items()})
     from .base import platform_env  # noqa: PLC0415

@@ -872,7 +872,7 @@ def test_spectator_state_fits_the_spectator_scene_in_every_format():
 
 
 def test_players_scene_is_camera_lite_only():
-    """Revision 12 (DRONEX1, 10-31): the players' FPV scene (Sport.scene: every pilot's camera, the peer pilot's too)
+    """Revision 12: the players' FPV scene (Sport.scene: every pilot's camera, the peer pilot's too)
     is race.camera_lite of the dressed course: no shadow, no multisampling, coarse plane render grids, coarse
     tessellation; the same geoms with the same sizes (but the planes' render grid), colours and materials. The
     spectators' scene keeps the full look."""
@@ -1036,7 +1036,7 @@ def test_practice_player_and_self_worlds():
 def test_practice_partner_flies_from_its_own_view():
     """The practice pilot (opponent practice_pilot since drone-race-21; practice_player/: partner.py, the strong pilot pilot.py, the moderate one moderate.py) is a
     player program: it imports neither the simulator nor an official module, and from a practice duel world's own
-    observation (state + FPV image) it sends valid fly commands in both modes (drone-race-19, PRACTICEMAX: strong by
+    observation (state + FPV image) it sends valid fly commands in both modes (drone-race-19: strong by
     default, scene practice_player moderate); the mode reaches the practice player's /spec only."""
     import ast
     import sys
@@ -1320,7 +1320,7 @@ def test_practice_player_seat_reads_the_true_state():
 
 
 def test_peer_process_runs_on_the_platform_seat_cpus():
-    """PLATSEAT (11-02): format match declares a platform seat of its measured size (sport.toml [platform_seat]
+    """Format match declares a platform seat of its measured size (sport.toml [platform_seat]
     cpus = 2); the peer pilot's process is pinned to the platform seat's CPUs (RO_PLATFORM_CPUS), which the world's
     other threads leave; RO_PEER_opponent_CPUS, the deployment's own choice, still wins."""
     import opponent_pilot

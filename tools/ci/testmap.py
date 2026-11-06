@@ -52,22 +52,22 @@ UNIT_FILES = (
     "@tasks",                                   # tools/olympiad/test_program_play.py tasks/<id>/, one per task
     "tools/olympiad/test_sol_route.py", "tools/olympiad/test_codex_sub.py", "tools/olympiad/test_harbor_guard.py",
     "tools/olympiad/test_run_plan.py", "tools/ci/test_robot_limits.py", "tools/ci/test_hidden_seeds.py",
-    "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/ci/test_public_clean.py", "tools/test_golden.py",
-    "tools/test_play_local.py",
-    "tools/test_check.py",
-    "tools/test_seed_count.py", "tools/test_docker_limits.py", "tools/olympiad/test_live_queue_resume.py",
+    "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/ci/test_public_clean.py",
+    "tools/ci/test_check_env_doc.py", "tools/tests/test_golden.py",
+    "tools/tests/test_play_local.py",
+    "tools/tests/test_check.py",
+    "tools/tests/test_seed_count.py", "tools/tests/test_docker_limits.py", "tools/olympiad/test_live_queue_resume.py",
     "players/metering/test_think_proxy.py", "players/metering/test_think_raw.py", "players/harnesses/test_model_guard.py",
     "bodies/tests/test_limits.py",
     "bodies/tests/test_opencontrol.py", "bodies/tests/test_booster_models.py", "bodies/tests/test_sensing.py",
-    "bodies/tests/test_gain_bounds.py", "framework/skilleval/tests/test_skilleval.py", "tools/test_generate.py",
-    "tools/test_conformance.py", "tools/test_pool.py", "tools/olympiad/test_matchrun.py", "tools/test_collect.py",
+    "bodies/tests/test_gain_bounds.py", "framework/skilleval/tests/test_skilleval.py", "tools/tests/test_generate.py",
+    "tools/tests/test_conformance.py", "tools/tests/test_pool.py", "tools/olympiad/test_matchrun.py",
+    "tools/tests/test_collect.py",
     "players/harnesses/test_seat_session.py", "players/harnesses/test_stub_wake.py", "players/harnesses/test_minish.py",
     "players/harnesses/test_persistence.py", "players/harnesses/test_prep_wake.py",
-    "tools/test_rename_single_to_solo.py", "tools/test_site_config.py",
+    "tools/tests/test_site_config.py",
     # the run scripts' model lock (fake Harbor; was check-model-lock.sh in run_all.sh, 5 min of the static step)
     "tools/olympiad/test_model_lock.py",
-    "tools/olympiad/test_broadcast_audience.py", "tools/olympiad/test_broadcast_delivery.py",
-    "tools/olympiad/test_broadcast_program.py", "tools/olympiad/test_broadcast_quality.py",
 )
 PER_TASK = "tools/olympiad/test_program_play.py"
 SKIP_DIRS = ("tasks/", "build/")               # generated: never a module a test imports

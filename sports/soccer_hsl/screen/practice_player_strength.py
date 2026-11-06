@@ -12,7 +12,7 @@ delivered 5 steps late).
            tactic.json, on the true state and the nat gait), strong (the default mode, soccer-rc-14: the truth reference's plan on the declared true state, its team on the
            scripted levels' nat gait, as the practice world builds it), strong_loco (screening only: the same plan on the
            skill layer's Loco gait), camera (the camera-only practice team, mode "camera", on Loco); strong_nat = strong
-           (the name of the PRACTICEMAX batch, measured before the practice world gave the gait)
+           (the name of the first strong-mode batch, measured before the practice world gave the gait)
   --vs     L1 .. L4         the official scripted level (in the world; the practice player is team A, match format)
            tref             the truth reference (coach level "reference", in the world, on the skill layer's Loco gait)
            ecam             the Engineer camera reference JointCamCoach (team A, joint level; the practice player is

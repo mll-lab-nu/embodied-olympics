@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "drone-match-engineer/45b46ba8cc09",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:a124bb960d838c2246d6140ea6326cf7deca9db1d26a672995ece12935cdff0c",
+  "lock": "sha256:d7d3e06e53b160fc2ebce6d83840e8bd5916988a65f40a03e8534e0084a6553b",
+  "taskspec": "sha256:2825163d4741e494749b213e8747f7737a020e4b50adf0fa34afed51e902d269"
+ },
+ "release": "sha256:45b46ba8cc0954f8935f66de95d3debd57b22fd82b5e96b4c09f56217b9a1ed4",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "drone-match-engineer"
+}

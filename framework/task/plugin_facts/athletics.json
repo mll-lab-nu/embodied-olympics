@@ -1,10 +1,10 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:28dadf95d61eb463ab069b01d4454f7dd9ff2838d2d83c0ee510066d8e329bab",
+ "source": "sha256:aaf5c6fd74db0b86a4c933a322d3b010956352aba18315b4e6e653e48890e550",
  "sport": "athletics",
  "tasks": {
-  "athletics-100m-duel-wallclock-program-lowlevel-standard": {
+  "athletics-100m-duel-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -127,7 +127,7 @@
     }
    }
   },
-  "athletics-100m-duel-wallclock-program-standard": {
+  "athletics-100m-duel-practice-athlete-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -250,7 +250,7 @@
     }
    }
   },
-  "athletics-100m-wallclock-program-lowlevel-persistent-standard": {
+  "athletics-100m-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -317,7 +317,7 @@
     }
    }
   },
-  "athletics-100m-wallclock-program-lowlevel-standard": {
+  "athletics-100m-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -384,7 +384,7 @@
     }
    }
   },
-  "athletics-100m-wallclock-program-standard": {
+  "athletics-100m-practice-athlete-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -451,7 +451,7 @@
     }
    }
   },
-  "athletics-110mh-duel-wallclock-program-lowlevel-standard": {
+  "athletics-110mh-duel-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -574,7 +574,7 @@
     }
    }
   },
-  "athletics-110mh-wallclock-program-lowlevel-persistent-standard": {
+  "athletics-110mh-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -641,7 +641,7 @@
     }
    }
   },
-  "athletics-110mh-wallclock-program-lowlevel-standard": {
+  "athletics-110mh-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,

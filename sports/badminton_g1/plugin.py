@@ -119,7 +119,7 @@ def side_modes(cfg, duel: bool, practice: dict) -> tuple:
         return ("joint" if cfg.action_level == "low" else "falcon", "absent")
     if not duel and retest_level(cfg):                          # the practice player at the joint layer, as in
         return ("joint" if cfg.action_level == "low" else "falcon", "joint")   # its practice world
-    if practice.get("opponent") == "practice_player" and PP_LEVEL == "low":   # G1FIX: the practice player (the
+    if practice.get("opponent") == "practice_player" and PP_LEVEL == "low":   # the practice player (the
         mine = practice.get("seat") or cfg.seats[0]                            # Engineer reference) at the joint layer
         own = "joint" if cfg.action_level == "low" else "falcon"
         return tuple(own if seat == mine else "joint" for seat in cfg.seats[:2])
@@ -305,7 +305,7 @@ class BadmintonG1(MatchBase):
                 return {"rejected": f"toss: {bad[0]}"}
             g.toss(s, cmd["pos"], cmd.get("height", 0.0))
             return {"tossed_step": int(g.k)}
-        if typ == "stance":                     # G1RECV (D-g1reach-b): the receiver's stance per service court
+        if typ == "stance":                     # the receiver's stance per service court
             return g.set_stance(s, {k: cmd[k] for k in ("right", "left") if k in cmd})
         if typ == "service":                    # badminton-g1-8 (Law 6, D7): the toss's winner serves or receives first
             return g.choose_service(s, cmd["choice"] == "serve")
@@ -463,7 +463,7 @@ class Machine:
 
     PRESETS = {                            # depth / x: of the half's length / width; speed m/s; angle above the horizontal
         "standard": {"depth": (0.45, 0.95), "x": (-0.8, 0.8), "speed": (5.0, 9.0), "angle": (25.0, 55.0)},
-        # G1ENG 10-31: high lobs (apex about 4.5 m) that give a walking G1 time to cover 1-2 m on the x0.4 court:
+        # high lobs (apex about 4.5 m) that give a walking G1 time to cover 1-2 m on the x0.4 court:
         # the shuttle falls through 1.1 m 1.5-1.8 s after the launch (standard: 0.8-1.1 s)
         "high": {"depth": (0.45, 0.95), "x": (-0.8, 0.8), "speed": (5.0, 15.0), "angle": (65.0, 80.0)},
         # and higher still (apex about 5.5 m, the contact 1.7-2.0 s after the launch): room for moves of 1-2 m
@@ -479,7 +479,7 @@ class Machine:
         self.params = dict(self.PRESETS[preset])
         self.balls = None if balls is None else int(balls)
         self.launches = []
-        self.scenes = []                           # G1FIX (11-02): /set's queued scenes, one per point
+        self.scenes = []                           # /set's queued scenes, one per point
         self.cur = None                            # the scene of the point being played
         if scenes:
             self.load(scenes)
@@ -498,10 +498,10 @@ class Machine:
         if st is not None:
             g.worlds[0].place(0, float(st[0]), float(st[1]), float(st[2]))
         elif self.cur.get("right") is not None and g.stance[0].get("right" if self.cur["right"] else "left"):
-            xy = g.receive_spot(0, bool(self.cur["right"]))   # a serve scene: the receiver's chosen stance (G1RECV)
+            xy = g.receive_spot(0, bool(self.cur["right"]))   # a serve scene: the receiver's chosen stance
             g.worlds[0].place(0, float(xy[0]), float(xy[1]), W.FACE)
 
-    # ---- /set (G1FIX, 11-02): scenes for receive drills without whole points
+    # ---- /set: scenes for receive drills without whole points
     KINDS = {                               # the opponent's serve kinds: launch angles tried (deg, in this order), the
         "high": ((70, 66, 62, 58, 54, 50), "deep"),     # default landing (your frame: the depth of your service court)
         "flick": ((44, 40, 36, 48, 52), "deep"),        # (the flattest angle that clears the net by 15 cm for
@@ -649,7 +649,7 @@ def parse_toss(seat, body, match, lead):
 
 
 def parse_stance(body):
-    """G1RECV (D-g1reach-b): {"type": "stance", "right": [x, y] | null, "left": [x, y] | null} (each optional)."""
+    """The stance command: {"type": "stance", "right": [x, y] | null, "left": [x, y] | null} (each optional)."""
     extra = sorted(set(body) - {"type", "right", "left"})
     if extra:
         raise Refused(f"unknown field(s) {extra} for stance")
@@ -1074,14 +1074,14 @@ class BadmintonG1Sport:
         base = dict(seed=SEED_BASE + int(seed), level=None)
         if opponent in (None, "none"):
             params = dict(cfg.params or {}, practice={"opponent": "none"})
-            if scene:                                # /new's scene: the same as /set (queued scenes, G1FIX)
+            if scene:                                # /new's scene: the same as /set (queued scenes)
                 params["machine"] = dict((cfg.params or {}).get("machine") or {}, scenes=scene, balls=10 ** 6)
             return dataclasses.replace(cfg, seats=(seat,), first=None, **base, params=params)
         if opponent == "practice_player":                   # the duel's world: you on your seat, the partner on the other robot
             seats = ("A", "B")
             mine = seat if seat in seats else "A"
             other = "B" if mine == "A" else "A"
-            # who serves first (G1FIX 11-02): /new's "first" (you / opponent / A / B), else by the practice seed: you
+            # who serves first: /new's "first" (you / opponent / A / B), else by the practice seed: you
             # on even seeds, the practice player on odd ones (with you always first, a seat that wins on its serve
             # never received in practice)
             if first in (None, ""):
@@ -1100,7 +1100,7 @@ class BadmintonG1Sport:
                       f"{' and self' if len(cfg.seats) > 1 else ''}")
 
     def practice_set(self, m, seat, body):
-        """/set (G1FIX, 11-02): queue receive scenes for the shuttle machine (opponent none): the opponent's serve of
+        """/set: queue receive scenes for the shuttle machine (opponent none): the opponent's serve of
         a kind (high, flick, drive, short) to your service court or a landing you choose, or any shuttle state
         (a mid-rally shot), with your robot at a stance. One scene per point, in order; a scene set while a point
         waits for its feed starts that point. The reply holds no shuttle state."""

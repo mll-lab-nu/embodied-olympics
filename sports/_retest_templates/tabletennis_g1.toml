@@ -1,4 +1,4 @@
-# Growth re-test TEMPLATE for tabletennis_g1 (framework/growth, GROWTH 11-04). Fill it in, then move it
+# Growth re-test TEMPLATE for tabletennis_g1 (framework/growth). Fill it in, then move it
 # to the sport's directory as sports/<sport>/retest.toml (status = "filled") with a retest_metrics.py next to it.
 # It lives here because the sport is not on main under this name: sports/tabletennis_g1 on origin/release/tabletennis_g1-v0.1 (main: sports/tabletennis is the Franka arm).
 # Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the sport's card has its C-contract;
@@ -24,7 +24,7 @@ node = [
 ]
 
 [retest]
-task = "tabletennis_g1-match-wallclock-program-engineer-standard"
+task = "tabletennis_g1-match-engineer-standard"
 plays_as = "A"
 score = "points"
 seeds = [9101, 9102, 9103, 9104]

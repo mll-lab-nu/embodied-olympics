@@ -179,7 +179,7 @@ def test_placement_success_and_free_kick_at_once():
 
 
 def test_ball_moved_after_a_robot_placement_is_placed_again():
-    """soccer_ssl-13 (FIX705B 11-05; GC ballPlacementRequired before continuing from STOP): TSS-F02 1210-1229 s, a
+    """soccer_ssl-13 (GC ballPlacementRequired before continuing from STOP): in a match a
     placing robot carried the ball away while leaving, it rolled over the goal line and the free kick still started
     (out at once, no toucher: the kicking team lost its free kick). Now the ball the robots left is checked before
     the restart like a referee's: off its spot by more than 0.15 m or out of the field, the robots place it again

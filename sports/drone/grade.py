@@ -1,6 +1,6 @@
 """drone's part of reward.json (the common part is core/grading.py: success, valid_trial, deterministic, <seat>_won,
 <seat>_*_api_errors, official_config ...): numbers only, from final.json alone (the verifier has no simulator). The
-keys are the legacy tasks' (drone-racing / drone-duel-wallclock-program-standard) wherever final.json still has the
+keys are the legacy tasks' (drone-racing / drone-duel-athlete-standard) wherever final.json still has the
 value; official_config is replaced by the sport's own rule (the seeds of sport.toml [official], the level, the format's
 slowdowns). A hidden official seed (core 0.2.14, frozen sport) is recorded as seed = -1: the public-seed rule lets it
 through and core/grading.py makes official_config 1 only for a seed registered in the match's cell (core 0.2.19).

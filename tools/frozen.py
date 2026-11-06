@@ -73,6 +73,12 @@ def task_revision(root: Path, tid: str) -> str | None:
     return (tomllib.loads(p.read_text()).get("metadata") or {}).get("revision")
 
 
+def task_dir(sport: str, t: dict) -> str:
+    """A [[tasks]] entry's directory name (framework/task/spec.py task_dir, as tools/generate.py writes it)."""
+    from framework.task import spec  # noqa: PLC0415
+    return spec.task_dir(sport, t.get("format"), t.get("track"), t.get("continuity") or "fresh")
+
+
 def status(root: Path, sport: str) -> dict:
     d = tomllib.loads((root / "sports" / sport / "sport.toml").read_text())
     s = d.get("sport") or {}
@@ -87,8 +93,8 @@ def status(root: Path, sport: str) -> dict:
         "revision": s.get("revision"),
         "formats": list(d.get("formats") or {}),
         "official_levels": (d.get("official") or {}).get("levels"),
-        "tasks": [{"id": t.get("id"), "format": t.get("format"),
-                   "revision": task_revision(root, t.get("id", "")) if publish else None}
+        "tasks": [{"id": task_dir(sport, t), "format": t.get("format"),
+                   "revision": task_revision(root, task_dir(sport, t)) if publish else None}
                   for t in d.get("tasks") or []],
         "hidden_seeds": None if reg is None else {**reg, "formats": by_format(reg["counts"])},
         "problem": problem,

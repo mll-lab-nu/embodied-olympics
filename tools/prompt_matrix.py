@@ -73,7 +73,7 @@ def variants(sport: str, tid: str) -> list[tuple[str, dict | None, dict]]:
         out.append(("arena", dict(ARENA, **grand_prix) if race else ARENA, fresh))
     else:
         board = BOARD if any(s["kind"] == "platform" for s in ts["slots"]["sides"]) else SOLO_BOARD
-        if pers is not None:        # the persistent solo series: serial lines on the same seeds (PERSIST4 11-03)
+        if pers is not None:        # the persistent solo series: serial lines on the same seeds
             serial = {"strategy": "open_board_serial@1", "concurrency": 4,
                       "params": {"seeds": ["hidden-pool/x/1", "hidden-pool/x/2", "hidden-pool/x/3"]}}
             # ranked as `eo comp define` ranks it: the Task's series rule (TaskSpec scoring.series_rule), else the

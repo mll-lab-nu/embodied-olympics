@@ -1,4 +1,4 @@
-"""The previous-match feed of a persistent series (PERSISTFEED; SERIESFEED): from its second
+"""The previous-match feed of a persistent series: from its second
 match on, every seat of a persistent line gets its own earlier matches, as information (never advice), as a spectator
 and a referee would have seen them plus everything of its own seat, and nothing of another seat's internals:
 
@@ -70,7 +70,7 @@ SPORT_FIELDS_MAX = 256 << 10
 MD_SPORT_MAX = 8000                    # stats.md: the sport statistics part (the rest: stats.json)
 
 
-# The broadcast video of a persistent match (SERIESFEED 11-04; complete, the video is the platform's own
+# The broadcast video of a persistent match (complete: the video is the platform's own
 # output, so it is always the whole match at the platform's size, 848x480 unless the sport declares its own
 # ([broadcast] video_size, sport_video_size), and 25 frames per second (10 before core 0.5.35), never missing,
 # partial or at a lower rate). The world records the video's frames live (core/spectator.StateLog, ~0.3 ms a frame)

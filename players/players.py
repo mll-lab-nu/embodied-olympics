@@ -31,8 +31,8 @@ except ModuleNotFoundError:          # python 3.10 (the run scripts' hosts): loa
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 HARNESSES = ("claude-code", "codex", "kimi-code", "grok-build", "deepseek-harness", "antigravity", "muse-code",
-             "minish", "testseat", "builtin")   # minish: the minimal shell agent (FWTEST2 test
-# branch); testseat: the re-wake's platform test seat (players/harnesses/stub_wake.py, no model)
+             "minish", "testseat", "builtin")   # minish: the minimal shell agent (a test
+# harness); testseat: the re-wake's platform test seat (players/harnesses/stub_wake.py, no model)
 ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (core 0.3.0; the core names no harness)
 # The tools a seat must never have (resources and metering: no web search, no web fetch, and nothing that wakes
 # a headless session later or from outside: a session that ends is a seat that ends), per harness, and how its adapter
@@ -68,7 +68,7 @@ GATEWAY_CREDENTIALS = {
     "meta": ("META_API_KEY",), "gemini": ("GEMINI_API_KEY",),
     # subscriptions whose login the seat holds (auth=seat): the proxy needs no key
     "cloudcode": (), "kimi_code": (),
-    # the self-hosted models (SELFHOST 11-05): one shared key, Bearer, each route to its own host:port
+    # the self-hosted models: one shared key, Bearer, each route to its own host:port
     "selfhost_glm": ("SELFHOST_API_KEY",), "selfhost_deepseek": ("SELFHOST_API_KEY",),
     "none": (),
 }

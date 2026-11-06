@@ -217,7 +217,7 @@ class RunDirectories(unittest.TestCase):
 
     def test_a_run_under_way_is_not_recorded_yet(self):
         """`eo comp advance --runs DIR` while another process still plays the fixture: the unfinished attempt (and any
-        later one) waits; once finished it is recorded with its verdict (EVALPREP 11-03: recorded half-way, it was
+        later one) waits; once finished it is recorded with its verdict (before, recorded half-way, it was
         skipped for good)."""
         tasks, entries, cat, comps = H.demo()
         with tempfile.TemporaryDirectory() as tmp:

@@ -69,7 +69,7 @@ PITCH_PUBLIC = ("k", "inning", "batting", "result", "swung")   # a pitch the oth
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED, 11-04): the referee's public facts (PUBLIC),
+    """The part of final.json sport_fields the seat sees: the referee's public facts (PUBLIC),
     this seat's own entries (its robots' power and leg usage), every pitch its own side threw in full and the other
     side's pitches only as the umpire called them (no speed, crossing point or zone value, which are the world's
     truth); never the platform opponent's record (`opponent`: its refusals and throws) nor the robots' self-collision

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The operator's stop for Runners in worker threads (framework/run/stop.py; `eo comp run`, FWINT2 10-20): a signal sets
+"""The operator's stop for Runners in worker threads (framework/run/stop.py; `eo comp run`): a signal sets
 STOP, a Runner blocked in its backend's wait leaves through its own operator-stop path (the backend collects and
 releases: the stack down, the pool booking freed; the Run sealed and judged void), and the competition hands out no
 new fixture. No docker, no model.

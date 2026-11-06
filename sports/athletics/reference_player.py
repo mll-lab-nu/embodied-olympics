@@ -37,6 +37,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -84,6 +85,7 @@ class _Skill:
         self.ns["BAR"][:] = bar                      # run.py: the policy's hurdle input (reference_110mh)
 
 
+ENV_SHAPED = re.compile(r"(?<![A-Za-z0-9_])(?:RO|RCB|EO)_")   # pack(): no such token in a packed line
 SKILLS = ("reference", "reference_110mh")         # lowlevel/<name>: the reference skills packed into reference_player.py
 
 
@@ -128,7 +130,14 @@ def pack() -> str:
                 a = a.astype(np.float32)             # x @ w + b in run.py stays float64: the same numbers
             b = base64.b85encode(np.ascontiguousarray(a).tobytes()).decode()
             out.append(f"            {k!r}: ({a.dtype.str!r}, {list(a.shape)!r}, [")
-            out += [f"                {b[i:i + 116]!r}," for i in range(0, len(b), 116)]
+            for i in range(0, len(b), 116):
+                c = b[i:i + 116]
+                # no line holds an environment-variable-shaped token (RO_ / RCB_ / EO_ ...: tools/ci/check-env-doc.py
+                # scans this file): such a chunk is cut after its first letter (the joined string is the same)
+                while (m := ENV_SHAPED.search(c)):
+                    out.append(f"                {c[:m.start() + 1]!r},")
+                    c = c[m.start() + 1:]
+                out.append(f"                {c!r},")
             out.append("            ]),")
         out += ["        },", "    },"]
     out += ["}", ""]
@@ -5870,7 +5879,8 @@ PACKED = {
                 'IGp2D-e|4**HwWXvz6J1=svzfQO>DQ4xy^LMHQjOBSzcF$>JKPdJE5u5^{|@p!>?`NJWedH%CVi^D*TRgxkHoybBKv2)6Hqz6FwP=A)dsJ=SDgbr8Hy=',
                 'A+4>khTQogASyDQ^GaWg+9uxvT;$z4?_z4+2Pd(ATkKXS+Kt6oF4u8YGwGk%1S^O2f$8RUTQ9@|GR20v?bv}kYOIsVgaDJM;X=N<EpMkQzLWeBAI5$nb',
                 'm~tJzn3Rpa8;qg8kA;=IDGQ`MsV%oXV_7A=J}DYL>|*b{>T;sK({yLP_t=s>k+hw@C$F<Tw$PxypVvY<()DJ%v~x^8X4_c3yPWMjn;RBAIt9nQ3K`YDi',
-                'OH9|^LO;U-li2k{L^hdC9+aJ3aY9;_BXmcEanowE?g458BWbT*&vg?Tn?l?fFm<LQpP>L-EO_UPkS-Gk-iSTiwUW`&AN6wU-lHg%qf<>hE}A#Nw4O;F9',
+                'OH9|^LO;U-li2k{L^hdC9+aJ3aY9;_BXmcEanowE?g458BWbT*&vg?Tn?l?fFm<LQpP>L-E',
+                'O_UPkS-Gk-iSTiwUW`&AN6wU-lHg%qf<>hE}A#Nw4O;F9',
                 'hd3Ku$`&q_H}_#r>!}K1tKPck`(|(Y13vY8U6dW}p$inkTKjaBLU8MW9nXu+gW!7~^%m-;*T1C5r*R2PY>zN?QrNr+U&oVhJ5S@%TZz5U!THH-U}4wYs',
                 'Ri*&vL*X0b^=z6L<P&_p@C#IN$aJ@5=Zku2rA?RbN{XYK91Dk~d3)T);}g*6U6+Oa*phV(AJcm8@jezFR_ap%E12B-l&i?)b9pV*VV<xRdlzmxkt^tj=',
                 '@!X)22m0KG<4Vo!Fx6zS2@&6CLz)e;@+4Rl56}Q|zFz=B)57B!)s`QvWEbkY-dYuG4Kc{s(5*(F2h-sERUZs4#EjZJ=U3(0^F!5174tC=`4R=~SIsX>E',
@@ -8776,7 +8786,8 @@ PACKED = {
                 '0EW!K<7Nbm$cKS&ooYj`C*@Y{MlcP|n@zhxIb>{_ooWLOM7l6{3f+xNLVX6<G^>`Tl(=?(<Gli7hjLPNqmnW}-lnH!nCN#YE?P~{A~Z0Rw)e?uU>U<1T',
                 'F^`sO&9S@T{b3Pcnd8F_?cbqRi4j=YCiHNU08k|JDe?r^60sCdXL)R2Oid2%lbtoOZ%|iY?TF#I@*Vg#HgUtrM81DqUzFNS&gwq8+o}&xCdQ}WP8);NN',
                 '24BIwJZeWigy;{xWGD^2xG+<`T^88AS^2CzU!)(tg47_r+)}l^6w_Kg&x)@;_T}xp;|BmfIcGCFZ9^u$C8{Jo>Y5%t!W|1gSo4QH&5GK(dXkSm4O=O`k',
-                '9TT5$_*|)a?VpcPrD$!WL9xKbpcI1@kGJBGZ>IQ!Vr!<EO_fa=;S;;xr`valjK%D&YDC$SQxrJP<Q}7B34d5!o24_XtYK?%F(O7L{Jz${eD0_%5rc$Gb',
+                '9TT5$_*|)a?VpcPrD$!WL9xKbpcI1@kGJBGZ>IQ!Vr!<E',
+                'O_fa=;S;;xr`valjK%D&YDC$SQxrJP<Q}7B34d5!o24_XtYK?%F(O7L{Jz${eD0_%5rc$Gb',
                 'EKh9P+t6SP$wvqooqPCvP1-@H3@87XS-Cx3KiQ9y(RNu0`s*Eyn@AR=Ekjt!hO*LUaH=_4bE8;(0ATT}28$?$b-YGMcnJgDGad%bRGub6WDf{1SRS{>T',
                 '(Q<VO>}s_2@&-SA~S2!hf(OO(z#3zs84slC5Ee+9@rW~b*od`?xq`pTO=i^MZN1AiXA>??b{O^`Cad{y(jNddFH4JvFtl==KUH0wb-^G!59<eEu7Pf5N',
                 'ziIB!TfnKRT9jgbv>Bj&*tLlutd6SjC)3^=1l66bIohBx}6aJMwdAk@s;WyyDO@yhvP38E#ROrk-gg)Io>%u`k=aCJ+i5%a%gLvV*&>Qu=XR3p~q3%Jw',
@@ -14482,7 +14493,8 @@ PACKED = {
                 'Dl8&Cd^u6RC=5Y9S;&IEvXrwuy2hWryP`?G5Wlp(b{AkgP2#`4QB5>HiC9Fwir_N5A>t&yUHB$EVkzjov#2RP^gN_JI%<AC(Dlqcs-a%K%CUw$-Pq1Os',
                 '`%QyoD)60)IUx=_AKDMGlN*Z9rd$3w#;t6E8y)s^#uyPAnOdiBU+F?E@JFG>i6Ef&_pi1`W}J45`}|3D=`<oWxWHwgF34{9j{EjKTY$!Z>EkueW>=m0+',
                 '*4yISQ{m84wx1{_bJD#<9k|y#vj@UtBLd+ccLw#DiSE1c9_YQchsKk0(&Rb#58H_wCWW1Cz-<980P_RkQ)VrO&{=Bi{hM^H{JwskhoZXm9yE02U8EEl8',
-                'xk32$1y;5h=m*qM($hj-Dwlf%Nj1LW$w{HQlQ_2Q5{Van^hrJlXKkN=uISczP`TJ6|9JVwd9etU;Ka@K-9y%;#YLHvt7-{_h=_0c`PnxuQam5u{EO_P(',
+                'xk32$1y;5h=m*qM($hj-Dwlf%Nj1LW$w{HQlQ_2Q5{Van^hrJlXKkN=uISczP`TJ6|9JVwd9etU;Ka@K-9y%;#YLHvt7-{_h=_0c`PnxuQam5u{E',
+                'O_P(',
                 'pL(%)bW4y?|fNFF-?zf=5XgT=4j5*6aE`f@^o+|0R4-z1~s52KmPMn0js#W2=#nxB7DLhp^(Z1ullgwE@9!1YRGvRZ-H41Y*I#VgVs-dnuOSFl-kEXOe',
                 '_EL>J?_uCQ?OLWi*>PvR*ZD6y;;Gm@mJ#zj?#acyBEt_p<dAbciYCIn|Jzr-th`sgWq&0;8H}nu&|a-QS}XLuH#!wQ6upo>;O&RLJ%;SOt(Snl2+DLkB',
                 '5DY}R&#Q_G14c#D2oZaK87T|uL%i0lH{tsoiDyU`=c~Ig)98NNV8bJngTGs^`q@Pk_pv2py&?0huiSIX}?3hVG{klW?BNhPwE-Ima3ROAA8KaK`(*5Wq',
@@ -19131,7 +19143,8 @@ PACKED = {
                 'huepk)9|E~PIxS6ZHg2P!pJ6D~(<Ed`Gi;HeObsi->8?DznZWI4K5gu~BSUW?$mlLQx*5K8=02P+KkT1ABqG@<NAsidMNtA}XpINm&E@36SI_VcaeXv|',
                 'Sv8!Xe!>1{|xuJ%=MWQD@fE*ycs!(}69bE-J;8s1opoqCWW9gE<-#2kR)YbXDY)qs+205p^tO|ub^ZlegllsKHH~OMHZ5^$>mi4E-0%@GRwcf`&?`*L?',
                 'szCldYye8WDffXs;AH4M$bMM9D;vwbVcUwne;S58#}MW`%dbj4<f9h8V+c#V?)acRWTEIiQb3))q`nBg&TrVhT>uC^wc;W^`j5c9Dtbe{%~!X)k)p!7&',
-                '>+ga>z9eWeb$>i)>RO_QPX6-D5h^aje`n4@CL;`CnLwbRj~j*#8@jnGdt@&*BuQ$#?hNQhR;VmlnaTysZXRmS*>=yBaxRqMaMI~_$`(`l8BH!5)sKgWJ',
+                '>+ga>z9eWeb$>i)>R',
+                'O_QPX6-D5h^aje`n4@CL;`CnLwbRj~j*#8@jnGdt@&*BuQ$#?hNQhR;VmlnaTysZXRmS*>=yBaxRqMaMI~_$`(`l8BH!5)sKgWJ',
                 '@(Z4kgRH`Js6})<Mp`c}_n(I|g^W<N;>Ao`D}e4nQ8hBL#WBT`9&rK2aY&4j-_+w^N@vU1=*mt&6w5+@-j^?dh|<8WJ|XX3X}zU-B_NE7h>Q&0EsFSPm',
                 '{d$~C^c8nf@cbd}vbLl!i=dD|~NuftA0_t^|SNPt?t&zT@T;kAxDcDxBZg@6S;yf2QvA3LYLLc-!bf_)}B=}qE2*jAvuOhuPG>jjv+=1@jG8i;kiYOKb',
                 '(u*!kH#(1f@(gqJc{*|D;uMuOubx(-C0?1@N=?%y|&<=M#xd53y&{aM@IXb>QkYBdGu59E!l=bsH$%-*PJx!v$%h3@&QL*;D^-_qu@}6ft5hlsKB1Hr~',

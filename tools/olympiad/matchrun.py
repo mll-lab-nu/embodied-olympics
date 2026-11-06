@@ -19,7 +19,7 @@ jobs/<job>/matchrun.json when Harbor made no trial).
      "evidence"},
      "seats": {seat: {"side", "status": final.json seat_status, "harbor_exception",
                       "session_ended_before_match_end_s"}},
-     (one per-side result, result.sides: every side void when the match is void; FWINT2 10-20 dropped the second one,
+     (one per-side result, result.sides: every side void when the match is void; the second one was dropped,
      side_outcome, which a void two-side match could still read as a win),
      "files": {"final", "episode", "reward", "verdict", "snapshots", "audit"}}
 
@@ -183,7 +183,7 @@ def harbor_failure(result: dict | None, trial: Path) -> dict | None:
 
 
 def side_records(final: dict | None, verdict: dict | None, result: dict | None, sides: dict, seats: dict) -> dict:
-    """result.sides (FWRACE 10-20): each side's own outcome {side: {"result", "place", "status", "failure": {"class",
+    """result.sides: each side's own outcome {side: {"result", "place", "status", "failure": {"class",
     "reason"}, "seats": {seat: final.json seat_status}}}: the verifier's verdict.json `sides` (more than two sides),
     else final.json side_outcome (status and class follow the trial's); a seat whose Harbor agent failed in its setup
     (or an infrastructure exception) makes its side void / infrastructure. {} without final.json side_outcome."""
@@ -265,24 +265,24 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
             status = "void"
     valid = decided and status == "decided"
     by_side = side_records(final, verdict, result, sides, seats)
-    if status == "void":                           # a void match has no side result (FWMERGE / FWINT2 10-20)
+    if status == "void":                           # a void match has no side result
         by_side = {d: {**x, "result": "void", "place": None, "status": "void"} for d, x in by_side.items()}
     winner = (final or {}).get("winner") or (final or {}).get("match_winner")
-    if status != "decided":                        # FWTEAM 10-20: a void match has no winner (whatever final.json says)
+    if status != "decided":                        # a void match has no winner (whatever final.json says)
         winner = None
     trial_name = trial.name if trial else None
     key = "|".join([str((ts or {}).get("sha256")), *[str(agents[s].get("entry_sha256")) for s in sorted(agents)],
                     str(seed.get("commitment") or seed.get("index") if seed["kind"] == "hidden" else seed.get("value")),
                     str(first), str(trial_name)])
     rel = {k: v for k, v in FILES.items() if trial and (trial / v.rstrip("/")).exists()}
-    # FWTEAM 10-20: every seat's status and every side's result (final.json, core 0.3.0), next to the Harbor layer's
-    # per-seat exception; a void match has no side result whatever the core wrote (e.g. no_session before the FWTEAM fix of 10-20)
+    # every seat's status and every side's result (final.json, core 0.3.0), next to the Harbor layer's
+    # per-seat exception; a void match has no side result whatever the core wrote (e.g. no_session before the fix of 10-20)
     seat_status = (final or {}).get("seat_status") or None
     harbor_seats = (result or {}).get("seats") or {}
     seats_rec = {s: {"side": sides.get(s, s), "status": (seat_status or {}).get(s),
                      "harbor_exception": (((harbor_seats.get(s) or {}).get("exception_info") or {})
                                           .get("exception_type"))} for s in seats}
-    # FWTEAM 10-20: a seat whose session ended (Harbor: its agent execution finished) while the match still ran, by
+    # a seat whose session ended (Harbor: its agent execution finished) while the match still ran, by
     # more than EARLY_S: evidence only (the result stands); the world sees it only at the seat's next review
     end_ts = match_end_ts(trial) if trial else None
     for s, rec in seats_rec.items():

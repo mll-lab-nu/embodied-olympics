@@ -1,4 +1,4 @@
-"""SPECLEAK (11-02, stuntcar-11, core 0.5.15): GET /spec gives the camera's mount, never a live world pose (stuntcar-16:
+"""Spec leak check (stuntcar-11, core 0.5.15): GET /spec gives the camera's mount, never a live world pose (stuntcar-16:
 the driver's camera, mounted on the body). Before,
 every /spec read called Match.cameras(), whose pose follows the INS estimate (which the state gives anyway: `ins`).
 A few hundred steps of the reference; every number of the seat's /spec and of its whitelisted observation other than

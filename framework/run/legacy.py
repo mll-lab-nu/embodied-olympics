@@ -35,7 +35,7 @@ def seat_env_of(specs) -> dict:
     """--seat-env SEAT:VAR=VALUE -> {SEAT: {VAR_SEAT: VALUE}}. The old scripts name the seat's variable without the
     seat (Harbor's own --seat-env set VAR inside that seat); the Runner's seat variables are the compose file's
     per-seat names (VAR_<SEAT>, framework/run/entries.py seat_env), so the value only wins over the entry's when it
-    carries the suffix (FWTEST2 10-20: LUNA_ROUTE=azure's THINK_OPENAI_ROUTE never reached THINK_OPENAI_ROUTE_A, and
+    carries the suffix (once, LUNA_ROUTE=azure's THINK_OPENAI_ROUTE never reached THINK_OPENAI_ROUTE_A, and
     Luna ran on OpenRouter)."""
     out: dict = {}
     for spec in specs or []:

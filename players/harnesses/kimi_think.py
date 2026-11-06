@@ -1,13 +1,15 @@
 """Kimi Code CLI (Moonshot AI, github.com/MoonshotAI/kimi-code, npm @moonshot-ai/kimi-code) in a seat: player `kimi`.
 
 Harbor's KimiCode installs the pinned npm version and runs `kimi --prompt ... --output-format stream-json` (`--continue`
-on a resume). This adapter (native_think.py) points it at the seat's metering proxy:
+on a resume). This adapter (native_think.py) keeps an installed harness and points it at the seat's metering proxy:
+  install       skipped when `kimi --version` already gives the pinned version (an apptainer seat: the installed seat
+                image holds it, and the match seat has no network); otherwise Harbor's install (nvm + npm, pinned)
   api_key       KIMI_MODEL_NAME / _BASE_URL=<proxy>/v1 / _API_KEY=<placeholder> / _PROVIDER_TYPE=kimi: OpenAI-compatible
                 Chat Completions; the proxy's route `moonshot` adds the user's MOONSHOT_API_KEY
   subscription  the user's `kimi login` (a Kimi Code membership) copied into the seat (credentials/, owner-only);
                 KIMI_CODE_BASE_URL=<proxy>/coding/v1: the proxy's route `kimi_code` forwards the seat's own bearer to
                 api.kimi.com, and the token refresh tunnels to auth.kimi.com only (HTTPS_PROXY=<proxy>)
-  effort        K3.1 Pro has low | high | max (default max): `high`; the proxy caps it too
+  effort        the model takes low | high | max (default max): `high` (KIMI_MODEL_THINKING_EFFORT); the proxy caps it too
   off           config.toml [tools] disabled = WebSearch, FetchURL, CronCreate, CronDelete, CronList (+ disabled_tools);
                 KIMI_DISABLE_TELEMETRY, KIMI_CODE_NO_AUTO_UPDATE, KIMI_DISABLE_CRON
 KIMI_CODE_HOME is $HOME/.kimi-code (its credentials never under /logs); after each run its sessions (the transcript,
@@ -25,6 +27,7 @@ except ImportError:                        # loaded outside the package
     from native_think import PLACEHOLDER, SeatThink, bare, think_url
 
 KIMI_HOME = "$HOME/.kimi-code"
+PATH_SETUP = 'if [ -s "$HOME/.nvm/nvm.sh" ]; then . "$HOME/.nvm/nvm.sh"; fi; export PATH="$HOME/.local/bin:$PATH"; '
 REQUIRED_OFF = ("WebSearch", "FetchURL", "CronCreate", "CronDelete", "CronList")
 
 
@@ -41,6 +44,21 @@ class KimiThink(SeatThink, KimiCode):
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         kwargs = self._seat_init(kwargs, think_proxy_url)
         super().__init__(*args, **kwargs)
+
+    def _has_pinned(self, stdout: str) -> bool:
+        """`kimi --version` output names the pinned version (the last word of the last line, a leading `v` allowed)."""
+        lines = [x.strip() for x in str(stdout or "").splitlines() if x.strip()]
+        last = lines[-1].split() if lines else []
+        return bool(self._version) and bool(last) and last[-1].lstrip("v") == self._version
+
+    async def install(self, environment) -> None:
+        # an installed seat image (apptainer_harness.installed_image) already holds Node (nvm) and Kimi Code at the
+        # pinned version in the seat user's home, and the match seat has no network: keep it (Harbor's install always
+        # re-runs nvm + npm, which fails offline, as the DeepSeek Harness seats did)
+        have = await self.exec_as_agent(environment, command=f"{PATH_SETUP}kimi --version 2>/dev/null || true")
+        if self._has_pinned(str(getattr(have, "stdout", "") or "")):
+            return
+        await KimiCode.install(self, environment)
 
     def _runtime_env(self) -> dict[str, str]:
         env = {"KIMI_DISABLE_TELEMETRY": "true", "KIMI_CODE_NO_AUTO_UPDATE": "true", "KIMI_DISABLE_CRON": "1",

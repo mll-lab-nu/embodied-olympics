@@ -1,10 +1,10 @@
 {
  "image": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:1998bc1438956f6fb106782cbb8ee97388252d543ed00aec57ec0de8744e492f",
+ "source": "sha256:0d79ccc1e81d6f89a1ec00199daade1aa8305691a0b610331729d04070d420b3",
  "sport": "billiards_g1",
  "tasks": {
-  "billiards_g1-duel-program-lowlevel-persistent-standard": {
+  "billiards_g1-duel-engineer-persistent-standard": {
    "camera_job": true,
    "control_dt": null,
    "layer_delay_steps": 0,
@@ -146,7 +146,7 @@
     "view_steps": null
    }
   },
-  "billiards_g1-duel-program-lowlevel-standard": {
+  "billiards_g1-duel-engineer-standard": {
    "camera_job": true,
    "control_dt": null,
    "layer_delay_steps": 0,
@@ -288,7 +288,7 @@
     "view_steps": null
    }
   },
-  "billiards_g1-eightball-program-lowlevel-standard": {
+  "billiards_g1-eightball-engineer-standard": {
    "camera_job": true,
    "control_dt": null,
    "layer_delay_steps": 0,

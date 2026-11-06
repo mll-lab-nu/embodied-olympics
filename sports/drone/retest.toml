@@ -1,4 +1,4 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04).
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...).
 # Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 schema = "eo-retest/1"
 sport = "drone"
@@ -20,7 +20,7 @@ node = [
 ]
 
 [retest]
-task = "drone-racing-wallclock-program-lowlevel-standard"
+task = "drone-racing-engineer-standard"
 plays_as = "A"
 score = "course progress"           # the World's score of a unit (2 flights of one circuit): 1 + (180 - t) / 180 finished, else the gate fraction
 direction = "higher"

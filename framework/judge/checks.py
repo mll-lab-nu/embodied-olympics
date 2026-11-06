@@ -133,7 +133,7 @@ def recompute_release(task: dict) -> tuple[str, str]:
     d = task.get("dir")
     if d:
         try:
-            from framework.task.verify import task_identity  # noqa: PLC0415  (IMPL-TASK)
+            from framework.task.verify import task_identity  # noqa: PLC0415
             return task_identity(Path(d))["release"], "framework.task.verify.task_identity"
         except ImportError:
             pass

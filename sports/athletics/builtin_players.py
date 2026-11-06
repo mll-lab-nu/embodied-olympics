@@ -37,6 +37,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -84,6 +85,7 @@ class _Skill:
         self.ns["BAR"][:] = bar                      # run.py: the policy's hurdle input (reference_110mh)
 
 
+ENV_SHAPED = re.compile(r"(?<![A-Za-z0-9_])(?:RO|RCB|EO)_")   # pack(): no such token in a packed line
 SKILLS = ("reference", "reference_110mh")         # lowlevel/<name>: the reference skills packed into reference_player.py
 
 
@@ -128,7 +130,14 @@ def pack() -> str:
                 a = a.astype(np.float32)             # x @ w + b in run.py stays float64: the same numbers
             b = base64.b85encode(np.ascontiguousarray(a).tobytes()).decode()
             out.append(f"            {k!r}: ({a.dtype.str!r}, {list(a.shape)!r}, [")
-            out += [f"                {b[i:i + 116]!r}," for i in range(0, len(b), 116)]
+            for i in range(0, len(b), 116):
+                c = b[i:i + 116]
+                # no line holds an environment-variable-shaped token (RO_ / RCB_ / EO_ ...: tools/ci/check-env-doc.py
+                # scans this file): such a chunk is cut after its first letter (the joined string is the same)
+                while (m := ENV_SHAPED.search(c)):
+                    out.append(f"                {c[:m.start() + 1]!r},")
+                    c = c[m.start() + 1:]
+                out.append(f"                {c!r},")
             out.append("            ]),")
         out += ["        },", "    },"]
     out += ["}", ""]

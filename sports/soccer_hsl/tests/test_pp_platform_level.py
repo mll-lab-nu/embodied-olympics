@@ -1,4 +1,4 @@
-"""soccer_hsl's retest-only platform level (soccer-rc-24, GROWTH2 11-04; sport.toml [devworld.practice_player]
+"""soccer_hsl's retest-only platform level (soccer-rc-24; sport.toml [devworld.practice_player]
 platform_levels = [21], plugin.py PP_PLATFORM_LEVELS / SoccerMatch.pp_view / PracticePlayerProgram): at level 21 of
 format match the platform seat's program is the practice player at its default mode, playing team B.
 

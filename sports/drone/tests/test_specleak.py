@@ -1,4 +1,4 @@
-"""SPECLEAK (11-02, revision 17, core 0.5.15): nothing a seat reads while it flies tells it the drone's true position.
+"""Revision 17 (core 0.5.15): nothing a seat reads while it flies tells it the drone's true position.
 Revision 14 took position and velocity out of the telemetry, but GET /spec read Match.cameras() at every request and
 returned the FPV camera's true world pose 30 ms old (EXPLOIT-DRONE 11-02). Now the camera entry carries its `mount`
 and the core drops the pose. A few hundred steps of the built-in players; every number of the seat's /spec and of its

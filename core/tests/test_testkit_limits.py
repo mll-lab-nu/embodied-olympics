@@ -1,4 +1,4 @@
-"""core 0.5.8 (TKHANG 11-01): the generic tests' time limits and seed spread (core/testkit.py).
+"""core 0.5.8: the generic tests' time limits and seed spread (core/testkit.py).
 
   - test_seeds / rotated_seeds / no_draw_configs: a realtime sport plays one seed per no_draw combination (format x
     action level x first side), a turn sport every seed of the pool, sport.toml [check] test_seeds overrides; the

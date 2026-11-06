@@ -1,5 +1,5 @@
-"""drone's extra statistics for the previous-match feed of a persistent series (framework/run/series_feed.py; PERSIST4,
-11-03): the referee's result of each of the seat's flights (round, finished, finish time, gates passed of the
+"""drone's extra statistics for the previous-match feed of a persistent series (framework/run/series_feed.py):
+the referee's result of each of the seat's flights (round, finished, finish time, gates passed of the
 total, laps, why it ended, what it hit, the split time at each gate) and its standing (flights, finished flights, best
 times, best gates), from the world's final.json event summary. Cheap: no replay. In a heat format the other drones'
 results are public (the referee's results of the heat); they are listed per side as "opponent"."""
@@ -79,7 +79,7 @@ STANDING_PUBLIC = STANDING_FIELDS + ("times_s",)
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED / LEAKAUDIT, 11-04), an allow-list: the
+    """The part of final.json sport_fields the seat sees, an allow-list: the
     event's referee results of every drone (flights, times, gate splits, gates, why each flight ended, standings: a
     race's timing screen). A new world field reaches no seat until it is listed here."""
     sf = ((ctx.get("final") or {}).get("sport_fields")) or {}

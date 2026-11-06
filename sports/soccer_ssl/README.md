@@ -15,10 +15,10 @@ rule tests (`tests/test_rules.py` and others) are written on its 9 x 6 m field.
 
 | task | format | seats |
 |---|---|---|
-| `soccer_ssl-match-wallclock-program-standard` | `match` (A) | A (the blue team's coach) against the scripted yellow team (levels 1-3: 1 warm-up, 2 and 3 official) |
-| `soccer_ssl-duel-wallclock-program-standard` | `duel` (A) | A (blue) against B (yellow), one program per team as in real SSL |
-| `soccer_ssl-{match,duel}-wallclock-program-persistent-standard` | `match`, `duel` (A) | the Series releases (the seat carries over) |
-| `soccer_ssl-{match,duel}-wallclock-program-lowlevel[-persistent]-standard` | `match`, `duel` (A) | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' radio in the SSL simulation protocol (RobotControl), no move skill; fresh and persistent |
+| `soccer_ssl-match-athlete-standard` | `match` (A) | A (the blue team's coach) against the scripted yellow team (levels 1-3: 1 warm-up, 2 and 3 official) |
+| `soccer_ssl-duel-athlete-standard` | `duel` (A) | A (blue) against B (yellow), one program per team as in real SSL |
+| `soccer_ssl-{match,duel}-athlete-persistent-standard` | `match`, `duel` (A) | the Series releases (the seat carries over) |
+| `soccer_ssl-{match,duel}-engineer[-persistent]-standard` | `match`, `duel` (A) | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' radio in the SSL simulation protocol (RobotControl), no move skill; fresh and persistent |
 
 Perception (soccer_ssl-3, 10-22): Division A's main formats (match, duel; Athlete and Engineer) give the players
 what real SSL teams receive: SSL-Vision's detection packets (`sim/vision.py`: per camera and frame, ~66.7 Hz, 40 ms late,
@@ -32,7 +32,7 @@ practice player (`[devworld.practice_player]`, since 11-03 the default and only 
 a black box (`practice_player/champion.py`, its own container on the image ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra (tools/images/olympiad-ssl-sumatra: Sumatra's LICENSE, a NOTICE crediting TIGERs Mannheim and THIRD_PARTY.md inside), core/practice_player.py),
 commanding the other team of the duel's world from a player's observation (SSL-Vision, the game controller) at the Engineer level,
 ball placement and stop rules included; it runs no faster than real time and on the seat's vCPU (up to 8, about 2.3 on average
-under full load, SSLCHAMP 11-03). The scripted coach (`practice_player/coach.py`) is a screening baseline only. The scripted levels are
+under full load). The scripted coach (`practice_player/coach.py`) is a screening baseline only. The scripted levels are
 official and never offered. Package 1 (open): the import boundary holds (`[package]`).
 
 | File | Part of contract ② | What it is |

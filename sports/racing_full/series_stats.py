@@ -21,7 +21,7 @@ def _fields(ctx: dict) -> dict:
     return sf if isinstance(sf, dict) else {}
 
 
-# The part of final.json sport_fields a seat sees in the feed (D1-feed, SERIESFEED / LEAKAUDIT 11-04), an allow-list:
+# The part of final.json sport_fields a seat sees in the feed, an allow-list:
 # what race control and the timing screen publish to every team. A new world field reaches no seat until it is listed.
 TOP_PUBLIC = ("level", "results", "classification", "race_scores", "continuous", "passed", "t_plan_s",
               "circuit_length_m")

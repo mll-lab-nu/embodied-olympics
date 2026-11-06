@@ -20,12 +20,14 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 
 | task | format | level |
 |---|---|---|
-| `athletics-100m-wallclock-program-standard` | `100m` | high: A alone in lane 4; the mean time of three attempts (a failed attempt counts 120 s) |
-| `athletics-100m-duel-wallclock-program-standard` | `100m-duel` | high: A and B in lanes 4 and 5; the first to win two races |
-| `athletics-100m-wallclock-program-lowlevel-standard` | `100m` | low |
-| `athletics-110mh-wallclock-program-lowlevel-standard` | `110mh` | low: ten 0.08 m hurdles; the mean time of three attempts (a failed attempt counts 150 s) |
-| `athletics-100m-duel-wallclock-program-lowlevel-standard` | `100m-duel` | low |
-| `athletics-110mh-duel-wallclock-program-lowlevel-standard` | `110mh-duel` | low |
+| `athletics-100m-engineer-standard` | `100m` | low: A alone in lane 4; the mean time of three attempts (a failed attempt counts 120 s) |
+| `athletics-110mh-engineer-standard` | `110mh` | low: ten 0.08 m hurdles; the mean time of three attempts (a failed attempt counts 150 s) |
+| `athletics-100m-engineer-persistent-standard` | `100m` | low: a series of meetings, the program and notes carried |
+| `athletics-110mh-engineer-persistent-standard` | `110mh` | low: a series of meetings, the program and notes carried |
+| `athletics-100m-duel-engineer-standard` | `100m-duel` | low: A and B in lanes 4 and 5; the first to win two races |
+| `athletics-110mh-duel-engineer-standard` | `110mh-duel` | low |
+| `athletics-100m-practice-athlete-standard` | `100m-practice` | high (practice, not in the release) |
+| `athletics-100m-duel-practice-athlete-standard` | `100m-duel-practice` | high (practice, not in the release) |
 
 ### The track world on the GPU (C4-twin, 2026-11-06; no change to the game)
 
@@ -309,7 +311,7 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
   down, 2340 plans, none rejected, each from the state of its own effect step but one; then it withdrew from races
   2-6 (a valid time banked); **success 1**. The `nop` player: success 0.
 - The same with the first skill (h8; `tools/live.py` on the generated
-  `athletics-110mh-wallclock-program-lowlevel-standard`, the oracle, slowdown 20, seed 1, athletics-7, 2026-10-15):
+  `athletics-110mh-engineer-standard`, the oracle, slowdown 20, seed 1, athletics-7, 2026-10-15):
   six races, **4/6 finished (44.912, 44.376, 44.777, 45.012 s), success 1**, best 44.376 s; races 2 and 3 fell (at
   100.5 and 72.9 m, down for 10 s); 7-8 hurdles knocked down per finished race; every plan accepted (0 rejected), 2
   control steps between plans (3-4 for up to 6 %), each plan from the state of its own effect step. The `nop` player:

@@ -23,7 +23,7 @@ Before the season, design one seed plan:
 - **Per format**: the tools must let each format have its own official seeds (today `[official]` holds one list per
   sport, shared by its formats). This needs changes to `tools/generate.py`, `tests/contract.json` and `official()` in
   `core/grading.py`.
-- **Each seed played twice with the seats swapped** (decided 2026-10-17, review SSLBIAS): every pair in a duel or a
+- **Each seed played twice with the seats swapped** (decided 2026-10-17): every pair in a duel or a
   team match plays two matches per seed with the seats swapped, so each player sits once at A and once at B; A
   starts both (`seatings = "swap"`, `first = ["A"]`), so each player also starts once. Seat effects (e.g. A is always
   blue in soccer 5v5) and first-move effects cancel out over the matches, without extra matches. Swapping only who

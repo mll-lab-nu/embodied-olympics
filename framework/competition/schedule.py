@@ -7,7 +7,7 @@ when it can be played (fresh: at once; persistent: after both lines' previous fi
     round_robin@1         fresh duel / team: every pair, several seeds, each seed twice with the seats swapped
     round_robin_serial@1  persistent duel: lines per entrant, cycles, a new seed per line and fixture, serial lines
                           (a team format, several seats per side: one line per seat position of the entrant's side,
-                          L-<entrant>-<k>; all of an entrant's lines move together; TEAMDUEL 11-04)
+                          L-<entrant>-<k>; all of an entrant's lines move together)
     round_robin_knockout_serial@1
                           persistent duel: a single round robin in rounds, then a knockout seeded by the round-robin
                           table (semi-finals 1 v 4, 2 v 3, final, bronze); serial lines
@@ -85,7 +85,7 @@ def width_for(total: int, minimum: int = 2) -> int:
 
 
 def line_name(entrant: str, k: int | None = None) -> str:
-    """An entrant's line: L-<entrant>; with several seats per side (lines per_entrant_seat, TEAMDUEL 11-04) the k-th
+    """An entrant's line: L-<entrant>; with several seats per side (lines per_entrant_seat) the k-th
     seat of the entrant's side (1-based, the Task's seat order on that side) is line L-<entrant>-<k>."""
     return f"L-{entrant}" if k is None else f"L-{entrant}-{k}"
 
@@ -995,7 +995,7 @@ class OpenBoard(_Solo):
 
 
 class OpenBoardSerial(_Solo):
-    """The persistent solo series (PERSIST4: every solo sport gets a persistent series): one line per entrant, every
+    """The persistent solo series (every solo sport gets a persistent series): one line per entrant, every
     entrant plays the same seeds in the same order (comparable results, as open_board@1), one after another: the
     entrant's fixture k is made only after its fixture k - 1 has its result (its carry_in is then known). A seed is
     never played twice in a line (the seed list repeats none); lines are disjoint, so they may run side by side up to

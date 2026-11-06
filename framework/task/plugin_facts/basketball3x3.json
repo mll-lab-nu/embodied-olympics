@@ -4,7 +4,7 @@
  "source": "sha256:e27d8cc9d3e208d056d723eac83c041402e18c1187557a51d8d0dba77f5077d2",
  "sport": "basketball3x3",
  "tasks": {
-  "basketball3x3-team-program-standard": {
+  "basketball3x3-team-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,

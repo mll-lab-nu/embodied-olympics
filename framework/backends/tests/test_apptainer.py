@@ -334,7 +334,7 @@ networks:
 
 class PlatformSeatCpus(unittest.TestCase):
     """A match-format task (a platform seat in the world): the world's RO_PLATFORM_CPUS is the reservation's
-    RCB_PLATFORM_CPUS (FOOTBALL 11-03: the apptainer backend took the compose default, CPUs of the reference machine
+    RCB_PLATFORM_CPUS (before, the apptainer backend took the compose default, CPUs of the reference machine
     outside the slot, and the match refused to start); without a reservation the world's last N CPUs ("last:N"),
     never the default; the reservation sizes the platform group from the compose when the TaskSpec does not."""
 
@@ -456,7 +456,7 @@ class GpuPlan(unittest.TestCase):
 
     def test_practice_player_own_image(self):
         """A sidecar whose compose image is not the world's (sport.toml [devworld.practice_player] image, e.g. an
-        internal image with a third-party program) runs its own SIF; without one it runs the world's (SSLCHAMP 11-03:
+        internal image with a third-party program) runs its own SIF; without one it runs the world's (before:
         the champion practice player got 409 in every seat because its container ran the official image)."""
         try:
             import yaml  # noqa: F401,PLC0415
@@ -503,7 +503,7 @@ class GpuPlan(unittest.TestCase):
         self.assertEqual(base.category_of("gpu_driver"), "resource_shape")
 
     def test_local_gpu_isolation(self):
-        """GPUISO (11-04): on a local site a GPU container gets only its own GPU / MIG instance (apptainer --nvccli
+        """On a local site a GPU container gets only its own GPU / MIG instance (apptainer --nvccli
         with NVIDIA_VISIBLE_DEVICES = the step's reserved device), never --nv's every device of the machine; the world
         and the practice player get no GPU at all."""
         b = self.build(scheduler="local", reservation={"env": {"RCB_POOL_GPU_A": "MIG-x", "RCB_POOL_CPUS_A": "4-9"}})
@@ -567,7 +567,7 @@ class GpuPlan(unittest.TestCase):
 
 
 class GpuIsolationReal(unittest.TestCase):
-    """GPUISO (11-04), on a machine with apptainer, nvidia-container-cli and at least two GPU devices (GPUs or MIG
+    """GPU isolation on a machine with apptainer, nvidia-container-cli and at least two GPU devices (GPUs or MIG
     instances): a seat container started as the backend starts it, given one device, can compute on that device
     only, whatever it sets CUDA_VISIBLE_DEVICES to (gpu_probe.py's `usable`). EO_TEST_GPU_SIF = an image with
     python3 (e.g. a seat image's SIF); skipped elsewhere."""

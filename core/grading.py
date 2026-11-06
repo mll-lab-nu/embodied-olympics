@@ -177,7 +177,7 @@ def grade(d, r, contract, evaluate, audits=None):
                failure_infrastructure=int(v["failure"]["class"] == "infrastructure"),
                failure_external=int(v["failure"]["class"] == "external_provider"), void=int(v["status"] == "void"),
                t0_barrier=int((d.get("t0") or {}).get("source") == "barrier"))
-    if v.get("sides"):                         # FWRACE 10-20: each side's own class (more than two sides)
+    if v.get("sides"):                         # each side's own class (more than two sides)
         for s in seats:
             x = v["sides"].get(side[s])
             if x is None:
@@ -199,7 +199,7 @@ def verdict_of(d, out, error: str | None = None) -> dict:
     """verdict.json (core 0.3.0; module text): the status and failure class of the trial from final.json `d` and the
     reward fields `out` (grade); `error`: the grader crashed (void / infrastructure). With more than two sides it also
     has `sides` (sides_of: each side's own status and failure class) and the trial's evidence names every side that
-    dropped out (FWRACE 10-20)."""
+    dropped out."""
     v = _verdict_of(d, out, error)
     if d and len(set((d.get("sides") or {}).values())) > 2:
         v["sides"] = sides_of(d, v)
@@ -269,7 +269,7 @@ def _verdict_of(d, out, error: str | None = None) -> dict:
 
 
 def sides_of(d, v) -> dict:
-    """verdict.json `sides` (FWRACE 10-20): each side's own reading in a match of more than two sides, where one side
+    """verdict.json `sides`: each side's own reading in a match of more than two sides, where one side
     can drop out while the others play on (a race: Match.retire). From final.json side_outcome and t0 and the trial's
     verdict `v`: a void trial voids every side with the trial's class; a side that retired (dnf) or forfeited because
     a seat of it never opened its session (no_show and not in t0.arrivals: its harness or container never came up) is

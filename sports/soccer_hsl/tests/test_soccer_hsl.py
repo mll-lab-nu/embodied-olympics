@@ -1121,7 +1121,7 @@ def test_scripted_keeper_holds_its_line_at_a_penalty_kick():
 
 
 def test_l4_is_a_fair_tactical_level():
-    """HSLL4 (11-01): level 4 is a scripted level like L1-L3: the same observation (CamView at the players' camera
+    """Level 4 is a scripted level like L1-L3: the same observation (CamView at the players' camera
     latency), the same walking caps as L3, the same commands and skills (walk / stand / kick), the scripted teams' gait;
     only decisions and tactics differ (coach.TacticalCoach). It plays through the plugin (RCB_LEVEL 4) and never reads
     the true ball."""
@@ -1158,7 +1158,7 @@ def test_l4_is_a_fair_tactical_level():
 
 
 def test_scripted_levels_walk_on_the_nat_gait():
-    """soccer-rc-9 (L3GAIT 10-30): the official levels L1-L3 walk on nat_gait.NatGait (on a body with
+    """soccer-rc-9: the official levels L1-L3 walk on nat_gait.NatGait (on a body with
     rl/scripted/<body>/loco_nat.npz; else Loco), the truth reference and the seats' teams on the platform's Loco. The
     nat gait walks at its command; Loco (its ball skills' base) takes the joints for a kick and for NAT_GETUP_V1_S
     after a get-up."""
@@ -1646,7 +1646,7 @@ def test_exploit_practice_offers_no_official_opponent():
 
 
 def test_practice_player_reads_the_true_state_declared():
-    """soccer-rc-14 (PRACTICEMAX, 11-02; declared, sport.toml [devworld.practice_player] truth_state): in a practice
+    """soccer-rc-14 (declared, sport.toml [devworld.practice_player] truth_state): in a practice
     world against the practice player its team (B) reads the true state (referee.practice_truth: the ball and every
     robot in its frame); the practising seat (A) never does, whatever its match seat; the mode (scene
     practice_player: strong by default, camera) reaches the practice player's /spec only; the strong practice player
@@ -2487,7 +2487,7 @@ def test_stand_kick_approach():
 
 
 def test_head_chain_and_look():
-    """soccer-rc-11 (HEADLOOK 10-31): the head camera's chain (game spec camera.head_chain, the state's cam_to_trunk)
+    """soccer-rc-11: the head camera's chain (game spec camera.head_chain, the state's cam_to_trunk)
     is MuJoCo's camera pose at any head angles; look_angles puts a point at the image centre; builtin_players has the
     same functions (the seat imports no simulator)."""
     import builtin_players as bp
@@ -2567,7 +2567,7 @@ def test_look_command_moves_the_head():
 
 
 def test_engineer_plan_and_robust_fusion():
-    """HEADLOOK 10-31: skill_walk.SkillPlan's first row is SkillWalk.step's on the same state, its later rows come from
+    """skill_walk.SkillPlan's first row is SkillWalk.step's on the same state, its later rows come from
     predicted states, and its policy state rolls back to the step of the next state; Reference.fuse drops a detection
     far from the ball track or from the other robots' and weights the rest by range."""
     import builtin_players as bp
@@ -2723,7 +2723,7 @@ def test_traj_batch_check_equals_number_by_number():
 
 
 def test_joint_rows_beyond_the_ranges_are_clipped_not_refused():
-    """soccer-rc-28 (FIX705B, 11-05, review1105soccer Q1 option A): a joints / traj row with values outside the
+    """soccer-rc-28: a joints / traj row with values outside the
     joint ranges (the THS-F01 get-up rows: a shoulder at -3.4 rad) is taken and clipped to the ranges, as D13, the
     interface text, robot_sim and the GPU twin say (up to soccer-rc-27: HTTP 400 for |value| > 3.3); a non-finite value
     still refuses the whole command; the match's limiter, robot_sim.limit_row and the kit's CPU chain (the GPU twin's
@@ -2777,7 +2777,7 @@ def test_joint_rows_beyond_the_ranges_are_clipped_not_refused():
     assert got_sim[5] == prev[5] and got_sim[9] == prev[9]
 
 
-# ------------------------------------------------------------------------------------------------ soccer-rc-13 (HSLFIX)
+# ------------------------------------------------------------------------------------------------ soccer-rc-13 fixes
 def _down(w, name, x=-3.0, y=0.0):
     """robot `name` on its back at (x, y), no referee's hand on it; one step later the referee has its fall"""
     r = w.rob[name]
@@ -3033,7 +3033,7 @@ def test_no_review_after_a_dropped_ball():
 
 
 def test_team_reference_tracks_every_teammate_and_calibrates_its_odometry():
-    """soccer-rc-16 (TEAMFIX 11-02): in the team formats the camera reference (one robot per seat) keeps every
+    """soccer-rc-16: in the team formats the camera reference (one robot per seat) keeps every
     teammate's latest message (3 v 3: two; up to soccer-rc-15 only the latest speaker), takes their reported distances to
     the ball for the striker choice, prefers its own fresh ball sighting to a teammate's, drops a detection on its own
     body, and takes the gyro bias it measures while standing off its dead-reckoned heading."""
@@ -3102,9 +3102,9 @@ def test_team_reference_tracks_every_teammate_and_calibrates_its_odometry():
 
 
 def test_team_match_engineer_seat_practices_with_all_three_robots():
-    """TEAMHSL 11-04 (soccer-rc-24): a seat of the Engineer team_match (one robot) gets practice worlds as the coach
+    """soccer-rc-24: a seat of the Engineer team_match (one robot) gets practice worlds as the coach
     formats: opponent none / practice_player / self, team A's three robots in team A's frame; the official levels are
-    still refused; the 6-seat team format too (TEAMDUEL 11-04), a side B seat in team A's frame."""
+    still refused; the 6-seat team format too (soccer-rc-27), a side B seat in team A's frame."""
     seats = ("A1", "A2", "A3")
     tcfg = MatchConfig(sport="soccer_hsl", format="team_match", seats=seats, seed=1, first="A", level=2,
                        action_level="low", sides={s: "A" for s in seats})
@@ -3122,7 +3122,7 @@ def test_team_match_engineer_seat_practices_with_all_three_robots():
     assert c_self.format == "duel" and P.SPORT.practice_seats(c_self, "A3") == ("A", "B")
     six = MatchConfig(sport="soccer_hsl", format="team", seats=seats + ("B1", "B2", "B3"), seed=1, first="A",
                       action_level="low", sides={**{s: "A" for s in seats}, "B1": "B", "B2": "B", "B3": "B"})
-    c_b2 = P.SPORT.practice_config(six, "B2", "none", 0, None)    # TEAMDUEL 11-04 (soccer-rc-27): the 6-seat team
+    c_b2 = P.SPORT.practice_config(six, "B2", "none", 0, None)    # soccer-rc-27: the 6-seat team
     assert c_b2.format == "match" and c_b2.seats == ("A",)          # duel's seats practise as team A too, any side
     assert P.SPORT.practice_seats(P.SPORT.practice_config(six, "B1", "self", 0, None), "B1") == ("A", "B")
 

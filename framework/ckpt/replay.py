@@ -797,7 +797,7 @@ def seed_warning(seeds) -> str | None:
 def check_continuity(tv, ents) -> dict:
     """The check match's continuity: fresh where the Task allows it; a persistent-only Task (the persistent releases)
     gets a one-match persistent line that starts empty, since the files the check restores come from the controller
-    snapshot, never from a carry-in (PERSISTIMPL 11-02: the check refused every persistent Task, `task ... is
+    snapshot, never from a carry-in (before, the check refused every persistent Task, `task ... is
     persistent only`)."""
     cont = list(getattr(tv, "continuity", None) or ["fresh"])
     if "fresh" in cont:

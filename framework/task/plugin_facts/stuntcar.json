@@ -1,10 +1,10 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:fa32973b7551f207b5266dee74da0794b06b127a20ec4cd2fea19c09161d2c1f",
+ "source": "sha256:5a39f3e86b9364f959f28e00b32677a372c6fa6d586fac572ab1ac523a993500",
  "sport": "stuntcar",
  "tasks": {
-  "stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard": {
+  "stuntcar-trickopen-engineer-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
@@ -68,7 +68,7 @@
     }
    }
   },
-  "stuntcar-trickopen-wallclock-program-lowlevel-standard": {
+  "stuntcar-trickopen-engineer-standard": {
    "camera_job": false,
    "control_dt": 0.01,
    "layer_delay_steps": 0,

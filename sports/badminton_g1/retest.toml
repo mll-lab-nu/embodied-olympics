@@ -1,4 +1,4 @@
-# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04).
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...).
 # Read by the re-test tool and by the release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 schema = "eo-retest/1"
 sport = "badminton_g1"
@@ -20,7 +20,7 @@ node = [
 ]
 
 [retest]
-task = "badminton_g1-match-program-lowlevel-standard"   # the frozen program = A vs the platform's G1 (in the world)
+task = "badminton_g1-match-engineer-standard"   # the frozen program = A vs the platform's G1 (in the world)
 plays_as = "A"
 score = "rally points"              # score share = own points / all points of the game to 11
 seeds = [9101, 9102, 9103, 9104]
@@ -28,7 +28,7 @@ checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
 seat = { cpus = 8, gpus = 0, memory_gb = 16 }
 world_cpus = 12
 platform_cpus = 2
-wall_min = 25                       # G1TEST: 22-26 min with model reviews; a frozen program answers them at once
+wall_min = 25                       # measured: 22-26 min with model reviews; a frozen program answers them at once
 
 [[retest.opponent]]
 tier = "middle"

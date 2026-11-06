@@ -1,4 +1,4 @@
-# The growth re-test of racing_full (card f1full; framework/growth, eo growth ...; GROWTH, 11-04): filled from the
+# The growth re-test of racing_full (card f1full; framework/growth, eo growth ...): filled from the
 # owner's template (sports/_retest_templates/f1full.toml, removed with this file). Read by the re-test tool and by the
 # release card; never enters a match (tools/sportlib.py NOT_IN_SIM).
 # Capability ids: sport.toml [capabilities] a1-a4 / b1-b3 (2 = primary) until the card has its C-contract.
@@ -23,7 +23,7 @@ node = [
 ]
 
 [retest]
-task = "racing_full-time_trial-wallclock-program-standard"
+task = "racing_full-time_trial-engineer-standard"
 plays_as = "A"
 score = "pace score (reference lap time / own best valid lap)"
 reference = "oracle"                # the platform's reference driver on the same seeds

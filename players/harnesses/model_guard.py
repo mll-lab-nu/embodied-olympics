@@ -244,7 +244,7 @@ def codex_stream_settings(env=None) -> dict:
     first byte): {"stream_idle_timeout_ms": ...} from RCB_CODEX_STREAM_IDLE_S (default CODEX_STREAM_IDLE_S); 0 = {} =
     Codex's own default (300 s).
 
-    Why (VOIDHSL 11-04): a ChatGPT-backend stream answered at once and then sent nothing; Codex waited its default
+    Why: a ChatGPT-backend stream answered at once and then sent nothing; Codex waited its default
     300 s, cut it ("idle timeout waiting for SSE") and its retry answered in 32 s, but 300 s alone exceed the
     model-access threshold of most sessions (max(120 s, 5 % of the session)): one such stall voided the match.
     Why 150 s: the longest silence inside a normal response is one reasoning item (no reasoning summary is requested,

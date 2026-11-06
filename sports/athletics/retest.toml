@@ -24,7 +24,7 @@ node = [
 ]
 
 [retest]
-task = "athletics-100m-wallclock-program-lowlevel-standard"   # the release task: the frozen program alone in lane 4
+task = "athletics-100m-engineer-standard"   # the release task: the frozen program alone in lane 4
 plays_as = "A"
 score = "performance (m/s: 100 / the mean of the 3 attempts' times; a race not finished counts at the 120 s limit)"
 direction = "higher"                # ratio = program / reference on the same seed (the reference: about 2.82)

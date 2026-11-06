@@ -472,7 +472,7 @@ class Probe(unittest.TestCase):
 
 class LiveMetrics(unittest.TestCase):
     def test_integrity_block(self):
-        """live_metrics() reads the Host's integrity block of final.json (core 0.4.0), numbers only (FWINT2)."""
+        """live_metrics() reads the Host's integrity block of final.json (core 0.4.0), numbers only."""
         final = {"integrity": {"world_lag_max_s": 0.7, "late_step_p99_s": 0.01, "render_miss_fraction": 0.02,
                                "plan_miss_fraction": None, "costs": {"step": 1}}}
         self.assertEqual(base.integrity_of(final), {"world_lag_max_s": 0.7, "late_step_p99_s": 0.01,
@@ -528,7 +528,7 @@ class NopSeat(unittest.TestCase):
 class SessionChannel(unittest.TestCase):
     def test_harness_exit_reaches_a_040_host_only(self):
         """ComposeBackend tells a core >= 0.4.0 Host about a harness exit (session_events.jsonl + SIGUSR1); an older
-        Host, which ends the match on SIGUSR1, is told nothing (FWINT2)."""
+        Host, which ends the match on SIGUSR1, is told nothing."""
         from types import SimpleNamespace  # noqa: PLC0415
         from framework.backends import compose  # noqa: PLC0415
         for core, want in (("0.4.0", 1), ("0.3.0", 0)):

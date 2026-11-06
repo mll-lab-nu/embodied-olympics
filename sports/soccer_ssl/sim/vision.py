@@ -177,7 +177,7 @@ class Vision:
     """The shared vision system of one match: frames from the world (World.step calls capture() every control step),
     delivered packets for the players (packets(k)), the geometry (geometry()), the tracker (tracked(k)).
 
-    proc (a VisionProc, SSLX1 10-31): the frames are drawn in that process (this object's noise stream moves there),
+    proc (a VisionProc): the frames are drawn in that process (this object's noise stream moves there),
     off the world thread; a frame is delivered DELAY_STEPS after its capture, so its packets are back long before a
     reader needs them (packets / tracked wait for them if not). The same code on the same inputs with the same stream:
     the packets are those drawn here, bit for bit (tests/test_vision.py)."""
@@ -410,7 +410,7 @@ class Vision:
 
 
 class VisionProc:
-    """A process that draws the SSL-Vision frames of one match's Vision streams (sim/vision_proc.py; SSLX1 10-31: up to
+    """A process that draws the SSL-Vision frames of one match's Vision streams (sim/vision_proc.py: up to
     ~1 ms per stream and frame, two streams in a match with the scripted team, off the world thread). A stream's noise
     generator and settings move into the process when it first captures (Vision.__getstate__); a frame's inputs (the
     robots on the carpet, the ball) go there at its capture, and its packets come back with the generator's state and

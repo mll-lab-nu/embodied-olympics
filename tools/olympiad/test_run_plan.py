@@ -1,7 +1,7 @@
 """The run tools' match plan is the sports' declarations (python >= 3.11; no simulator, no Harbor, no model).
 
-For every published sport (sports/*/sport.toml, tasks/) and round 1-3, run_round.matches() and monitor.planned() give a
-non-empty plan, and every planned match agrees with the two sources:
+For every published sport (sports/*/sport.toml, tasks/) and round 1-3, run_round.matches() gives a non-empty
+plan, and every planned match agrees with the two sources:
   * sport.toml: the task is a [[tasks]] entry of the format's kind, the seed is in [official] seeds, the level is one
     of the format's levels (or [official] levels for a format with a scripted opponent), the slowdown is the task's
     default ([[tasks]] slowdown, else [timing] slowdown) for a real-time sport and absent for a turn-based one;
@@ -19,7 +19,7 @@ frozen (core 0.2.19), the verifier of every planned task and level accepts its c
 [official] seed and no commitment of another cell is official (frozen_only_hidden).
 Also: the default players are players.toml ids with an account lane, and a built-in player plans on lane `builtin`;
 a warm-up level (a format level outside [official] levels) is never planned (warmup_levels); a sport whose only
-head-to-head format is a team one (basketball 3x3) is monitored by its team matches, both seat orders (team_only).
+head-to-head format is a team one (basketball 3x3) plans its team matches, both seat orders (team_only).
 
     python3 tools/olympiad/test_run_plan.py
 """
@@ -32,7 +32,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import monitor  # noqa: E402
 import plan  # noqa: E402
 import run_round  # noqa: E402
 
@@ -264,17 +263,11 @@ def preview_formats(errors):
 
 
 def team_only(errors):
-    """A sport whose only head-to-head format is a team one (basketball 3x3) is monitored by its team matches: every
-    pair of players in both seat orders (run_team.sh --first A: each model's team kicks off first once), the same
-    matches run_round plans, each agreeing with sport.toml and tasks/, a side's seats held by its model. A sport with
-    a duel format keeps its duels (soccer, soccer_ssl: the team format is not monitored). Played on a published sport
-    with a scheduled team format made to declare its team format only."""
+    """A sport whose only head-to-head format is a team one (basketball 3x3) plans its team matches: every pair of
+    players in both seat orders (run_team.sh --first A: each model's team kicks off first once), each agreeing with
+    sport.toml and tasks/, a side's seats held by its model. Played on a published sport with a scheduled team format
+    made to declare its team format only."""
     import copy
-    for s in plan.sports():
-        kinds = {t["kind"] for t in plan.tasks(s) if not plan.preview(t)}
-        want = "solo" if kinds <= {"solo"} else "duel" if "duel" in kinds else "team" if "team" in kinds else "duel"
-        if monitor.head_kind(s) != want:
-            errors.append(f"team-only: monitor plans {monitor.head_kind(s)} matches of {s} (formats {sorted(kinds)})")
     sport = next((s for s in plan.sports() if plan.task(s, "team") and not plan.preview(plan.task(s, "team"))), None)
     if sport is None:
         return
@@ -286,14 +279,11 @@ def team_only(errors):
     plan.decl = lambda s: d if s == sport else old(s)
     players = run_round.PLAYERS
     try:
-        if monitor.head_kind(sport) != "team":
-            errors.append(f"team-only: {sport} with a team format only is monitored as {monitor.head_kind(sport)}")
         for r in plan.ROUNDS:
-            ms = run_round.matches(r, sport, None, players)
-            mon = monitor.planned(sport, r)
-            if not mon or mon != ms or any(m["kind"] != "team" for m in mon):
-                errors.append(f"team-only: {sport} round {r}: monitor plans {len(mon)} matches "
-                              f"({sorted({m['kind'] for m in mon})}), run_round {len(ms)}")
+            mon = run_round.matches(r, sport, None, players)
+            if not mon or any(m["kind"] != "team" for m in mon):
+                errors.append(f"team-only: {sport} round {r}: run_round plans {len(mon)} matches "
+                              f"({sorted({m['kind'] for m in mon})})")
                 continue
             pairs = sorted((m["a"], m["b"]) for m in mon)
             want = sorted((a, b) for a in players for b in players if a != b)
@@ -328,11 +318,8 @@ def main():
         for r in plan.ROUNDS:
             ms = run_round.matches(r, sport, None, players, players[:len(plan.task(sport, "race")["seats"])]
                                    if plan.task(sport, "race") else None)
-            mon = monitor.planned(sport, r)
-            if (not ms or not mon) and not all(plan.preview(t) for t in plan.tasks(sport)):
-                errors.append(f"{sport} round {r}: empty plan (run_round {len(ms)}, monitor {len(mon)})")
-            if any(x not in ms for x in mon):
-                errors.append(f"{sport} round {r}: monitor plans a match run_round does not")
+            if not ms and not all(plan.preview(t) for t in plan.tasks(sport)):
+                errors.append(f"{sport} round {r}: empty plan (run_round {len(ms)})")
             for m in ms:
                 check_match(sport, r, m, d, errors)
                 seeds.setdefault((m["task"], m.get("level")), {})[r] = m["seed"]

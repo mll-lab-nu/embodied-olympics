@@ -34,7 +34,7 @@ from framework.growth import collect, config as C, plan as P, runjob  # noqa: E4
 
 SPORT = "soccer_hsl"                       # a package test may name the repository's sports (core purity exempts it)
 SIDES = {"A": ["A1", "A2", "A3"], "B": ["B1", "B2", "B3"]}
-MATCH_TASK = "soccer_hsl-team-wallclock-program-lowlevel-persistent-standard"
+MATCH_TASK = "soccer_hsl-team-engineer-persistent-standard"
 
 
 def _cfg():

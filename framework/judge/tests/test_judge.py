@@ -329,7 +329,7 @@ class PrepGiveback(unittest.TestCase):
         self.assertEqual(v["diagnostics"]["model_access"]["B"]["counted_s"], 400.0)
 
     def test_the_hsl_f01_evidence(self):
-        """VOIDHSL 11-04 (THS-F01): the stall began at 20:28, in the preparation (it ran to 21:17); session 6541.6 s:
+        """A recorded HSL match: the stall began at 20:28, in the preparation (it ran to 21:17); session 6541.6 s:
         threshold max(300, 327.1) = 327.1 s. Under option C its 301.5 s are given back: valid. The same stall in
         play counts 301.5 s (moved_on, #691): valid; by the arithmetic before #691 (339.9 s) it would void."""
         t0, end = fx.END - 6541.6, fx.END
@@ -747,7 +747,7 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(v["checks"]["integrity"], "pass")
 
     def test_world_lag_is_judged_by_its_p99_with_a_spike_bound(self):
-        """world_lag_p99_s is the criterion and world_lag_max_s a spike bound for shared hosts (FWINT2 10-20)."""
+        """world_lag_p99_s is the criterion and world_lag_max_s a spike bound for shared hosts."""
         def judged(**integ):
             world = fx.v1_world()
             world["integrity"].update(integ)
@@ -794,7 +794,7 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
 
     def test_a_miss_fraction_needs_more_late_items_than_its_floor(self):
-        """MAINPORT 10-21 (decided by the lead 10-21): a duel with 1 late act of 65 (1.5 % > 1 %) was
+        """Decided 10-21: a duel with 1 late act of 65 (1.5 % > 1 %) was
         void. A miss fraction breaches only when late > max(fraction x total, floor), floor 2 by default: 1 or 2 of 65
         stand, 3 of 65 void; a TaskSpec may declare its own floor."""
         def judged(late, total=65, floor=None):
@@ -952,7 +952,7 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(v["diagnostics"]["model_access"]["A"]["lost_s"], 468.0)
 
     def test_model_access_ends_when_the_seat_sends_its_next_call(self):
-        """VOIDHSL 11-04 (THS-F01): a stream answered at once and then stalled; the client cut it after its idle
+        """A stream answered at once and then stalled; the client cut it after its idle
         timeout and sent the request again, while the gateway's upstream leg of the abandoned call stayed open 22 s
         more (IncompleteRead) and the client's next call after that came 16 s later. The seat lost the time to its
         retry (301.5 s), not to the first call after the abandoned leg closed (339.9 s: over the 327.1 s threshold of

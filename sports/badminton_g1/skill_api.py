@@ -138,7 +138,7 @@ LOW_SCHEMA = {
     "toss": {"pos": {"type": "vector", "len": 3}, "height": {"type": "number", "optional": True}},
     "none": {},
 }
-# G1RECV (D-g1reach-b, 11-02): the receiver stands anywhere within its service court (BWF Law 9.1.3); at both layers
+# the stance command: the receiver stands anywhere within its service court (BWF Law 9.1.3); at both layers
 STANCE = {"stance": {
     "right": {"type": "vector", "len": 2, "optional": True,
               "doc": "your pelvis [x, y] (your frame) when you receive in your right service court (0 < x < X, -Y < y < "

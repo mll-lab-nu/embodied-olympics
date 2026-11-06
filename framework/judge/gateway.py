@@ -22,7 +22,7 @@ incomplete start) gives back at most what the world itself gave live (final.json
 could not see before a deadline passed counts, so it can still void the match). E.g. the 11-04 HSL F01 evidence: a
 stall of 340 s in play (301.5 s by moved_on), session ~6540 s: 5 % = 327 s > 300 s.
 "The seat's next call" is the first call the seat started after the failed one started, also while the failed one
-was still open (VOIDHSL 11-04): a client that gave up on a stalled stream and sent the request again has moved on, the
+was still open: a client that gave up on a stalled stream and sent the request again has moved on, the
 gateway's upstream leg of the abandoned call may stay open for minutes more (until the provider closes it or the
 gateway's own 600 s read timeout) and is not time the seat waited. E.g. a recorded match: the stream stalled at 20:28:33,
 the client sent it again at 20:33:33 (its 300 s idle timeout), the abandoned leg ended at 20:33:55 and the next call

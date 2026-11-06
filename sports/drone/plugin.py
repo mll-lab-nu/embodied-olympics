@@ -71,7 +71,7 @@ TIEBREAKS = ("disqualification", "heat_wins", "most_heat_wins", "best_results", 
 SEATS = ("A", "B", "C", "D")
 KINDS = {"racing": "solo", "duel": "duel", "race": "race", "heat": "race", "match": "match"}
 HEAT_SEATS = SEATS[:3]                         # format heat: three drones, the race kind's rules
-# revision 17 (SPECLEAK 11-02): the FPV camera moves with the drone, so /spec gives where it sits on the drone and no
+# revision 17: the FPV camera moves with the drone, so /spec gives where it sits on the drone and no
 # world pose (core 0.5.15 service.spec_cameras); before, /spec read Match.cameras() and gave the camera's true pose
 MOUNT = {"body": "the drone", "position_m": list(R.CAMERA["body_position"]), "uptilt_deg": R.CAMERA["uptilt_deg"],
          "camera_to_body_rotation": R.CAM_TO_BODY.tolist(), "frame": "the drone's body frame (spec camera)"}
@@ -725,7 +725,7 @@ class DroneSport:
         out["skill_contract"] = FLY.describe()
         pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
         if pr.get("opponent") == PP_PILOT and seat != pr.get("seat"):
-            # practice only (PRACTICEMAX 11-02): the practice pilot's drone learns its mode (scene practice_player)
+            # practice only: the practice pilot's drone learns its mode (scene practice_player)
             out["practice_player"] = {"mode": pr.get("mode") or "strong"}
         elif pr.get("opponent") == PP_NAME and seat != pr.get("seat"):
             out["practice_player"] = {"mode": "racer"}
