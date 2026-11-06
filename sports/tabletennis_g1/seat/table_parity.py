@@ -47,9 +47,12 @@ BACK = 0.35                        # contact trial: the robot this far behind ho
                                    # wrist rests on the table's end: a collision reflex at 0.11 s, on both sides)
 # stated tolerances (measured: the report's numbers; see the sport's README and the seat's notes)
 TOL = {"flight_mm": 0.05,          # the ball before its first contact, max over every sample (mm)
-       "bounce_mm_p95": 2.0,       # the ball until the point ends or the events differ, p95 over the samples (mm)
-       "events_agree": 0.95,       # samples whose event sequences (kind, step) are identical
+       "bounce_mm_p95": 0.5,       # the ball through its table bounces, until its first other contact (net, blade,
+                                   # robot, floor), the point's end or the events differ: p95 over the samples (mm)
+       "events_agree": 0.95,       # samples whose event sequences (kinds in order) are the same
        "outcome_agree": 0.95,      # samples whose point (winner, reason) is the same
+                                   # (reported, no tolerance: the same steps too; after a blade contact the ball
+                                   # differs by mm and a decision on its position can fall one step apart)
        "serve_agree": 0.95,        # serve trial: the same verdict, reason and step
        "hit_agree": 0.9,           # contact trial: blade contact in both or in neither
        "vout_median_ms": 0.05,     # contact trial: the ball's velocity after the contact (m/s), median and p95
@@ -413,15 +416,20 @@ def compare(S, cpu, tw) -> dict:
             n = min(n, t["point"][2] - 1)
         cb, tb = np.asarray(c["ball"][:n]), np.asarray(t["ball"][:n])
         err = np.abs(cb - tb).max(-1) if n else np.zeros(0)
-        same_ev = ce == te
+        same_ev = [e[1] for e in ce] == [e[1] for e in te]
+        cp, tp = match_point(c["point"]), t["point"]
         upto = n
         for a, b in zip(ce, te):
             if a != b:
                 upto = min(upto, a[0], b[0])
                 break
+        other = [e[0] for e in ce if e[1] not in ("table_A", "table_B")]
+        tab = min([upto] + other)                           # through the table bounces only
         F.append({"kind": s["kind"], "skip": first < kx or c["state_kx"] is None,
-                  "flight_mm": _mm(err[kx:first]), "until_mm": _mm(err[kx:upto]), "events_same": same_ev,
-                  "outcome_same": match_point(c["point"]) == t["point"],
+                  "flight_mm": _mm(err[kx:first]), "bounce_mm": _mm(err[kx:tab]), "until_mm": _mm(err[kx:upto]),
+                  "events_same": same_ev, "steps_same": ce == te and (cp is None) == (tp is None) and
+                  (cp is None or cp[2] == tp[2]),
+                  "outcome_same": (cp and cp[:2]) == (tp and tp[:2]),
                   "cpu_point": match_point(c["point"]), "twin_point": t["point"],
                   "robot_same": [x for x in c["rfx"] if x < n] == [x for x in t["rfx"] if x < n],
                   "rfx": len([x for x in c["rfx"] if x < n])})
@@ -429,11 +437,15 @@ def compare(S, cpu, tw) -> dict:
     if ok:
         fl = np.array([f["flight_mm"] for f in ok])
         un = np.array([f["until_mm"] for f in ok])
+        bo = np.array([f["bounce_mm"] for f in ok])
         rep["flight"] = {"n": len(ok), "skipped": len(F) - len(ok), "flight_mm_max": float(fl.max()),
+                         "bounce_mm_median": float(np.median(bo)), "bounce_mm_p95": float(np.percentile(bo, 95)),
+                         "bounce_mm_max": float(bo.max()),
                          "until_mm_median": float(np.median(un)), "until_mm_p95": float(np.percentile(un, 95)),
                          "until_mm_max": float(un.max()),
                          "events_agree": float(np.mean([f["events_same"] for f in ok])),
                          "outcome_agree": float(np.mean([f["outcome_same"] for f in ok])),
+                         "steps_agree": float(np.mean([f["steps_same"] for f in ok])),
                          "robot_agree": float(np.mean([f["robot_same"] for f in ok])),
                          "reflexes": int(sum(f["rfx"] for f in ok)),
                          "codes": _count([f["cpu_point"][1] if f["cpu_point"] else "open" for f in ok]),
@@ -445,8 +457,8 @@ def compare(S, cpu, tw) -> dict:
         r = rep["flight"]
         if r["flight_mm_max"] > TOL["flight_mm"]:
             rep["failures"].append(f"flight: ball before its first contact {r['flight_mm_max']:.4f} mm")
-        if r["until_mm_p95"] > TOL["bounce_mm_p95"]:
-            rep["failures"].append(f"flight: ball p95 {r['until_mm_p95']:.3f} mm")
+        if r["bounce_mm_p95"] > TOL["bounce_mm_p95"]:
+            rep["failures"].append(f"flight: ball through its bounces p95 {r['bounce_mm_p95']:.3f} mm")
         if r["events_agree"] < TOL["events_agree"]:
             rep["failures"].append(f"flight: events agree {r['events_agree']:.3f}")
         if r["outcome_agree"] < TOL["outcome_agree"]:

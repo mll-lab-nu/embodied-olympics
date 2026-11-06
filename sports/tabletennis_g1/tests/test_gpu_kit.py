@@ -115,7 +115,7 @@ def _kit():
     try:
         import torch
         import mujoco_warp  # noqa: F401
-    except ImportError:
+    except (ImportError, AttributeError):          # (AttributeError: MuJoCo Warp on the match's MuJoCo 3.3.7)
         print("  (not the kit's Python: skipped)")
         return None
     return torch
