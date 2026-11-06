@@ -139,7 +139,7 @@ Reading (11-04): against level 4 (its own program) it holds 0.49 of the points, 
 
 ## The GPU twin and its layers (STANDARDS C4, 11-03)
 
-The seat's twin holds what is physically in the match and no decision of the player's (Chi, 11-03). `seat/ball_gpu.py`
+The seat's twin holds what is physically in the match and no decision of the player's (11-03). `seat/ball_gpu.py`
 (BallTwin, seat `/opt/robot/lib/ball_gpu.py`) adds to the official twin of the robot, in every world, the ball, the net,
 the court, the racket impact, the touches, the toss device and the referee's rules on the ball, each read from the
 simulator's own files (`sim/ball.py`, `sim/court.py`, shipped beside it); one robot per world (tennis couples the two
@@ -374,7 +374,7 @@ opponent practice_player: the practice partner, a player program of its own (not
 ### parity comment (sport.toml)
 
 ```
-# Platform parity (core 0.4.7, core/parity.py; Chi 10-24; core 0.5.0: no D): the platform's G1 decides on the state of
+# Platform parity (core 0.4.7, core/parity.py; 10-24; core 0.5.0: no D): the platform's G1 decides on the state of
 # step k and its commands take effect at the boundary where the core receives them + L (L = 0; sim/platform_side.py:
 # decided_step, info_steps), as a seat's act does: its own computing time is its program latency. By design (tennis_g1-6,
 # option 1 of 2026-10-31: the coordinator, provisionally until a d = 0 fine-tune) each level hands its command over 2

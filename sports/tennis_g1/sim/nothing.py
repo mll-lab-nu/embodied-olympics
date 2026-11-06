@@ -90,7 +90,7 @@ def plain_hold(R, d, stiff: bool = False):
 
 
 class NoWalker:
-    """The walking policy's stand-in for a G1 given nothing (as badminton_g1's robot.NoWalker, Chi 10-30): it takes
+    """The walking policy's stand-in for a G1 given nothing (as badminton_g1's robot.NoWalker, 10-30): it takes
     FALCON's place in the library's rig and arbiter without a network, weights or FALCON's files (a seat given nothing
     holds none: bodies/policies.toml), from the public body declaration only: the leg stance (body.toml [legs] stance,
     the waist and the arms at 0) and the legs' default gains ([legs] kp / kd). It never steps (plain_hold owns every

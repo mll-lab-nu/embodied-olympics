@@ -7,7 +7,7 @@ our G1 model (bodies/unitree_g1) with ATHLETE's racket. Only the weights derive 
 (g1policy.py), the players (g1player.py) and the ball estimator (camball.py) are this repository's code (meta.json:
 the joint order, default pose, action scale and gains read from m14_11's ONNX metadata).
 
-ATHLETE's authors gave written permission (email to the owner, Changhe, 2026-11-03) to redistribute these fine-tuned
+ATHLETE's authors gave written permission (email to the sport's owner, 2026-11-03) to redistribute these fine-tuned
 weights with this benchmark. There are no further conditions.
 
 Please cite ATHLETE when you use these weights:

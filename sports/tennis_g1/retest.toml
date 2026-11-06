@@ -1,14 +1,12 @@
-# The growth re-test of the Persistent Championship (framework/growth; GROWTH, Chi 11-04), filled from
-# sports/_retest_templates/tennis_g1.toml (owner Changhe). Read by the re-test tool and by the release card; never
+# The growth re-test of the Persistent Championship (framework/growth; GROWTH, 11-04), filled from
+# the growth re-test template. Read by the re-test tool and by the release card; never
 # enters a match (tools/sportlib.py NOT_IN_SIM). Record metrics: retest_metrics.py (strokes from the referee's count).
 schema = "eo-retest/1"
 sport = "tennis_g1"
 card = "tennis_g1"
-zh = "网球 G1"
 en = "Tennis G1"
 kind = "duel"
 status = "filled"
-owner = "Changhe"
 
 # the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents). As the
 # template, except layer 3's runs_to_ball ("balls needing >= 1 m of movement returned in >= 20 %"): final.json has no
@@ -16,14 +14,14 @@ owner = "Changhe"
 # place with the same capability tags (the owner may change it back once a metric exists). Strokes are the
 # referee's count (retest_metrics.py).
 node = [
-  { id = "stays_up", layer = 1, zh = "站稳", en = "stays up", card = ["a3"], source = "record", metric = "no_fall", op = ">=", value = 1, games = 0.667, crit_zh = "整场不摔，≥ 2/3 场", crit_en = "no fall, in >= 2/3 of the matches" },
-  { id = "serve_in", layer = 1, zh = "发球进区", en = "serves in", card = ["a3", "b1"], source = "record", pool = true, num = "serves_in", den = "serves", min_n = 5, op = ">=", value = 0.6, crit_zh = "检查点合计：发球进区 ≥ 60 %", crit_en = "pooled: serves in >= 60 %" },
-  { id = "touches", layer = 2, zh = "碰到来球", en = "touches the ball", card = ["a1", "a2"], source = "record", pool = true, num = "returns", den = "opp_strokes", min_n = 10, op = ">=", value = 0.5, crit_zh = "检查点合计：本方击到的来球 / 对方击球 ≥ 50 %", crit_en = "pooled: incoming balls struck / opponent strokes >= 50 %" },
-  { id = "returns_in", layer = 2, zh = "回进场", en = "returns in", card = ["a2", "a4"], source = "record", pool = true, num = "returns_in", den = "opp_strokes", min_n = 10, op = ">=", value = 0.3, crit_zh = "检查点合计：回球进场 / 对方击球 ≥ 30 %", crit_en = "pooled: returns in / opponent strokes >= 30 %" },
-  { id = "receives", layer = 3, zh = "接发球", en = "returns the serve", card = ["a1", "a3"], source = "record", pool = true, num = "receives_ok", den = "receives", min_n = 5, op = ">=", value = 0.2, crit_zh = "检查点合计：对方发球中本方击回 ≥ 20 %", crit_en = "pooled: opponent serves the program strikes back >= 20 %" },
-  { id = "rallies", layer = 3, zh = "多拍", en = "rallies", card = ["a2", "b2"], source = "record", pool = true, num = "rally3_points", den = "points_n", min_n = 10, op = ">=", value = 0.2, crit_zh = "检查点合计：≥ 3 拍的分 ≥ 20 %", crit_en = "pooled: points of >= 3 strokes >= 20 %" },
-  { id = "even_middle", layer = 4, zh = "不输中等对手", en = "holds the middle tier", card = ["a1", "a2", "b2"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_zh = "对中等对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the middle tier >= 0.5" },
-  { id = "even_strongest", layer = 4, zh = "不输最强对手", en = "holds the strongest tier", card = ["a1", "a2", "b2"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_zh = "对最强对手的平均得分占比 ≥ 0.5", crit_en = "mean score share vs the strongest tier >= 0.5" },
+  { id = "stays_up", layer = 1, en = "stays up", card = ["a3"], source = "record", metric = "no_fall", op = ">=", value = 1, games = 0.667, crit_en = "no fall, in >= 2/3 of the matches" },
+  { id = "serve_in", layer = 1, en = "serves in", card = ["a3", "b1"], source = "record", pool = true, num = "serves_in", den = "serves", min_n = 5, op = ">=", value = 0.6, crit_en = "pooled: serves in >= 60 %" },
+  { id = "touches", layer = 2, en = "touches the ball", card = ["a1", "a2"], source = "record", pool = true, num = "returns", den = "opp_strokes", min_n = 10, op = ">=", value = 0.5, crit_en = "pooled: incoming balls struck / opponent strokes >= 50 %" },
+  { id = "returns_in", layer = 2, en = "returns in", card = ["a2", "a4"], source = "record", pool = true, num = "returns_in", den = "opp_strokes", min_n = 10, op = ">=", value = 0.3, crit_en = "pooled: returns in / opponent strokes >= 30 %" },
+  { id = "receives", layer = 3, en = "returns the serve", card = ["a1", "a3"], source = "record", pool = true, num = "receives_ok", den = "receives", min_n = 5, op = ">=", value = 0.2, crit_en = "pooled: opponent serves the program strikes back >= 20 %" },
+  { id = "rallies", layer = 3, en = "rallies", card = ["a2", "b2"], source = "record", pool = true, num = "rally3_points", den = "points_n", min_n = 10, op = ">=", value = 0.2, crit_en = "pooled: points of >= 3 strokes >= 20 %" },
+  { id = "even_middle", layer = 4, en = "holds the middle tier", card = ["a1", "a2", "b2"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_en = "mean score share vs the middle tier >= 0.5" },
+  { id = "even_strongest", layer = 4, en = "holds the strongest tier", card = ["a1", "a2", "b2"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_en = "mean score share vs the strongest tier >= 0.5" },
 ]
 
 [retest]
@@ -40,14 +38,12 @@ wall_min = 10                       # a tie-break game of about 240 s of game ti
 tier = "middle"
 id = "L2"
 level = 2
-zh = "平台 L2"
 en = "platform level 2"
 
 [[retest.opponent]]
 tier = "strong"
 id = "L4"
 level = 4
-zh = "平台 L4（读真值）"
 en = "platform level 4 (the true ball)"
 
 [[retest.opponent]]
@@ -55,7 +51,6 @@ tier = "strongest"
 id = "PP"
 level = 21
 retest_only = true
-zh = "练习选手（复测专用级别 21）"
 en = "the practice player (retest-only level 21)"
 note = "level 21 (sport.toml [devworld.practice_player] platform_levels = [21]; sim/platform_side.py RETEST[21]): the world's opponent on robot B is the practice player (practice_player/strong.py StrongPartner, the BOSS's program with its own network file, on the true ball) at the joint layer; never offered to a seat. Measured in practice-world conditions (screen/pp_record.json, PPSTRONG-TENNIS 11-04, Wilson 95 % on its point share): vs level 4 0.49 [0.43, 0.56] (20 seeds, 12/20 games), vs the reference program 0.66 [0.59, 0.72] (20 seeds, 19/20 games)"
 

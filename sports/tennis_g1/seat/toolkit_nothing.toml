@@ -10,7 +10,7 @@ version = "2.3.0"   # 2.3.0 (11-05, tennis_g1-10): court.py places the receiver 
 sport = "tennis_g1"
 level = "low"
 configuration = "the Unitree G1 (bodies/unitree_g1 g1-7, 29 joints) with ATHLETE's racket (seat/lib/rackets/tennis_racket_athlete.xml, 0.30 kg) rigidly on the right wrist connector; every joint (legs, waist, arms) through the match's OpenArbiter (any non-negative gains, kp clipped at the simulator's stability bound, no feed-forward; rows saturated at the ranges and speeds, the PD at 1 ms on the joint sensors' reading with its damping integrated implicitly, Unitree's torque-speed curves); no walking policy for your robot"
-definition = "Embodied Olympics Engineer track, nothing given (the owner 2026-10-30, after badminton_g1 3a, Chi 10-30): the joint interface of all 29 joints; no learned skill (walking, standing, strokes, the serve) in the world or in this toolkit: the player builds and trains its own controllers, on one GPU per seat with the GPU training kit; every tool here is optional"
+definition = "Embodied Olympics Engineer track, nothing given (the owner 2026-10-30, after badminton_g1 3a, 10-30): the joint interface of all 29 joints; no learned skill (walking, standing, strokes, the serve) in the world or in this toolkit: the player builds and trains its own controllers, on one GPU per seat with the GPU training kit; every tool here is optional"
 optional = true
 
 [[tools]]

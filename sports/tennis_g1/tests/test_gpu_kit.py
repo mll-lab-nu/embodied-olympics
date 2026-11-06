@@ -471,7 +471,7 @@ def test_ball_parity():
 
 
 def test_ball_twin_defaults_are_the_match():
-    """TWINDEFAULT (Chi 11-03, STANDARDS C4): BallTwin's defaults build the match world: one robot per world (tennis
+    """TWINDEFAULT (11-03, STANDARDS C4): BallTwin's defaults build the match world: one robot per world (tennis
     couples the two robots only through the ball), the ball, the net and its posts as solid bodies, the court of the
     simulator's own court.py (court_xml's venue), the body touch and the referee's rules all on; the seat text lists
     this twin (sport.toml [seat.low.train_kit] world) before the robot-only twin. Read from the source: BallTwin needs

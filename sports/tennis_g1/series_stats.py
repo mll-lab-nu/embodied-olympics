@@ -145,7 +145,7 @@ def series_stats(ctx: dict) -> dict:
 
 
 def feed_fields(ctx: dict) -> dict:
-    """The part of final.json sport_fields the seat sees (SERIESFEED, Chi 11-04; STANDARDS D1-feed): PUBLIC as it is,
+    """The part of final.json sport_fields the seat sees (SERIESFEED, 11-04; STANDARDS D1-feed): PUBLIC as it is,
     OWN and the robots' table with this seat's entry only (another side's robot: ROBOT_PUBLIC), every point without
     the other robot's state, this seat's serves in full and another side's as the umpire calls them (SERVE_PUBLIC:
     no toss position, no ball speed, no reason text); PRIVATE and every unclassified key never."""
