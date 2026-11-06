@@ -6,6 +6,13 @@ versioned separately by the `revision` in its `sport.toml`; match results record
 or score changes" means a match plays, replays and scores exactly as before. Some version numbers were never released
 and are missing.
 
+## 0.5.37
+- An every-step camera may take a frame every N control steps (TaskSpec `sensors.cameras[].period_steps`; sport.toml
+  `[observation] frame_every_steps`, default 1): frames only at the unit's first step plus a multiple of N; an
+  observation returns the newest frame taken at or before its delay; the practice world keeps the same frames; the
+  instruction's camera line states the rate.
+- No sport, replay or hash changes.
+
 ## 0.5.36
 - Evaluation matches can log each seat's raw model traffic (request bodies and whole responses, reasoning blocks as
   returned, credentials redacted) to `think_raw_<seat>.jsonl.zst`.

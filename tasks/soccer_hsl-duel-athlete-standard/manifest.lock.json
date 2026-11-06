@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ba0312dfcd3b0e224aee22c126a7e2897f1c3db79c3eb768d24c4f5294032506",
+   "digest": "sha256:d71fdca1921c4b63cd9f2265ce80496b863f6c16f4b215b1d9677cd7efc99e93",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.36"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:c471b4757b2617983ac70ec4987f08f8f2ce7b49a3f6d684487ec4e68ec0f1a3",
+   "digest": "sha256:9aa350ab6f0308c8f2df3d8fc3245286a7bc72f95683f8182799ef71c443ffb6",
    "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.36"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
    "digest": "sha256:63870a60623b110b9c01a7a2432dc80654485c1b0c12158ba9ae9f840fc4e7a6",
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:6bf0a3e1feaad965c0fb2fed1ee9f9b15833a69943b7ed8496002fc028e165ac",
+   "digest": "sha256:35b7c1a3922437774e63770cff4c680383fe8c3cc6815bd92b3d98947e282bbf",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:295368040c189704c64291652e5cd1b0ba3ba89942cfb69bf642cc6a05baa96a",
+   "digest": "sha256:b8aabf995fefcd8ec757d076ac115f26c04821f0818ce1ca9907e5438c030a1d",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
   }
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.36",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -103,7 +103,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:8d05d0e2e5e7e7e856c45554038106b03b7868504dd19050cae5cf565b9194d4",
+   "source": "sha256:1d20188119666e69f1896dc3e4855e9389806c3eecb3db3a8697aad5128f0f15",
    "stale": null
   },
   "resolver": "framework.task.lock",

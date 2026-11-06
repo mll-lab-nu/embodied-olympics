@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:11179508dcfaac144f1d18f3872789f6b2dfd6f4eb0d52d30f5479a4e6cf97d8",
+   "digest": "sha256:85cf4b1a6842e52209bc26b039287fd08ccba0e9a308ae644e87c0617d1dd0e9",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.36"
+   "ref": "eo-host@0.5.37"
   },
   "judge": {
-   "digest": "sha256:ba5051602deb2095644f17ec3abbfe415b1edf42443626106983a8939e0ade55",
+   "digest": "sha256:5bdbec5a68f1aa9539cedb57131781f60e93277e63e56de9bb92531366448eff",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e4b312d80b11c1403abe09530f382037b9ca258e7dec90993a57d6c4d0477616",
+   "digest": "sha256:13ef0c927fe37857e9c2c3d0a2999bc15943166176083c4608f1f6ba13207f13",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
   "renderer": {
    "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
    "in": "official_runtime",
-   "ref": "renderers@0.5.36"
+   "ref": "renderers@0.5.37"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,16 +34,16 @@
    "ref": "drone-racing-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6ddea6ea90d1c4a131cf19f28ad3bd1e2dfbcc62e760712384a2499b1753d610",
+   "digest": "sha256:dd65b4a8e7aac815b4d7f826ab674d1dc8d5dcc9234a0a8feb5cc5320e2671b6",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:4dcef411dca4590bcaa2fb9c63fd5bf5f75089e1dc54e34edfcc9ed687154b92",
+   "digest": "sha256:4b1803376a13c49592c46cdef08ebb386ab84bd89c927680e89f996669be08b1",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:bacd9add389e6d40e836830cf7101c5cb364a0b08b8dcace0b090c6deda49189",
+   "digest": "sha256:744d6d380cc66f6a9cd95b593805de79a3cd6aa30f5e3ed17790d5b7f2c92f78",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.36",
+  "core": "0.5.37",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -101,7 +101,7 @@
   },
   "legacy_task_id": "drone-racing-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:5f3f334441971ac5cc80876a230bf8d260dd88906b6bc5b92495a833d50f4f9f",
+   "source": "sha256:8d99217ccba7e9e6cb802dc96302b551491e32437bf650994b60f6aabb350dbc",
    "stale": null
   },
   "resolver": "framework.task.lock",
