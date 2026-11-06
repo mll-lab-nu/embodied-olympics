@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:6af0f5cd05f4877904ce6086e26602e87dfe1feab09622a804d53d28e9ed713f",
+   "digest": "sha256:222814f06aead9ef839b62c82cdabb35aebbd85560c85f93c77d1a82228643b2",
    "in": "seat_runtime",
    "ref": "amfootball-practice@amfootball-2+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:e48b8c5d1f7428060de3282ce886c07dad92b3739f090763a45a3765f8662b89",
+   "digest": "sha256:bd91b81078fb1336176ca1ff5e95ca66ee04aa9de0cd8991bc9c060ea3372a0b",
    "in": "official_runtime",
    "ref": "amfootball-practice-player@amfootball-2+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:c5d63bf67bd9a2d050e67913b832925206f3f44f49aa9665e4c554c80993051f",
+   "digest": "sha256:c7418661445ab1325dab294ea9c604dedec6db1cbc4638f8b0971bcde1c4dc6f",
    "in": "official_runtime",
    "ref": "amfootball-practice-world@amfootball-2+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "amfootball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c20b7d2be15713bac95b6f4fe530d0996fde0bdec26add4c2c4494d6fc060553",
+   "digest": "sha256:1d0ab0164d1f4d11ce21254c2ed79e86859500ef47abcf85483993d1520a6ef6",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "amfootball-toolkit@amfootball-2+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:0c3a9a0da01293597e30e2d1aafeef489ea3114ee791db22ab13192ad9c6df36",
+   "digest": "sha256:3a922cf1cf2981c988796fc601cc2e4d5da1e7b762cb71aec0404e38ce76b772",
    "in": "official_runtime",
    "ref": "amfootball-world-decl@amfootball-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7fd34d9d26c3cfefb13be84d16a9f298285bb6b333b4f8f3048ea92f77bc8922",
+   "digest": "sha256:d6c5b8877665cd55a6900c720a16729afaf5835dc987982c1d15f909ca048b2b",
    "in": "official_runtime",
    "ref": "amfootball-world@amfootball-2+core-0.2"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "amfootball-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:328d21e15e834c1f23b657f20d5d53fe192f5f85463e798738ea96cad7bfe4de",
+   "source": "sha256:033fd9636a8062742c1919bee201a655f73f86d4160d2a3af560459defbab0c6",
    "stale": null
   },
   "resolver": "framework.task.lock",
