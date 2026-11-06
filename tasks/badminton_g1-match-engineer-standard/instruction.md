@@ -1,7 +1,7 @@
 # Robot badminton (Unitree G1) · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control a legged humanoid (Unitree G1, 29 DOF) in a Robot badminton (Unitree G1) match from seat `A`. Your opponent is a scripted player built into the world (level L1).
+You control a legged humanoid (Unitree G1, 29 DOF) in a Robot badminton (Unitree G1) match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,8 +13,8 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the reference opponent's camera is a geometric model of your head cameras (the same poses, field of view and latency; the pixel error and the miss rate of perceive.detect measured on your rendered images): the corks it misses are drawn at the measured rate (2.2 %) instead of where a robot, its racket or a net post hides them in your images; every level: at the joint layer your program drives all 29 joints of your robot, while the reference opponent plays the skill layer: the platform's stroke planner on FALCON's walking policy (at your timing and information, OP1); falls are treated alike on both sides (D10: nobody is lifted within a rally, both are placed for the next).
-- `game spec` gives this match's details (your side and your robots).
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the platform opponent's camera (every level) is a geometric model of your head cameras (the same poses, field of view and latency; the pixel error and the miss rate of perceive.detect measured on your rendered images): the corks it misses are drawn at the measured rate (2.2 %) instead of where a robot, its racket or a net post hides them in your images.
+- `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
 - Duration: after preparation, the match takes up to 4 hours of real time.

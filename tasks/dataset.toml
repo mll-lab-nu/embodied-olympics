@@ -11,31 +11,31 @@ keywords = [ "robotics", "sports", "program-play", "vision", "physics", "harbor"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-duel-athlete-standard"
-digest = "sha256:94884098e85b714a6216a60050b08b46cca00d894bca2ec5670b18d4ac92bcc9"
+digest = "sha256:e0739ae306fbfba6f40a19417ba87bdf95e52fe70735d4edc479356dff680582"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-duel-engineer-persistent-standard"
-digest = "sha256:c2a487e00c8aaaea130f84a410a3f3b90a18fa2bff2c8d06a3868b2810bc7e19"
+digest = "sha256:9850493bf4befc8432153e84dee4dedce4342ca8f2053a9412686300941505e6"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-duel-engineer-standard"
-digest = "sha256:1f9e5e7bd2ca1c4ac81d56270f29dcd8c271d50daf8f95151ff918ee9b5cd4f7"
+digest = "sha256:6e8065326a1f0e824811e98e58015eb85f49093a3c1f4fea0c7539dc71c56332"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-athlete-persistent-standard"
-digest = "sha256:9ff4cdb6c61964a8e8d60b34e3a7309e566cfc4752aa8e567b09a8938b1fc802"
+digest = "sha256:e351dde7025fe12e27333effcd7b9f16da94009844b07ca46117673989d56444"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-athlete-standard"
-digest = "sha256:0df2edb06dfb31544e402ad84d4d26d00e028b9fa5268ac77fd0913962c5592d"
+digest = "sha256:5c13a722ff2965be4cab282cfd8d186b7dfd2617c2dc74fd4d62c61d324ab1c4"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-engineer-persistent-standard"
-digest = "sha256:40707187b3e4daeaf442ffa2cf48d6c442fd3f453e8f2596bcf509d1afb8d57b"
+digest = "sha256:44793a9398676c501ff43b21b1aa09c150a84d7af6f39d63881a1f22247c632d"
 
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-engineer-standard"
-digest = "sha256:dc939938c5250ccb5620a9812f866676e57e8ade94084be58fb387e94e43529b"
+digest = "sha256:0cd49c546254c27d3747df9d43d505191019190ba2817c630abc52901d6e682c"
 
 [[tasks]]
 name = "robot-coding-bench/baseball-duel-engineer-persistent-standard"

@@ -13,9 +13,10 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
    until badminton-g1-10 it was a 0.10 m circle, whose sides reached the frame's outside edge (17.6 % more area). A resting shuttle leaves at ~1.4-1.5 x the
    head's normal speed. The pilot and the Franka sport used `4 x head speed` (a gain); that is gone. The shuttle has
    the real feather shuttle's drag (terminal speed 6.8 m/s).
-2. **One reference opponent at platform parity** (`opponent.py`, style `ref`; format `match`, level 1): a G1 with the
-   same racket and skill layer, its decisions taking effect at the seat's D + L, its information the seat's channels
-   (below). The same opponent serves the Athlete and the Engineer tracks.
+2. **Three official opponent levels at platform parity** (`opponent.py`; format `match`, levels 1-3, L1 < L2 < L3:
+   "The opponent's levels"): at the Engineer track joint-layer programs, at the Athlete track styles of the reference
+   G1 at the skill layer; every level's decisions take effect at the seat's L, its information the seat's channels (a
+   model of the seat's head cameras, below).
 3. **The new framework.** Gen-2 Tasks: formats `match` and `duel`; tracks Athlete (skill layer: `act`, `move`,
    `toss`, `none`) and Engineer (joint layer: `plan` rows for the waist and arms, `walk`, `walk_to`, `release`,
    `toss`); a persistent (Series) variant of the match on both tracks; the practice world with public opponents only
@@ -131,6 +132,73 @@ Reading the true state wins every match: perception is the largest single factor
 mirror): 40 % "the stroke rehearsed in but missed the real shuttle" (the camera fit), 36 % no stance or pose reachable
 in time, 16 % no stroke the planner could lower. Next round: a reference built on the safe style.
 
+## The opponent's levels
+
+Format match has three official levels (LEVELS-A 11-06: every sport with a platform opponent has exactly three,
+L1 < L2 < L3, and the practice player is none of them). Every level sees the shuttle through the same camera model
+(the section above: OP1) and hears serves and hits as a seat does; none reads the true shuttle state. A level's
+program depends on the track, since each track's timing admits different programs:
+
+- The reference G1 (`opponent.Opponent`, the skill layer) plans a stroke in 1-2 s of CPU and rehearses it; at the
+  Athlete track's x20 that fits its L (11 steps, 2.2 s of wall time). At the Engineer track's x1 the same 11 steps are
+  0.11 s: every return it plans comes too late and is dropped, and a serve takes a second or more (x1 games in real
+  time, `LADDER_X1=1`: it lost 0:11 twice, returning nothing). Until 11-06 it was level 1 of both tracks.
+- A joint-layer program (`opponent.PartnerOpponent`) decides in about a millisecond, so at x1 its computing time is
+  its whole latency. At the Athlete track the parity rule holds its rows L = 11 steps (0.11 s of play) after the state
+  they answer, and its walking policy cannot balance on rows that old (8 and 7 falls in one game each).
+
+| Track | Level | Program | What it reads |
+|---|---|---|---|
+| Engineer (joint layer, x1) | L1 | the Engineer reference's planner (`practice_player/truthpartner.py` on `engref.py`: the trained walking policy, the canned stroke library, a random legal serve from its measured bank) without its receive library (`recv_lib` off: the serve receive before G1RECV 11-02), every 2 control steps | the camera model's fit where the truth practice player reads the true state (`opponent.CAMERA_LEVELS`) |
+| | L2 | the same with the receive library (`rl/g1_recv.npz`, G1RECV 11-02) and the hard-serve draw (`practice_player/hardserve.py`: each legal serve weighted by how often it won outright in reference duels; PPTRAIN 11-02) | as L1 |
+| | L3 | a rally controller trained in the GPU twin (`practice_player/twinstroke.py`'s controller with its own weights, `opp_l3_policy.npz`: the G1PPTWIN line r3m at iteration 1161, trained with a reward for landing away from the lines) with L2's serves and placement, every control step | as L1, the descent re-read at each new fit |
+| Athlete (skill layer, x20) | L1 | the reference G1, style `short` (short serves, net shots) | the camera model's fit |
+| | L2 | style `ref` (aims by the other robot's time to reach them) | as L1 |
+| | L3 | style `safe` (high serves, centre-safe returns: the official opponent until 11-06) | as L1 |
+
+The Engineer levels play robot B at the joint layer (`plugin.JOINT_LEVELS`): their decisions carry their decision
+step and the camera frame they used, and an act takes effect at the first boundary after it is back. The camera fit:
+the rays of the shot coming to it since the shot was heard, fit from the 5th frame on (`FIT_FRAMES`) by the seat's
+Tracker with the launch prior, refit at every new frame (`opponent.fit`); before that the program sees no shuttle.
+The practice player (`twinstroke:TwinStrokePartner` with `rl/g1_twinstroke.npz`, the line r2a at 1153, reading the
+true state) is a different program from L3 (other weights from another training line, other information); the
+Engineer levels share its receive stance and placement code (the Engineer reference's), and L1 its serve draw, as
+every joint-layer player of the platform does.
+
+**The offline ladder (LEVELS-A 11-06).** Engineer track: in-process games between two of the platform's programs in
+the official world (`screen/ladder.py`: each side at the Engineer task's timing and information, the joint-layer
+players in place without computing latency; 2 of these games replayed on another machine gave identical results),
+fresh seeds (61101-64572), sides and the first server alternated; "reference" is the [reference] hook's player
+(`screen/reference.py`, style `safe` planning in place without a time limit, so far stronger than at x1, where it
+returns nothing).
+
+| Pair (first side's view) | Games | W-L-D | Win share (Wilson 95 %) | Mean point margin (t 95 %) | Points |
+|---|---|---|---|---|---|
+| L2 vs L1 | 24 | 22-2-0 | 0.92 [0.74, 0.98] | +5.6 [+3.9, +7.3] | 260:126 |
+| L3 vs L2 | 28 | 26-2-0 | 0.93 [0.77, 0.98] | +5.4 [+4.0, +6.8] | 299:148 |
+| reference (`safe`, true state, in place) vs L1 | 10 | 9-1-0 | 0.90 [0.60, 0.98] | +7.3 [+4.7, +9.9] | 109:36 |
+| reference vs L2 | 8 | 8-0-0 | 1.00 [0.68, 1.00] | +8.2 [+6.8, +9.7] | 88:22 |
+| reference vs L3 | 8 | 4-4-0 | 0.50 [0.21, 0.79] | -0.1 [-4.8, +4.5] | 71:72 |
+| practice player (true state) vs L1 | 8 | 8-0-0 | 1.00 [0.68, 1.00] | +10.2 [+9.3, +11.2] | 88:6 |
+| practice player vs L2 | 11 | 11-0-0 | 1.00 [0.74, 1.00] | +10.3 [+9.7, +10.8] | 121:8 |
+| practice player vs L3 | 11 | 9-2-0 | 0.82 [0.52, 0.95] | +5.1 [+2.5, +7.7] | 120:64 |
+
+The reference wins almost every game against L1 and L2 (its margin +7.3 and +8.2 points) and half of them against
+L3 (margin -0.1): its share does not fall from L1 to L2 in these 8-10 games, it falls at L3. The practice player
+(reading the true state) beats all three, L3 the least.
+
+Rejected candidates for L1 / L2 (the same harness; each gap alone is small at x1 with the camera fit, together they
+are large: the hard serves were picked by how often they won outright in reference duels before the receive library):
+
+| Pair (first side's view) | Games | W-L-D | Win share (Wilson 95 %) | Mean point margin (t 95 %) | Points |
+|---|---|---|---|---|---|
+| L2 vs L1 with the receive library on L1 too (planner + hard serves vs planner) | 32 | 18-14-0 | 0.56 [0.39, 0.72] | +1.0 [-0.8, +2.8] | 310:278 |
+| receive library on vs off (normal serves both) | 24 | 14-10-0 | 0.58 [0.39, 0.76] | +0.8 [-1.3, +3.0] | 219:199 |
+
+Athlete track (not in this release; not re-run on 11-06): the 10-28 qualification (`screen/qualify.py`, camera
+model, 12 matches a pair, the table in "The reference opponent"): the reference style `ref` beat `short` 12 of 12
+(Wilson 95 % [0.76, 1.00]) and `safe` beat `ref` 10 of 12 ([0.55, 0.95]).
+
 ## The practice player
 
 The practice player is the agent's model to learn from, so it is the
@@ -240,6 +308,7 @@ only through its cameras).
 What each `sport.toml` revision changed (moved here from sport.toml's comments on 11-04, BLACKBOX: the seats' practice
 trees carry sport.toml, so it names no detail of the platform's players).
 
+- 13 (LEVELS-A 11-06): format match has three official levels, L1 < L2 < L3 ([formats.match] and [official] levels = [1, 2, 3]), per track ("The opponent's levels"): the Engineer track's are joint-layer programs on the camera model's fit (the Engineer reference's planner without its receive library; the same with the receive library and the hard-serve draw; a twin-trained rally controller with those serves, opp_l3_policy.npz), the Athlete track's the reference G1's styles short < ref < safe; level 1 changes at both tracks (it was the style safe, which at x1 returned nothing); the duel unchanged; [[asymmetry]] OP2 (the skill-layer opponent at the joint layer) dropped
 - 12 (11-04): the right rubber hand is no longer drawn (the racket's grip ran through its fingers); the racket sits on the wrist's end face in an adapter (a flange and a clamp sleeve, scene.py racket_adapter). Drawing only (the players' head-camera images and the spectators' video): the hand had no collision geom and no mass of its own (its mass stays in the wrist_yaw_link's inertial), the adapter has neither; the physics, world.py's model and the GPU twin are unchanged
 - 11 (11-04): format match takes the retest-only opponent levels 21 / 22 (the practice player as the opponent: "The practice player"); level 1 and every task unchanged in play
 - 10 (11-04): the strings are the oval inside the frame (racket.xml ellipsoid 0.085 x 0.10 m; the hit test contact.rim <= 1 in rally.py and the twin), was a 0.10 m circle (the drawn strings a box) reaching the frame's outside edge

@@ -85,6 +85,7 @@
   "deny": [
    "sports/badminton_g1/builtin_players.py",
    "sports/badminton_g1/grade.py",
+   "sports/badminton_g1/opp_l3_policy.npz",
    "sports/badminton_g1/opp_serves.json",
    "sports/badminton_g1/opponent.py"
   ]
