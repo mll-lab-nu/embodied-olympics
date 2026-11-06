@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e58c8922982ea456c4320cdaaee815a440de14c082917cb07d7ed532fe022261",
+   "digest": "sha256:6bce5f63fcc29701415b45c435193dc7a5b7b723697e46ead688b33db4298ba9",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.38"
   },
   "judge": {
-   "digest": "sha256:01f445d00cc60d2119a0e41b0faafbfd3c1e9c6efea675f3cd669176fc7ef21f",
+   "digest": "sha256:40a704018ff926324440dc5d69e68dbebfa5a731c454fae19a79970beecbb519",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:68b97e2fb4f08415fa07364c0f47c3c0e0255cc76a296df4e0893e1394db0094",
+   "digest": "sha256:bf29e8ccb854691703caac53aee87ecb1c68d97ad37cf93e0fcff218513bdffa",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:da2a08725d48d1ab81e4e5cb63d48a5e468d5de64a02d07090eea418a09d1891",
+   "digest": "sha256:4cb6cf77e1722d387d83a0bc4f61476632dfabcf8d39a8734037bdd3f22630e1",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.38"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:276f4123b1d55003250c02b83aaa891c527802f080b264c090e8e742d2646cf6",
+   "digest": "sha256:5fe3e8c124f7f5acae4c4246e27605d69dac64f63cc1ed532715cdc2201ea67d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.38",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",

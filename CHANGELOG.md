@@ -6,6 +6,13 @@ versioned separately by the `revision` in its `sport.toml`; match results record
 or score changes" means a match plays, replays and scores exactly as before. Some version numbers were never released
 and are missing.
 
+## 0.5.38
+- Renderers draw a render state's optional `markers`: visual-only shapes a sport adds to every picture of the state
+  (players' cameras, practice and match videos), each a capsule `{type, from, to, radius, rgba}` in world coordinates,
+  translucent when its alpha is below 1 (`renderers/mujoco` `add_markers`). The stunt car uses them for its thrust
+  plumes. A state without markers draws exactly as before.
+- No match, replay or score changes.
+
 ## 0.5.37
 - An every-step camera may take a frame every N control steps (TaskSpec `sensors.cameras[].period_steps`; sport.toml
   `[observation] frame_every_steps`, default 1): frames only at the unit's first step plus a multiple of N; an

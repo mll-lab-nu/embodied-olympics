@@ -100,6 +100,27 @@ def test_render_does_not_change_the_state():
     R.close()
 
 
+def test_markers_are_drawn_and_change_nothing_else():
+    """The render state's optional "markers" (visual-only capsules, e.g. a sport's thruster plumes): drawn where they
+    are, translucent ones blended, none = the same picture as before; the model and the state are untouched."""
+    st = {"qpos": [0.3, 0.2, 0.05, 1, 0, 0, 0]}
+    R = load("mujoco")(Scene(xml=ARENA))
+    plain = R.render(st, [CAMS[2]])[0]
+    assert np.array_equal(plain, R.render(dict(st, markers=[]), [CAMS[2]])[0])
+    mk = [{"type": "capsule", "from": [-0.5, -0.5, 0.2], "to": [-0.5, 0.5, 0.2], "radius": 0.06, "rgba": [0.2, 0.4, 1.0, 1.0]},
+          {"type": "capsule", "from": [0.5, -0.5, 0.2], "to": [0.5, 0.5, 0.2], "radius": 0.06, "rgba": [0.2, 0.4, 1.0, 0.3]}]
+    before = copy.deepcopy(mk)
+    img = R.render(dict(st, markers=mk), [CAMS[2]])[0]
+    cam = CAMS[2]
+    u0, v0 = (int(round(x)) for x in cam.project((-0.5, 0.0, 0.2)))
+    u1, v1 = (int(round(x)) for x in cam.project((0.5, 0.0, 0.2)))
+    solid, faint = img[v0, u0].astype(int), img[v1, u1].astype(int)
+    assert solid[2] > solid[0] + 60 and not np.array_equal(img[v0, u0], plain[v0, u0])     # the opaque one: blue
+    assert not np.array_equal(img[v1, u1], plain[v1, u1]) and faint[2] - faint[0] < solid[2] - solid[0]   # blended
+    assert np.array_equal(plain, R.render(st, [CAMS[2]])[0]) and mk == before            # nothing left behind
+    R.close()
+
+
 def test_more_and_larger_cameras_than_the_spare_set():
     R = load("mujoco")(Scene(xml=ARENA), n_cams=1, size=(64, 48))
     big = CameraDef("big", (-2, 0, 1), (0, 0, 0), width=800, height=600)
