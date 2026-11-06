@@ -32,6 +32,12 @@ world's final.json gets the platform fault integrity_abort at credentials.<seat>
 abort), and the Runner does not rerun it (credential_stop: the same credentials would fail again). Transient errors
 (5xx, 429, broken streams) never count toward it.
 
+Also always on, at any time of the session (2026-11-06): a seat whose account rejects its calls later on (a login
+replaced mid-session: every call 401) is stopped within SEAT_AUTH_LOST (5 rejected calls in a row, or 120 s of them
+with no call reaching the model): platform events seat_auth_lost and integrity_breach {metric seat_auth_lost, where
+gateway.<seat>}, the Judge's platform model_access_lost of that seat. The Runner's rerun then waits for fresh
+credentials: its pre-start credential probe (framework/run/credprobe.py) refuses a start on rejected ones.
+
 A backend that cannot reach the match (a remote one whose ssh link is down: base.TransportFault) gives no reading,
 and that says nothing about the world: the monitor retries with a back-off (up to LINK_BACKOFF_MAX_S between tries),
 keeps the match running however long the outage lasts, and judges the heartbeat again on the next reading. Where a
@@ -111,7 +117,7 @@ def breach(readings: dict, taskspec: dict) -> dict | None:
 # set in the sidecar" over ~185 s, the harness's retry ladder at 0, 0.6, 1.8, 3.9 ... s), while the transient errors
 # are of other causes (429 runs up to 9 calls, 5xx and broken streams longer) and never count here. Three in a row take
 # the harness about 2 s; one stray 401 alone does not stop a match. window_s covers that retry ladder (~3 min); a later
-# loss of access stays the model-access tolerance's.
+# loss of access is SEAT_AUTH_LOST's (below).
 CREDENTIAL_ABORT = {"max_consecutive": 2, "window_s": 300.0}
 CREDENTIAL_CODES = {("platform", "credentials"), ("platform", "auth")}
 
@@ -156,6 +162,99 @@ def credential_breach(readings: dict) -> dict | None:
                     "where": f"credentials.{seat}", "seat": seat, "codes": cf.get("codes") or [],
                     "window_s": CREDENTIAL_ABORT["window_s"]}
     return None
+
+
+# Whole-session loss of model access (REH1106, 2026-11-05: a subscription's login was replaced 2 h into a session; its
+# seat's next 125 calls all answered 401 and the match was voided only 30 min later, by the model-access tolerance):
+# at ANY time in the preparation or the match, a seat whose CURRENT run of credential failures (CREDENTIAL_CODES: 401 /
+# 403, credentials not set in the sidecar) reaches max_consecutive calls, or spans no_success_s seconds from its first
+# to its last failure with at least min_failures of them, has lost its account: the monitor records the platform events
+# seat_auth_lost {seat, count, codes, ...} (for whoever delivers the credentials: quarantine the account, re-deliver)
+# and integrity_breach {metric seat_auth_lost, where gateway.<seat>}, and ends the match (the Judge: platform
+# model_access_lost of that seat, void). The Runner may rerun the fixture; its pre-start credential probe
+# (framework/run/credprobe.py) refuses the rerun until the seat's credentials were re-delivered.
+# A call that reached the model (a success, or the model's own 400 / 413 / 422, or a client that left while the answer
+# streamed) ends the run; transient errors (429 and the gateway's own 429 waits, 5xx, broken streams, connection
+# errors) neither count nor end it: a rate limit is the account's quota, not lost access. The logs on record have no
+# 401 / 403 between successes of one seat in more than 2 in a row; the harnesses' retry ladders send 5 calls in well
+# under 120 s. Environment overrides: EO_SEAT_AUTH_MAX_CONSECUTIVE, EO_SEAT_AUTH_NO_SUCCESS_S.
+SEAT_AUTH_LOST = {"max_consecutive": int(os.environ.get("EO_SEAT_AUTH_MAX_CONSECUTIVE") or 5),
+                  "no_success_s": float(os.environ.get("EO_SEAT_AUTH_NO_SUCCESS_S") or 120.0),
+                  "min_failures": 2}
+
+
+def _reached_model(c) -> bool:
+    """The call reached the model (its credentials were accepted): a success, the model's own refusal of the request,
+    or a client that left while the answer streamed."""
+    from framework.judge import gateway  # noqa: PLC0415
+    return c is None or (c[0] == "agent" and (c[1] in gateway.AGENT_STATUS.values() or c[1] == "client_disconnect"))
+
+
+def auth_streak(records: list) -> dict | None:
+    """The seat's CURRENT run of credential failures (CREDENTIAL_CODES) since its last call that reached the model, at
+    any time of the session: {count, codes, first_t0, last_t0, span_s, last_ok_t0}; None when its latest such call
+    succeeded or it has no failure of that kind since."""
+    from framework.judge import gateway  # noqa: PLC0415
+
+    def start(r):
+        v = r.get("t0") if isinstance(r.get("t0"), (int, float)) else r.get("t1")
+        return float(v) if isinstance(v, (int, float)) else 0.0
+    calls = sorted((r for r in records if isinstance(r, dict) and r.get("model_call")), key=start)
+    run, codes, last_ok = [], set(), None
+    for r in calls:
+        c = gateway.cause(r)
+        if c in CREDENTIAL_CODES:
+            run.append(start(r))
+            codes.add(f"{c[0]}/{c[1]}")
+        elif _reached_model(c):
+            run, codes, last_ok = [], set(), start(r)
+    if not run:
+        return None
+    return {"count": len(run), "codes": sorted(codes), "first_t0": run[0], "last_t0": run[-1],
+            "span_s": round(run[-1] - run[0], 3), "last_ok_t0": last_ok}
+
+
+def seat_auth_breach(readings: dict, limits: dict | None = None) -> dict | None:
+    """The first seat that lost its account mid-session (auth_streak over SEAT_AUTH_LOST), or None:
+    {metric seat_auth_lost, value (the failures in a row), limit, where gateway.<seat>, seat, codes, first_t0, last_t0,
+    span_s, no_success_s}."""
+    lim = dict(SEAT_AUTH_LOST, **(limits or {}))
+    for seat, acc in sorted((readings.get("model_access") or {}).items()):
+        st = (acc or {}).get("auth_streak") or {}
+        n = int(st.get("count") or 0)
+        if n >= lim["max_consecutive"] or (n >= lim["min_failures"] and
+                                           float(st.get("span_s") or 0) >= lim["no_success_s"]):
+            return {"metric": "seat_auth_lost", "value": n, "limit": lim["max_consecutive"],
+                    "where": f"gateway.{seat}", "seat": seat, "codes": st.get("codes") or [],
+                    "first_t0": st.get("first_t0"), "last_t0": st.get("last_t0"), "span_s": st.get("span_s"),
+                    "no_success_s": lim["no_success_s"]}
+    return None
+
+
+def seat_auth_lost(run_dir) -> dict | None:
+    """The Run's seat_auth_lost event (the monitor's whole-session stop), or None."""
+    for e in _run_events(run_dir):
+        if e.get("ev") == "seat_auth_lost":
+            return e
+    return None
+
+
+def _run_events(run_dir) -> list:
+    import json  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+    try:
+        lines = (Path(run_dir) / "platform" / "events.jsonl").read_text().splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(e, dict):
+            out.append(e)
+    return out
 
 
 def credential_stop(run_dir) -> dict | None:
@@ -296,6 +395,10 @@ class Monitor:
                 return
             hb = readings.get("heartbeat")
             found = credential_breach(readings)      # always: a seat that cannot reach its model cannot play
+            if found is None:                        # always: a seat whose account was lost mid-session
+                found = seat_auth_breach(readings)
+                if found is not None:
+                    self._seat_auth_event(found)
             if found is None and self.guard:
                 found = breach(readings, self.taskspec)
                 if found is None and self.heartbeat is not None:
@@ -308,6 +411,19 @@ class Monitor:
                 self.end({"metric": "no_arrival", "value": hb.get("elapsed_s"), "limit": self.no_arrival_after,
                           "where": "no_arrival"}, event="no_arrival", reason="no_arrival")
                 return
+
+    def _seat_auth_event(self, found: dict) -> None:
+        """The platform event seat_auth_lost: the seat, how many calls in a row its account rejected and since when
+        (what a driver reads to quarantine the account and re-deliver credentials before the rerun)."""
+        row = {k: found.get(k) for k in ("seat", "codes", "first_t0", "last_t0", "span_s")}
+        row.update(count=found.get("value"), action="quarantine the seat's account; re-deliver its credentials "
+                   "before the next start")
+        self.log(f"seat_auth_lost: seat {found.get('seat')}: {found.get('value')} model calls in a row rejected "
+                 f"({', '.join(found.get('codes') or [])}) over {found.get('span_s')} s")
+        try:
+            self.backend.record_event(self.h, "seat_auth_lost", **row)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"seat_auth_lost event not recorded: {e}")
 
     def _link_lost(self, e) -> float:
         """One failed reading: count it, say it once, and wait longer before the next (doubling up to
