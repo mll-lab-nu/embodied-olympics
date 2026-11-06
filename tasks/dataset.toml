@@ -255,15 +255,15 @@ digest = "sha256:ca59572418e9f0e6eab4cdccf713acc9dfd85cd20e82fbdb858d20bbced25db
 
 [[tasks]]
 name = "robot-coding-bench/tennis_g1-duel-engineer-persistent-standard"
-digest = "sha256:92c4546a23c754aadbb8d95a451d5ecf001df3ec701929c1f70171f921640e7b"
+digest = "sha256:2d37ac0a1bb3f45b0bb72176f553341f07a68aced06b63b8aebd52cd77b9c9b8"
 
 [[tasks]]
 name = "robot-coding-bench/tennis_g1-duel-engineer-standard"
-digest = "sha256:611ce8549117a8fedfb99efbf222691e82c9df6493008586b09c7f05323859ee"
+digest = "sha256:c0537f3c03d3d66b3151b4a0660aa59dadfaa2b7a823231f76f7c0f851f921a3"
 
 [[tasks]]
 name = "robot-coding-bench/tennis_g1-match-engineer-standard"
-digest = "sha256:8315cf2add6a958914136004ce6b8a68b97b6a54eada8debc0c34bdf7d3e8ce8"
+digest = "sha256:3d9cbd6f0f98f4dca4e44d9ac903a5db1e20211811a5ba93931362d26ce62a5a"
 
 [[tasks]]
 name = "robot-coding-bench/beachvolleyball-duel-engineer-persistent-standard"
@@ -303,17 +303,17 @@ digest = "sha256:9f24b6ef8f691c28ba443f7db7cb2d143fb78f64bbfe7e8ad4d409f65f6d36e
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis_g1-duel-engineer-persistent-standard"
-digest = "sha256:1c506c2582f2f5b9cb5241463be644f174bc9101ff77eac1b0999d3dadf373e7"
+digest = "sha256:d79241a5fe5df36b4fb506b05efa8777291e601932ec9073e078f0e229e548a2"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis_g1-duel-engineer-standard"
-digest = "sha256:28d983e6e21a5cb481530cc2f4d797f2a2556ea12d8567f66697d6a827c89547"
+digest = "sha256:4d9b2030f756a62852ec7cb9a91db58d2170dfecb83c08cb8b9beb9b95af7b62"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis_g1-match-engineer-persistent-standard"
-digest = "sha256:383f78a67632676982f5f6a7bd408b050aca3bd7f54772428213b053f271d5c0"
+digest = "sha256:025e7946163fded0d246ff8c2c825539bd6e71e6a3650fa968c2122167e289a2"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis_g1-match-engineer-standard"
-digest = "sha256:06013ae2915b56c61c33d607976ebe3479eda8aa77885d1fd018f30aa9c3be89"
+digest = "sha256:4bdc046d12fa8f6a81d95021036ee3ad9a0e64faa37f155aebb4e571da65a203"
 

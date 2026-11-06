@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:76a6fd7781c2bb5ecf71d6a9bd25886726f8d78382cbd514dc195ddb0ee0d707",
+   "digest": "sha256:7010f9b8f4cc6f5f08e839f7f27331435f567a8388c65f59b2d96e3f52d69146",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-12+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-12+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:8dd6249f8f4a905e9ad31588ee0dd7c0305feaa3c6f2339c6c1f60304caedd06",
+   "digest": "sha256:5fe41694cbbad2dcc3050e6d35e03e6b92f74eb861b91eafc0720c1aa3562e25",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-12+core-0.5"
   },
@@ -44,11 +44,11 @@
    "ref": "tabletennis-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d8fedfbadee9268f1161c9ddb80f55371dc3678c80aade11d38bb380b4338f72",
+   "digest": "sha256:7bb09de78a13c02e6b212acac13c6d337cdd6a4ddce7b2621490a5f29c4e5b56",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:da3b4efedf61e8a6d6eb6185ecadf2ab29455f45b366a555038d021754fe6918",
+   "digest": "sha256:62c2afda8aec6cfd3181dcfa94b9169466a1c44ec116b598e5a54b91fe274bf1",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-12+core-0.5"
   },
@@ -58,7 +58,7 @@
    "ref": "tabletennis_g1-world-decl@g1tt-12+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:27138cd890c6030f6ee4b89b758ee02b3d7a64071d5588e7326ced3ecfe7949c",
+   "digest": "sha256:efda93c4a01cc85e978424a100135c605f6d33fe85224365ee933b0b9fdb1780",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-12+core-0.5"
   }
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "tabletennis_g1-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:683dac4f4f25e23a36d57cb8c7956a5a846a5c4637804cef454389134f2f7c53",
+   "source": "sha256:33131b6d08f4d03f4be32a2c8f07613f11245ae814e0d27f77ce6a6094d40c3b",
    "stale": null
   },
   "resolver": "framework.task.lock",
