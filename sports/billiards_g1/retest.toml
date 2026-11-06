@@ -31,8 +31,10 @@ checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
 seat = { cpus = 8, gpus = 0, memory_gb = 16 }
 world_cpus = 12
 platform_cpus = 16                  # the opponent's platform seat (sport.toml [platform_seat]: the track's seat size)
-wall_min = 70                       # the practice player thinks 104 s a turn on average: a rack against it about an hour
-                                    # (11-03, sport.toml [devworld.practice_player] strength); L2 and the BOSS are quicker
+wall_min = 45                       # the practice player thinks 60 s a turn at most (billiards_g1-10, as in the matches;
+                                    # -9: 600 s): its turn mean 43 s, at most 68 s (11-03, sport.toml
+                                    # [devworld.practice_player] strength), against 104 s at 600 s, when a rack took about
+                                    # an hour: about 35-40 min now (an estimate, not measured); L2 and the BOSS are quicker
 
 [[retest.opponent]]
 tier = "middle"
@@ -51,7 +53,7 @@ tier = "strongest"
 id = "PP"
 level = 21
 retest_only = true
-note = "level 21 (sport.toml [devworld.practice_player] platform_levels): the world's opponent is the practice player, mode strong (plugin.py PPOpponent: its own true table and its coming shot's scatter, whole strokes of joint rows as a low-level seat), in its platform seat's process. Its strength in practice-world duels (11-03, seeds 1-40 / 1-100): the reference beats it 5 of 40; it beats L3 34 of 40 and the BOSS 54 of 100. A level-21 match against the reference: not measured yet"
+note = "level 21 (sport.toml [devworld.practice_player] platform_levels): the world's opponent is the practice player, mode strong (plugin.py PPOpponent: its own true table and its coming shot's scatter, whole strokes of joint rows as a low-level seat), in its platform seat's process. It thinks 60 s a turn at most, as in the matches (billiards_g1-10, 11-05; -9: 600 s). Its strength in practice-world duels at 60 s a turn (11-03, seeds 1-40): it beats the BOSS 13 of 40 (the reference: 2 of 40); at 600 s (the former setting) the reference beat it 5 of 40 and it beat L3 34 of 40 and the BOSS 54 of 100. A level-21 match against the reference: not measured yet"
 en = "the practice player (retest-only level 21)"
 
 [capabilities]
