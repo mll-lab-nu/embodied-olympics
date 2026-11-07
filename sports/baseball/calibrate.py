@@ -176,7 +176,7 @@ def platform_world(n: int) -> World:
     import scripted
     w = World(n)
     for i in range(n):
-        w.set_control(i, False, scripted.runner_legs(3))
+        w.set_control(i, False, scripted.runner_legs(scripted.TOOLS_RUNNER))
     return w
 
 
@@ -189,7 +189,7 @@ def peer_world(n: int, seed, robots=(R.PITCHER,)) -> World:
     w = platform_world(n)
     w.team.sense_seed = 0 if seed == "exact" else int(seed)
     for i in robots:
-        w.set_control(i, True, scripted.runner_legs(3), plain_hold=True)
+        w.set_control(i, True, scripted.runner_legs(scripted.TOOLS_RUNNER), plain_hold=True)
         if seed == "exact":
             w.team.arbs[i].sense = None
     return w
@@ -233,7 +233,7 @@ def quick_run(args) -> dict:
     legs, k, *let_go = args
     s = QUICK_STANCES[k]
     w, i = World(2, looks=False), R.PITCHER
-    w.set_control(i, True, scripted.runner_legs(3) if legs == "runner" else None,
+    w.set_control(i, True, scripted.runner_legs(scripted.TOOLS_RUNNER) if legs == "runner" else None,
                   plain_hold=legs == "runner")             # (a peer's robot: match.hand_over)
     w.place(R.BATTER, -8.0, 8.0, 0.0)
     w.place(i, s["at"][0], s["at"][1], s["yaw"], upper=R.READY[R.PITCHER], stand=False)
@@ -439,7 +439,7 @@ def settled() -> dict:
     for on in (True, False):
         w = World(6, looks=False)
         for i in range(6):
-            w.set_control(i, on, None if on else scripted.runner_legs(3))
+            w.set_control(i, on, None if on else scripted.runner_legs(scripted.TOOLS_RUNNER))
         for i in R.FIELDERS:
             w.place(i, 20.0, -8.0 + 3 * i, 0.0)
         w.place(R.BATTER, *F.BATTER_SPOT, bat=True)

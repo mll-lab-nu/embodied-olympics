@@ -707,7 +707,7 @@ def test_open_robot_control():
     """Open robot control ([modes.low] official = "open"; [seat.low] policies = []): in a low-level match the robots a
     player's side commands at a pitch are on OwnLegs (the OpenArbiter with no walking policy: the player's gains and
     feed-forward torques, the legs always the player's), a peer level's on the OpenArbiter with the platform's runner
-    on the legs (the BOSS's on the plain arbiter: test_opponents.py), the high level's on the plain arbiter with
+    on the legs (the top level's on the plain arbiter: test_opponents.py), the high level's on the plain arbiter with
     FALCON, set at each placement; the batter, the pitcher and the catcher are placed with their legs the player's,
     held at the stance with the stance gains and the static torques fed forward (they stand still); joints passes the
     command to the arbiter unchanged (any non-negative gain and torques taken, a negative gain refused); a joints
@@ -821,7 +821,7 @@ def test_pitch_table_by_the_joint_sensing():
 
 
 def test_aim_pitch_faster_than_the_table():
-    """A pitch asked faster than every hand-table release reaching the plate (levels 3-4: 10.5 m/s) is aimed from the
+    """A pitch asked faster than every hand-table release reaching the plate (level 3: 10.5 m/s) is aimed from the
     band about the nearest speed one has, each spot its own release crossing the zone's plane in the air near it (it
     was the table's first release, or one landing before the plate, for every spot alike)."""
     team, i = b9.setup(sense=None).team, R.PITCHER
@@ -902,7 +902,7 @@ def test_quick_throw_reaches_a_receiver_on_the_hop():
     assert c[3] == 1 and abs(c[2] - P[j, 2]) < 0.1 and abs(c[0] - j * scene.H) < 0.03, (c, j, P[j])
     w = World(2, looks=False)
     w.place(R.BATTER, -8.0, 8.0, 0.0)
-    w.set_control(R.PITCHER, True, scripted.runner_legs(3), plain_hold=True)
+    w.set_control(R.PITCHER, True, scripted.runner_legs(scripted.TOOLS_RUNNER), plain_hold=True)
     w.place(R.PITCHER, 2.0, 0.0, 0.0, upper=R.READY[R.PITCHER], stand=False)
     w.settle()
     w.hands.give(R.PITCHER, "glove")
@@ -1120,7 +1120,7 @@ def test_quick_throw_aims_in_the_band_asked_for():
     receiver in that band in the air (or on one hop); a band no release reaches falls back to the whole air window."""
     w = World(2, looks=False)
     w.place(R.BATTER, -8.0, 8.0, 0.0)
-    w.set_control(R.PITCHER, True, scripted.runner_legs(3))
+    w.set_control(R.PITCHER, True, scripted.runner_legs(scripted.TOOLS_RUNNER))
     w.place(R.PITCHER, 2.0, 0.0, 0.0, upper=R.READY[R.PITCHER], stand=False)
     w.settle()
     w.hands.give(R.PITCHER, "glove")

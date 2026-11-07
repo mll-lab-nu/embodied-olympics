@@ -72,7 +72,7 @@ else:
 
 def hand(sensing: bool) -> dict:
     """The pitcher's table for a robot with its joint sensing on (sensing: on the open-control arbiter: a player's
-    robots and every official level's, the BOSS's too, in the high level's matches as in the low level's) or off (the
+    robots and every official level's, the top level's too, in the high level's matches as in the low level's) or off (the
     plain arbiter: the high level's own robots, the truth reference's in the ladder, b9's platform and exact). At 2 ms
     two tables: the peers' (throws_peer_2ms.json, its releases the mean of peer_world's sensing seeds 1-4) and the
     platform's (throws_2ms.json, its releases the platform world's where the peers' agree: calibrate.py
@@ -251,7 +251,7 @@ def aim_pitch(speed: float, target, pitcher_xy, facing: float, band: float = 0.5
     """The calibrated hand throw nearest `target` (y, z at the zone's plane) among those within `band` of `speed`
     that reach the plane in the air, thrown by a pitcher at pitcher_xy facing `facing` (each release's flight:
     _crossings, cached by pose): (elevation, azimuth (rad), cell, miss (m)): a request plan() makes exactly. A speed
-    no such release has within `band` (faster than the table's: levels 3-4 ask 10.5 m/s) takes the band about the
+    no such release has within `band` (faster than the table's: level 3 asks 10.5 m/s) takes the band about the
     nearest speed one has (before: the first release of all, or one landing before the plate, each pitch alike).
     T: the pitcher's table (hand(); the platform's by default)."""
     T = T or TABLES["hand"]
