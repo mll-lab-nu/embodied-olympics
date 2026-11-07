@@ -113,3 +113,22 @@ def turn_duel() -> str:
     if not ok:
         raise LookupError("no turn-based duel under tasks/ or build/tasks/ (set $EO_TEST_TURN_DUEL)")
     return ok[0].path.name
+
+
+def images_on_host(case) -> None:
+    """For a pre-start check test (unittest case): the task's pinned images count as present on this host, so the
+    `image.*` and `task_package` rows pass on a CI host without the sports' images (the public repo's GitHub-hosted
+    runner; the self-hosted runners hold them). The rows' own logic still runs; only docker's answer is stubbed."""
+    from unittest import mock
+
+    from framework.backends import base, docker as dk
+    lock_images = base.lock_images
+
+    def present(task):
+        lock = task.lock if isinstance(task.lock, dict) else {}
+        want = ((lock.get("artifacts") or {}).get("official_runtime") or {}).get("digest")
+        with mock.patch.object(dk, "image_identity", lambda ref: {"ref": ref, "id": want, "repo_digests": []}):
+            return lock_images(task)
+    for p in (mock.patch.dict(os.environ, {"EO_VERIFY_IMAGES": "0"}), mock.patch.object(base, "lock_images", present)):
+        p.start()
+        case.addCleanup(p.stop)

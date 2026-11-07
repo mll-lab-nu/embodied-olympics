@@ -123,6 +123,7 @@ def guarantees_file(tv, d: str) -> str:
 
 class PreStartCheck(unittest.TestCase):
     def setUp(self):
+        shapes.images_on_host(self)          # a CI host without the sport images (GitHub-hosted)
         os.environ["EO_POOL"] = "off"
         self.tmp = tempfile.TemporaryDirectory()
         os.environ["EO_SERVICE_GUARANTEES"] = guarantees_file(tt_view(), self.tmp.name)
@@ -231,6 +232,7 @@ class DevWaivers(unittest.TestCase):
                          "snapshot", "timing"}
 
     def setUp(self):
+        shapes.images_on_host(self)          # a CI host without the sport images (GitHub-hosted)
         os.environ["EO_POOL"] = "off"
         self.tmp = tempfile.TemporaryDirectory()
         self.tv = tt_view()
