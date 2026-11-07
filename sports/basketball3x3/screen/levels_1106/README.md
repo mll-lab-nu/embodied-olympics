@@ -1,4 +1,4 @@
-# low-19: the level ladder and the practice player's strength (2026-11-06)
+# low-20: the level ladder and the practice player's strength (2026-11-06)
 
 The owner's level rule of 11-06: three official levels L1 < L2 < L3, no warm-up level, L3 never the practice player's
 program, the practice player our strongest program. The levels are low-18's, unchanged; the practice player now plays
@@ -11,7 +11,7 @@ None of the files here go into the simulator: tools/sportlib leaves `screen/` ou
 ## The runs
 - Machine: cluster CPU nodes (AMD EPYC 7763), the sport's image (eai-olympiad e863659cf719) under apptainer, one game a
   core, in process (core/local.py, no wall clock), portable float mode (no AVX-512 paths; never compared game by game
-  with runs on other hosts). Code: the low-19 play code (this revision's .py and data; measured on 53e069f09, which
+  with runs on other hosts). Code: low-20's practice player on low-18's referee, before D25 (this revision's .py and data; measured on 53e069f09, which
   differs from the release commit in texts and the revision marker only).
 - Seeds 301-320, never used before for tuning (low-18's tuning and records used 1-20). The first check ball alternates
   with the seed (odd: team A); head to head, each pair plays both seats over seeds 301-310 (20 games a pair).
