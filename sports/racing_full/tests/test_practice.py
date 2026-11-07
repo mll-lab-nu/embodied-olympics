@@ -36,7 +36,7 @@ def test_practice_config_and_seats():
         assert c_pp.seats == ("A", "B") and SPORT.practice_seats(c_pp, "A") == ("A",)
         c_self = SPORT.practice_config(cfg(fmt), "A", "self", 3, None)
         assert SPORT.practice_seats(c_self, "A") == ("A", "B")
-        for bad in ("L4", "L1", "reference"):           # the official defender's levels are never offered
+        for bad in ("L3", "L1", "reference"):           # the official defender's levels are never offered
             raises(Refused, SPORT.practice_config, cfg(fmt), "A", bad, 3, None)
         raises(Refused, SPORT.practice_config, cfg(fmt), "A", "none", 3, {"level": 4})
     raises(ValueError, SPORT.build, MatchConfig(sport="racing_full", format="passing", seats=("A", "B"), seed=1,

@@ -96,7 +96,7 @@ def test_defender_sees_your_car_late():
     m2 = S.build(MatchConfig(sport="racing_full", format="time_trial", seats=("A",), seed=1, first="A",
                              action_level="low", platform_seat={"cpus": 8, "mode": "inline"}))
     assert m2.platform_seats() == []                                       # no defender in a time trial
-    assert W.PACE == {1: 0.80, 2: 0.88, 3: 0.94, 4: 0.96}
+    assert W.PACE == {1: 0.80, 2: 0.94, 3: 0.96}
 
 
 if __name__ == "__main__":

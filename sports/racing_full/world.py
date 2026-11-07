@@ -39,11 +39,16 @@ CAM_W, CAM_H, CAM_FOVY = 480, 270, 60
 RUNS, ATTEMPTS = 2, 2
 START_BACK, DEF_AHEAD = 15.0, 25.0
 DEF_LAPS = 2                                   # an attempt lasts until the defender has driven two laps (IAC 2022: two laps)
-PACE = {1: 0.80, 2: 0.88, 3: 0.94, 4: 0.96}   # racing-full-3: level 4 0.98 -> 0.97 (no privileged program won 0.98;
+PACE = {1: 0.80, 2: 0.94, 3: 0.96}            # racing-full-5.3 (the user's unified level rule, 11-06: exactly three
+                                               # official levels, the hardest kept): racing-full-5.2's levels 1, 3, 4
+                                               # renumbered 1, 2, 3; its level 2 (0.88) is gone: no attacker told it from
+                                               # level 1 (truth reference 64 % at both, the narrow play 70 % at both, 40
+                                               # seeds each, LEVELS-C 11-06; sport.toml revision note).
+                                               # racing-full-3: level 4 (now 3) 0.98 -> 0.97 (no privileged program won 0.98;
                                                # narrow_truth wins some seeds at 0.97, the internal screening notes 6.7).
                                                # racing-full-4: 0.97 -> 0.96 by the same rule: at x1 (program latency 2,
                                                # the defender a seat 2 steps late) narrow_truth wins 0/20 at 0.97, 2/10 at
-                                               # 0.96, 6/10 at 0.95 (level 3, 0.94: 7/10); internal release notes
+                                               # 0.96, 6/10 at 0.95 (0.94, now level 2: 7/10); internal release notes
 REF_F = 0.95                                   # the reference plan's grip fraction (lap time of the score)
 PASS_LEAD, PASS_CLEAN_S, MAX_LIMITS = 30.0, 3.0, 3
 ALONGSIDE_M = 4.0
@@ -177,7 +182,7 @@ def grid_pose(tr, seat):
 
 # ---------------------------------------------------------------------------------------------------- the defender
 class Defender:
-    """The scripted defender's program (passing; level 1-4 = PACE[level] of the reference speed plan). racing-full-4:
+    """The scripted defender's program (passing; level 1-3 = PACE[level] of the reference speed plan). racing-full-4:
     it runs as a platform seat (plugin.RacingFull.platform_program, a process of its own with a player seat's CPUs;
     core/platform_seat.py), fed World.defender_view() of every step in order; the same class decides inside the world
     when there is no platform seat. Stateful (the tracker's index, its traction control and ABS); a new unit (run or

@@ -74,8 +74,8 @@ def config_of(cfg) -> dict:
     if fmt not in ("time_trial", "passing"):
         raise ValueError("racing_full formats: time_trial, passing, race")
     level = int(cfg.level or 1)
-    if level not in (1, 2, 3, 4):
-        raise ValueError("level must be 1-4")
+    if level not in (1, 2, 3):
+        raise ValueError("level must be 1-3")
     out = dict(seed=int(cfg.seed), fmt=fmt, level=level)
     if pr:
         out["field"] = seats
@@ -749,7 +749,7 @@ class RacingFull:
           practice_player your car and car B (#23, blue), which starts 25 m ahead on its line: the practice racer (the
                           platform's reference driver with racecraft, practice_player/racer.py, its own container)
                           drives it at its full pace; passing: you attack it under the passing rules (as the
-                          defender it is its strongest: harder to pass than the official level 4); time_trial: the
+                          defender it is its strongest: harder to pass than the official level 3); time_trial: the
                           run's rules for your car, car B a car on the circuit to follow (contacts are reported as
                           calls); its pace there is the reference pace, a pace to beat, not
                           the best possible lap
