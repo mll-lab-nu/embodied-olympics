@@ -13,7 +13,8 @@ delivered 5 steps late).
            scripted levels' nat gait, as the practice world builds it), strong_loco (screening only: the same plan on the
            skill layer's Loco gait), camera (the camera-only practice team, mode "camera", on Loco); strong_nat = strong
            (the name of the first strong-mode batch, measured before the practice world gave the gait)
-  --vs     L1 .. L4         the official scripted level (in the world; the practice player is team A, match format)
+  --vs     L1 .. L3         the official scripted level (in the world; the practice player is team A, match format;
+                            soccer-rc-30: L1-L3 = the former L2-L4)
            tref             the truth reference (coach level "reference", in the world, on the skill layer's Loco gait)
            ecam             the Engineer camera reference JointCamCoach (team A, joint level; the practice player is
                             team B at the high level: the Engineer practice world)

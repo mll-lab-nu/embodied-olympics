@@ -146,7 +146,7 @@ def test_snapshot_pickle_is_the_same():
     sport = load_plugin(str(Path(__file__).resolve().parents[1] / "plugin.py"))
     pin = type(sport).spec.__globals__["PIN"]
     m = sport.build(MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A",
-                                action_level="low", level=4, params=pin))
+                                action_level="low", level=3, params=pin))
     for _ in range(30):
         m.W.step()
 
@@ -188,7 +188,7 @@ def test_planner_process_has_the_worlds_actuators():
     sport = load_plugin(str(Path(__file__).resolve().parents[1] / "plugin.py"))
     pin = type(sport).spec.__globals__["PIN"]
     m = sport.build(MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A",
-                                action_level="low", level=4, params=pin))
+                                action_level="low", level=3, params=pin))
     w = planproc.Worker(m.W.xml, m.W.n, m.W.model)
     try:
         got = w.submit(planproc.actuators, (m.W.model,)).result(timeout=300)
@@ -209,7 +209,7 @@ def test_fork_preview_is_the_same():
     sport = load_plugin(str(Path(__file__).resolve().parents[1] / "plugin.py"))
     pin = type(sport).spec.__globals__["PIN"]
     m = sport.build(MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=1, first="A",
-                                action_level="low", level=4, params=pin))
+                                action_level="low", level=3, params=pin))
     for _ in range(30):
         m.step()
     p = m.W.robot_state(2)

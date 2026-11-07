@@ -1,6 +1,6 @@
 """Our reference's copy of the beach volleyball receiver (receiver/receiver.py, task 42's network; its own weights
-pp_receiver_strong_g1.npz here, task 67's: the BOSS's c5 (receiver/receiver_g1.npz) trained 100 more PPO iterations
-on the BOSS's balls in our matches, so no official opponent's or reference skill's file): a 50 Hz policy that
+pp_receiver_strong_g1.npz here, task 67's: L3's c5 (receiver/receiver_g1.npz) trained 100 more PPO iterations
+on L3's balls in our matches, so no official opponent's or reference skill's file): a 50 Hz policy that
 receives a service, pure numpy at run time (trained in mjlab: receiver/train/receiver_task.py). The practice player
 receives their service with it on its own side's true ball.
 

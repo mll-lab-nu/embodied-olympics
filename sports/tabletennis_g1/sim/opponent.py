@@ -18,15 +18,17 @@ perceives and how it decides, never its robot or controller:
   level   perception                          first plan   plans   aim (depth, off the centre)    choice
   1       camera, 2.0 cm error                0.34 s       4       0.95 m, 0.05 m; 6 central aims  best
   2       camera, 0.6 cm error                0.26 s       12      0.75 m, 0.40 m away; 15 aims    mixed (3 %, one draw a ball)
-  3       TRUTH as the cameras would show it  0.14 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %, one draw a ball)
-          (2 steps old, 0.6 cm / 5 cm/s error) + the true spin (declared asymmetry TP1)
-  4 BOSS  TRUTH now: position, velocity,      0.10 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %, one draw a ball)
+  3       TRUTH now: position, velocity,      0.10 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %, one draw a ball)
           spin, no error (declared asymmetry TP2)
-  (level 2 re-plans every 0.03 s, levels 3-4 every 0.05 s, while the contact is more than 0.12 s away and correct the arc after its
-  bounce; the truth levels roll the state out in the venue's own ball model sim/ballmodel.py; every level's commands
+  (level 2 re-plans every 0.03 s, level 3 every 0.05 s, while the contact is more than 0.12 s away and correct the arc after its
+  bounce; the truth level rolls the state out in the venue's own ball model sim/ballmodel.py; every level's commands
   take effect at the seat's L after their decision step)
+  g1tt-13 (the unified level rule, 11-06: exactly three official levels, the hardest kept): the official levels are
+  g1tt-12's levels 1, 2 and 4 (renumbered 1, 2, 3); g1tt-12's level 3 (TP1: the true state as the cameras would show it,
+  2 steps old, 0.6 cm / 5 cm/s error, decision 0.14 s) is gone: by the reference's score share it was not separable
+  from the old level 4 (0.551 vs 0.509), which beat it head to head 29/40 (README.md, revision history)
 
-Serves: level 1 one central serve, level 2 two, levels 3-4 three (ttplan.SERVE_ORDER), levels 2-4 in the seed's order.
+Serves: level 1 one central serve, level 2 two, level 3 three (ttplan.SERVE_ORDER), levels 2-3 in the seed's order.
 Every number is drawn from the match seed: the match replays bit for bit (its state is in the digest).
 
 Timing and information (core 0.4.7 / 0.5.0, core/parity.py: a platform side plays under the seat's timing and
@@ -94,15 +96,13 @@ LEVELS = {
     # faster re-plan 0.68 (20 seeds; the planner pool PLANNER_PROCS keeps it within the budget)
     2: dict(noise=0.006, react=0.26, refine=True, aim_y=0.75, aim_x=0.40, serves=("mid", "wide_fh"), vp_max=1.4,
             planner="cap", max_plans=12, replan_s=0.03, post=True, aims=None, vys=None, mix=0.03, serve_mix=True),
-    # level 3: a declared asymmetry (sport.toml [[asymmetry]] TP1): the ball's true state as the cameras would show it
-    # (truth_lag = the camera latency, 2 steps; position error 0.6 cm, velocity error 5 cm/s per axis) with its true
-    # spin, which no camera shows, rolled out in the venue's ball model
-    3: dict(noise=0.006, v_noise=0.05, truth=True, truth_lag="camera", react=0.14, refine=True, aim_y=0.80, aim_x=0.45,
-            serves=TP.SERVE_ORDER, vp_max=1.4, planner="cap", max_plans=10, replan_s=0.05, post=True, aims=None,
-            vys=None, mix=0.03, serve_mix=True),
-    # BOSS (level 4; TP2): GROUND TRUTH - the ball's true state at the decision step (position, velocity and spin, no
-    # camera latency, no error) rolled out in the venue's own ball model; decides 0.10 s after the player's contact
-    4: dict(noise=0.0, react=0.10, refine=True, aim_y=0.80, aim_x=0.45, serves=TP.SERVE_ORDER, vp_max=1.4,
+    # level 3 (g1tt-13; g1tt-3 to g1tt-12 the non-official level 4; TP2): GROUND TRUTH - the ball's true state at the
+    # decision step (position, velocity and spin, no camera latency, no error) rolled out in the venue's own ball model;
+    # decides 0.10 s after the player's contact. g1tt-12's level 3 (TP1, removed in g1tt-13) was
+    # dict(noise=0.006, v_noise=0.05, truth=True, truth_lag="camera", react=0.14, refine=True, aim_y=0.80, aim_x=0.45,
+    #      serves=TP.SERVE_ORDER, vp_max=1.4, planner="cap", max_plans=10, replan_s=0.05, post=True, aims=None,
+    #      vys=None, mix=0.03, serve_mix=True)
+    3: dict(noise=0.0, react=0.10, refine=True, aim_y=0.80, aim_x=0.45, serves=TP.SERVE_ORDER, vp_max=1.4,
             planner="cap", max_plans=10, replan_s=0.05, post=True, aims=None, vys=None, truth=True, truth_lag=0, mix=0.03,
             serve_mix=True),
 }
@@ -149,7 +149,7 @@ def _planner(vp_max):
 
 
 def true_arc(t, p, v, w):
-    """The BOSS level's ground truth: the ball's true state at time t (own frame: position, velocity, spin) rolled out
+    """The truth level's (level 3, TP2) ground truth: the ball's true state at time t (own frame: position, velocity, spin) rolled out
     in the venue's own ball model (sim/ballmodel.py: the same MuJoCo ball, table and spin) to the arc after its bounce
     on the opponent's half (rallyplan's arc form), or None."""
     if "bm" not in _PLANNERS:
@@ -184,8 +184,8 @@ def decide(job: dict) -> dict | None:
 
 def decide_cap(job: dict) -> dict | None:
     """The capability-aware choice (lowlevel/reference/rallyplan.py) on the arc predicted from the camera samples
-    (levels 1-3; after the bounce on its half, `post`, the samples after it correct the arc) or on the true arc (the
-    BOSS): every contact at least 0.12 s after the command's effect step x the level's aims x outgoing speeds, ranked
+    (levels 1-2; after the bounce on its half, `post`, the samples after it correct the arc) or on the true arc (level
+    3): every contact at least 0.12 s after the command's effect step x the level's aims x outgoing speeds, ranked
     by the striker's capability with the level's preferred aim (away from where the player struck)."""
     lv = job["lv"]
     k, lead = job["k"], job["lead"]
@@ -351,8 +351,8 @@ def _submit(job):
 
 # ================================================================================================ the world's side
 def truth_lag(level: int, cam_lat: int) -> int | None:
-    """The steps the level's true ball state is old (None: the level reads no truth): level 3 the cameras' latency
-    (TP1), the BOSS none (TP2)."""
+    """The steps the level's true ball state is old (None: the level reads no truth): a level with truth_lag
+    "camera" the cameras' latency (none since g1tt-13), level 3 none (TP2)."""
     lv = LEVELS[int(level)]
     if not lv.get("truth"):
         return None
@@ -365,7 +365,7 @@ def view(g, side: str, cam_lat: int, t_lag: int | None) -> dict:
     through the state channel (latency 0: the joint sensors, the pelvis IMU, the motion capture, as a seat's
     observation), the ball through the seat's camera channel (its true centre at step k - cam_lat if the ball was in
     play then; the program adds its level's error), the referee's state of the point and the contacts heard (as a
-    seat's `heard`), and for a truth level (TP1 / TP2) the ball's true state t_lag steps ago. Nothing else: never the
+    seat's `heard`), and for the truth level (TP2) the ball's true state t_lag steps ago. Nothing else: never the
     player's commands."""
     k = int(g.k)
     rs, sv = g.rs, g.rs["serve"]
@@ -405,7 +405,7 @@ class Program:
     gets the view of every step (job = {"k", "unit", "obs": view(...)}, in order) and returns its commands for the
     match: {"type": "joints", q, kp, kd} (the striker's 29 targets at 50 Hz) and {"type": "toss", pos, height} (its
     service), which take effect as a seat's acts. Its level sets only what it perceives (the camera's error, the truth
-    of TP1 / TP2) and how it decides (module docstring), never its robot or controller.
+    of TP2) and how it decides (module docstring), never its robot or controller.
 
     threaded: plan in the planner process (sim/opp_worker.py) while the striker runs; False (a Game used directly,
     the screens): plan in line, the result used at the same step (PLAN_STEPS), so the moves are the same."""
@@ -570,7 +570,7 @@ class Program:
             if tr is None or tr["k"] < self.played_k:
                 return
             bp, bv, bw = (np.asarray(tr[x], float) for x in ("p", "v", "w"))
-            if lv.get("truth_lag") == "camera":          # TP1: the cameras' view, with the level's error
+            if lv.get("truth_lag") == "camera":          # a camera-lag truth level (g1tt-12's TP1; none since g1tt-13)
                 bp = bp + self.rng.normal(0.0, lv["noise"], 3)
                 bv = bv + self.rng.normal(0.0, lv.get("v_noise", 0.0), 3)
             truth = {"k": int(tr["k"]), "p": bp.tolist(), "v": bv.tolist(), "w": bw.tolist()}

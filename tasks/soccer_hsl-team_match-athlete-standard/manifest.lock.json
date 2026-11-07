@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1206681e75ee1f48d5dd483456f40a6dcd58304e7f3be4073af1f9c644bd5727",
+   "digest": "sha256:2ce8e807cac813a2c80df87f17e1d0c7f6c364fb53b6568b40f24134460b35ba",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:fc3d7ec6c4ba5837f292b766539459ae2c9beceb49fbbb73642dbcecdce7f63e",
-   "ref": "soccer_hsl-judge@soccer-rc-29+core-0.2"
+   "digest": "sha256:272a0c01b22ecf20768c5fafd254bf3592ec86744e936f4b0aec33d1f3a6f55e",
+   "ref": "soccer_hsl-judge@soccer-rc-30+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -29,23 +29,23 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:77ce28a2ef82ac3985832930d5127581258ee8a7e2379ed6c1fcae6e56ce83cd",
+   "digest": "sha256:72809b5640a44bff17a90bbfc59c495a7fef801b8752e38e6289da00ab605ec5",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3a11cdd94703c5d181be887f17c352123c2a860fa3dce88346862f596980b9c2",
+   "digest": "sha256:83c6dbba1c54fd5e950f6de62c18e611ab131e0243c72fb2984378b714d7fc2e",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:ada3d071d3fd8aa1d54163d78c67242c8fdd9bbd4be88e6f20753762bab8e77d",
+   "digest": "sha256:421edb9f79d1dec9ff26225010d94225c893c9a570dcd8d651ace263e6d01ba5",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-29+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-30+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:db16c743c87ab90516c3ba3844916f81f1105d61a76197b94252d6efcae8aabf",
+   "digest": "sha256:0391d2c6367c3ad390217b14991a3037a58074f7ed114978e6ac3e75eecc22c4",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-29+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-30+core-0.2"
   }
  },
  "compat": {
@@ -54,22 +54,22 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:140bad40e84f8bd7e664ba4c2a60a60885410c0aa92e88610856af727dda9728",
+  "digest": "sha256:d4a11afb1bb3423c9033293b0ada71537d8d60a425d2eeec3e844b6462daff1b",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:262623b495b9b881387dcfaf1777c9a8a2baa1ff2ebbc59551002edf50b43966",
+   "digest": "sha256:6da2845b3ea0c0334ad5cdd7d74aa0a347bb2197aced228836b51cdb45f92688",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
    "commitment": {
     "cell": "team_match",
     "count": 1,
-    "published": "sha256:56b1d445c2bf41d25952d8520be4ed68611b199668bb13fc868347223f704542",
+    "published": "sha256:e0c9561c873de08afea4f3cd37cbda4b670a12d6048cf637901948c146b34cbb",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:d561ff6222967e8267dbdf625c465e66f90d1c69f38053a3874c04a351c433bb",
+   "digest": "sha256:67b37615764c600c6325e05793337a87d51b6b2cd38dbae5f98885a9762abe1c",
    "ref": "private://soccer_hsl/hidden-seeds"
   }
  },
@@ -85,7 +85,7 @@
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
-    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+    "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
    },
    {
     "path": "slots.first.meaning",
@@ -115,16 +115,16 @@
   },
   "legacy_task_id": "soccer_hsl-team_match-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:3fc87e6b701edb3f4e9970c430429891b7a84d0e97dbf0cc92a510f8272df1f8",
+   "source": "sha256:85a907644a2d91c9210d390ca4bb29a15ad6a7c20769a294d4c5fd537e7a0ac9",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-29+core-0.2"
+  "sport_revision": "soccer-rc-30+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-match-athlete",
  "taskspec": {
-  "digest": "sha256:6a2387d989e6d4bc1821711372985f4c65a18c81b69727f2149ac93e1353a039",
+  "digest": "sha256:26f2515cedc5f953bd665d77579cdb65aab4d251e8cf960436b00ccf7f48abaf",
   "path": "taskspec.json"
  }
 }

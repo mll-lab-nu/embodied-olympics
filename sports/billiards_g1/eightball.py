@@ -1,5 +1,5 @@
 """American 8-ball (one rack) on pooltool 0.6.0: rack, shot simulation, rules, the single-player match (Match); the
-scripted opponent it plays (levels 1-4) is eightball_opponent.py (private: never in the practice sandbox).
+scripted opponent it plays (levels 1-3) is eightball_opponent.py (private: never in the practice sandbox).
 
 billiards_g1: copied from billiards (billiards-3); the only change is the stroke. A Unitree G1 strokes the cue in
 MuJoCo (stage.py, driven by plugin.py through `Game.execute`); the cue's state where its tip meets the cue ball
@@ -601,7 +601,7 @@ def stroke_record(st: dict, miscue: bool) -> dict:
 
 # ----------------------------------------------------------------------------- single player: the match
 def _opponent():
-    """The scripted opponent (eightball_opponent.py: levels 1-4, their planner and the BOSS; private, sport.toml
+    """The scripted opponent (eightball_opponent.py: levels 1-3, their planner and level 3's trials; private, sport.toml
     [package] private_official): imported only where a match with a level needs it, never in the practice sandbox."""
     import eightball_opponent  # noqa: PLC0415
     return eightball_opponent
@@ -613,7 +613,7 @@ class Match:
 
     def __init__(self, level: int, seed: int, breaker: int = 0, keep_systems: bool = False):
         self.level, self.seed = int(level), int(seed)
-        self.read = [] if _opponent().LEVELS[self.level].get("boss") else None    # the BOSS's reading: the player's aim errors
+        self.read = [] if _opponent().LEVELS[self.level].get("privileged") else None    # level 3's reading: the player's aim errors
         self.g = Game(self.seed, int(breaker), keep_systems=keep_systems)
         self.opening = self.follow()
 
@@ -631,22 +631,22 @@ class Match:
         return self.decide(_opponent().view_of(self.g, self.level), np.random.default_rng([self.seed, 104729, self.g.k]))
 
     def decide(self, view, rng) -> dict:
-        """The opponent's decision on the table it sees (view). billiards_g1-3, levels 1-3: when the platform cannot
+        """The opponent's decision on the table it sees (view). billiards_g1-3, the peer levels: when the platform cannot
         stroke it (self.playable says why), the opponent decides again on the same table without that stroke (REFUSED:
         reachable() rules out the strokes near it, so the planner and level 1's simple safety take their next one),
-        at most REDECIDE times; then it plays the last decision (a shot-clock foul). The BOSS tries its strokes
-        itself (boss_decision). Deterministic: the same rng draws, the same platform plans."""
+        at most REDECIDE times; then it plays the last decision (a shot-clock foul). The privileged level tries
+        its strokes itself (trial_decision). Deterministic: the same rng draws, the same platform plans."""
         O = _opponent()
-        boss = O.LEVELS[self.level].get("boss")
+        privileged = O.LEVELS[self.level].get("privileged")
         O.REFUSED.clear()
         try:
             for i in range(O.REDECIDE + 1):
                 d = O.opponent_decision(view, 1, self.level, rng, self.read)
                 if view is not self.g:                       # a peer: its stroke is planned on the table it sees,
                     d = self.legal(dict(d, view=dict(view.pos)))   # a placement or call its eyes got wrong: legal
-                elif boss:
+                elif privileged:
                     d = dict(d, rehearse=O.LEVELS[self.level].get("rehearse", True))   # (plugin.execute)
-                if boss or self.playable is None or i == O.REDECIDE:
+                if privileged or self.playable is None or i == O.REDECIDE:
                     return d
                 seen = dict(d["view"]) if "view" in d else self.g.table_for(d)
                 placed = self.g.placement(d)
@@ -668,7 +668,7 @@ class Match:
         return d
 
     def shot(self, dec: dict) -> dict:
-        """The player's shot; the BOSS then reads it (read_error, on the table the stroke found)."""
+        """The player's shot; the privileged level then reads it (read_error, on the table the stroke found)."""
         table = self.g.table_for(dec)
         rec = self.g.shoot(0, dec)
         if self.read is not None:

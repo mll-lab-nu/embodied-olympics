@@ -1,7 +1,7 @@
 # Robot soccer 3 v 3 (RoboCup HSL) · Team vs built-in team · Engineer track
 
 ## 1. Goal
-You control a Booster T1 (23 DoF) in a Robot soccer 3 v 3 (RoboCup HSL) match from your seat (`$SEAT`), with two teammates on your side, each controlling its own robot. Your opponent is a scripted team built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
+You control a Booster T1 (23 DoF) in a Robot soccer 3 v 3 (RoboCup HSL) match from your seat (`$SEAT`), with two teammates on your side, each controlling its own robot. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 

@@ -34,26 +34,26 @@ platform_cpus = 16                  # the opponent's platform seat (sport.toml [
 wall_min = 45                       # the practice player thinks 60 s a turn at most (billiards_g1-10, as in the matches;
                                     # -9: 600 s): its turn mean 43 s, at most 68 s (11-03, sport.toml
                                     # [devworld.practice_player] strength), against 104 s at 600 s, when a rack took about
-                                    # an hour: about 35-40 min now (an estimate, not measured); L2 and the BOSS are quicker
+                                    # an hour: about 35-40 min now (an estimate, not measured); L2 and L3 are quicker
 
 [[retest.opponent]]
 tier = "middle"
 id = "L2"
 level = 2
-en = "scripted L2"
+en = "scripted L2"          # billiards_g1-12: the former level 3 (the former level 2 is dropped)
 
 [[retest.opponent]]
 tier = "strong"
-id = "L4"
-level = 4
-en = "L4 BOSS"
+id = "L3"
+level = 3
+en = "scripted L3 (privileged)"   # billiards_g1-12: the former level 4
 
 [[retest.opponent]]
 tier = "strongest"
 id = "PP"
 level = 21
 retest_only = true
-note = "level 21 (sport.toml [devworld.practice_player] platform_levels): the world's opponent is the practice player, mode strong (plugin.py PPOpponent: its own true table and its coming shot's scatter, whole strokes of joint rows as a low-level seat), in its platform seat's process. It thinks 60 s a turn at most, as in the matches (billiards_g1-10, 11-05; -9: 600 s). Its strength in practice-world duels at 60 s a turn (11-03, seeds 1-40): it beats the BOSS 13 of 40 (the reference: 2 of 40); at 600 s (the former setting) the reference beat it 5 of 40 and it beat L3 34 of 40 and the BOSS 54 of 100. A level-21 match against the reference: not measured yet"
+note = "level 21 (sport.toml [devworld.practice_player] platform_levels): the world's opponent is the practice player, mode strong (plugin.py PPOpponent: its own true table and its coming shot's scatter, whole strokes of joint rows as a low-level seat), in its platform seat's process. It thinks 60 s a turn at most, as in the matches (billiards_g1-10, 11-05; -9: 600 s). Its strength in practice-world duels at 60 s a turn (11-03, seeds 1-40): it beats L3 (then level 4) 13 of 40 (the reference: 2 of 40); at 600 s (the former setting) the reference beat it 5 of 40 and it beat L2 (then level 3) 34 of 40 and L3 (then level 4) 54 of 100. A level-21 match against the reference: not measured yet"
 en = "the practice player (retest-only level 21)"
 
 [capabilities]

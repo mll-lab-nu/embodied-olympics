@@ -1,5 +1,5 @@
-"""BOSS, the match format's strongest opponent (level BOSS = 4): a world plugin of the official world, declared
-non-peer (sport.toml [formats.match] boss_text). Its robots are the scripted pair's (scripted.py: the same G1 model
+"""L3, the match format's strongest official level (scripted.TOP = 3; level 4 before revision 35): a world plugin of
+the official world, declared non-peer (sport.toml [formats.match] peer_text, [[asymmetry]] BP2). Its robots are the scripted pair's (scripted.py: the same G1 model
 and limits, the platform's runner on the legs, the server on FALCON, the impulse law at every contact, its strokes and
 blocks through the same arbiter as rows of joint targets, its plays planned off the world thread); what it knows is
 what no player knows:
@@ -23,7 +23,7 @@ import numpy as np
 import scripted as S
 from court import HALF_L, HALF_W, SCALE
 
-BOSS = S.BOSS
+TOP = S.TOP
 TECH = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6 * SCALE, 5.6 * SCALE),
         "serve_y": 2.3 * SCALE, "serve_aim_m": 0.0, "serve_high": 0.1, "legs": "runner", "serves": "serves_fast.json",
         "swing": S.SWING, "rise": S.SWING_RISE, "ready": S.READY_STAGGER,
@@ -43,8 +43,8 @@ OPEN = [(x, y) for x in np.arange(1.5 * SCALE, HALF_L - 0.45, 0.5)
                                                        # (m from the net, y): the points its attacks may aim at
 
 
-class Boss(S.Team):
-    def __init__(self, match, robots, level=BOSS, lead=S.PLAN_LEAD, lag=None):
+class Privileged(S.Team):
+    def __init__(self, match, robots, level=TOP, lead=S.PLAN_LEAD, lag=None):
         super().__init__(match, robots, level, lead, tech=TECH, lag=lag)
 
     def play(self):

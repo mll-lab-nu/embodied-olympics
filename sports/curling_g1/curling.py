@@ -1,5 +1,5 @@
 """Curling physics, rules and match state (pure Python, deterministic); the scripted opponent (the official red team's
-levels and planner, levels 1-4 with the BOSS) is curling_opponent.py, which a match with a level builds (private).
+levels and planner, levels 1-3) is curling_opponent.py, which a match with a level builds (private).
 
 Ice model: a faithful port of DigitalCurling's "FCV1" simulator (digitalcurling/DigitalCurling,
 src/simulator/src/fcv1/simulator_fcv1.cpp, MIT; Uehara & Ito, "Improving the Digital Curling simulator towards
@@ -27,7 +27,7 @@ planners aim from the release point of the release model (release_point); the sk
 Hidden ice (revision curling-3, 2026-10-11): the deceleration is a(v) times the ice's deceleration scale kd, the same
 for both teams and fixed for a match, drawn per match seed from KD_RANGE (plugin.ice_kd: core.rng stream "ice"); the
 players are told the law and the range, not kd. kd = 1 is the FCV1 ice above. The scripted team plays on the true ice
-(sport.toml deviation D8). Level 4, the BOSS (boss.py), also reads its execution scatter's draw and cancels it (D11):
+(sport.toml deviation D8). Level 3, the strongest (deep.py), also reads its execution scatter's draw and cancels it (D11):
 Match._throw cancels it when the red team's params say cancels_noise.
 
 Everything is plain Python floats with a fixed operation order, so a match replays bit-exactly in a fresh process.
@@ -618,7 +618,7 @@ class Match:
         stone released without spin (w = 0) curls a random way (curl_sign) at the spun stone's SPIN_W."""
         noise = self._noise(team)
         drawn = None
-        if team == 1 and self.L.get("cancels_noise"):  # the BOSS reads its draw and cancels it (boss.py, D11)
+        if team == 1 and self.L.get("cancels_noise"):  # level 3 reads its draw and cancels it (deep.py, D11)
             drawn, noise = noise, (0.0, 0.0)
         fe = 1.0 if self.frames_cb is not None else None
         sid = self.stone_id(team)
@@ -672,7 +672,7 @@ class Match:
     def context(self) -> dict:
         """The scripted team's view of the coming throw: its lead d, the end, whether it has the hammer, the throw's
         index k in the end, its stones left (left_me) and the player's (left_opp; 0 once the player forfeited); for a
-        level that reads the player's commands (the BOSS), also player_shots."""
+        level that reads the player's commands (level 3), also player_shots."""
         ctx = {"d": self.score[1] - self.score[0], "end": self.end, "hammer": int(self.hammer == 1), "k": self.k,
                "left_me": self.stones_left(1), "left_opp": 0 if self.forfeit else self.stones_left(0)}
         if self.L.get("reads_commands"):
@@ -680,10 +680,10 @@ class Match:
         return ctx
 
     def player_spins(self) -> list[str | None]:
-        """The BOSS's read of the player's commands (D11; the user 10-22: the commands the player has issued), before
+        """Level 3's read of the player's commands (D11; the user 10-22: the commands the player has issued), before
         it plans each throw: every throw command of the player in this match (Match.decisions, all ends) replayed once
         by the world's delivery without the execution scatter (never the scatter drawn for it), and the spin it makes:
-        "ccw", "cw" or None; delivery faults are left out. The player's next command is not issued yet when the BOSS
+        "ccw", "cw" or None; delivery faults are left out. The player's next command is not issued yet when level 3
         throws (turn protocol). Cached per command."""
         cache = self.__dict__.setdefault("_spin_reads", [])
         cmds = [d["cmd"] for d in self.decisions if d["type"] == "throw"]

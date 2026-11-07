@@ -44,7 +44,7 @@ def main():
     n = int(sys.argv[6]) if len(sys.argv) > 6 else 1
     kind = sys.argv[7] if len(sys.argv) > 7 else "side"
     out.mkdir(parents=True, exist_ok=True)
-    level = {"L1": 1, "L2": 2, "L3": 3, "boss": scripted.BOSS}[who]
+    level = {"L1": 1, "L2": 2, "L3": scripted.TOP}[who]
     sight, react, ready = bench.setting(level, sight0)
     sport = load_plugin(PLUGIN)
     decl = spec_mod.load(PLUGIN)

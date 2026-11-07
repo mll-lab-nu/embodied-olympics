@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ce392d28383677b487cadcc87540a30fc311763015664814371946d63ba8e4bc",
+   "digest": "sha256:f82cd795322721efe67ec14d74686716b1b60d5d2c761c3b6479fe8468c18cb2",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:254f91678e6ca115f3ec08caf1aad93e183507d34e8b3a18fe9bf68da34af49e",
-   "ref": "tabletennis_g1-judge@g1tt-12+core-0.5"
+   "digest": "sha256:b9365030a31a52f807085aa4580716da06f9b52414730cfe687e33edc8de5461",
+   "ref": "tabletennis_g1-judge@g1tt-13+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:988d1fe8890be80f9e9f08e59fe0ed61b9dd2847bd27da93bdae4b2853d538f4",
+   "digest": "sha256:e3d9f932ff3f71b43904754f6eb6a8c33c627d10de8ff8ebcfa7ac19e2c05442",
    "in": "seat_runtime",
-   "ref": "tabletennis_g1-practice@g1tt-12+core-0.5"
+   "ref": "tabletennis_g1-practice@g1tt-13+core-0.5"
   },
   "practice_player": {
    "digest": "sha256:61a18ca6d198600db3a2b46e4048786ba43f42474e076880585f032fd143fb86",
    "in": "official_runtime",
-   "ref": "tabletennis_g1-practice-player@g1tt-12+core-0.5"
+   "ref": "tabletennis_g1-practice-player@g1tt-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:fe34737eea2869a17bd87a61d735752d603a1ee9b2f9462b80e6b3ebe1989af2",
+   "digest": "sha256:7a87f99a007941bc81db523f214f012447a4507e7d4c4a0116d25cc6f26c2bb4",
    "in": "official_runtime",
-   "ref": "tabletennis_g1-practice-world@g1tt-12+core-0.5"
+   "ref": "tabletennis_g1-practice-world@g1tt-13+core-0.5"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:9f5d2d1e25daef34cbf0965af710602d9c67fa70dbb3ad6000e4aed7a6b40382",
+   "digest": "sha256:1dbe3f0747ac4938ca561fed2a3782a494c391a599a544a279b5db3c91086298",
    "in": "seat_runtime",
    "ref": "tabletennis-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8b1ba91ea41ab6adfdec46d5db692aa200b45451eb21f51f499a5b6d0fff8c4f",
+   "digest": "sha256:854ddd6c97c8db3fcb8a4c60e396d9bade154b0cb9c3ee55bf90a6fb8d0ecfce",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:87bf996c49b06164c2b2da48afb433fab741650be047f0fcf99a06709f6ffd52",
    "in": "seat_runtime",
-   "ref": "tabletennis_g1-toolkit@g1tt-12+core-0.5"
+   "ref": "tabletennis_g1-toolkit@g1tt-13+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:f1bc293f6e5d7a96215350c3cd2a942480781d70ee00fcf262c52cccc5c4168d",
+   "digest": "sha256:703099a362f5098e6c06b60bd7de7a93d40bb33ff6172c78a688ceafc553b253",
    "in": "official_runtime",
-   "ref": "tabletennis_g1-world-decl@g1tt-12+core-0.5"
+   "ref": "tabletennis_g1-world-decl@g1tt-13+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:d244f2f6c8e28bd73a66c0a54c859cadd133a7b034951ccbdb4a82fb9c7a00eb",
+   "digest": "sha256:b28a65e3f1913b32d83b75e39e683438437faa3992eebee112b618efe4226d88",
    "in": "official_runtime",
-   "ref": "tabletennis_g1-world@g1tt-12+core-0.5"
+   "ref": "tabletennis_g1-world@g1tt-13+core-0.5"
   }
  },
  "compat": {
@@ -116,16 +116,16 @@
   },
   "legacy_task_id": "tabletennis_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:ce92f77f0bf5c4a3c8a46dd3c673f8c9167793c7cfc983453d1bd119633f4214",
+   "source": "sha256:5ae8956b2fd170fbba9f4f48c4312c9ebec223a503ef4222ec44ac2f71efe92a",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "g1tt-12+core-0.5"
+  "sport_revision": "g1tt-13+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "tabletennis-g1-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:9aeb2d8abc8bc16d46f12a0520551acfcaf4954c919af602b0dabf49568be6a9",
+  "digest": "sha256:118ea819a0dc8520fa2e54044644f776f54db7adc482977690429b03976cfbc2",
   "path": "taskspec.json"
  }
 }

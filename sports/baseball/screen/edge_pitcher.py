@@ -1,5 +1,5 @@
 """The edge pitcher: the truth reference (builtin_players.Reference, the ball's true position) on seat A that pitches
-only where the official opponent's batters were found weakest (task 40's practice player against the BOSS, 2026-11-02:
+only where the official opponent's batters were found weakest (task 40's practice player against g1-14's L4, now L3, 2026-11-02:
 the zone's high outside corner taken for called strikes, its outside edge and its bottom swung at and missed), against
 the official opponent at LEVEL, format match (you bat first), played as tools/check stage 5 plays the truth
 reference. A test of the opponent's batting, not an opponent.
@@ -37,7 +37,7 @@ from core.sport import MatchConfig  # noqa: E402
 PLUGIN = str(SPORT / "plugin.py")
 
 SPOTS = {   # region -> ((y lo, y hi), (z lo, z hi)) where a pitch crosses the zone's plane (x = 0.2155 m)
-    "high_out": ((-0.20, -0.12), (0.64, 0.74)),     # 30/30 taken by the BOSS, called strikes
+    "high_out": ((-0.20, -0.12), (0.64, 0.74)),     # 30/30 taken by the top level, called strikes
     "out_edge": ((-0.26, -0.22), (0.40, 0.62)),     # 16/16 swung at and missed
     "low": ((-0.12, 0.06), (0.31, 0.35)),           # swung at and missed
 }

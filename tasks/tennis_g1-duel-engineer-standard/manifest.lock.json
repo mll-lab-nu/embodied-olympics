@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2a1d8e7812f5837f927699a464951b173197fe433873d1587a78b10a0ff465ad",
+   "digest": "sha256:acbfbb62c66da4279c8a0728747383b14871bf8f7be9b08a7c9c9df076c028e4",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:94a6b455e8c457a4130ea96ca22df6f46c33c42a13ebaea58911276992286db1",
-   "ref": "tennis_g1-judge@tennis_g1-10+core-0.5"
+   "digest": "sha256:de7a40f36daeb9796297183d3f5eabc6ae4c5b7a0bad34f232afc0969b6497d8",
+   "ref": "tennis_g1-judge@tennis_g1-11+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6c4bc7ce5a2dc6a3940d55ed23ba8fc11acb11f048c54f3a8bb68a0f34a864bf",
+   "digest": "sha256:c702b526ca9e66e31f5eaebe8a4c2d7fbfc4782b1bf8a521fd2470906f19c39c",
    "in": "seat_runtime",
-   "ref": "tennis_g1-practice@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-practice@tennis_g1-11+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:64f6eefa27d0ad7cc60dbc0b715261e96845217c124eb94f7283a6954ccbbfcf",
+   "digest": "sha256:f27343af7bea512cbc60c3df7892501f4e1c2738dae49c7dd95b16f0a78b458a",
    "in": "official_runtime",
-   "ref": "tennis_g1-practice-player@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-practice-player@tennis_g1-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:fbe7dceb3937797d0f57591ef296aea07de6f3b8c6938a8c2c38d48a7ad197a2",
+   "digest": "sha256:2e6ac88a46578d5237222841c77a33cef339c3146afceff42d497208a4cee167",
    "in": "official_runtime",
-   "ref": "tennis_g1-practice-world@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-practice-world@tennis_g1-11+core-0.5"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:0cab0f3c9f18630ce6124e7df5da3de86f5b091ef6346e6ba7b9060de1a4188b",
+   "digest": "sha256:7e983ff223cad1c028714ec1242200a9f92ce111e700cf02f4180baa175101b3",
    "in": "seat_runtime",
    "ref": "tennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7ee6a2b94338e021ef314801fd0a28d78d062328753dbaba8c3167c3a17bf0a6",
+   "digest": "sha256:fcf2139e5d7a50d8cb548883dca9b482caa88b419742b87a7699eeaba6673b91",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:8805fdc0458b93f52b46120d09b0b004f254a59f7cc837edfdc3994f9c1caf70",
    "in": "seat_runtime",
-   "ref": "tennis_g1-toolkit@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-toolkit@tennis_g1-11+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:3e6d8fe20efadd321c38805e49d2ea20b8bfcbb9a92cda582121b03a353e271b",
+   "digest": "sha256:57e33e7ee9196b70b9989b2040888ca03c3551fb5558f7d159ecdca48318cb97",
    "in": "official_runtime",
-   "ref": "tennis_g1-world-decl@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-world-decl@tennis_g1-11+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:20f33b34b2612d30adacd629babad112238599fb45676c7340e179608b52dd8f",
+   "digest": "sha256:e0b6f66b66c1063a2b25ded3b14481a6c013a2721ae781f019051a05dccd1239",
    "in": "official_runtime",
-   "ref": "tennis_g1-world@tennis_g1-10+core-0.5"
+   "ref": "tennis_g1-world@tennis_g1-11+core-0.5"
   }
  },
  "compat": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5ef85cf7649abc6862af64ce8dd5df55e21edc9321c927b8918e78591a2bb167",
+  "digest": "sha256:9092e7d69794c81efec2ea08e0baaaab0b0e343543bee2c788237265a128d61a",
   "path": "instruction.md"
  },
  "private": {
@@ -116,16 +116,16 @@
   },
   "legacy_task_id": "tennis_g1-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:83adf0fb9bd2045a07e2eac87b1560dd8a8ca693d412b48f2488c24564353c51",
+   "source": "sha256:66ecf941b62876f30653adeedcd7bd254fa79c5be2e7ef417088d6b1f348fb8b",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "tennis_g1-10+core-0.5"
+  "sport_revision": "tennis_g1-11+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "tennis-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:cd4065153b77e768cb07b64bfc5eec24c64c997eb5200fa87177de8952277a40",
+  "digest": "sha256:dff004360d7908aab194cccaeb791db3aef09761c2f43cc054e791e74307eae1",
   "path": "taskspec.json"
  }
 }

@@ -225,7 +225,7 @@
   "max_unit_sim_s": 250,
   "max_units": 2,
   "rule": {
-   "ref": "racing_full/time_trial@racing-full-5.2+core-0.5",
+   "ref": "racing_full/time_trial@racing-full-5.3+core-0.5",
    "text": "You play alone; your objective is to score as high as possible: maximize your total score; there is no target to stop at."
   },
   "wall_bound_s": 4700.2

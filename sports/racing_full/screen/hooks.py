@@ -1,6 +1,6 @@
 """racing_full's step-4 screening hooks (tools/screen/README.md): the variants the screening matches play, run by
 tools/screen/play.py inside the sport's image (simulator at /srv; the sport's modules importable). Format passing
-(levels 1-4) unless a variant says otherwise; FORMAT can be overridden by the batch.
+(levels 1-3) unless a variant says otherwise; FORMAT can be overridden by the batch.
 
 reference        the camera reference (builtin_players.Reference), unchanged
 reference_truth  the same driver with the defender's true position instead of the camera estimate (screening only:
@@ -34,7 +34,7 @@ import builtin_players as bp
 
 FORMAT = "passing"
 ACTION_LEVEL = "low"
-LEVELS = [1, 2, 3, 4]
+LEVELS = [1, 2, 3]
 REFERENCE = "reference"
 REFERENCE_TRUTH = "reference_truth"
 REPLICAS = ["reference_rep"]

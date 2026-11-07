@@ -1,7 +1,8 @@
 """B9 for billiards_g1 (feasibility A: every turn has at least one playable stroke). Over the turns of real racks, the
 share of turns in which the robot has a stroke whose first contact is legal for the player at the table.
 
-The racks: both sides the scripted planner (eightball_opponent.plan_decision, level LEVEL, the true positions) with
+The racks: both sides the scripted planner (eightball_opponent.plan_decision with the former level 2's settings,
+FORMER_L2 (billiards_g1-12 dropped that level; env LEVEL: an official level instead), the true positions) with
 eightball.REACH = skill.reachable and the speed top at the robot's fastest stroke, as plugin.py sets them; each stroke
 by the cue machine (the request at the contact, no robot physics) at the speed skill.max_speed allows for the first
 bridge that reaches it (plugin.execute's order), so a stroke neither bridge reaches is a foul. Fixed seeds, the
@@ -57,7 +58,9 @@ import eightball_opponent as EO  # noqa: E402
 import skill as SK  # noqa: E402
 
 RECORD = SPORT / "tests" / "b9_record.json"
-LEVEL = int(os.environ.get("LEVEL", "2"))
+LEVEL = int(os.environ["LEVEL"]) if os.environ.get("LEVEL") else None   # an official level; unset: FORMER_L2
+FORMER_L2 = {"aim_sigma_deg": 0.35, "speed_err": 0.03, "select": "plan", "search": "base"}   # the record's planner:
+                                                # level 2 before billiards_g1-12 (tests/b9_record.json "level": 2)
 V_MIN, V_PLAY = E8.V_RANGE[0], 1.2              # m/s: the slowest stroke the rules take; the speed tried (or the cap)
 AIM_TOL_DEG = 0.5                               # the strict landing's aim band (screen/measure_stroke.py STRICT)
 CUTS = (0.0, 0.35, -0.35, 0.7, -0.7, 0.9, -0.9)     # the aim across the ball: x 2R off its centre
@@ -202,7 +205,13 @@ def placements(g: E8.Game, targets: list) -> list:
 
 def planned(g: E8.Game) -> dict:
     """The scripted planner's decision for the player at the table (play() shoots it)."""
-    return EO.opponent_decision(g, g.turn, LEVEL, np.random.default_rng([g.seed, 104729, g.k]))
+    if LEVEL is not None:
+        return EO.opponent_decision(g, g.turn, LEVEL, np.random.default_rng([g.seed, 104729, g.k]))
+    EO.LEVELS["_b9"] = FORMER_L2                     # (for this call only: never an official level)
+    try:
+        return EO.opponent_decision(g, g.turn, "_b9", np.random.default_rng([g.seed, 104729, g.k]))
+    finally:
+        EO.LEVELS.pop("_b9", None)
 
 
 def verdict(g: E8.Game, dec: dict | None = None) -> dict:
@@ -343,7 +352,7 @@ def record(paths: list) -> dict:
         "what": "B9 of billiards_g1 (feasibility A; screen/b9.py): over the turns of real racks, the share of turns in "
                 "which the robot has at least one playable stroke whose first contact is legal for the player.",
         "definition": __doc__.split("    python3")[0].strip(),
-        "level": LEVEL, "racks": len(played), "racks_never_broken": len(racks) - len(played),
+        "level": LEVEL if LEVEL is not None else 2, "racks": len(played), "racks_never_broken": len(racks) - len(played),
         "seeds": [racks[0], racks[-1]] if racks else [],
         "turns": len(turns), "feasible": k, "share": round(k / len(turns), 4) if turns else 0.0,
         "ci95": wilson(k, len(turns)), "by_situation": by, "feasible_by_kind": kinds,

@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ebe66165a9fb5b5e0ff38a4ddbf7f3513a32bdacbac0f9ed560199c21ef4f02f",
+   "digest": "sha256:5f3e95d0d27a64c56cbe62d66e3abc181c55c5fd8c2ef418739f017f65d8bf73",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:dbe8ffc6b60d92ea2bcc5d2f835d6d9d9f372428691e480495df7c5c1af7918f",
-   "ref": "curling_g1-judge@curling_g1-15"
+   "digest": "sha256:775fed38b26e8a2a53439b351c8191eb1719af21f2865cb089a458f50e3fa28a",
+   "ref": "curling_g1-judge@curling_g1-16"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:582a063d8ddc5d6652fcb89439589a0dab2ce355facf6718414e1123fed71bea",
+   "digest": "sha256:1c74936f1bf088dad8f0adcdd6a2e01d49faa35af624e101d1496ccbffcd2d9b",
    "in": "seat_runtime",
-   "ref": "curling_g1-practice@curling_g1-15"
+   "ref": "curling_g1-practice@curling_g1-16"
   },
   "practice_player": {
-   "digest": "sha256:d7be5d8a403369f674a47c50ff6843d9948de0755a876f96eea183e2acbcc0b6",
+   "digest": "sha256:c57e2345561a2f36790098d6ad94254922211855aa22c12b79a947092cac014a",
    "in": "official_runtime",
-   "ref": "curling_g1-practice-player@curling_g1-15"
+   "ref": "curling_g1-practice-player@curling_g1-16"
   },
   "practice_world": {
-   "digest": "sha256:ebd71dd4d489be6ce1cde12814fc596ef20214bee86c8379578cc649f9e380c3",
+   "digest": "sha256:7f560e031cab3d310a38f9e08d42e45d90aba602bb78a9f9678c65edbd4b79f7",
    "in": "official_runtime",
-   "ref": "curling_g1-practice-world@curling_g1-15"
+   "ref": "curling_g1-practice-world@curling_g1-16"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:d12edb328f7f1f0df5d048f1855c05484e5f954058eeb0f4eff63b4b99a65e21",
+   "digest": "sha256:8161c0702ac1f5a621f99d54a6fac1ff15debdb082b26085f925166448f53c54",
    "in": "seat_runtime",
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:730846ace53fbbf079a6ff5ca989c6a1a73af939db1f3c1b52b26f5670007698",
+   "digest": "sha256:542abe738991d6d68448335dc715e224718d53a8e7fa58c18f6e9c048d1b8b96",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:212434a00db2f32fff19fd0055f01df49a723c392c8e544db83e81a9ab3ebcbd",
+   "digest": "sha256:323069ef8fc7fb9c202b188e88efc1d978a0092d6b8090bfc75cd0c7ee6bd74a",
    "in": "seat_runtime",
-   "ref": "curling_g1-toolkit@curling_g1-15"
+   "ref": "curling_g1-toolkit@curling_g1-16"
   },
   "world_decl": {
-   "digest": "sha256:4cd6e7cb6deb95ecdecd86c0baed6b86dad4f8f21132ff19937b5a3cd9db3415",
+   "digest": "sha256:642ee49b667b3ba58649bbb352ad251f03a6d368e5c86023640b221b23e59617",
    "in": "official_runtime",
-   "ref": "curling_g1-world-decl@curling_g1-15"
+   "ref": "curling_g1-world-decl@curling_g1-16"
   },
   "world_plugin": {
-   "digest": "sha256:61642064360648091d9d39ad867f72cc7f7050651e077176e756fc4423d5de76",
+   "digest": "sha256:8c233f2b8c3478ce44608eb4474782856b628c2cc1c29fd026f9d7d56a3ed734",
    "in": "official_runtime",
-   "ref": "curling_g1-world@curling_g1-15"
+   "ref": "curling_g1-world@curling_g1-16"
   }
  },
  "compat": {
@@ -69,22 +69,22 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5d392f7ae7eaafb63ec9f2ba0ac3169699f49348602fc8e4931059a5527a9f9e",
+  "digest": "sha256:3e6b7e9f53ba5a33ca0aa9f8128ba19758ac30746d40ecf707f3f16299935493",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:57c29cf05987b2e38e93c38ee0e36fb25cd827addc9cc5cbaa67ace831546451",
+   "digest": "sha256:9fe5961d4bad2971d32d805a78b71778d30c9cf20909f93c09ae8f5b3a1e980e",
    "ref": "private://curling_g1/opponent"
   },
   "seed_pool": {
    "commitment": {
     "cell": "match",
     "count": 60,
-    "published": "sha256:e3a6e1d20beae35e7dbbe000cc9a9fc3770c63f6aebcd6be5cf2569350bccb2c",
+    "published": "sha256:a18cb4a4a5dba89c96d664e763336c3963539b6f50680f8747534cd25dfb119a",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:5404dfa69584ee04d578e4751b98427b4a9b1a0c993a7947217d700d61ae10a6",
+   "digest": "sha256:ccf5b7d09607c745300d3d06ccf0a677c6be604f7e6707fb6f20a780bff5feeb",
    "ref": "private://curling_g1/hidden-seeds"
   }
  },
@@ -120,7 +120,7 @@
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
-    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+    "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
    }
   ],
   "generator": "gen-2",
@@ -135,16 +135,16 @@
   },
   "legacy_task_id": "curling_g1-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:ba27e8f6a532f3d65372b864a69cd7dad4ed646a29105ecb59ef339991dfa078",
+   "source": "sha256:a05c2dc9ecd6106c47fea12a6f2a3dcbf8c9606dc5b7537cce1c91eccf3532ad",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "curling_g1-15"
+  "sport_revision": "curling_g1-16"
  },
  "schema": "eo-task-lock/1",
  "task_key": "curling-g1-match-engineer",
  "taskspec": {
-  "digest": "sha256:c93f9dd1293294a9a457ec6037e8b5d46c32d6f018c3605b1e8872f408bb9f32",
+  "digest": "sha256:6fa98c6c4b14db7582afa914dfa7c0f2d986d4df3bb61580b86039dc1acd1799",
   "path": "taskspec.json"
  }
 }

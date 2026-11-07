@@ -15,7 +15,7 @@ rule tests (`tests/test_rules.py` and others) are written on its 9 x 6 m field.
 
 | task | format | seats |
 |---|---|---|
-| `soccer_ssl-match-athlete-standard` | `match` (A) | A (the blue team's coach) against the scripted yellow team (levels 1-3: 1 warm-up, 2 and 3 official) |
+| `soccer_ssl-match-athlete-standard` | `match` (A) | A (the blue team's coach) against the scripted yellow team (official levels 1-3, L1 < L2 < L3) |
 | `soccer_ssl-duel-athlete-standard` | `duel` (A) | A (blue) against B (yellow), one program per team as in real SSL |
 | `soccer_ssl-{match,duel}-athlete-persistent-standard` | `match`, `duel` (A) | the Series releases (the seat carries over) |
 | `soccer_ssl-{match,duel}-engineer[-persistent]-standard` | `match`, `duel` (A) | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' radio in the SSL simulation protocol (RobotControl), no move skill; fresh and persistent |
@@ -50,6 +50,35 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
 | `builtin_players.py`, `opponents/` | built-in players | line D: the camera-only reference player; the scripted team `ScriptedTeam(level, team, rng)` |
 | `practice_player/champion.py` | practice player | the practice opponent `practice_player`: TIGERs Sumatra behind its own bridge (no official code), never in the sim or the seat; `screen/champion_practice.py`, `tests/test_champion.py` |
 | `practice_player/coach.py` | screening baseline | a camera-only coach of its own (no official code), never offered since 11-03; `screen/practice_player_run.py` measures it, `tests/test_practice_player.py` |
+
+## Levels
+
+The `match` format's scripted yellow team plays at level 1, 2 or 3 (`RCB_LEVEL`); all three are official since
+soccer_ssl-14 (11-06; L1 was a warm-up level before). They differ only in their play (`opponents/__init__.py`):
+L1 reacts 0.4 s late, drives at most 1.5 m/s, sends its two robots nearest the ball after it and never passes; L2 reacts
+0.2 s late at 2.5 m/s, marks man to man with a double press, passes and defends shots (planning keeper, wall); L3 adds
+no reaction delay, 3 m/s, tight marking and a blocker. The practice player (TIGERs Sumatra) is no level a seat meets.
+
+Ladder (11-06; fresh seeds 61101-61120; `screen/ownstate_run.py`: whole matches through the plugin's match format,
+SSL-Vision, own robots from vision as in the release, 2 x 300 s, the 10-goal end, no shoot-out so a level score is a
+draw; each pair in both colours, the kick-off alternating with the seed). Share = (wins + draws / 2) / games, Wilson
+95 %; margin = goals per match of the first-named team, bootstrap 95 %:
+
+| pair | games | W-D-L | share [95 %] | margin [95 %] |
+|---|---|---|---|---|
+| L2 vs L1 | 40 | 25-12-3 | 0.78 [0.62, 0.88] | +1.45 [+0.88, +2.05] |
+| L3 vs L2 | 40 | 32-5-3 | 0.86 [0.72, 0.94] | +2.62 [+1.82, +3.45] |
+| L3 vs L1 | 16 | 16-0-0 | 1.00 [0.81, 1.00] | +8.31 [+7.44, +9.19] |
+| Engineer reference vs L1 | 20 | 20-0-0 | 1.00 [0.84, 1.00] | +9.95 [+9.85, +10.00] |
+| Engineer reference vs L2 | 20 | 20-0-0 | 1.00 [0.84, 1.00] | +9.30 [+8.75, +9.75] |
+| Engineer reference vs L3 | 20 | 20-0-0 | 1.00 [0.84, 1.00] | +3.85 [+3.20, +4.50] |
+
+L2 beats L1 and L3 beats L2 with both intervals above an even share and above a zero margin; L1 is the weakest level
+but plays real matches (it drew 12 and won 3 of its 40 against L2). The Engineer reference (`builtin_players`,
+the Engineer track's oracle, `ref_low`) wins every match at every level, so its win rate cannot fall; its margin does
+(+9.95, +9.30, +3.85 goals a match; the 10-goal end in 20, 14, 0 of 20) and the goals it
+concedes rise (0.05, 0.05, 1.05).
+The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat A on the served real-time path, `tools/ssl_tigers/run_game.py`, 12 vCPU; seeds 61101-61110, kick-off alternating, the shoot-out played): vs L1 9-1-0 in regular time (58:7, the draw won on penalties), vs L2 10-0-0 (35:2), vs L3 3-4-3 (16:17; 4 won and 6 lost with the shoot-outs). L3 and the practice player are about level (as in the 11-01 measurement on soccer_ssl-10: 8-4-4); the practice player is no official level and never meets a seat officially.
 
 ## The interface in short
 

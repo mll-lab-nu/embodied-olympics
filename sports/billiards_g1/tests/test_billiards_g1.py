@@ -400,7 +400,7 @@ def test_exploit_opponent_plays_legal():
         seen = set()
         strokes = [(float(rng.uniform(0, 360)), float(rng.uniform(0.6, E8.V_RANGE[1])), 0.0)   # the robot's speeds
                    for _ in range(24)]
-        kick = EO.plan_decision(copy.deepcopy(g0), 1, dict(EO.LEVELS[2], aim_sigma_deg=0.0, speed_err=0.0),
+        kick = EO.plan_decision(copy.deepcopy(g0), 1, dict(select="plan", search="base", aim_sigma_deg=0.0, speed_err=0.0),
                                 np.random.default_rng(0))     # snookered, the random strokes all foul: a legal kick
         for i, (phi, V, b) in enumerate(strokes + [(kick["aim_deg"], kick["speed"], kick["spin_y"])]):
             call = None if i % 3 else ("9", "lt")
@@ -418,7 +418,7 @@ def test_exploit_opponent_plays_legal():
     g = copy.deepcopy(g0)
     balls = {k: v for k, v in g.pos.items() if k != "cue"}
     assert EO._plan_safety(g, 1, g.pos["cue"], balls, g.targets(1), 0.2) is None    # no safety on a clear path
-    lv = dict(EO.LEVELS[2], aim_sigma_deg=0.0, speed_err=0.0)       # (level 1 plays no kicks: "simple" safety)
+    lv = dict(select="plan", search="base", aim_sigma_deg=0.0, speed_err=0.0)   # the former level 2's planner (billiards_g1-12 dropped it; level 1 plays no kicks: "simple" safety)
     dec = EO.plan_decision(g, 1, lv, np.random.default_rng(0))
     out = E8.simulate(dict(g.pos), dec["aim_deg"], dec["speed"], 0.0, dec["spin_y"])[1]
     assert dec["call"] == "safety" and EO.verdict(g, 1, out, None) == "ok", (dec, out["first_hit"])
@@ -625,8 +625,8 @@ def test_exploit_unplayable_stroke_refused():
         assert m.state_digest() == d0 and m.k == 0
 
 
-def test_boss_reads_the_players_aim():
-    """The BOSS reads the player's strokes (eightball_opponent.read_error): a straight pot into the top-right pocket stroked at
+def test_privileged_level_reads_the_players_aim():
+    """Level 3 (privileged) reads the player's strokes (eightball_opponent.read_error): a straight pot into the top-right pocket stroked at
     the centre of the aims that pot it reads as about no error, 0.4 deg off as about 0.4 deg; a safety or a break is not
     read; the estimate starts at READ_PRIOR and moves towards the errors read (read_sigma)."""
     d = np.array([1.0, 1.0]) / math.sqrt(2.0)

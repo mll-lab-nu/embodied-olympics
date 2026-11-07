@@ -28,7 +28,7 @@ upper bound, information only). The runs live outside the repository (the traini
              service court (sim/court.py) and the trained players' home rule (GAME_RECV_HOME=1: the receiver's home
              moves to the ready spot once its return is struck); the same driver (its harness's ATHLETE metadata read
              from trained/meta.json, equal to the m14_11 ONNX's: no onnxruntime on the VM), REPO_VENUE=1 B9_DELAY=2
-             B9_TOSS_DELAY=1, seeds 21-24, 20 points, with level 4's rally network c8 (release_games_p2_c8_p05, the
+             B9_TOSS_DELAY=1, seeds 21-24, 20 points, with level 3's rally network c8 (level 4 until tennis_g1-10) (release_games_p2_c8_p05, the
              gate set) and with F3 (release_games_p2_f3_p05, for comparison)
 
 To rerun (CPU, about 30 min a game; the harness needs its own venv with onnxruntime for ATHLETE's m14_11 ONNX metadata):

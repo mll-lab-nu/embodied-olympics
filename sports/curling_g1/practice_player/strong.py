@@ -26,7 +26,7 @@ SEARCH = {"my_axes": 0, "reply_level": "mine", "fine": True, "top": 12}
                                               # its search with its draw cancelled (refplan.search ctx): its shot alone
                                               # (no scatter points), the other team's reply from every kind of shot (the
                                               # reference's own candidates: freezes, come-arounds, taps too), finer shots
-                                              # of its own (refplan.shots fine), the best 12 answered; against the BOSS
+                                              # of its own (refplan.shots fine), the best 12 answered; against level 3
                                               # 129 of 200 (seeds 1-200; the reference's search 53 of 100, without fine
                                               # and top 121 of 200): screen/practice_player_strength.py
 MY_NOISE = (0.0012, 0.03)                     # 1 sigma (m/s, deg) left with the draw cancelled: the robot's joint

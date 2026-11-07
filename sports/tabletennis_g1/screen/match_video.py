@@ -39,7 +39,7 @@ def main(a):
 
     S = load_plugin(P)
     global NAMES, TITLE
-    lvn = {4: "BOSS"}.get(level, f"L{level}")
+    lvn = f"L{level}"
     NAMES = ("ref", lvn) if level else ("A", "B")
     TITLE = (f"G1 vs G1: our reference (camera-only) vs the platform opponent {lvn}" if level else
              "G1 vs G1: both seats our reference (camera-only)")

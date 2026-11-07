@@ -18,7 +18,7 @@ kg, 1 cm from the heel p50); FALCON's legs 36 (36 not reached: 32 of 100 within 
 official rule (no apex minimum, no service line; 250 fresh services, seeds 21-22, a cluster): 221 received (88 %; landing
 within 1.5 m of the net 30 of 42); the rest mostly too far to reach in time (17) or a palm's edge (9). A receiver
 falling within AFTER steps of the receive spoils it; LEAD > 0 plans as the levels do (off the world thread); receive's
-level: the pair of a level (scripted.LEVELS, BOSS) on the same services, as it plays in a match (its sight, reaction
+level: the pair of a level (scripted.LEVELS, TOP) on the same services, as it plays in a match (its sight, reaction
 and receive in steps) for comparison.
 """
 from __future__ import annotations
@@ -52,7 +52,7 @@ STEPS = 450                                      # control steps a service is fo
 AFTER = 100                                      # control steps after the receive a fall of a receiver spoils it
 LEGS = "runner"                                  # the receivers' legs: the platform's running policy, or "falcon"
 LEAD = 0                                         # control steps from a play's snapshot to its effect (0: at once; the
-                                                 # levels' and the BOSS's PLAN_LEAD: planned off the world thread)
+                                                 # levels' PLAN_LEAD: planned off the world thread)
 
 
 def services(n: int, seed: int, ball_spec, wind_max: float, depth=DEPTH, apex=APEX):
@@ -151,7 +151,7 @@ def after(W, robots, steps=AFTER) -> list:
 
 def receive(sport, cfg, service, wait=WAIT, legs=LEGS, level=None) -> dict:
     """One service at the upper-bound receivers (the scripted pair of a single match at BEST, waiting at `wait`, on
-    `legs`); level: the pair of that level instead (cfg's: its tech, its sight, its reaction; scripted.LEVELS, BOSS)."""
+    `legs`); level: the pair of that level instead (cfg's: its tech, its sight, its reaction; scripted.LEVELS, TOP)."""
     p0, v0, wind, depth, apex = service
     m = sport.build(cfg)
     m.W.wind = wind.copy()

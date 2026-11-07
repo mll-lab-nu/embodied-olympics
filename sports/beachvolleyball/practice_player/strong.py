@@ -99,10 +99,10 @@ PUSH_SHORT = PUSH[1] + PUSH[2]                   # m: so its palm meets the ball
 G = np.array([0.0, 0.0, -9.81])
 M_EFF = 0.43                  # kg: a palm's effective mass in a stroke (/spec impact; measured 0.34-0.66, median 0.43)
 BLOCK_MEFF = 6.0              # kg: a palm's in a block (the wrist's yaw on its stop; /spec impact: 5.1-11.9)
-PUSH_MEFF = 1.1               # kg: a palm's in an active block (the arm bent, pushing; the BOSS's receives: 0.8-1.9,
+PUSH_MEFF = 1.1               # kg: a palm's in an active block (the arm bent, pushing; L3's receives: 0.8-1.9,
                               # median 1.1)
 PUSH_SPEED = 1.15             # an active block's palm speed along the normal at the contact per m/s of its swing (the
-                              # BOSS's receives: 0.8-1.4, median 1.18)
+                              # L3's receives: 0.8-1.4, median 1.18)
 RETURN_CLEAR = 0.4            # m: an active block's return clears the net by this much at best (its score)
 BLOCK_ELEV = np.radians(np.arange(0.0, 90.1, 5.0))    # a block's normals tried: every 5 deg of elevation, azimuth
 BLOCK_AZ = np.radians(np.arange(0.0, 360.0, 5.0))
@@ -1209,11 +1209,11 @@ SERVE_WIND = 1.5                                 # m/s: how far off its reading 
 SERVE_AT_S = 0.8                                 # s: low level, a two-hand service's rows this long after the
                                                  # whistle, FALCON's stance not yet settled (task 68; its recipes
                                                  # were rehearsed at 1.5 s, servefit.SETTLES): the ball lands
-                                                 # shorter and steeper (1.8 m off the net, 2.5 m at 1.5 s), BOSS
-                                                 # returns 29 % of them (50 %); vs BOSS 398 of 560 games won (272;
+                                                 # shorter and steeper (1.8 m off the net, 2.5 m at 1.5 s), L3
+                                                 # returns 29 % of them (50 %); vs L3 398 of 560 games won (272;
                                                  # 1.0 s 367, 0.6 s into the net)
 SERVE_STRONG = (0.7, 3.0)                        # (s, m/s): those rows this soon instead while the wind blows this
-                                                 # strong or stronger (task 68: vs BOSS in such winds, held-out
+                                                 # strong or stronger (task 68: vs L3 in such winds, held-out
                                                  # seeds, 208 of 366 games won vs 181 at SERVE_AT_S, paired z 2.21)
 SERVE_WAIT_S = 3.0                               # s: low level, a two-hand service with no view of a windsock yet
                                                  # waits for one, its rows at most this long after the whistle (its
@@ -1849,7 +1849,7 @@ BRACE_AFTER = 0.4                   # s: a server stays braced this long after i
 TOSS_HOLD = 8                       # control steps: no new command to our server from its toss's first row
                                     # until this many after it (the ball leaves at about 6), the toss's rows the last
                                     # command's (ROWS of them): one reply late meanwhile repeated a row of the toss
-                                    # (vs BOSS, our service 1.0 s after the whistle, x1's late replies: 1 % of services
+                                    # (vs L3, our service 1.0 s after the whistle, x1's late replies: 1 % of services
                                     # touched before the stroke); None: every call
 LAND_SKIP = 3                       # control steps: no command once the ball lands within these (landing)
 ROWS = 16                           # rows per joints command (one per control step; the last holds if the next is late:
@@ -1867,15 +1867,16 @@ RX_POLICY = True                    # their service received by our copy of the 
 RX_RALLY = True                     # their rally balls too (none of our touches since theirs, coming down on our half,
                                     # seen while still on their side): the receiving policy until our first touch (task
                                     # 61, cluster, with DEFEND_AFTER and SERVED_DEFEND: our first touch of their rally
-                                    # balls a palm's 34 % -> 89 %; vs the BOSS 94 -> 109 of 224; off, with them, 82)
+                                    # balls a palm's 34 % -> 89 %; vs L3 94 -> 109 of 224; off, with them, 82)
 DEFEND_AFTER = (2.4, 1.0)           # m (off the net, either side of the middle): where both wait for their attack once
-                                    # our ball is over (task 61, cluster vs the BOSS, 224 games: 2.8 m 106 won, 2.4 m 109)
-SERVED_DEFEND = (2.2, 0.3)          # m: the same once our service is on its way (it left them where they served from),
-SERVED_ROLE_DX = 0.6                # m: our server's spot this much further off the net, its partner's nearer: 2.8 and
-                                    # 1.6 m (task 69: the BOSS's ball after our service, its second touch's policy's,
+                                    # our ball is over (task 61, cluster vs L3, 224 games: 2.8 m 106 won, 2.4 m 109)
+SERVED_DEFEND = (1.9, 0.3)          # m: the same once our service is on its way (it left them where they served from),
+SERVED_ROLE_DX = 0.4                # m: our server's spot this much further off the net, its partner's nearer: 2.3 and
+                                    # 1.5 m (task 69: L3's ball after our service, its second touch's policy's,
                                     # blind to where we stand, comes down at the palms 1.9 m off the net in the middle,
-                                    # 80 % within 0.9 m of it; vs the BOSS, 560 games: our service's points won
-                                    # 62.8 -> 65.6 %, untouched 12.1 -> 6.3 % of them; 2.4 m and 1.0 m apart before)
+                                    # 80 % within 0.9 m of it; 2.8 and 1.6 m with the receiving policy on their rally
+                                    # balls: our service's points 62.8 -> 65.6 %; with RX_RALLY_WEIGHTS, whose returns
+                                    # from deeper hit the net more, 2.3 and 1.5 m: +2.0, +2.0, +1.2 pp on three seed sets)
 PARTNER_READY = True                # their service: once the receiving policy has picked the receiver, its partner
                                     # leaves the policy and waits beside where the receiver meets the service, for the
                                     # second touch (the policy's pass comes down near its receiver: across 0.1 +- 0.9 m,
@@ -1893,17 +1894,17 @@ SECOND_POLICY = True                # our pass after a receive played by our own
                                     # touch (at most SECOND_MAX s); the decisions wait meanwhile
 SECOND_SPOT = (2.3, 0.0)            # m (off the net, y): where the partner waits for the pass (the policy's start;
                                     # cluster 11-03: 1.0 m 104/256 games won over the four levels, 1.3 m with RCV_BACK 108;
-                                    # task 61, vs the BOSS 560 games: 1.3 m 147, 2.0 m 168, 2.3 m 172, 2.6 m 154)
+                                    # task 61, vs L3 560 games: 1.3 m 147, 2.0 m 168, 2.3 m 172, 2.6 m 154)
 RCV_BACK = 1.4                      # m off the net: the receiver, handed over to the decisions while the second touch's
                                     # policy plays, walks back to it, its arms back where they were when the receiving
                                     # policy took over (else it ran on into the net with its arms out: 144 of our 155
-                                    # net faults against the BOSS; 79 then)
+                                    # net faults against L3; 79 then)
 SECOND_CLEAR = 0.8                  # m: the spot moved along y this far from where the ball comes down, if nearer
 SECOND_AFTER, SECOND_MAX = 0.3, 3.0     # s
 SECOND_CAPS = {"vx_max_m_s": 0.8, "vx_back_max_m_s": 0.8, "vy_max_m_s": 0.8, "wz_max_rad_s": 1.0}
                                     # the partner's walk to SECOND_SPOT at most these (the opponents' limits:
                                     # slower at the policy's takeover, fewer falls under it; task 61: vy 0.5 -> 0.8,
-                                    # vs the BOSS 172 -> 173 of 560, its second touches 45 % -> 48 %)
+                                    # vs L3 172 -> 173 of 560, its second touches 45 % -> 48 %)
 LATE = (0.3, 0.15)                  # s: a block planned at least this far ahead (touch 1; touches 2, 3: the arm
                                     # swing's own checks refuse what it cannot reach in time)
 TORSO_ON_PELVIS = (-0.0039635, 0.0, 0.044)   # m: torso_link's origin in waist_yaw_link (the pelvis turned by the waist's
@@ -2013,13 +2014,13 @@ class OpenReference(Reference):
     KEEP_FACE = True                    # (our runner turns and walks badly at once: a block met turning missed it)
     PUSH = 3.0                          # (a still palm sends a service dropping at 6-8 m/s up 0.2 m: e about 0.3)
     RX_WEIGHTS = "pp_receiver_strong_g1.npz"    # its receiving policy's weights (pp_receiver.py; task 67, 11-06: the
-    # BOSS's c5 100 more iterations on the BOSS's balls in our matches (60 %, the rest serves_ref50; its rally balls 3
+    # L3's c5 100 more iterations on L3's balls in our matches (60 %, the rest serves_ref50; its rally balls 3
     # times as often), on the true ball, without the pass's aim reward: its own file, not the official opponent's (the
-    # opponents are black boxes); vs the BOSS 329/560 won, 272 with c5 (paired z 4.12); new seeds 2001-2560 321/560,
+    # opponents are black boxes); vs L3 329/560 won, 272 with c5 (paired z 4.12); new seeds 2001-2560 321/560,
     # 299; L1-L3 47/48/37)
     RX_RALLY_WEIGHTS = "pp_second_g1.npz"       # their rally balls (RX_RALLY) received with our second touch's
     # policy instead (task 69: it plays our first touch of them mostly straight back over the net, 70 % of them, half of
-    # those won; the receiving policy's went out 25 % of the time, mostly over a sideline; vs the BOSS 479/560 won, 441)
+    # those won; the receiving policy's went out 25 % of the time, mostly over a sideline; vs L3 479/560 won, 441)
 
     def __init__(self, spec, seat, seed=0):
         skill = OwnHit(spec)                                        # (its strokes: our hit's, as /spec strokes)

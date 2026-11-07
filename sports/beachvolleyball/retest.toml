@@ -50,7 +50,7 @@ id = "PP"
 level = 21
 retest_only = true
 platform_cpus = 2
-note = "level 21 (sport.toml [devworld.practice_player] platform_levels, as flagfootball #664 and badminton_g1 #665): the platform seat plays the other side with the practice player (practice_player/strong.py Strong, its default mode: its side's true ball and wind) as in a practice world, at the joint layer through the same checks (plugin.py PPProgram); match format only; its platform seat 2 CPUs here (platform_cpus; not measured at that size: a measurement of the program's time per step and late replies at 2 vCPU would let sport.toml [platform_seat] level_cpus declare it). Strength (sport.toml [devworld.practice_player] strength, in process): 48/48 vs L1, 37/48 vs L2, 17/48 vs L3, 147/560 vs the BOSS"
+note = "level 21 (sport.toml [devworld.practice_player] platform_levels, as flagfootball #664 and badminton_g1 #665): the platform seat plays the other side with the practice player (practice_player/strong.py Strong, its default mode: its side's true ball and wind) as in a practice world, at the joint layer through the same checks (plugin.py PPProgram); match format only; its platform seat 2 CPUs here (platform_cpus; not measured at that size: a measurement of the program's time per step and late replies at 2 vCPU would let sport.toml [platform_seat] level_cpus declare it). Strength (sport.toml [devworld.practice_player] strength, in process): 48/48 vs L1, 17/48 vs L2, 147/560 vs L3 (levels 3 and 4 before revision 35)"
 en = "the practice player (retest-only level 21)"
 
 [[drill]]

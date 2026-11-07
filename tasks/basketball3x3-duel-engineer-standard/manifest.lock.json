@@ -1,27 +1,27 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:42cafa39cabbd182aaf49b3f9a895caa73c6773ecbe2874043b015297ba7e6da",
+   "digest": "sha256:36c0b62bd4c3e7e36d3ecb6c8cc0163acda173d59fa7e869494f5221ad45c43b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:7b49d6ef46b9179b5d8e5641b0188a928e43893718b96c73500d052e05dae7fd",
-   "ref": "basketball3x3-judge@basketball3x3-low-18+core-0.5.37"
+   "digest": "sha256:d448f9a98e768c2d17fac5692834158a241d8ca0f51a3b092eb1fce6c0b80328",
+   "ref": "basketball3x3-judge@basketball3x3-low-20+core-0.5.40"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:896e570a7577720df62b9fa7961932a18b1fa3c6f704313879626170c10558db",
+   "digest": "sha256:b1f77b170381a2f60fdfee43a6bcd5c7c009ecea8b47f9f818a61ccd467244aa",
    "in": "seat_runtime",
-   "ref": "basketball3x3-practice@basketball3x3-low-18+core-0.5.37"
+   "ref": "basketball3x3-practice@basketball3x3-low-20+core-0.5.40"
   },
   "practice_player": {
-   "digest": "sha256:9cc8415273d2a32b140a1668bbc4322ae4b80d731e617935a29e811a72d51068",
+   "digest": "sha256:96a4aba413fd48668748c8eed3ca197905d45112e889c129e66b1a8e9fe802fb",
    "in": "official_runtime",
-   "ref": "basketball3x3-practice-player@basketball3x3-low-18+core-0.5.37"
+   "ref": "basketball3x3-practice-player@basketball3x3-low-20+core-0.5.40"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
@@ -34,28 +34,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:bea6dd5dc4f6fa9d97f3711c38ce3e1bb8004a8a2da8db733c27a402604044ba",
+   "digest": "sha256:4cc1a3d49eb546b1a9f6a61fa6c91ea695bdebc5ed14c67572062ca028802d8a",
    "in": "seat_runtime",
    "ref": "basketball3x3-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a28f3b4e648186e7562e82e5b079c1d1301781f2d3f31cbc5ef1a4975a86e81e",
+   "digest": "sha256:8634110201110e869fbf4cd8ff2d2b8ca708d113e4ee4571015e055a303270ac",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:1ac9381af5b01c514363de5f8e84a4b5512436e7bb47de324c02b9d7964a088d",
+   "digest": "sha256:afe2432c990e40822aba009fbadd79d4b5f290af83cb0a1878f09ad60085757b",
    "in": "seat_runtime",
-   "ref": "basketball3x3-toolkit@basketball3x3-low-18+core-0.5.37"
+   "ref": "basketball3x3-toolkit@basketball3x3-low-20+core-0.5.40"
   },
   "world_decl": {
-   "digest": "sha256:161866101a9b6c803c3a8f2a37ad69e8080e9b0560eac50615b4ded080992d1a",
+   "digest": "sha256:bf9728ca2ab8b048c7fc13b4eb5f7312a66d7076567d90cc4997a1312b090223",
    "in": "official_runtime",
-   "ref": "basketball3x3-world-decl@basketball3x3-low-18+core-0.5.37"
+   "ref": "basketball3x3-world-decl@basketball3x3-low-20+core-0.5.40"
   },
   "world_plugin": {
-   "digest": "sha256:3a00ff5fa3611adad1f7e47a5f1b4de2d94b1ba219b612b046074e3c65ef43bb",
+   "digest": "sha256:1dcb6547a8fd0ce12c60001c00313382fcf9d8c256422bc768c0a1b35d4131ad",
    "in": "official_runtime",
-   "ref": "basketball3x3-world@basketball3x3-low-18+core-0.5.37"
+   "ref": "basketball3x3-world@basketball3x3-low-20+core-0.5.40"
   }
  },
  "compat": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:39ec6aa63cb68bfb28fd2328c51557245c91b66643830f53c2886f307c0f0522",
+  "digest": "sha256:c94c16b192b782b771770a16157da8529d434b3565366f35ff1892ce329d411f",
   "path": "instruction.md"
  },
  "private": {
@@ -116,16 +116,16 @@
   },
   "legacy_task_id": "basketball3x3-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:6da34c6ab54c622f932ef95c35244566b79818259a18d4d749a8ec9d60263cb4",
+   "source": "sha256:df8132dff62f9d1c6da0e1e597c39f2338110cfa7363aa7a0b495b21418a0f48",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "basketball3x3-low-18+core-0.5.37"
+  "sport_revision": "basketball3x3-low-20+core-0.5.40"
  },
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-duel-engineer",
  "taskspec": {
-  "digest": "sha256:3cbc2650dd2420697a84d5559220abb7ecacd6b4acae17918924791c5b1e1375",
+  "digest": "sha256:b56b333327a41547fa3a6e51de133448c2f53ddb5beebd1c851cacbd647e8d51",
   "path": "taskspec.json"
  }
 }

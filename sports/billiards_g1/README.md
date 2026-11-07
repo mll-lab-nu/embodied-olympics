@@ -2,9 +2,9 @@
 
 billiards (`sports/billiards`, revision billiards-3) with the cue in the hands of the robot library's Unitree G1,
 released as an Engineer task: the player controls the robot's joints. The WPA 8-ball rules and deviations D1-D10, the
-formats (`eightball` against the scripted opponent of levels 1-4, `duel`), the 60-shot limit, the scores, the clocks
+formats (`eightball` against the scripted opponent of levels 1-3, `duel`), the 60-shot limit, the scores, the clocks
 and the fairness configuration are billiards'; the players see the table only through the robot's head camera.
-Revision `billiards_g1-11` (the Revision history below). Physics: MuJoCo 3.3.7 for the stroke and the camera, pooltool 0.6.0 for the table; image
+Revision `billiards_g1-12` (the Revision history below). Physics: MuJoCo 3.3.7 for the stroke and the camera, pooltool 0.6.0 for the table; image
 `ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1` (`tools/images/olympiad-billiards-g1`: both).
 
 **The stroke (two physics).** Each shot the robot is teleported to a legal stance on the floor outside the table (no
@@ -30,15 +30,17 @@ observation, places the robot kinematically where a stroke may stand, optionally
 kept); at most 12 per seat and shot; it changes nothing in the match. Each image carries its camera's pose and
 intrinsics. `render.py` (billiards' top view) now draws only for spectators.
 
-**Opponents.** Levels 1-3 are the player's peers: each turn they make four looks with the same head camera (the
+**Opponents.** Levels 1 and 2 are the player's peers: each turn they make four looks with the same head camera (the
 middle of each side and each end, facing the table's centre), find the balls with the platform's detector
 (`lowlevel/reference/perceive.py`: each ball's centre fitted to its outline against the cloth, back-projected; per
-ball the look where it is nearest and not occluded) and stroke at the table they see, under the robot's limits. Level 4, the BOSS, is
+ball the look where it is nearest and not occluded) and stroke at the table they see, under the robot's limits. Level 3 is
 privileged: the true state, the platform's stroke skill, candidate strokes tried in the stroke stage before it
 chooses, and the player's strokes read: after each shot its call and the cue direction its joint command produced give
-the player's aim error (`eightball_opponent.read_error`), with which the BOSS judges the table it leaves. The reference program
-with the true positions wins 26/40 against level 1, 21/40 level 2, 16/40 level 3 and 2/40 against the BOSS (the
-registered calibration set of hidden worlds, `tools/check billiards_g1` stage 5).
+the player's aim error (`eightball_opponent.read_error`), with which level 3 judges the table it leaves. Three official levels (the unified level rule of 11-06, billiards_g1-12:
+the former level 2 dropped, the former levels 3 and 4 now 2 and 3); the opponent ladder that orders them is in
+"Levels" below. Before the renumbering the reference program with the true positions won 26/40 against level 1, 16/40
+against the present level 2 and 2/40 against the present level 3 (the registered calibration set of hidden worlds,
+`tools/check billiards_g1` stage 5).
 
 | Part | What |
 |---|---|
@@ -55,14 +57,14 @@ registered calibration set of hidden worlds, `tools/check billiards_g1` stage 5)
 |---|---|
 | `stage.py` | the MuJoCo stroke stage: the scene (G1, cue, bridges, table, balls), `run()` (the stroke, the measurement at contact, touches, falls; an optional closed-loop `controller` every 30 ms on the robot's own sensors) |
 | `skill.py` | the platform's stroke skill (the opponents, the reference): stance search on the reach models (`reach_*.npz`), the posture, the stroke and its closed loop; `stroke_calibration.json` |
-| `plugin.py` | billiards' plugin plus the stroke: `StrokeLayer` (the player's act), `BilliardsMatch.execute`, the opponents' strokes (`platform_stroke`, the BOSS's trials), `perceived` (the peers' four looks to positions), the camera job and the looks (`camera_job`, `look_of`), the practice hooks |
+| `plugin.py` | billiards' plugin plus the stroke: `StrokeLayer` (the player's act), `BilliardsMatch.execute`, the opponents' strokes (`platform_stroke`, level 3's trials), `perceived` (the peers' four looks to positions), the camera job and the looks (`camera_job`, `look_of`), the practice hooks |
 | `headcam.py` | the players' head camera: the dressed scene, the kinematic pose, the drawing and the camera's pose and intrinsics |
 | `eightball.py`, `duel_core.py`, `render.py` | billiards' simulator with the stroke hook, the single-player match (`Match`) and its opponent's hooks: reach (`REACH`) and view (`PERCEIVE`), the robot's break; `render.py` the spectators' top view |
-| `eightball_opponent.py` | the scripted opponent (private): its levels (`LEVELS`), shot planner, the BOSS's trials and reading (`opponent_decision`, `boss_decision`, `read_error`) |
+| `eightball_opponent.py` | the scripted opponent (private): its levels (`LEVELS`), shot planner, level 3's trials and reading (`opponent_decision`, `trial_decision`, `read_error`) |
 | `builtin_players.py` | billiards' players under the robot's limits (`bridge_for`, `robot_shot`, `speed_cap`), lowered to stroke commands (`Lowered`, `OpenReference`) |
 | `stroke_codec.py` | the compact columns (zlib'd integer steps on a fixed grid) |
 | `lowlevel/`, `seat/`, `skill_api.py` | the reference program (`lowlevel/reference/engineer.py`), the platform's ball detector (`lowlevel/reference/perceive.py`), the seat's toolkit, and an optional skill-contract diagnostic (not scored) |
-| `screen/` | feasibility (`b9.py`), calibration hooks, fairness shards, the BOSS's evaluation, stroke measurements (not in the simulator) |
+| `screen/` | feasibility (`b9.py`), calibration hooks, fairness shards, level 3's trials (`trials_eval.py`), the opponent ladder (`level_ladder.py`), stroke measurements (not in the simulator) |
 
 Run: `PYTHON=python3.12 tools/check billiards_g1` (stages 1-6; a match takes minutes, so run stages 2, 4 and 5 on a
 cluster; stage 6 needs local Docker). Measurements: `python3 sports/billiards_g1/screen/measure_stroke.py --caps`. The
@@ -80,19 +82,53 @@ balls (the internal screening notes).
 Seats see the opponent as a black box (11-04, BLACKBOX): `[spec] eightball_format` in `sport.toml` says only what it
 observes, how it acts and its level. This section is what it does; no seat gets this README (`[package]`).
 
-- Its decisions (the text `[spec] eightball_format` had before 11-04): one player (seat A) against a scripted computer opponent of level RCB_LEVEL 1-4 (`game spec` match.opponent_level). Levels 1-3 are peers: they see what you can see (each of their turns four looks with the same head camera, from the middle of each side and each end facing the table's centre, read by the platform's ball detector: each ball from the look where it is nearest and not occluded; a ball no look shows is not on the table they plan on; they always take these four, you up to 12 a shot) and the same robot strokes for them at the table they perceive. Level 4 is the BOSS, privileged: it reads the true positions, the platform's stroke plans on the true table, it aims finer (0.05 degrees) and searches widely, and before each shot it strokes its best few candidates for real on the true table and plays the one whose outcomes score best. It also reads your strokes: after each of your shots, your call and the cue direction your joint command produced (the stroke's measurement), from which it estimates how precisely you aim; it judges the table its candidates leave you with that estimate (levels 1-3 read nothing of yours). Every level plays only strokes the robot can play: levels 1-3 decide again on the same table without a stroke the platform cannot stroke (at most 3 times, then it is a shot-clock foul); the BOSS tries its strokes first. At every level it looks ahead with the physics: it plays real safeties (the legal hit that leaves you the hardest best pot), places the cue ball for a run when it has ball in hand, and when you are on the 8 it pots only near-certain balls and otherwise plays safe. Every stroke it plays is judged by the rules first, also with its own aiming error and the execution scatter (it avoids strokes that risk potting the 8 illegally, a scratch or another foul), and when it has neither a pot nor a safety on a clear path it searches every direction for a legal kick (with none safe enough, the least risky stroke). On the 8 it never calls safety: it calls the pocket the 8 is likeliest to reach. The levels differ: level 1 (aiming error 0.6 degrees) plays no position and plans no safety (with no pot it hits its nearest ball firmly); level 2 (0.35 degrees) plays position (the pot and stroke whose cue ball leaves the easiest next pot); level 3 (0.15 degrees) plays position and searches its safeties more widely (more cuts and speeds, each kept only if it also works with the aim 0.3 degrees off); level 4, the BOSS (0.05 degrees), searches as level 3 and strokes its best few candidates for real before it chooses (above). A coin toss drawn from the seed decides who breaks (`game spec` match.breaker), at every level; the opponent's chess clock never runs, so a tie at the shot limit goes to it. Success = winning the rack; the continuous score is ball_share (your share of the rack's progress: your group's balls down, plus 1 for the winner, over the same for both players)
+- Its decisions (the text `[spec] eightball_format` had before 11-04, levels renumbered by billiards_g1-12): one player (seat A) against a scripted computer opponent of level RCB_LEVEL 1-3 (`game spec` match.opponent_level). Levels 1 and 2 are peers: they see what you can see (each of their turns four looks with the same head camera, from the middle of each side and each end facing the table's centre, read by the platform's ball detector: each ball from the look where it is nearest and not occluded; a ball no look shows is not on the table they plan on; they always take these four, you up to 12 a shot) and the same robot strokes for them at the table they perceive. Level 3 is privileged: it reads the true positions, the platform's stroke plans on the true table, it aims finer (0.05 degrees) and searches widely, and before each shot it strokes its best few candidates for real on the true table and plays the one whose outcomes score best. It also reads your strokes: after each of your shots, your call and the cue direction your joint command produced (the stroke's measurement), from which it estimates how precisely you aim; it judges the table its candidates leave you with that estimate (levels 1 and 2 read nothing of yours). Every level plays only strokes the robot can play: levels 1 and 2 decide again on the same table without a stroke the platform cannot stroke (at most 3 times, then it is a shot-clock foul); level 3 tries its strokes first. At every level it looks ahead with the physics: it plays real safeties (the legal hit that leaves you the hardest best pot), places the cue ball for a run when it has ball in hand, and when you are on the 8 it pots only near-certain balls and otherwise plays safe. Every stroke it plays is judged by the rules first, also with its own aiming error and the execution scatter (it avoids strokes that risk potting the 8 illegally, a scratch or another foul), and when it has neither a pot nor a safety on a clear path it searches every direction for a legal kick (with none safe enough, the least risky stroke). On the 8 it never calls safety: it calls the pocket the 8 is likeliest to reach. The levels differ: level 1 (aiming error 0.6 degrees) plays no position and plans no safety (with no pot it hits its nearest ball firmly); level 2 (0.15 degrees) plays position (the pot and stroke whose cue ball leaves the easiest next pot) and searches its safeties widely (more cuts and speeds, each kept only if it also works with the aim 0.3 degrees off); level 3 (0.05 degrees) searches as level 2 and strokes its best few candidates for real before it chooses (above). The former level 2 (0.35 degrees, position, the base search) is dropped (billiards_g1-12). A coin toss drawn from the seed decides who breaks (`game spec` match.breaker), at every level; the opponent's chess clock never runs, so a tie at the shot limit goes to it. Success = winning the rack; the continuous score is ball_share (your share of the rack's progress: your group's balls down, plus 1 for the winner, over the same for both players)
 - Luring it into fouls (exploit E8, the mechanism): luring the scripted opponent into losing by itself does not pay: it judges every stroke by the rules before playing it (eightball_opponent.verdict, the referee's rules on the simulated outcome, also at its own execution scatter), snookered it plays a legal kick found by a sweep of every direction, not a blind firm hit, and on the 8 it calls a pocket rather than safety; against a program that only plays snookers (research/rerun/billiards_v3/fix, the internal screening notes) it loses 6-7 % of the racks by itself (against the reference 0-2 %), so that program wins 6-7 % of its racks, far below the reference and the greedy player (billiards-3: the step-5 trials found its fallback safety fouling 5 times out of 5 and an attack that potted the 8 with the called ball)
-- As a platform seat: STANDARDS A2 rule 1 (our branch: core/platform_seat.py TurnSeat, question 53 assumed yes): the scripted opponent (levels 1-4) plays as a player seat, its decision (levels 1-3: four looks and the detector; the BOSS: its trial strokes) in a process of its own on the platform seat's CPUs (the track's seat size, 16), asked on its turn (the world waits: the same decisions as in the world's process); formats: those with opponent = true (`eightball`)
-- Its time in a match (`[termination.eightball] max_platform_s`): + the scripted opponent's turns: at most 80 shots x 45 s (its planning, perception and stroke; the BOSS's up to 6 trial strokes: 13 s mean, 24 s at most measured; a peer's four looks and up to 3 re-decisions: 11-20 s mean, 44 s at most per shot on one cluster core, 15 racks, screen/opp_refusals.py) and 80 player strokes x 5 s = 4000 s, plus the player's images: 80 shots x 13 x 0.6 s = 624 s, plus the BOSS's reading of the player's shots: 80 x at most 17 pooltool runs x 0.2 s = 272 s
-- The replay (`[timing] replay_timeout_s`): the fresh-process replay after the match plays every stroke and the opponent's decisions again: on a cluster 532 s for an L1 match of 15 shots, 1720 s for a BOSS match of 18 (6 trial strokes a shot); a match has up to 60 shots a player
-- The BOSS's privileges, how it uses them (the text `[[asymmetry]]` BP2 and BP3 had before 11-04): it strokes its best
+- As a platform seat: STANDARDS A2 rule 1 (our branch: core/platform_seat.py TurnSeat, question 53 assumed yes): the scripted opponent (levels 1-3) plays as a player seat, its decision (levels 1 and 2: four looks and the detector; level 3: its trial strokes) in a process of its own on the platform seat's CPUs (the track's seat size, 16), asked on its turn (the world waits: the same decisions as in the world's process); formats: those with opponent = true (`eightball`)
+- Its time in a match (`[termination.eightball] max_platform_s`): + the scripted opponent's turns: at most 80 shots x 45 s (its planning, perception and stroke; level 3's up to 6 trial strokes: 13 s mean, 24 s at most measured; a peer's four looks and up to 3 re-decisions: 11-20 s mean, 44 s at most per shot on one cluster core, 15 racks, screen/opp_refusals.py) and 80 player strokes x 5 s = 4000 s, plus the player's images: 80 shots x 13 x 0.6 s = 624 s, plus level 3's reading of the player's shots: 80 x at most 17 pooltool runs x 0.2 s = 272 s
+- The replay (`[timing] replay_timeout_s`): the fresh-process replay after the match plays every stroke and the opponent's decisions again: on a cluster 532 s for an L1 match of 15 shots, 1720 s for a level-3 match of 18 (6 trial strokes a shot); a match has up to 60 shots a player
+- Level 3's privileges, how it uses them (the text `[[asymmetry]]` BP2 and BP3 had before 11-04): it strokes its best
   candidates (at most 6) for real on the true table and plays the one whose outcomes score best; each trial scores
   the measured stroke at five fixed scatter points (none, and one sigma either way in aim and in speed). From your
   call and cue direction it estimates how precisely you aim and judges the table its trials leave you with that
   estimate.
-- The code: `eightball_opponent.py` (`LEVELS`, `opponent_decision`, `boss_decision`; private) and `eightball.py`
+- The code: `eightball_opponent.py` (`LEVELS`, `opponent_decision`, `trial_decision`; private) and `eightball.py`
   (`Match.decide`); neither the seat's copy (`seat/eightball.py`, made by `seat/make_twin.py`) nor the practice
   sandbox holds `eightball_opponent.py`.
+
+## Levels (the opponent ladder)
+
+Three official levels (the unified level rule of 11-06, billiards_g1-12): L1 < L2 < L3, the hardest kept, no warm-up
+level, the practice player a separate non-official tier. L1 is the former level 1, L2 the former level 3, L3 the former
+level 4 (privileged; it was called the BOSS); the former level 2 is dropped. Each program is unchanged, so the golden
+case of the former level 4 replays bit-identically as `eightball-L3-s1`.
+
+The ladder (screen/level_ladder.py and screen/practice_player_strength.py; 11-06, an HPC cluster's CPU cores in
+portable float mode, one core a rack, fresh seeds 9001+, outside the public and hidden sets; L2 v L1: 50 racks on seeds 9001-9025, 30 of them on a
+second cluster in the same portable mode). Level against level: both
+players decide exactly as the scripted opponent decides its turns in a match, each seed played twice with the other
+player breaking. Wins with Wilson 95 % intervals; ball share (the sport's continuous score) with a bootstrap over racks.
+
+| Pair (former levels) | Racks | Higher level wins | Wilson 95 % | Higher level's ball share (95 %) |
+|---|---|---|---|---|
+| L2 v L1 (3 v 1) | 50 | 34 | [0.54, 0.79] | 0.582 [0.557, 0.607] |
+| L3 v L2 (4 v 3) | 20 | 16 | [0.58, 0.92] | 0.587 [0.541, 0.637] |
+| dropped: 2 v 1 | 20 | 11 | [0.34, 0.74] | 0.540 [0.493, 0.590] |
+| dropped: 3 v 2 | 20 | 17 | [0.64, 0.95] | 0.563 [0.530, 0.595] |
+
+| Opponent | Truth reference wins (seeds 9001-9020) | Practice player (mode strong, 60 s a turn) wins (5 of its 60 cluster tasks cancelled by the cluster) |
+|---|---|---|
+| L1 | 15/20 [0.53, 0.89] | 15/19 [0.57, 0.92] |
+| L2 (former 3) | 5/20 [0.11, 0.47] | 10/17 [0.36, 0.78] |
+| L3 (former 4) | 1/20 [0.01, 0.24] | 4/19 [0.09, 0.43] |
+| former 2 (dropped) | 4/20 [0.08, 0.42] | not measured |
+
+Why the former level 2 goes: the reference with the true positions wins about as often against it as against the
+former level 3 (4/20 and 5/20 here; 21/40 and 16/40 in stage 5), and level against level it does not separate from
+level 1 (11/20, ball share 0.540 [0.493, 0.590]); dropping the former level 1 instead would leave no level the
+reference beats most of the time (15/20 against L1), the level where the camera-only reference and the models score
+(the camera reference won 9/20 against level 1; Opus 5.5 won 1 of its 6 matches against the former level 3, now L2),
+and the golden case `eightball-L1-s2` would have to be re-recorded. Every pair of adjacent levels separates by wins and by ball share, and the reference's wins fall with every level.
 
 ## The practice player (not given to seats)
 
@@ -101,12 +137,12 @@ the black-box practice player (core/practice_player.py): our own player program,
 Retest-only opponent level (sport.toml [devworld.practice_player] platform_levels = [21]): the growth
 re-test plays a frozen program of format eightball against the practice player instead of the scripted opponent, with
 RCB_LEVEL = 21 (mode strong: the strongest tier). The level is not in [formats.eightball] or [official] levels, the
-seeds, the instruction, RULES or `/spec`, and play at levels 1-4 and in every task is unchanged (no new revision). The
+seeds, the instruction, RULES or `/spec`, and play at levels 1-3 and in every task is unchanged (no new revision). The
 opponent (plugin.py `PPOpponent`) plays player 1's turns as the practice player plays its seat in a practice world: its
 view (`pp_view`: its state and its own truth, the true table and its coming shot's scatter), its whole stroke of joint
 rows checked as a low-level seat's (`stroke_command`, the rules of the moment); a refused stroke is asked again on the
 same table, at most 3 times, then the match fails. It runs in the platform seat's process (the world waits for it, as
-for levels 1-4) or, without a platform seat (core/local.py), in the world's process. It thinks up to 60 s a turn of
+for levels 1-3) or, without a platform seat (core/local.py), in the world's process. It thinks up to 60 s a turn of
 wall clock, as in the matches and a practice world's default (billiards_g1-10; it was 600 s), so its strokes depend on the machine: retest only. With the level declared, tools/sportlib.py copies
 `practice_player/` into the simulator directory (private_official: never in a practice sandbox or a seat).
 
@@ -118,8 +154,16 @@ plugin.REVISION; billiards_g1-10 (the user 11-05): the chess clock 7200 s (60 sh
                                       # rules, a kick search when snookered), the toss in eightball, ball_share, the
                                       # sight camera at the cue ball's 5 cm cell (eightball), eightball-duel-turn-2 (duel); billiards-2: the coin toss (duel); billiards-3: the planning opponent (levels 1-3, every stroke checked by the rules, a kick search when snookered), the toss in eightball, ball_share, the sight camera at the cue ball's 5 cm cell
 
-billiards_g1-11 (2026-11-06, after billiards_g1-10): the scripted opponent (levels 1-4: LEVELS, the shot planner, the
-BOSS's trials and its reading of your strokes) moved out of eightball.py into `eightball_opponent.py` (private), the
+billiards_g1-12 (2026-11-06, the unified level rule): three official levels of format eightball, L1 < L2 < L3 (no
+warm-up level, the hardest kept, no level named BOSS): the former level 2 dropped, the former level 3 is L2 and the
+former level 4 (privileged) is L3; each program unchanged (`eightball_opponent.LEVELS`, the key `privileged`,
+`trial_decision`); the golden case `eightball-L4-s1` renamed `eightball-L3-s1` (its header level 3: identical replay);
+`screen/b9.py` keeps the B9 record's planner (the former level 2's settings); the opponent ladder in "Levels" above;
+the seat's rules copy is toolkit 1.1.3 (comments only). Hidden seeds: the eightball cells are re-registered by the
+release batch (eightball/L1 = the former L1, L2 = the former L3, L3 = the former L4).
+
+billiards_g1-11 (2026-11-06, after billiards_g1-10): the scripted opponent (then levels 1-4: LEVELS, the shot planner, the
+privileged level's trials and its reading of your strokes) moved out of eightball.py into `eightball_opponent.py` (private), the
 code unchanged, so every match plays and replays as before (the golden cases identical); eightball.py keeps the table,
 the rules and the single-player match (`Match`, which imports the opponent only when a match has a level), and has no
 sandbox-cut regions left. With the boundary clean the tasks give the fully open practice (`practice.package = open`):

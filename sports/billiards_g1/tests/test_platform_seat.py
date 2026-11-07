@@ -2,7 +2,7 @@
 answered yes): in its own process it decides what it decides in the world's process.
 
   - a rack whose opponent breaks (and runs while it pots, at build): the same state in process mode, inline mode and
-    without a platform seat (a recording made before), levels 1 (looks and detector) and 4 (the BOSS: trial strokes);
+    without a platform seat (a recording made before), levels 1 (looks and detector) and 3 (privileged: trial strokes);
   - the seat's process is not the world's, it reports its decisions, and it ends when closed;
   - a copy of the match (a clone) holds no process and decides here: the same state.
 Run in the sport's image: python3 sports/billiards_g1/tests/test_platform_seat.py
@@ -58,7 +58,7 @@ def _close(m):
 
 
 def test_seat_decides_as_in_process():
-    for level in (1, 4):
+    for level in (1, 3):
         s = _opp_breaks(level)
         ms = {mode: SP.build(_cfg(s, level, mode)) for mode in ("process", "inline", None)}
         dig = {mode: m.state_digest() for mode, m in ms.items()}

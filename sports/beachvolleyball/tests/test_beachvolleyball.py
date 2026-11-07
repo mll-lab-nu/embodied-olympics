@@ -1237,7 +1237,7 @@ def test_scripted_pair_is_a_platform_seat():
     """v0.1 1.4 (core 0.5.6, core/platform_seat.py): in a match (MatchConfig.platform_seat, set by the Host for format
     single) the scripted pair plays as a player seat: no pair inside the world; its program (scripted.Seat) plays its
     own copy of the match, fed what the world applied L steps late (platform_observe), and the copy is the world bit
-    for bit at every boundary it plays; its commands come back as command rows of side "scripted" (the BOSS's here:
+    for bit at every boundary it plays; its commands come back as command rows of side "scripted" (L3's here:
     a service and receives), the program's process is not the world's, and a replay of the rows is the match. Its
     services are normal play for the rules of task 30 (NEW_RULES): no point ends on one of them."""
     import os
@@ -1247,7 +1247,7 @@ def test_scripted_pair_is_a_platform_seat():
     first_toss = type(SPORT).build.__globals__["first_toss"]
     Volley = type(SPORT).build.__globals__["Volley"]
     cfgs = [MatchConfig(sport="beachvolleyball", format="match", seats=("A",), seed=s, first="A", action_level="low",
-                        level=scripted.BOSS) for s in range(1, 30)]
+                        level=scripted.TOP) for s in range(1, 30)]
     cfg = next(c for c in cfgs if first_toss(c) == 1)              # (the pair serves first)
     m = SPORT.build(cfg)
     assert m.scripted is not None and m.platform_seats() == []    # (no platform seat set up: the tools' pair)

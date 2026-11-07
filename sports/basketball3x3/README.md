@@ -10,6 +10,104 @@ an IK library, a practice simulator), the GPU training kit and the twin, on half
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## low-20 (the owner 11-06: three official levels; the practice player a tier of its own)
+
+Revision `basketball3x3-low-20+core-0.5.40` (on low-19, D25): no physics change, no referee change and no change to the
+official levels (the throw data's world marker moved to low-20: the low-12 table, walk-in data and B9 throws carry
+over). The owner's level rule of 11-06: exactly three official levels L1 < L2 < L3 per sport, no warm-up level, L3 the hardest official opponent and
+never the practice player's program, the practice player our strongest program. basketball3x3 already had exactly
+three levels (`[formats.match] levels = [1, 2, 3]`, no warm-up level, no other name), so only the practice player
+changed.
+
+* **The official levels** (unchanged; "The scripted levels" below):
+
+  | Level | Perception | Program | Parameters |
+  |---|---|---|---|
+  | L1 coarse | each robot its own head camera and state | the holder walks its facing's program and throws its nominal throw (`coach.coarse_throw`, never re-aimed); the others off the ball (`LEVEL_STYLE[1]`: spacing, the press at 1.2 m with open hands, the ball-side slide; no pick-up, chase or crash) | a decision every 5 steps (`coach.EVERY`), a 3-step reaction delay (`coach.LEAD_STEPS`), one act a decision |
+  | L2 shooter | as L1 | the reference's walk-in shot, L1's coarse aim on half its check balls (`L2_COARSE_SHARE` 0.5); the others as L1's | as L1 |
+  | L3 reference | as L1 | the reference team (`coach.Level3`: walk-in shot with its legs predicted to the effect step, pick-up, chase, crash) under the camera reference coach's act scheduler (`coach.TeamQueue`); `LEVEL_STYLE[3]`: the arms-up press at 1.075 m (1.2 m after a foul), the ball-side slide with the arms forward | as L1 |
+
+* **The practice player is no longer official level 3's program**: it plays level 3's players (`practice_player/
+  levels.py`, still vendored from coach.py by `screen/pp_vendor.py`, never a fork) with the platform side's handicaps
+  lifted (`practice_player/team.py`), a declared non-official tier above L3:
+  - perception: the ball's true position and velocity (declared `truth_state`, as since low-16), not the head cameras;
+  - delay: none (its acts take effect at the step it decides for, as since low-16; L3: 3 steps);
+  - cadence (new): it is asked every world step (`[devworld.practice_player] every = 1` = `team.EVERY`; L3 and
+    low-18's practice player: every 5 steps), so each robot's next command goes out about five times sooner. The
+    retest-only platform level 21 (`plugin.PPTeam`, `PP_EVERY`) follows the declaration.
+* **The ladder and the practice player's strength** (11-06; cluster CPU nodes, portable float mode, one game per core,
+  in process; fresh seeds 301-320, never used for tuning; the first check ball alternating with the seed and, head to
+  head, both seats; a coin-toss game or a draw is level, no win; Wilson 95 % intervals on wins, a by-game bootstrap on
+  point shares; raw lines and the table: `screen/levels_1106/`):
+
+  | Pair | Games | Won / lost / level | Win rate [95 %] | Points | Point share [95 %] |
+  |---|---|---|---|---|---|
+  | L2 vs L1 (head to head, both seats) | 20 | 18 / 2 / 0 | 0.90 [0.70, 0.97] | 146:68 | 0.699 [0.615, 0.778] |
+  | L3 vs L2 (head to head, both seats) | 20 | 20 / 0 / 0 | 1.00 [0.84, 1.00] | 252:100 | 0.725 [0.681, 0.770] |
+  | L3 vs L1 (head to head, both seats) | 20 | 20 / 0 / 0 | 1.00 [0.84, 1.00] | 252:28 | 0.906 [0.866, 0.945] |
+  | the reference (truth, stage 5's hook) vs L1 / L2 / L3 | 20 each | 20 / 0 / 0; 20 / 0 / 0; 0 / 16 / 4 | 1.00; 1.00; 0.00 [0.00, 0.16] | 274:36; 278:154; 174:266 | 0.891; 0.651; 0.389 [0.353, 0.425] |
+  | the practice player vs L1 | 20 | 20 / 0 / 0 | 1.00 [0.84, 1.00] | 282:26 | 0.922 [0.887, 0.956] |
+  | the practice player vs L2 | 20 | 20 / 0 / 0 | 1.00 [0.84, 1.00] | 282:64 | 0.830 [0.779, 0.880] |
+  | the practice player vs L3 | 20 | 19 / 0 / 1 | 0.95 [0.76, 0.99] | 184:70 | 0.735 [0.688, 0.785] |
+  | the practice player vs the camera reference coach (the practice world's configuration) | 20 | 20 / 0 / 0 | 1.00 [0.84, 1.00] | 274:92 | 0.764 [0.708, 0.821] |
+  | low-18's practice player (every 5 steps) vs L3 | 20 | 13 / 2 / 5 | 0.65 [0.43, 0.82] | 154:110 | 0.579 [0.519, 0.636] |
+
+  The order L1 < L2 < L3 holds head to head (both lower bounds above 0.5; low-18's seeds 1-10: 17 / 1 / 2 and 19 / 0 /
+  1) and the reference's point share falls with the level (stage 5 on seeds 1-20: 0.815, 0.634, 0.365). The practice
+  player beats every level and the reference; against L3 its share rose from 0.579 at L3's cadence to 0.735 on the same
+  seeds (paired +0.156 [+0.082, +0.230]). Its cost: about 8 000 calls a game instead of 1 800, a call's time median
+  0.2 ms, p99 10 ms, at most 0.21 s (a walk-in plan); in a realtime practice world it decides on its own thread
+  (core/practice.py RTPracticePlayer), so a slow call only delays its own next decision.
+* **Goldens**: unchanged (none plays the practice player); `tools/golden.py replay`: 3/3 identical.
+* The ladder above was measured on low-18's referee with the new cadence, before D25 (low-19) was added.
+
+## low-19 (a down defender's contact with the holder is a foul, D25; decided 11-06)
+
+Revision `basketball3x3-low-19+core-0.5.40` (main 6386cbf8cb merged: core 0.5.40, whose changes since 0.5.37 are the
+practice worlds' and an optional renderer marker hook this sport does not use; the official hidden seeds of the
+match and the duel; the full-load record): one referee rule (D25, below); no physics change (the throw data's world
+marker moved to low-19: the low-12 table, walk-in data and B9 throws carry over), the levels and the reference as in
+low-18.
+
+* **Why** (measured 11-06): a seat that sends nothing beat the official levels. With the referee's plain hold alone a
+  placed G1 sinks and falls in about 1.1-1.3 s (D24); the holder's defender, placed 1.1 m in front of the check spot,
+  fell forward onto the held ball about 1.1 s after the placement, before the holder's play had started (the reference's
+  and the levels' check-ball programs start 1.0 s after it), and knocked it loose; when its falling body hit the holder
+  first, D6's holder contact replayed the check ball and the same happened again. Under D6 a falling or lying body
+  comes towards nobody. The levels and the reference made 0 baskets in 10 games each against an idle seat (format
+  match against L1, L2 and L3; the reference in the duel), 8 of 10 games ended 0 : 0, and the idle seat won the coin
+  toss in 7 of 8.
+* **D25** (world.World._down_first, _contact_down): a robot of the team without the ball that is down (fallen, D20) or
+  not upright (rule D's test: the pelvis below 0.60 m, the trunk more than 34 degrees from vertical, or a body link on
+  the floor) and whose body moves into the ball's holder or the ball it holds faster than 0.10 m/s at the impact (D6's
+  floor; its contacting link's velocity (the feet's strike boxes count as the body) towards the holder or the ball's centre at the first contact, the holder and
+  its ball one target, measured anew only after 0.5 s without a contact, as D6's chains), in a world step that starts
+  with the ball held, fouls the holder: the referee's event `contact_down` (robot, fouled, on: ball or holder, the
+  speed), then D6's holder-contact path with rule `contact_down` (the holder's team's check ball replayed; team fouls,
+  from the 7th a point). It is judged after the rest of the step's referee, only while play is still live. A holder
+  that walks into a still lying robot draws no foul (left alone, a lying robot's links move below 0.02 m/s; measured
+  at the impact, as D6 judges an approach before it, never what the contact sets moving: 24 holder-into-lying impacts
+  at 0.3-1.0 m/s, the lying body below 0.001 m/s into the holder; a falling defender's body hits the held ball at 1.0-1.8 m/s), nor a loose or flying ball that hits a lying robot,
+  a lying robot that touches nobody or the holder's own lying mate. Tests: E45, E46 (`test_exploit_down_defender_*`),
+  E42 (a lying defender shoved into the holder at 0.6 m/s is called).
+* **Verification** (the dev host, in process, 11-06; stage 5's matches with an event recorder):
+  - Stage 5 unchanged: the reference against L1, L2 and L3, truth perception, seeds 1-20. On the first version of D25
+    (any touch by a down defender) all 60 games were bit-identical to low-18's run (state digest, scores, steps) and
+    D25 never fired; on the final D25 (the impact speed) L3 seeds 1-20 again: 20 of 20 identical. The final rule calls a
+    subset of what the first could, so L1 and L2 hold too. No recalibration: low-18's tables stand.
+  - Goldens: `tools/golden.py replay basketball3x3` 3/3 identical (none re-recorded; D25 never fires in them).
+  - A team that sends nothing, seeds 1-10 each: on the final D25, L3 against it (format match) won 10 of 10, 305 : 0,
+    and the reference against it (format duel) 10 of 10, 367 : 0; on the first version L1 won 10 of 10, 380 : 0, and L2
+    10 of 10, 374 : 0. Every point is a penalty point: the idle defender falls onto the held ball every time, the
+    check ball is replayed and the team fouls give the points from the 7th (D6), so nobody plays basketball against a
+    collapsing team, but it can no longer win (low-18: the levels and the reference made 0 baskets and the idle seat
+    won 7 of 10 matches on the coin toss).
+  - Naive baselines against the reference (format duel, seeds 1-10): shoot on sight 10 / 0 / 0, 134 : 2, identical
+    game by game to low-18; the standing shooter 10 / 0 / 0, 140 : 62 (low-18: 9 / 0 / 1, 140 : 60; the shooter's
+    program is timing-dependent and does not repeat a game even on the same code); no foul of any kind in these games.
+* **Not in the GPU twin** (`seat/lib/basketball_twin_gpu.py`): its referee calls D6 only; a seat that trains on the twin
+  does not see D25 (a falling or lying defender on the holder) called.
+
 ## low-18 (the owner 11-05 / 11-06: the levels' robots play off the ball)
 
 Revision `basketball3x3-low-18+core-0.5.37`: no physics change (the throw data's world marker moved to low-18: the
@@ -333,23 +431,28 @@ gated on `MatchConfig.params["practice"]`, which a match never has.
     flight (nobody's, live at once).
   - The score and the check-ball count stay as they are.
 * **Package `api`:** no ground truth for the seat, no in-seat sandbox.
-* **The practice player is official level 3's program** (the owner 11-04: the practice player may be the same program
-  as an official level, as soccer_ssl's Sumatra is its level 4's).
+* **The practice player is a tier of its own above official level 3** (low-20, the owner's level rule of 11-06: the
+  official level 3 is never the practice player's program; up to low-18 it was L3's program, which the owner had
+  allowed on 11-04 as soccer_ssl's Sumatra was its level 4's).
   - What it is: `practice_player/team.py` `PracticeTeam`, L3's three players (`coach.Level3`) under the reference coach's
-    act scheduler (`builtin_players.CoachReference`, as `coach.TeamQueue`). One act a call, every 5 world steps, at
-    the seat's action layer (walk / joints / plan / grip; its seat is offered the walker).
+    act scheduler (`builtin_players.CoachReference`, as `coach.TeamQueue`). One act a call, a call every world step
+    (`team.EVERY` = `[devworld.practice_player] every` = 1; low-16 to low-18: every 5, as L3), at the seat's action
+    layer (walk / joints / plan / grip; its seat is offered the walker).
   - How it is packaged: `reference_play.py` (= `builtin_players.py`) and `levels.py` (= `coach.py` up to
     `robot_player`, `import reference_play as BP`, without the brain's `core.parity`) are vendored by
     `screen/pp_vendor.py`. `tests/test_practice.py` E31 keeps them byte-equal to what the script writes from the current
     sources, and checks that no file of `practice_player/` has a private file's content or imports an official module
     (as `framework/task/practice.py` does).
-  - It differs from the official L3 in two ways, both for the practice world:
+  - It differs from the official L3 in three ways, all in its favour (low-16: the first two; low-20: the third):
     - perception: mode `truth` (default; declared `truth_state`). Its seat's observation carries the ball's true
       position and velocity (`referee.practice_truth`, `devworld.pp_truth`; yours never does) in place of the head
       cameras' estimate; mode `camera` (scene `{"practice_player": "camera"}`) is the official L3's head cameras;
     - timing: it decides for its acts' effect step as the practice world times it (`layer_delay_steps`, 0), where the
-      official L3 decides 3 steps ahead (`coach.LEAD_STEPS`, the platform side's reaction delay).
-* **Strength** (`screen/pp_strength.py`, in process, mode truth, its robots on FALCON as in its practice world; the first
+      official L3 decides 3 steps ahead (`coach.LEAD_STEPS`, the platform side's reaction delay);
+    - cadence: it is asked every world step when nothing of its is in flight, where the official L3 decides every 5
+      (`coach.EVERY`): each robot's next command goes out about five times sooner.
+* **Strength, low-20**: "low-20" at the top (`screen/levels_1106/`). **Up to low-18** (L3's program at L3's cadence):
+  (`screen/pp_strength.py`, in process, mode truth, its robots on FALCON as in its practice world; the first
   check ball alternating with the seed; a coin-toss game counts as level; low-18 on a 48-vCPU CPU VM,
   `screen/pp_strength_1106/`; low-16's numbers, `screen/pp_strength_1104/`, in brackets; summary
   `screen/pp_strength_summary.py`):
@@ -371,7 +474,8 @@ gated on `MatchConfig.params["practice"]`, which a match never has.
 * **The retest-only platform level 21** (`[devworld.practice_player] platform_levels = [21]`; the growth re-test's
   strongest tier, as soccer_hsl / badminton_g1 / flagfootball):
   - format match with the practice player as team B: `plugin.PPTeam`, team B's coach-seat observation with the true
-    ball, a decision every 5 steps, the seat's action layer, `decided_step` = the state's step, its robots on FALCON;
+    ball, a decision every `PP_EVERY` steps (the declared `every`: 1 since low-20, 5 before), the seat's action layer,
+    `decided_step` = the state's step, its robots on FALCON;
   - only `RCB_LEVEL=21`: never in `[formats.match] levels`, `[official]` or a seed cell, nothing a seat is told;
     refused in the duel;
   - the simulator directory holds `practice_player/` only with main's #661 (`tools/sportlib.retest_levels`), which also

@@ -60,7 +60,7 @@ ARM_KP, ARM_KD = 400.0, 10.0                     # an arm plan's gains (within t
                                                  # the 1 ms edge on the shoulder yaw / wrists, bodies/gainbound.py): the palm within a few mm
 SERVO = RB.B.decl["controller"]                 # the body's servo (waist and arms: kp, kd)
 OPEN_ARM_GAINS = {"kp": SERVO["kp"]["arm"] * 2, "kd": SERVO["kd"]["arm"] * 2}   # the platform's own arm plans under
-                                                 # open control (the levels', the BOSS's, servefit's strokes and
+                                                 # open control (the levels', servefit's strokes and
                                                  # services): the body's servo gains, at which they were fitted (the
                                                  # open default was the servo's until #417 made it Unitree's softer
                                                  # deployment gains: their tosses then fell off the palm)

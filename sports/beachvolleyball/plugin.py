@@ -435,8 +435,8 @@ class Volley(MatchBase):
         late (L: the seat's camera latency): what the world applied at every boundary up to k - L not yet given (each
         command row of both sides and each resume, in order: (step, "cmd", seat, command) or (step, "resume")) and that
         boundary ({"to": k - L, "rows": [...]}), or None (nothing new). Its program plays its copy of the match on
-        with them (scripted.Seat): the levels read the ball off it through their eyes, the BOSS the truth and your
-        commands in force (sport.toml [formats.match] boss_text)."""
+        with them (scripted.Seat): the peer levels read the ball off it through their eyes, L3 the truth and your
+        commands in force (sport.toml [formats.match] peer_text)."""
         if side == "scripted" and self.pp:
             return self.pp_view(k)
         if side != "scripted" or not self.seat_mode or self.feed is None:

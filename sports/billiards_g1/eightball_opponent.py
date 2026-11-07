@@ -1,10 +1,11 @@
-"""billiards_g1's scripted opponent (the `eightball` format's player 1): its levels (LEVELS: levels 1-3 the peers, 4 the
-BOSS), its shot planner (pots, position, safeties, kick safeties, the call of the 8), the BOSS's trial strokes and its
-reading of the player's aim error. Private (sport.toml [package] private_official): the official world and the
-scripted opponent's platform seat import it (eightball.Match, plugin.py), never the practice sandbox or a seat. Split
-out of eightball.py (billiards_g1-11), unchanged: the same decisions and draws; eightball's names are read through
-the module (E8.*) so that the hooks plugin.py sets there (REACH, PERCEIVE, V_RANGE) and the table (simulate) are the
-ones in use."""
+"""billiards_g1's scripted opponent (the `eightball` format's player 1): its levels (LEVELS: levels 1 and 2 the peers,
+level 3 privileged), its shot planner (pots, position, safeties, kick safeties, the call of the 8), level 3's trial
+strokes and its reading of the player's aim error. Private (sport.toml [package] private_official): the official world
+and the scripted opponent's platform seat import it (eightball.Match, plugin.py), never the practice sandbox or a seat.
+Split out of eightball.py (billiards_g1-11); billiards_g1-12 (the unified level rule, 11-06): three official levels,
+the former level 2 dropped and the former level 4 (privileged) is level 3, each program unchanged (the same decisions
+and draws). eightball's names are read through the module (E8.*) so that the hooks plugin.py sets there (REACH,
+PERCEIVE, V_RANGE) and the table (simulate) are the ones in use."""
 from __future__ import annotations
 
 import copy
@@ -27,37 +28,33 @@ def reachable(cue, phi: float, balls: dict) -> bool:
 
 
 LEVELS = {   # the scripted opponent (single player); who breaks is the seed's coin toss (plugin.breaker), not the level.
-    # billiards-3: every level plays plan_decision (safeties, ball in hand, defence of the 8); level 1 plays no
-    # position (it takes the plain stroke of its best pot, never minding where the cue ball stops), levels 2 and 3 do;
-    # level 3 aims more precisely and searches its safeties more widely (WIDE). billiards-2's levels 1 and 2 ("easiest"
-    # / "safe": the easiest direct pot, a firm hit when there is none) lost most racks to the greedy player and are no
-    # longer levels (the code paths stay, unused). A larger aiming error lets the greedy player win (about 0.3 degrees).
-    # After the step-5 fixes (every stroke judged by the rules and its own scatter) level 1 at 0.2 degrees lost about
-    # half its racks to the greedy player reading the true positions (52 %, 200 racks); at 0.15 degrees 38.5 %.
-    # billiards_g1 (calibration 10-22, ~40 racks a level against the reference player): the robot's own error weighs on
-    # both sides and flattens billiards' levels (round 1: the reference won 38-42 % at level 1 (0.15 degrees); round 2
-    # at 0.35 degrees 50-54 %), so the levels are spread: level 1 aims coarsely and plays no safety planning (a firm hit
-    # on its nearest ball when it has no pot), level 2 plays position, level 3 aims finely and searches widely.
+    # billiards-3: every level plays plan_decision (safeties, ball in hand, defence of the 8). billiards_g1 (calibration
+    # 10-22, ~40 racks a level against the reference player): the robot's own error weighs on both sides and flattens
+    # billiards' levels, so the levels are spread: level 1 aims coarsely, plays no position (the plain stroke of its
+    # best pot, never minding where the cue ball stops) and no safety planning (a firm hit on its nearest ball when it
+    # has no pot); level 2 aims finely, plays position and searches its safeties widely (WIDE).
+    # billiards_g1-12 (the unified level rule, 11-06: three official levels, the hardest kept): level 2 is the former
+    # level 3 and level 3 the former level 4; the former level 2 (0.35 degrees, position, the base search) is dropped:
+    # between levels 1 and 2 it spread the reference's wins least (the opponent ladder, README.md "Levels").
     1: {"aim_sigma_deg": 0.6, "speed_err": 0.05, "select": "plan", "search": "base", "position": False,
         "safety": "simple"},
-    2: {"aim_sigma_deg": 0.35, "speed_err": 0.03, "select": "plan", "search": "base"},
-    3: {"aim_sigma_deg": 0.15, "speed_err": 0.03, "select": "plan", "search": "wide"},
-    # billiards_g1: levels 1-3 are peers: they plan on the table they perceive in four looks of the player's head camera
-    # (PERCEIVE) and the robot strokes at the table they perceive; level 4 is the BOSS, privileged: the true positions,
-    # the platform's stroke on the true table, the wide search, a finer aim, and trials: it strokes its planner's
-    # best few decisions for real (the platform's skill on the true table) and plays the one whose outcome scores
-    # best (boss_decision). "rehearse": each stroke corrected first by a dry run's measured miss (plugin.corrected);
-    # with the trials it no longer pays (16 positions: the best trial's value 0.71 without it, 0.67 with it, at twice
-    # the strokes), so it is off.
-    4: {"aim_sigma_deg": 0.05, "speed_err": 0.02, "select": "plan", "search": "wide", "boss": True, "trials": 6,
+    2: {"aim_sigma_deg": 0.15, "speed_err": 0.03, "select": "plan", "search": "wide"},
+    # levels 1 and 2 are peers: they plan on the table they perceive in four looks of the player's head camera
+    # (PERCEIVE) and the robot strokes at the table they perceive; level 3 is privileged: the true positions, the
+    # platform's stroke on the true table, the wide search, a finer aim, and trials: it strokes its planner's best few
+    # decisions for real (the platform's skill on the true table) and plays the one whose outcome scores best
+    # (trial_decision); it reads the player's aim errors (read_error). "rehearse": each stroke corrected first by a dry
+    # run's measured miss (plugin.corrected); with the trials it no longer pays (16 positions: the best trial's value
+    # 0.71 without it, 0.67 with it, at twice the strokes), so it is off.
+    3: {"aim_sigma_deg": 0.05, "speed_err": 0.02, "select": "plan", "search": "wide", "privileged": True, "trials": 6,
         "rehearse": False},
 }
 
 
 def view_of(g, level: int):
     """The game as the scripted opponent of this level sees it: a peer's perceived table (a shallow copy of g with the
-    perceived positions), the BOSS's true one (g itself)."""
-    if LEVELS[level].get("boss") or E8.PERCEIVE is None:
+    perceived positions), the privileged level's true one (g itself)."""
+    if LEVELS[level].get("privileged") or E8.PERCEIVE is None:
         return g
     v = copy.copy(g)
     v.pos = E8.PERCEIVE(g.pos)
@@ -169,7 +166,7 @@ HIT_CONE = (0.0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75)   # safety(): the aims tri
                                                         # within which the cue ball still hits it (full to thin)
 
 
-# ----------------------------------------------------------------------------- levels 1-3: a planning opponent
+# ----------------------------------------------------------------------------- every level: a planning opponent
 # The planning opponent (every level since billiards-3) looks ahead with the physics itself: every candidate stroke is
 # simulated (simulate(), noise-free, from the current resting positions; never Game.shoot, which would change the game)
 # and judged by the table it leaves. It plays position (the pot whose cue ball stops where its next pot is easiest),
@@ -498,7 +495,7 @@ def kick_safety(g: E8.Game, p: int, cue, balls: dict, targets, sigma: float, lv=
                 if verdict(g, p, out, None, targets, pos if kitchen else None) == "ok":
                     more.append((_leave_value(g, p, out, sigma), phi, V))
         cands = [(val, {"aim_deg": phi, "speed": V, "spin_y": 0.0, "call": "safety"}) for val, phi, V in legal + more]
-        if keep is not None:                            # (the BOSS's candidates: every legal kick)
+        if keep is not None:                            # (level 3's candidates: every legal kick)
             keep.extend(cands)
         best = _robust(g, p, pos, cands, lv, targets, limit=KICK["robust"])
         if best[0] > -RISK_COST["lose"] * 0.1:          # else every checked kick risks the rack: the safest foul below
@@ -536,8 +533,8 @@ def _call_the_8(g: E8.Game, p: int, pos: dict, dec: dict, lv: dict | None) -> st
 
 
 def plan_decision(g: E8.Game, p: int, lv: dict, rng: np.random.Generator, keep: list | None = None) -> dict:
-    """The planning opponent (levels 1-3; everything but the break, which opponent_decision plays). keep: a list that
-    gathers the legal kicks it weighs when it kicks (the BOSS's candidates)."""
+    """The planning opponent (every level; everything but the break, which opponent_decision plays). keep: a list that
+    gathers the legal kicks it weighs when it kicks (level 3's candidates)."""
     sigma = math.hypot(lv["aim_sigma_deg"], EXEC_AIM_DEG)
     balls = {k: v for k, v in g.pos.items() if k != "cue"}
     targets = g.targets(p)
@@ -590,9 +587,9 @@ def plan_decision(g: E8.Game, p: int, lv: dict, rng: np.random.Generator, keep: 
     return dec
 
 
-# ----------------------------------------------------------------------------- the BOSS: candidate trials
-# billiards_g1: the BOSS (LEVELS[4], "trials") does not trust its planner's noise-free prediction (no cue elevation,
-# no tip offset, the request met exactly): it takes the planner's best few decisions (boss_candidates), strokes each
+# ----------------------------------------------------------------------------- level 3: candidate trials
+# billiards_g1: level 3 (LEVELS[3], "trials"; the former level 4) does not trust its planner's noise-free prediction (no cue elevation,
+# no tip offset, the request met exactly): it takes the planner's best few decisions (trial_candidates), strokes each
 # for real on the true table (Game.execute: plugin.py's platform stroke with the rehearsal correction; deterministic,
 # so the stroke it then plays is the one it tried), plays the measured cue state on pooltool at a few fixed scatter
 # draws (TRIAL_SCATTER, in units of EXEC_SIGMA) and keeps the decision whose outcomes score best (trial_value: the
@@ -601,7 +598,7 @@ TRIAL_SCATTER = ((0.0, 0.0, 0.4), (1.0, 0.0, 0.15), (-1.0, 0.0, 0.15), (0.0, 1.0
 TRIAL_SCORE = {"win": 10.0, "lose": -10.0, "foul": -1.0, "pass": 0.6}   # a pass: this times its leave value
 
 
-def boss_candidates(g: E8.Game, p: int, lv: dict, rng: np.random.Generator) -> list[dict]:
+def trial_candidates(g: E8.Game, p: int, lv: dict, rng: np.random.Generator) -> list[dict]:
     """The planner's best few decisions for p: plan_decision's own first, then the best stroke of each pot it weighs
     (from each of its placements with ball in hand), its best safeties, its legal kicks when it kicks, and the pots'
     other strokes; each aimed with the level's error (rng), near-duplicates left out."""
@@ -655,8 +652,8 @@ def _distinct(g: E8.Game, p: int, lv: dict, rng: np.random.Generator, first: dic
 
 
 def trial_value(g: E8.Game, p: int, dec: dict, lv: dict, read: list | None = None) -> float:
-    """The BOSS's trial of a decision: the stroke made for real on the true table (Game.execute, rehearsed as the
-    BOSS strokes), its measured cue state on pooltool at the TRIAL_SCATTER draws, each outcome scored (TRIAL_SCORE;
+    """Level 3's trial of a decision: the stroke made for real on the true table (Game.execute, rehearsed as
+    level 3 strokes), its measured cue state on pooltool at the TRIAL_SCATTER draws, each outcome scored (TRIAL_SCORE;
     a made call: 1 + gamma x its next pot's chance; otherwise the table it leaves, judged with the other player's aim
     error as read from its strokes, read_sigma), weighted."""
     pos = g.table_for(dec)
@@ -693,13 +690,13 @@ def trial_value(g: E8.Game, p: int, dec: dict, lv: dict, read: list | None = Non
     return total
 
 
-# billiards_g1: the BOSS reads the player's strokes (10-22: a BOSS may read its opponent's commands; levels 1-3 do
-# not). After each of the player's shots (Match.shot) it reads the shot's call (ball and pocket) and the cue direction
+# billiards_g1: level 3 reads the player's strokes (10-22: a privileged level may read its opponent's commands;
+# levels 1 and 2 do not). After each of the player's shots (Match.shot) it reads the shot's call (ball and pocket) and the cue direction
 # the player's joint command produced (the stroke stage's measurement, before the execution scatter), finds on the
 # true table the aims that pot the called ball in the called pocket with that stroke's speed, spin and elevation
 # (pooltool, no scatter; aim_window) and keeps the player's aim error from their centre (read_error). Its trials then
-# judge the table they leave the player with that player's error (read_sigma), not with the BOSS's own.
-READ_PRIOR = (0.35, 4)       # deg, shots: the estimate starts at LEVELS[2]'s aim error, worth 4 shots
+# judge the table they leave the player with that player's error (read_sigma), not with level 3's own.
+READ_PRIOR = (0.35, 4)       # deg, shots: the estimate starts at 0.35 deg (the former level 2's aim error), worth 4 shots
 READ_CAP = 2.0               # deg: one shot's error counts at most this much (a wild stroke does not swamp the rest)
 READ_SEARCH = (0.3, 4)       # deg, steps: a potting aim searched from the ghost-ball aim, this far apart, each side
 READ_EDGE = (1.5, 4)         # deg, halvings: each edge of the potting aims bisected within this bracket
@@ -760,11 +757,11 @@ def read_sigma(read: list) -> float:
     return math.sqrt((n0 * s0 ** 2 + sum(min(abs(e), READ_CAP) ** 2 for e in read)) / (n0 + len(read)))
 
 
-def boss_decision(g: E8.Game, p: int, lv: dict, rng: np.random.Generator, read: list | None = None) -> dict:
-    """The BOSS's decision: the best of its candidates (boss_candidates, at most lv["trials"]) by trial_value, with
+def trial_decision(g: E8.Game, p: int, lv: dict, rng: np.random.Generator, read: list | None = None) -> dict:
+    """Level 3's decision: the best of its candidates (trial_candidates, at most lv["trials"]) by trial_value, with
     the other player's aim errors read so far (read); the planner's own without a stroke to try (Game.execute None:
     the cue machine)."""
-    cands = boss_candidates(g, p, lv, rng)[:lv["trials"]]
+    cands = trial_candidates(g, p, lv, rng)[:lv["trials"]]
     if g.execute is None or len(cands) == 1:
         return cands[0]
     vals = [trial_value(g, p, d, lv, read) for d in cands]
@@ -790,7 +787,7 @@ def opponent_decision(g: E8.Game, p: int, level: int, rng: np.random.Generator, 
                    speed=E8.V_RANGE[1])
         return dec
     if lv.get("trials"):
-        return boss_decision(g, p, lv, rng, read)
+        return trial_decision(g, p, lv, rng, read)
     if lv["select"] == "plan":
         return plan_decision(g, p, lv, rng)
     kitchen = g.ball_in_hand == "kitchen"
