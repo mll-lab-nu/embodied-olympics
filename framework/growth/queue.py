@@ -90,6 +90,13 @@ def status(work: Path, j: dict) -> tuple[str, int]:
     return ("failed" if tries >= (INFRA_TRIES if infra else MAX_TRIES) else "retry"), tries
 
 
+def order_key(j: dict) -> tuple:
+    """Which pending job starts first: earlier checkpoints of every line before later ones (a rolling re-test fills each
+    sport's curve from its start), the sports named in $EO_GROWTH_LAST_SPORTS (comma list) after all others."""
+    last = {x for x in os.environ.get("EO_GROWTH_LAST_SPORTS", "").split(",") if x}
+    return (j.get("sport") in last, int(j.get("match") or 0), str(j.get("sport")), str(j.get("id")))
+
+
 def argv_of(j: dict, work: Path, name: str, sc: dict, python: str) -> list[str]:
     jf = work / "jobs" / f"{j['id']}.json"
     jf.parent.mkdir(parents=True, exist_ok=True)
@@ -163,6 +170,7 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
             else:
                 log(f"done {jid} on {site}: rc {p.returncode}, no result")
         pending = [j for j in jobs if j["id"] not in running and status(work, j)[0] in ("todo", "retry")]
+        pending.sort(key=order_key)
         if not pending and not running:
             log(f"all jobs done: {summary(work, files)}")
             return 0
