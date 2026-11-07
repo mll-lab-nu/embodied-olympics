@@ -25,7 +25,7 @@ node = [
 ]
 
 [retest]
-task = "athletics-110mh-wallclock-program-lowlevel-standard"
+task = "athletics-110mh-engineer-standard"
 plays_as = "A"
 score = "performance (m/s: 110 / the mean of the 3 attempts' times; a race not finished counts at the 150 s limit)"
 reference = "oracle"                # the platform's reference program (the head camera); it does not finish every race at x1
