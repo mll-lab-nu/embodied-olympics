@@ -611,6 +611,7 @@ def main(argv=None) -> int:
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     # tmp + rename, as queue.write_res (not imported: this script runs against another tree's framework/): `eo growth
     # status` / `collect` may read res/ while the queue still runs
+    rec.update(slimmed=True, slim_pending=True)     # a feeder still running old code must not slim this Run: slim_keep below decides (status tool)
     tmp = Path(a.out).with_name(Path(a.out).name + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1, sort_keys=True, default=str))
     os.replace(tmp, a.out)

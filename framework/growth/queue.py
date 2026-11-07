@@ -168,6 +168,8 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
             if f.is_file():
                 r = json.loads(f.read_text())
                 r["tries"], r["site"] = tries, site
+                if not r.get("slimmed"):            # a job started before runjob marked it: same protection
+                    r.update(slimmed=True, slim_pending=True)
                 write_res(f, r)
                 log(f"done {jid} on {site}: ok {ok(r)} scores {r.get('wscores')} faults {r.get('faults')} "
                     f"gateway_cut_ok {r.get('gateway_cut_ok')} err {(r.get('error') or '')[:160]}")
