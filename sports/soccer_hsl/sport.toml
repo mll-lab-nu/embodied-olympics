@@ -514,8 +514,8 @@ first_any = true
 # (now L1 and L2): the registration with the new cells comes with the next hidden set
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "d561ff6222967e8267dbdf625c465e66f90d1c69f38053a3874c04a351c433bb"
-counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "team" = 20 }
+sha256 = "67b37615764c600c6325e05793337a87d51b6b2cd38dbae5f98885a9762abe1c"
+counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "team" = 20 }
 
 [check]                               # tools/check limits: an in-process soccer match takes 8-25 CPU minutes
 stage_timeout_s = 129600              # stage 2 (~22 matches) and stage 4 (N = 80 matches) run serially for hours

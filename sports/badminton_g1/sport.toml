@@ -292,8 +292,8 @@ slowdowns = { program = [1, 20] }   # 1: the Engineer tasks at x1
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "4318116ce0c39ce3f162aa213080f967cdc3713392071de3d342fc5c045648ea"
-counts = { "duel" = 20, "match/L1" = 20 }
+sha256 = "956e30ac2db88ee353c1159bf6720b8714aca7e7c2cb71375dadf6c3ea71ac7a"
+counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20 }
 
 [golden]
 episodes = "golden"

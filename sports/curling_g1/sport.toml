@@ -523,8 +523,8 @@ levels = [1, 2, 3]                    # curling_g1-16 (the unified level rule, 1
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "5404dfa69584ee04d578e4751b98427b4a9b1a0c993a7947217d700d61ae10a6"
-counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "match/L4" = 20 }
+sha256 = "ccf5b7d09607c745300d3d06ccf0a677c6be604f7e6707fb6f20a780bff5feeb"
+counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20 }
 
 [check]
 stage_timeout_s = 86400               # every throw is a G1 delivery in MuJoCo (about 0.7 s of compute per stone, a match

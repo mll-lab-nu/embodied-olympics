@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:d4670c878714332665edc4b06adc6a1a70d1ab3ca98ad4101e5a5513a76b938f",
+   "digest": "sha256:81177355e19f1f791a379f062fd83e43f61426fb5230f7551659b4ce4fd3fc90",
    "ref": "curling_g1-judge@curling_g1-16"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8413da2d6915ccc4063d6851176236abcf9ab6de4ce326531289600cf55438da",
+   "digest": "sha256:7ae41d50d18fa541aa34fb543e8be07907371f0642aa994629d1cebc33150afb",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-16"
   },
@@ -24,7 +24,7 @@
    "ref": "curling_g1-practice-player@curling_g1-16"
   },
   "practice_world": {
-   "digest": "sha256:0d5d3b3a9642be1a1e1500f3ec482da072c6075173d4119e3c7a74828f17da69",
+   "digest": "sha256:007c7e7fb6c245f5ca1664db28f068c78898dd1b26393f116e3a136813b411db",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-16"
   },
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e04308eb65cddbbdf86de63c4b42fd34abccc03e192986221d4d04f338989187",
+   "digest": "sha256:178ba60263e2c9d8e68a86a640d809ddb2e761fa030bb0e0404c41df5de1a9fb",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "curling_g1-toolkit@curling_g1-16"
   },
   "world_decl": {
-   "digest": "sha256:2b8ce0cabf76b302bd234105c8f0b626b82a9da52dd8a5ac097a1b529266e559",
+   "digest": "sha256:642ee49b667b3ba58649bbb352ad251f03a6d368e5c86023640b221b23e59617",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-16"
   },
   "world_plugin": {
-   "digest": "sha256:eff562ddfe04d9f992f58d94e5d31bb592032162bd39c326de886fc0a0c74621",
+   "digest": "sha256:8c233f2b8c3478ce44608eb4474782856b628c2cc1c29fd026f9d7d56a3ed734",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-16"
   }
@@ -81,10 +81,10 @@
    "commitment": {
     "cell": "match",
     "count": 60,
-    "published": "sha256:e3a6e1d20beae35e7dbbe000cc9a9fc3770c63f6aebcd6be5cf2569350bccb2c",
+    "published": "sha256:a18cb4a4a5dba89c96d664e763336c3963539b6f50680f8747534cd25dfb119a",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:5404dfa69584ee04d578e4751b98427b4a9b1a0c993a7947217d700d61ae10a6",
+   "digest": "sha256:ccf5b7d09607c745300d3d06ccf0a677c6be604f7e6707fb6f20a780bff5feeb",
    "ref": "private://curling_g1/hidden-seeds"
   }
  },
@@ -135,7 +135,7 @@
   },
   "legacy_task_id": "curling_g1-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:70757e96062ecb1e1b4dd63c4fc8ed3f7f7a345ad4c302a875578f665b8e663a",
+   "source": "sha256:a05c2dc9ecd6106c47fea12a6f2a3dcbf8c9606dc5b7537cce1c91eccf3532ad",
    "stale": null
   },
   "resolver": "framework.task.lock",

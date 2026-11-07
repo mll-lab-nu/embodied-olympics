@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:bc4be5010db63b1177cae08e9cb93eae1398664c16558ccb4b486542a2f7f2b9",
+   "digest": "sha256:c10d4ec59e87ba4bddb07cd67b06ea59a7353acfb5c7aeeec550ba16b5d4c52d",
    "ref": "badminton_g1-judge@badminton-g1-13+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4f6e38225fbe19e10078ae8f61416d0c5e30e3a7159bff5cfe188b9f3531101a",
+   "digest": "sha256:424e5e1bf806420aed60222d098aaa7a21e051c1d0d577bd95a20cf76be9bdd4",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-13+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a40f36d7b152fac9fd69cc53d814131aaad6a6d40d5e62cd10fbee1a3f787ec3",
+   "digest": "sha256:fc48b6cf4cde6d7a75ce79bacdd1231f5ac0396e8fd38ba8db4e59495b0b64f5",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-13+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:4c0a0a8d4f182a16148980cd8abce09d546519f94b043003b7c46b9a497af042",
+   "digest": "sha256:6eaf69ea6805ef6040429275a9dbfb6cab1b03a3ba4cacd7f8b3c022adff8f22",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-13+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:c15e0e8ee77ad82098ce20fd145c1b6893e6d1fc03d8434fdb8ccbb10f9390b1",
+   "digest": "sha256:d603d0a11a6f19a54a212d3253999b98b936b4bd1305dc6f819b9c6132d9f5bf",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-13+core-0.4"
   }
@@ -75,11 +75,11 @@
   "seed_pool": {
    "commitment": {
     "cell": "match",
-    "count": 20,
-    "published": "sha256:893690c9a52a8b9fa2a2a923e1cbfdc02ddcca19030fb0283f76f57334fef0c5",
+    "count": 60,
+    "published": "sha256:453987fc1f8382d0db8db91f9100d5ac9bd576cec82db3ad961471d24e87a30b",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:4318116ce0c39ce3f162aa213080f967cdc3713392071de3d342fc5c045648ea",
+   "digest": "sha256:956e30ac2db88ee353c1159bf6720b8714aca7e7c2cb71375dadf6c3ea71ac7a",
    "ref": "private://badminton_g1/hidden-seeds"
   }
  },
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "badminton_g1-match-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:d8e639ca6024994253830ea7f2e5e603bb24dc0fc5124a72e7eec1e4a0486283",
+   "source": "sha256:702cbf05c36e1f2fb01f20f1b1a7afab99281497f790175a054ba9e964802e45",
    "stale": null
   },
   "resolver": "framework.task.lock",

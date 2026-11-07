@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:b0e1f1f4d8399344435f47c3c5807acd6a3a2a9a563cdc93b37ed613fa493b9c",
+   "digest": "sha256:3745ec2ddd45964cf9dd38c780122fe84a4c03b29b4c0c9414791dd5a9c9b762",
    "ref": "soccer_hsl-judge@soccer-rc-30+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:27c25f2cfa4d315f32dea0852bcf5d01eca9e7f041926db3356d10b099aa5fdb",
+   "digest": "sha256:3f69edc8a575abbfe2066881d7993c34542ae02705ba38fac854a5c3834805ae",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-30+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-30+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:614a0e0479f17ef294561b5b5a749364e67ecf9824b32d434732548d80801e43",
+   "digest": "sha256:9f9abf4352f8feca900fdea144b1bd02266a8311476d32752b0fab25ac6fea08",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-30+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-team-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d66b76e81aeda1e702d56679c32ad49de0ef9b5cd4f8f3ed32cec579a8ed1fe9",
+   "digest": "sha256:c83d7bc569651fd3b7f625e576a3d2ac90c4c9b9444845be667c603deb53c509",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-30+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:6a24a2e69e0e9af072364fa1ca0a0041184b3bb2683234eba0114b86378ad2b9",
+   "digest": "sha256:9c4673eba8a0bf9cb4724309adf00543e0d236bd93bad73c60a178d84df70979",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-30+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:dcc7f1ebb0e0cd7665117d7599b203449c92964d6cd115642df8d1b5f7d91d62",
+   "digest": "sha256:0391d2c6367c3ad390217b14991a3037a58074f7ed114978e6ac3e75eecc22c4",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-30+core-0.2"
   }
@@ -81,10 +81,10 @@
    "commitment": {
     "cell": "team_match",
     "count": 1,
-    "published": "sha256:56b1d445c2bf41d25952d8520be4ed68611b199668bb13fc868347223f704542",
+    "published": "sha256:e0c9561c873de08afea4f3cd37cbda4b670a12d6048cf637901948c146b34cbb",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:d561ff6222967e8267dbdf625c465e66f90d1c69f38053a3874c04a351c433bb",
+   "digest": "sha256:67b37615764c600c6325e05793337a87d51b6b2cd38dbae5f98885a9762abe1c",
    "ref": "private://soccer_hsl/hidden-seeds"
   }
  },
@@ -128,7 +128,7 @@
   },
   "legacy_task_id": "soccer_hsl-team_match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:bdd7110ebdff553e540bd7e8d0b394e93bf07314717a4f8882a3b2b35d21fe3c",
+   "source": "sha256:85a907644a2d91c9210d390ca4bb29a15ad6a7c20769a294d4c5fd537e7a0ac9",
    "stale": null
   },
   "resolver": "framework.task.lock",
