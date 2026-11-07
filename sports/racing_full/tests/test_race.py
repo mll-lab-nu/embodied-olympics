@@ -5,6 +5,7 @@ world's hooks, the series feed hook, and races of six practice racers in process
 race (E8-E15) name tests here. Run alone (in the sport's image): python3 -m core.testkit tests
 sports/racing_full/plugin.py, or python3 sports/racing_full/tests/test_race.py."""
 
+import importlib.util
 import math
 import sys
 from pathlib import Path
@@ -542,6 +543,24 @@ def test_classification_and_points():
     assert rows[1]['total_s'] == round(598.0 - 5.0 + 5.0, 3) and rows[4]['classified'] is False
     cont = w.continuous()
     assert cont['A'] == 1.0 and 0 < cont['B'] < 1 and cont['F'] == 0.0
+
+
+# ------------------------------------------------------------------ the scoring hook
+def test_scoring_hook_reads_a_race():
+    """grade.py on a race's final.json: `continuous` is per seat there. A hook that raises costs the verdict its
+    official seed reading (framework/judge judge_run: blocker dev_seed)."""
+    spec = importlib.util.spec_from_file_location('racing_grade', HERE / 'grade.py')
+    grade = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(grade)
+    m = SPORT.build(race_cfg())
+    fields = m.final_fields()
+    assert isinstance(fields['continuous'], dict) and set(fields['continuous']) == set(GP.SEATS)
+    fields['continuous']['A'] = 0.5
+    out = grade.evaluate({'cfg': {'seats': list(GP.SEATS)}, 'seed': -1, 'sport_fields': fields})
+    assert out['continuous'] == 0.5 and out['official_config'] == 1
+    # the other formats keep their number
+    out = grade.evaluate({'cfg': {'seats': ['A']}, 'seed': -1, 'sport_fields': {'continuous': 0.25, 'level': 1}})
+    assert out['continuous'] == 0.25 and out['official_config'] == 1
 
 
 # ------------------------------------------------------------------ physics
