@@ -8,7 +8,7 @@
   "3": "0.96 (5.2's L4)",
   "removed": "0.88 (5.2's L2): not separable from L1 by any attacker"
  },
- "setup": "format passing, in process (tools/screen/play.py, the sport's image eo-ci-pin/eai-olympiad:e863659cf719, host-1), code origin/main 7f6f092e1 (levels 1-4 measured before the renumbering), seeds 601-640 (never used for tuning), program latency 2 control steps (x1-like); attackers = screening hooks: reference_truth (the reference fed the defender's true state), narrow_truth (aimed at the defender's habits, truth-fed), reference (camera only, seeds 601-620); practice racer as defender: ppdef.py in a passing practice world (world seed 1 000 000 + S, opponent practice_player), both programs at latency 2",
+ "setup": "format passing, in process (tools/screen/play.py, the sport's image eo-ci-pin/eai-olympiad:e863659cf719, a lab workstation), code origin/main 7f6f092e1 (levels 1-4 measured before the renumbering), seeds 601-640 (never used for tuning), program latency 2 control steps (x1-like); attackers = screening hooks: reference_truth (the reference fed the defender's true state), narrow_truth (aimed at the defender's habits, truth-fed), reference (camera only, seeds 601-620); practice racer as defender: ppdef.py in a passing practice world (world seed 1 000 000 + S, opponent practice_player), both programs at latency 2",
  "attackers_vs_levels": [
   {
    "attacker": "narrow_truth",

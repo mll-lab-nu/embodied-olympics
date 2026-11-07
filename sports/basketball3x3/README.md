@@ -35,7 +35,7 @@ changed.
   - cadence (new): it is asked every world step (`[devworld.practice_player] every = 1` = `team.EVERY`; L3 and
     low-18's practice player: every 5 steps), so each robot's next command goes out about five times sooner. The
     retest-only platform level 21 (`plugin.PPTeam`, `PP_EVERY`) follows the declaration.
-* **The ladder and the practice player's strength** (11-06; cluster B CPU nodes, portable float mode, one game per core,
+* **The ladder and the practice player's strength** (11-06; cluster CPU nodes, portable float mode, one game per core,
   in process; fresh seeds 301-320, never used for tuning; the first check ball alternating with the seed and, head to
   head, both seats; a coin-toss game or a draw is level, no win; Wilson 95 % intervals on wins, a by-game bootstrap on
   point shares; raw lines and the table: `screen/levels_1106/`):

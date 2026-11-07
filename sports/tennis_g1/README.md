@@ -84,9 +84,9 @@ the sides swapped every other game; Wilson 95 % on points, by-game bootstrap 95 
 
 | Pair / player | Games | Result | Point share (first named) |
 |---|---|---|---|
-| L1 vs L2 (seeds 601-624, AMD cluster) | 24 | L2 23, L1 0, 1 split | L1 0.212 [0.169, 0.263] {0.170, 0.257} |
+| L1 vs L2 (seeds 601-624, a cluster) | 24 | L2 23, L1 0, 1 split | L1 0.212 [0.169, 0.263] {0.170, 0.257} |
 | L1 vs L2 pooled with the 10 games of 11-05 | 34 | L2 33, 1 split | L1 0.201 [0.165, 0.243] |
-| L2 vs L3 (seeds 631-654, AMD cluster) | 24 | L3 21, L2 1, 2 split | L2 0.312 [0.261, 0.368] {0.270, 0.358} |
+| L2 vs L3 (seeds 631-654, a cluster) | 24 | L3 21, L2 1, 2 split | L2 0.312 [0.261, 0.368] {0.270, 0.358} |
 | reference vs L1 / L2 / L3 (stage 5, 11-05, 20 seeds each, reused: the same programs) | 20 each | won 20 / 6 / 0 | 0.66 / 0.45 / 0.19 |
 | practice player (aim 1.0) vs L1 | 24 | won 24 | 0.800 [0.741, 0.848] {0.764, 0.840} | |
 | practice player (aim 1.0) vs L2 | 24 | won 24 | 0.698 [0.638, 0.751] {0.655, 0.747} | |

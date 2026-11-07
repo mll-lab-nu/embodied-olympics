@@ -9,7 +9,7 @@ practice player against every level.
 None of the files here go into the simulator: tools/sportlib leaves `screen/` out, and the facts digest excludes it.
 
 ## The runs
-- Machine: cluster B CPU nodes (AMD EPYC 7763), the sport's image (eai-olympiad e863659cf719) under apptainer, one game a
+- Machine: cluster CPU nodes (AMD EPYC 7763), the sport's image (eai-olympiad e863659cf719) under apptainer, one game a
   core, in process (core/local.py, no wall clock), portable float mode (no AVX-512 paths; never compared game by game
   with runs on other hosts). Code: the low-19 play code (this revision's .py and data; measured on 53e069f09, which
   differs from the release commit in texts and the revision marker only).

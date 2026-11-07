@@ -1,4 +1,4 @@
-"""basketball3x3 levels 11-06: the ladder table from the raw one-game JSON files (cluster B, portable mode, seeds 301-320; head to head 301-310 in both seats).
+"""basketball3x3 levels 11-06: the ladder table from the raw one-game JSON files (a cluster, portable mode, seeds 301-320; head to head 301-310 in both seats).
 usage: python3 ladder_table.py RAWDIR|results.jsonl [OUT.json]   (RAWDIR: one JSON file a game; results.jsonl here holds them, one line each, with its file name)
   h2h_<la>_<lb>_<seed>.json  level la's players as seat A vs the platform's level lb (h2h_inproc.py; both directions)
   ref_L<l>_<seed>.json       the truth reference coach vs level l (stage 5's hook, calib_hook.py)
