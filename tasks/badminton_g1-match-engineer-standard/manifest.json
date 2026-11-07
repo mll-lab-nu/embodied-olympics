@@ -49,7 +49,7 @@
    "ref": "private://badminton_g1/opponent"
   },
   "seed_pool": {
-   "cell": "match/L1",
+   "cell": "match",
    "kind": "seed_pool",
    "ref": "private://badminton_g1/hidden-seeds"
   }
@@ -94,6 +94,7 @@
   "deny": [
    "sports/badminton_g1/builtin_players.py",
    "sports/badminton_g1/grade.py",
+   "sports/badminton_g1/opp_l3_policy.npz",
    "sports/badminton_g1/opp_serves.json",
    "sports/badminton_g1/opponent.py"
   ]
