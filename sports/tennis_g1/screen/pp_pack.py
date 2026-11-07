@@ -1,13 +1,14 @@
 """Packs the practice player's network file (tennis_g1-9; screen/: a development tool, never in a task's simulator):
 practice_player/strong_nets.npz and practice_player/strong.json from the trained controllers (trained/weights.toml:
-the BOSS's networks, rally_c8 + serve_s1c2 (rally_f3 until tennis_g1-9), and ATHLETE's m14_11 metadata,
+level 3's networks, rally_c8 + serve_s1c2 (level 4's until tennis_g1-10; rally_f3 until tennis_g1-9), and ATHLETE's m14_11 metadata,
 trained/meta.json).
 
-The practice player is the same program as the official level 4 (the owner's decision of 2026-11-04, as soccer_ssl's
-practice player is TIGERs Sumatra, its level 4): the same rally and serve networks, but in a file of its own (the arrays
+The practice player uses the official level 3's networks (the owner's decision of 2026-11-04, then level 4's, as
+soccer_ssl's practice player is TIGERs Sumatra; since tennis_g1-11 with a corner aim of its own, so its program is not
+the official level 3's: practice_player/strong.py): the same rally and serve networks, but in a file of its own (the arrays
 under their own keys, compressed) and run by its own code (practice_player/strong.py), so that its directory holds no
 official file and imports no official module (framework/task/practice.py). The arrays are copied value for value:
-its forward pass is the BOSS's bit for bit (tests/test_npc.py checks it).
+its forward pass is the trained player's bit for bit (tests/test_npc.py checks it).
 
     python3 sports/tennis_g1/screen/pp_pack.py          (repository root; numpy; writes the two files, prints sha256)
 """
@@ -24,7 +25,7 @@ import numpy as np
 SPORT = Path(__file__).resolve().parents[1]
 TRAINED = SPORT / "trained"
 OUT = SPORT / "practice_player"
-NETS = {"rally": "rally_c8", "serve": "serve_s1c2"}      # the BOSS's (sim/platform_side.py LEVELS[4])
+NETS = {"rally": "rally_c8", "serve": "serve_s1c2"}      # level 3's (sim/platform_side.py LEVELS[3])
 
 
 def weights_file(wid: str) -> Path:

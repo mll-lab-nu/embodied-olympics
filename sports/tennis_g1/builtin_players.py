@@ -273,11 +273,11 @@ def _toolkit_model():
 
 class TrainedReference:
     """The Engineer track's oracle and our reference program (sport.toml [modes.low] oracle_class): the trained
-    players' code (trained/g1player.py: the F3 rally network + the S1C2 drop serve, = sim/platform_side.py LEVELS[3];
-    C3 up to tennis_g1-4) on this seat's interface: the observation's
+    players' code (trained/g1player.py: the F3 rally network + the S1C2 drop serve, the network of the camera level 3
+    of tennis_g1-5..10, dropped from the levels in tennis_g1-11; C3 up to tennis_g1-4) on this seat's interface: the observation's
     state and its camera images (both cameras, every frame triangulated, the flight fitted and flown forward to the
-    step its command takes effect: decision + BALL_LEAD_STEPS, as level 3's ball_lead_steps), joint-level commands.
-    The same program as the platform's level 3, on the seat's HTTP side.
+    step its command takes effect: decision + BALL_LEAD_STEPS, as the levels' ball_lead_steps), joint-level commands.
+    The program of the former camera level 3 (F3, without its corner aim), on the seat's HTTP side.
 
     Its timing (tennis_g1-6, the coordinator / owner 2026-10-31, option 1): the trained networks were fine-tuned for
     commands that act 2 control steps after the state they answer (tennis_g1-4/5's D = 2), and at D = 0 their drop

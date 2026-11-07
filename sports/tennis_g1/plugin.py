@@ -50,7 +50,7 @@ RETEST_LEVELS = tuple(int(x) for x in _PP.get("platform_levels") or ())   # tenn
 #                                            robot B is the practice player (sim/platform_side.py RETEST)
 #                                            tennis_g1-9: the practice opponents that read their own seat's truth
 #                                            (declared: [devworld.practice_player] truth_state; state.robot.practice_truth)
-REVISION = "tennis_g1-10+core-0.5"                      # = sport.toml revision
+REVISION = "tennis_g1-11+core-0.5"                      # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
@@ -170,7 +170,7 @@ def _r(a, n=5):
 def pp_truth(g, side) -> dict:
     """The ball's true state in `side`'s frame at this step, as the practice player's seat reads it
     (state.robot.practice_truth; sport.toml [devworld.practice_player] truth_state): position, velocity (unrounded, as
-    level 4 reads them), whether it is parked (no ball in the court) and the step."""
+    level 3 reads them), whether it is parked (no ball in the court) and the step."""
     p, v, _w = g.W.ball()
     return {"ball_pos": [float(x) for x in GW.own(side, p)], "ball_vel": [float(x) for x in GW.own(side, v)],
             "parked": g.W.b_mode == "parked", "step": int(g.k)}

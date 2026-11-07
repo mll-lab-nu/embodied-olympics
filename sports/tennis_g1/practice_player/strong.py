@@ -1,24 +1,27 @@
 """tennis_g1's practice player (the default since tennis_g1-9, sport.toml [devworld.practice_player]): our strongest
-program, the same program as the official level 4 (the BOSS), packaged on its own (the owner's decision of 2026-11-04,
-as soccer_ssl's practice player is TIGERs Sumatra, its level 4; standard C3.2 "the practice player is our strongest
-program"). A black box in its own container (core/practice_player.py); README.md, the practice player.
+program, packaged on its own, a black box in its own container (core/practice_player.py); README.md, the practice
+player. Since tennis_g1-11 (the unified level rule of 2026-11-06: the official level 3 must not be the practice
+player's program) it is the official level 3's networks and timing with a corner aim of its own (AIM_CORNER_P 1.0:
+every rally shot at a corner, the left or right one drawn; level 3 aims 0.1), a separate, non-official program
+measured stronger than level 3 (screen/pp_record.json); from
+tennis_g1-9 to tennis_g1-10 it was the same program as the official level 4 of then (the level 3 of now).
 
-The same networks: the c8 rally network (since tennis_g1-10: F3 fine-tuned on the receive) and the S1C2 drop
-serve (practice_player/strong_nets.npz, packed by screen/pp_pack.py out of the trained controllers: the same values
-under keys of its own) with ATHLETE's joint order, default pose, action scale and gains (practice_player/strong.json);
-this file is its own implementation of their forward pass, of the ATHLETE student observation and of the player
-around them (the trained player's logic; no official module is imported), and gives the BOSS's commands bit for
-bit for the same state (tests/test_npc.py).
+The networks: the c8 rally network (since tennis_g1-10: F3 fine-tuned on the receive) and the S1C2 drop serve
+(practice_player/strong_nets.npz, packed by screen/pp_pack.py out of the trained controllers: the same values under
+keys of its own) with ATHLETE's joint order, default pose, action scale and gains (practice_player/strong.json); this
+file is its own implementation of their forward pass, of the ATHLETE student observation and of the player around
+them (the trained player's logic; no official module is imported), and at the same corner aim gives the trained
+player's commands bit for bit for the same state (tests/test_npc.py).
 
-The same behaviour as the BOSS:
+Its behaviour:
   what it reads   its robot's state as its seat's view gives it (joints, IMU, pelvis, racket, the referee's serve and
                   point fields) and the ball's true position and velocity in its own frame, which the practice world
                   gives its seat only (state.robot.practice_truth; declared: [devworld.practice_player] truth_state);
                   no images
   timing          it decides every 2 control steps (its every = 2) and returns each command 2 steps after the state it
-                  answers (HOLD_STEPS, the BOSS's delay_steps: the timing its networks were fine-tuned for), the ball
+                  answers (HOLD_STEPS, level 3's delay_steps: the timing its networks were fine-tuned for), the ball
                   flown on to that step (LEAD_STEPS + the act's planning budget L), so in a practice world (L = 0) its
-                  command takes effect at decision + 2 as the BOSS's in a match
+                  command takes effect at decision + 2 as level 3's in a match
   serve           the drop-serve network from the placement, the drop 0.30 m ahead and 0.50 m right of the pelvis,
                   1.3 m high (+-2 cm from its seed); after the strike the rally network, its home on the centre line
                   3.5 m from the net
@@ -26,10 +29,9 @@ The same behaviour as the BOSS:
                   until its return is struck (its ball state "going to the opponent"), then on the centre line 3.5 m
                   from the net (the home rule, tennis_g1-10)
   rally           the rally network, its landing target 2.5 m beyond the net on the centre line, or with probability
-                  AIM_CORNER_P (0.1, the BOSS's) a corner of the opponent's court (0.65 of the half width, 0.75 of the
-                  half length)
+                  AIM_CORNER_P a corner of the opponent's court (0.65 of the half width, 0.75 of the half length)
 One act per decision: at its drop the toss (that decision's joints command is not sent, as our reference program's
-one-act loop does; the BOSS in the platform seat installs both).
+one-act loop does; level 3 in the platform seat installs both).
 """
 from __future__ import annotations
 
@@ -275,7 +277,7 @@ class Racket:
 
 # ------------------------------------------------------------------------------------------------ the player
 class Brain:
-    """One decision every 2 control steps on its state and the true ball: [toss?, joints] (the BOSS's player)."""
+    """One decision every 2 control steps on its state and the true ball: [toss?, joints] (the trained player's logic)."""
 
     def __init__(self, spec: dict, seed: int = 0, lead: int = 2, aim_corner_p: float = 0.1, racket=None):
         self.obs = Obs()
@@ -413,9 +415,9 @@ def truth_of(st: dict):
 
 class StrongPartner:
     """The practice player's interface (core/local.py's player: StrongPartner(spec, seat, seed).act(view))."""
-    HOLD_STEPS = 2                        # its commands 2 control steps after the state they answer (the BOSS's)
+    HOLD_STEPS = 2                        # its commands 2 control steps after the state they answer (level 3's)
     LEAD_STEPS = 2                        # its ball flown on to that step
-    AIM_CORNER_P = 0.1                    # the BOSS's corner aim
+    AIM_CORNER_P = 1.0                    # its own corner aim (level 3's: 0.1; tennis_g1-11: the strongest of 0.1-1.0)
 
     def __init__(self, spec: dict, seat: str, seed: int = 0):
         act = spec.get("action") or spec.get("timing") or {}
@@ -451,5 +453,6 @@ class StrongPartner:
 
 
 class StrongCorners(StrongPartner):
-    """A selectable variant: the same program aiming one rally shot in five at a corner (aim 0.2)."""
+    """A selectable variant: the same program aiming one rally shot in five at a corner (aim 0.2; the default's
+    aim since tennis_g1-11 is 1.0, measured stronger)."""
     AIM_CORNER_P = 0.2
