@@ -1,7 +1,7 @@
 # billiards_g1 (docs/ARCHITECTURE.md §2, §4): billiards (billiards-3) with the cue in the hands of a Unitree G1.
 # Everything is billiards' except the stroke: the robot, teleported to a stance outside the table, bends and strokes in
 # MuJoCo (stage.py); the cue's state where its tip meets the cue ball goes to pooltool (eightball.py). Two formats:
-# `eightball` (one seat against the platform's opponent, levels 1-4) and `duel` (seat A against seat B); two action
+# `eightball` (one seat against the platform's opponent, levels 1-3) and `duel` (seat A against seat B); two action
 # levels: high (the shot and the bridge; the platform's stroke skill, skill.py) and low (the stance, the bridge and the
 # robot's joint targets).
 
@@ -10,7 +10,7 @@ name = "billiards_g1"
 title = "Billiards (G1)"
 summary = "a Unitree G1 humanoid plays one rack of American 8-ball on a real 7-ft pool table, with a closed bridge on the cloth or on the rail (its left hand) or a mechanical bridge (rest): break, then call every shot (a ball and a pocket, or safety), clear your group (solids or stripes) and pot the 8 into the pocket you call; you shoot by cue direction, cue speed and tip offset, and place the cue ball when you have ball in hand; in the `eightball` format the opponent is a scripted computer player, in the `duel` format another player"
 protocol = "turn"
-revision = "billiards_g1-11"          # plugin.REVISION; the revision history is in README.md
+revision = "billiards_g1-12"          # plugin.REVISION; the revision history is in README.md
 physics = "the stroke: MuJoCo 3.3.7 (1 ms steps, 10 ms control), the robot library's Unitree G1 (bodies/unitree_g1, 29 DOF, Unitree's motor torque-speed curves through the library's servo and joint arbiter) with the cue (1.47 m, 0.567 kg) welded in its right hand, the bridge, the table's rails and the balls as obstacles; the table: pooltool 0.6.0 (event-based billiards physics with spin, cushions and pockets, float64, CPU) from the cue's state at contact; the players' camera: the G1's head camera, drawn by MuJoCo in the stroke stage's world dressed as a light arena (headcam.py, visual only)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0"
 status = "sport"
@@ -139,8 +139,8 @@ affects_result = false
 
 [formats.eightball]
 seats = ["A"]
-opponent = true                       # the platform's opponent (RCB_LEVEL 1-4); success = winning the rack
-levels = [1, 2, 3, 4]                 # 1-3 peers, 4 the BOSS (as [official] levels; the default stays level 1;
+opponent = true                       # the platform's opponent (RCB_LEVEL 1-3); success = winning the rack
+levels = [1, 2, 3]                    # 1, 2 peers, 3 privileged (as [official] levels; the default stays level 1;
                                       # core/testkit t_parity plays every level listed here)
 first_meaning = "seat A, the only seat: it breaks when the seed's coin toss falls 0, the platform's opponent when it falls 1"
 [formats.duel]
@@ -219,7 +219,7 @@ notes = ["This seat has no GPU, so the kit runs on Warp's CPU device: pass devic
          "Parity with the match's MuJoCo 3.3.7 (the sport's GPU kit test, test_gpu_kit.py; the CPU chain steps the arbiter's plan bit for bit, with and without qd, tau, kp, kd; an RTX 4090, NVIDIA driver 595, the kit 0.2.0): up to the first impact (a foot set down again at 0.22 s) the joints within 1e-6 rad and the pelvis within 0.3 micrometres open and closed loop; with the pelvis held in the air the joints within 1e-6 rad over the whole 4 s. Over the whole 4 s free, where the robot falls on both sides alike (the pelvis drops 0.63-0.65 m on both), the joints differ by up to 0.33 rad and the pelvis by up to 2.4 cm: after impacts single trajectories drift apart; statistics agree."]
 
 [platform_seat]                       # STANDARDS A2 rule 1 (core/platform_seat.py TurnSeat, question 53 assumed
-                                      # yes): the platform's opponent (levels 1-4) plays as a player seat in a process of
+                                      # yes): the platform's opponent (levels 1-3) plays as a player seat in a process of
                                       # its own on the platform seat's CPUs (the track's seat size, 16), asked on its turn
                                       # (the world waits); formats: those with opponent = true (`eightball`)
 
@@ -302,7 +302,7 @@ fouls = "after the break: the cue ball is potted; an object ball is driven off t
 eight_ball = "once your group is cleared you are on the 8 and call it into a pocket: you win by pocketing it in the called pocket on a legal shot; you lose if you pocket it before your group is cleared, in a pocket you did not call (or on a safety), on a foul, or drive it off the table"
 shot_limit = "60 shots each; a player who has used all 60 passes (ball in hand stays); when both have, the player with fewer balls left in its group wins (an open table counts as 7), then the player with more chess-clock time left"
 review = "after each shot the world freezes until the shooter's review (`game ready \"WHY\" \"PLAN\"`): the shooter's chess clock runs meanwhile (the review is inside the next shot's 120 s, D22), and a shot sent before the review of the previous one is refused (HTTP 409)"
-eightball_format = "one player (seat A) against the platform's opponent at level RCB_LEVEL 1-4 (`game spec` match.opponent_level). The opponent is a program of the platform; how it decides is not published. Levels 1-3 are peers: each of their turns they take four looks with the same G1 head camera (from the middle of each long side and from each end, facing the table's centre; you may take up to 12 a shot), read by the platform's ball detector (a ball no look shows is not on the table they play on), and the same G1 plays their strokes, with the same execution scatter, rules and limits as yours; they read nothing of yours. Level 4 is the BOSS, privileged: OP1 it reads the true ball positions and may play candidate strokes on the true table before it plays its shot; OP2 after each of your shots it reads your call and the cue direction your joint command produced (the stroke's measurement). A stroke the robot cannot play is refused for the opponent as for you; a level 1-3 opponent then decides again, at most 3 times, after which its shot is a shot-clock foul. Its strength rises with the level (tools/check stage 5 measures it). A coin toss drawn from the seed decides who breaks (`game spec` match.breaker), at every level; the opponent's chess clock never runs, so a tie at the shot limit goes to it. Success = winning the rack; the continuous score is ball_share (your share of the rack's progress: your group's balls down, plus 1 for the winner, over the same for both players)"
+eightball_format = "one player (seat A) against the platform's opponent at level RCB_LEVEL 1-3 (`game spec` match.opponent_level). The opponent is a program of the platform; how it decides is not published. Levels 1 and 2 are peers: each of their turns they take four looks with the same G1 head camera (from the middle of each long side and from each end, facing the table's centre; you may take up to 12 a shot), read by the platform's ball detector (a ball no look shows is not on the table they play on), and the same G1 plays their strokes, with the same execution scatter, rules and limits as yours; they read nothing of yours. Level 3 is privileged: OP1 it reads the true ball positions and may play candidate strokes on the true table before it plays its shot; OP2 after each of your shots it reads your call and the cue direction your joint command produced (the stroke's measurement). A stroke the robot cannot play is refused for the opponent as for you; a level 1 or 2 opponent then decides again, at most 3 times, after which its shot is a shot-clock foul. Its strength rises with the level (tools/check stage 5 measures it). A coin toss drawn from the seed decides who breaks (`game spec` match.breaker), at every level; the opponent's chess clock never runs, so a tie at the shot limit goes to it. Success = winning the rack; the continuous score is ball_share (your share of the rack's progress: your group's balls down, plus 1 for the winner, over the same for both players)"
 duel_format = "seat A (player 0) against seat B (player 1); a coin toss drawn from the seed decides who breaks (FIRST_PLAYER if it falls 0, else the other player; `game spec` match.breaker and match.you_break say who)"
 observation = "the state: your group and the opponent's (open, solids, stripes; `(on the 8)` once cleared), the balls left in each group, the shots taken, the balls on the table by number, who broke (the coin toss in the duel), the shots since your last one (who, the call and whether it was made, the first ball hit, the balls potted and their pockets, fouls, the groups assigned, whether the cue ball was placed; no coordinates) and, on your turn, break_shot, ball_in_hand (none, above the head string, anywhere), on_the_8, call_required. One PNG of 1280 x 720: your robot's head camera (the real G1's RealSense D435i colour stream: 69.4 x 42.5 degrees, fixed on the trunk where Unitree's URDF has it, tilted 47.6 degrees down), drawn by MuJoCo: the table with its cushions, pockets and sights under a light canopy in a dark hall, and your robot's own arms, cue and bridge when they are in view. Without a query: the view from where your robot stands now (upright in its carry posture at your last stroke's stance, facing the table's centre; before your first stroke at the middle of the head end, (W/2, -0.55) facing +y). A look, game observe '{\"x\": X, \"y\": Y, \"yaw\": DEG}': the robot placed kinematically for the image (nothing in the match moves) upright in its carry posture with its pelvis at (x, y) facing yaw (degrees counter-clockwise from +x), where a stroke may stand (on the floor outside the table; refused elsewhere); optional \"q\": its 29 joint angles (robot.joints order), the body posed with both feet where the carry posture has them (e.g. your address posture); optional \"bridge\": rest (default) or hand, the bridge it holds; at most 12 looks per shot (the 13th is refused; the count starts again with the next shot; the observation's looks_left). Each image's camera is in the observation's `cameras` (pinhole, OpenCV axes, the robot's frame: the floor at z = 0, ball centres at z = table.ball_centre_z): p_cam = R_world_to_camera @ (p_world - position_world), u = fx x / z + cx, v = fy y / z + cy (pixels from the image's top-left corner); a ball's outline in the image is the cone of rays tangent to it. Solids are coloured all over, the 8 black, stripes white with a coloured band; each object ball shows its number on a white disc on top; the cue ball is plain white"
 
@@ -377,7 +377,7 @@ text = "open robot control (the Engineer track, [modes.low] official = \"open\")
 test = "test_exploit_open_robot_control"
 [[exploits]]
 id = "E13"
-text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the eightball tasks: a one-seat world whose opponent never shoots, its turns pass) and self (the duel tasks: a duel world, both seats yours) and practice_player (every task: a duel world, the other seat our own black-box practice player, not an official level) on the practice seed 1 000 000 + S (its own rack and coin toss, never the match's); no scripted level and never the BOSS: a practice world never imports the platform's stroke skill (skill.py, its reach models and calibration), the scripted opponent's planner (eightball.py's cut region) or the built-in players, all private in the practice sandbox ([package]); /set places balls and replies {ok} only; no reply or observation holds a ball coordinate"
+text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the eightball tasks: a one-seat world whose opponent never shoots, its turns pass) and self (the duel tasks: a duel world, both seats yours) and practice_player (every task: a duel world, the other seat our own black-box practice player, not an official level) on the practice seed 1 000 000 + S (its own rack and coin toss, never the match's); no scripted level: a practice world never imports the platform's stroke skill (skill.py, its reach models and calibration), the scripted opponent's planner (eightball.py's cut region) or the built-in players, all private in the practice sandbox ([package]); /set places balls and replies {ok} only; no reply or observation holds a ball coordinate"
 test = "test_exploit_practice_world_public_only"
 
 [pool]                                # one pool per seat for the seat and its practice service (as sports/curling); memory and pids: the framework's (#533)
@@ -392,7 +392,7 @@ min_world_vcpu = "VCPUMIN"            # not measured: a turn sport (the stroke r
 opponents = ["none", "practice_player", "self"]   # public content only (decided 10-21): none = your shots only (the
                                       # opponent's turns pass), practice_player = a duel world, the other seat our practice
                                       # player's ([devworld.practice_player]), self = a duel world, both seats yours. Never a
-                                      # scripted level (each is an official opponent) and never the BOSS
+                                      # scripted level (each is an official opponent)
 opponents_by_format = { eightball = ["none", "practice_player"], duel = ["self", "practice_player"] }
                                       # the eightball tasks' one-seat world (none), the duel tasks' two-seat world (self),
                                       # and for both the duel world against the practice player (its now has the match's
@@ -402,7 +402,7 @@ max_worlds = 2
 sandbox_python = "/opt/table/bin/python"   # billiards_g1-11: the seat's practice sandbox runs in the table's Python
                                       # ([seat.low] run builds it: the simulator's stack, pooltool 0.6.0 with numpy 2.3.5,
                                       # which the seat's own Python cannot hold under the client pins; tools/generate.py)
-note = "a practice world is the match's world (the same G1 stroke in MuJoCo, table, rules, execution scatter and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its rack is drawn like a match's from that seed, never the match's. Opponent none (the eightball tasks): a one-seat world whose opponent never shoots (its turns pass), so you break and every act is a shot of yours; a foul of yours leaves you ball in hand. Opponent self (the duel tasks): a duel world, seats A and B both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). Opponent practice_player (every task): a duel world, your seat yours and the other seat the practice player's, our black-box player program in its own container (practice_player/), at the joint level (whole strokes of joint rows, as yours); mode strong (the default) reads its own seat's true table and its own stroke's scatter, mode l1 (scene practice_player: l1, about level 1's strength) sees the table only in its head camera's looks; it thinks up to 60 s a turn on one core, or scene think_s: T (20-600 s): more is slower and stronger; it plays its turns inside your /new and /step (first: you | opponent: who breaks). The platform's opponent (any level, the BOSS included) is not available in practice. Your toolkit's stroke stage (/opt/robot/stage.py) runs a stroke alone, without the table's rules"
+note = "a practice world is the match's world (the same G1 stroke in MuJoCo, table, rules, execution scatter and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its rack is drawn like a match's from that seed, never the match's. Opponent none (the eightball tasks): a one-seat world whose opponent never shoots (its turns pass), so you break and every act is a shot of yours; a foul of yours leaves you ball in hand. Opponent self (the duel tasks): a duel world, seats A and B both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). Opponent practice_player (every task): a duel world, your seat yours and the other seat the practice player's, our black-box player program in its own container (practice_player/), at the joint level (whole strokes of joint rows, as yours); mode strong (the default) reads its own seat's true table and its own stroke's scatter, mode l1 (scene practice_player: l1, about level 1's strength) sees the table only in its head camera's looks; it thinks up to 60 s a turn on one core, or scene think_s: T (20-600 s): more is slower and stronger; it plays its turns inside your /new and /step (first: you | opponent: who breaks). The platform's opponent (any level) is not available in practice. Your toolkit's stroke stage (/opt/robot/stage.py) runs a stroke alone, without the table's rules"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
@@ -431,11 +431,11 @@ truth_state = true                    # C3 11-02: mode strong, in a practice wor
                                       # seat (never yours) reads every ball's true position and its own coming shot's
                                       # scatter at contact (eightball.scatter: the draw the table adds to its stroke;
                                       # state.practice_player.truth {balls, scatter}); never yours, never your commands
-strength = "measured 11-03 on a cluster, one core a game (screen/practice_player_strength.py, turn-based games; mode strong): at its default, 60 s a turn at most (11-05: practice 2.4 x faster), it beats the BOSS 13 of 40 (the reference: 2 of 40), its turn mean 43 s, at most 68 s; with think_s 600 the reference beats it 5 of 40 (seeds 1-40), it beats level 3 34 of 40 and the BOSS 54 of 100 (seeds 1-100), its turn mean 104 s, at most 603 s, a game against the BOSS about an hour. Mode l1 (11-02): the reference beats it 20 of 37; it beats levels 1-3 20, 18 and 15 of 39"
+strength = "measured 11-06 (the unified level rule, billiards_g1-12; screen/practice_player_strength.py --pp-vs, an HPC cluster, one core a game, seeds 9001-9020, mode strong at its default 60 s a turn): it wins 15 of 19 against level 1, 10 of 17 against level 2 and 4 of 19 against level 3 (the privileged level). Before (11-03, levels numbered 1-4 then): at 60 s a turn it beat the former level 4 (now level 3) 13 of 40; with think_s 600 the reference beat it 5 of 40, it beat the former level 3 (now level 2) 34 of 40 and the former level 4 54 of 100, its turn mean 104 s, at most 603 s, a game against that level about an hour. Mode l1 (11-02): the reference beats it 20 of 37; it beat the former levels 1-3 20, 18 and 15 of 39"
 
 [options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "open"             # billiards_g1-11: package 1, the fully open practice: the import boundary holds
-                                      # since the split of eightball_opponent.py (the scripted opponent, levels 1-4) out
+                                      # since the split of eightball_opponent.py (the scripted opponent, levels 1-3) out
                                       # of eightball.py; the sandbox runs in the seat's table Python ([devworld] sandbox_python)
 
 [package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
@@ -477,8 +477,9 @@ mirror = "exact"                      # swapping seats and the first order gives
 seeds = [1, 2, 3, 4, 7, 8, 9, 11]     # duel: 1, 3, 4 (both first orders); eightball: every level, the seed's coin toss
                                       # breaks: the player for 1, 2, 3, 4, the scripted opponent for 7, 8, 9, 11 (4 + 4;
                                       # the toss stream is keyed on the sport name, so billiards_g1 has other tosses than billiards)
-levels = [1, 2, 3, 4]                 # 1-3 peers, 4 the BOSS (eightball_opponent.LEVELS); billiards: the three passed the step-4 gates; the default
-                                      # (RCB_LEVEL unset) is level 1, the lowest official level
+levels = [1, 2, 3]                    # 1, 2 peers, 3 privileged (eightball_opponent.LEVELS; billiards_g1-12, the unified level rule
+                                      # of 11-06: three official levels, the former level 2 dropped, the former level 4 now level 3;
+                                      # the opponent ladder: README.md "Levels"); the default (RCB_LEVEL unset) is level 1, the lowest
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
@@ -501,9 +502,9 @@ camera_seeds = 20                     # seeds 1-20 at the lowest level (the came
 
 [[reference.camera_wins]]             # a model match won with cameras only (screening step 5, the release candidate of 11-03)
 format = "eightball"
-level = 3
+level = 2                             # the same program as level 3 of that match (billiards_g1-12 renumbered the levels)
 who = "Claude Opus 5.5 (Claude Code, entry opus@v2), preparation 2 h, a GPU seat"
-score = "won (20 shots, 8 potted, the called 8 last; level 3 had 1 ball left)"
+score = "won (20 shots, 8 potted, the called 8 last; the opponent had 1 ball left)"
 evidence = "internal: screening record (billiards_g1, model matches, camera-only wins)"
 
 [check]
@@ -515,12 +516,12 @@ test_seeds = 1                        # core 0.5.8: one seed per no_draw / mirro
                                       # the turn default of 4 seeds played 48 matches and ran past 6.7 h)
 test_timeout_s = 18000                # one test's cap (#513): above the slowest test (world_seed, 12766 s on one cluster core)
 stateless_steps = 4                   # the stateless check's actions per match (tools/stateless_check.py plays 40 for the
-                                      # turn protocol until it reads this): 3 matches of 4 took at most 2245 s (BOSS) of
-                                      # its 3600 s per row on a cluster, 8 timed out at the BOSS
+                                      # turn protocol until it reads this): 3 matches of 4 took at most 2245 s (the
+                                      # privileged level) of its 3600 s per row on a cluster, 8 timed out at that level
 
 [golden]
 episodes = "golden"
-case_timeout_s = 5400                 # one replay's cap (tools/golden.py; default 900): the BOSS case eightball-L4-s1 (6 trial strokes a shot) took 2676 s on 8 cluster cores (11-01), eightball-L1-s2 557 s, duel-s1-A 250 s
+case_timeout_s = 5400                 # one replay's cap (tools/golden.py; default 900): the level-3 case eightball-L3-s1 (6 trial strokes a shot; recorded as eightball-L4-s1 before billiards_g1-12) took 2676 s on 8 cluster cores (11-01), eightball-L1-s2 557 s, duel-s1-A 250 s
 
 [[tasks]]                             # Engineer only (the release plan; as tabletennis_g1); the ids the engineer tasks had
 format = "eightball"
@@ -563,30 +564,30 @@ b3 = 0
 physics = ["collision", "spin_bounce", "friction_rolling"]
 
 # Platform parity (core 0.4.7, core/parity.py; 10-24): the turn protocol, so the opponent acts on its turn as you do.
-# Levels 1-3 see the table through the players' head camera and the state (no exception); only the BOSS has one.
+# Levels 1 and 2 see the table through the players' head camera and the state (no exception); only level 3 has one.
 [[asymmetry]]
 id = "BP1"
 what = "observation"
 channel = "truth"
 formats = ["eightball"]
-levels = [4]
-text = "the BOSS plans on the true ball positions instead of the head camera's images"
+levels = [3]
+text = "level 3 plans on the true ball positions instead of the head camera's images"
 
 [[asymmetry]]
 id = "BP2"
 what = "observation"
 channel = "truth"
 formats = ["eightball"]
-levels = [4]
-text = "before each shot the BOSS may play trial strokes (at most 6) on a copy of the true table and see where the balls go; the robot's stroke is deterministic, so the shot it then plays is one of its trials, but no trial sees the real shot's execution scatter (drawn from the seed only when the shot is played)"
+levels = [3]
+text = "before each shot level 3 may play trial strokes (at most 6) on a copy of the true table and see where the balls go; the robot's stroke is deterministic, so the shot it then plays is one of its trials, but no trial sees the real shot's execution scatter (drawn from the seed only when the shot is played)"
 
 [[asymmetry]]
 id = "BP3"
 what = "observation"
 channel = "truth"
 formats = ["eightball"]
-levels = [4]
-text = "after each of your shots the BOSS reads your call and the cue direction your joint command produced (the stroke's measurement, before the scatter); you never see its commands (levels 1-3 read nothing of yours)"
+levels = [3]
+text = "after each of your shots level 3 reads your call and the cue direction your joint command produced (the stroke's measurement, before the scatter); you never see its commands (levels 1 and 2 read nothing of yours)"
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it

@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "45280dbba54948f288d585250dd0128336a3a09fade9b425007b0a14ce345bb4",
+  "scores": {
+   "A": 1,
+   "opponent": 0
+  },
+  "winner": "opponent",
+  "k": 18
+ },
+ "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'billiards_g1', 'format': 'eightball', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None, 'level': 3}"
+}

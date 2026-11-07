@@ -29,7 +29,7 @@ import numpy as np
 FORMAT = "eightball"
 ACTION_LEVEL = "low"
 DELAY = 0
-LEVELS = [1, 2, 3, 4]                         # 4: the BOSS (eightball_opponent.LEVELS)
+LEVELS = [1, 2, 3]                            # 3: privileged (eightball_opponent.LEVELS)
 REFERENCE = "reference_truth"
 REPLICAS = ["replica"]
 BASELINES = ["greedy_truth", "random", "fixed"]
