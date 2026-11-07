@@ -171,8 +171,13 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
                 m["platform_seat"] = dict(m["platform_seat"], vcpu=a.platform_cpus)
         if a.world_cpus:
             t.world = dict(t.world, cpus=a.world_cpus)
+        if (job or {}).get("world_image"):          # a retest-only level that needs another world image (the task's own image plus a
+            t.images = dict(t.images or {}, official_runtime=job["world_image"])   # held-out opponent's program): recorded in the result
         return t
     tasks.resolve = resolve_cpu
+    if (job or {}).get("world_image"):
+        abk.ApptainerBackend._check_lock = lambda self, h: None
+        rec["world_image"] = job["world_image"]
 
     lock = _locked(edir / ".build.lock")
     _ce = replay.controller_entry
