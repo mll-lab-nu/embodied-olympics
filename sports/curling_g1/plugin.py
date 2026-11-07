@@ -65,13 +65,13 @@ RETEST_LEVELS = tuple(int(x) for x in ((spec_mod.load(HERE).get("devworld") or {
                       .get("platform_levels") or ())   # format match's retest-only levels (tools/sportlib.retest_levels;
                                         # as PR #665 does): never offered to a seat; the red team is then the
                                         # practice player (RetestMatch)
-REVISION = "curling_g1-14"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
+REVISION = "curling_g1-16"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
-                                        # control, no skill in the loop; 6: the BOSS (level 4), the rules
+                                        # control, no skill in the loop; 6: the privileged level 4, the rules
                                         # review (D12); 7: Engineer-only, the duel clock 2400 s, level 3's execution error the
                                         # player's; 8: the G1's head camera in the observation, the robot waits in
-                                        # the hack; 9: the BOSS reads the player's issued commands (their spins);
+                                        # the hack; 9: level 4 reads the player's issued commands (their spins);
                                         # 10: the thrower chooses the release (release_s), before the near hog line;
                                         # 11: open low-level control: the push rows (accel), the hand off the handle
                                         # the thrower's, the plan's gains and torques (OpenArbiter), toolkit 1.3.0;
@@ -80,8 +80,10 @@ REVISION = "curling_g1-14"              # v0.2 sport revision (1: clone of curli
                                         # in their decisions, joint sensing (the sensor log's joints: its reading),
                                         # gains above the stability bound clipped, a release > 3.35 m/s a fault, the
                                         # seat's GPU training kit (seat/g1_twin.xml, g1_chain.json);
-                                        # 13: level 3 the BOSS's search without its privileges;
+                                        # 13: level 3 plays level 4's search without its privileges;
                                         # 14: a CPU sport (gpus 0, the kit on the CPU), the duel persistent task added;
+                                        # 15 (#772): the cameras declared per turn; 16: three official
+                                        # levels 1-3 (the warm-up level 1 gone, levels 2-4 renumbered 1-3);
                                         # curling: 2 noise streams, 3 hidden ice kd, 4 the levels
                                         # revised; how the levels decide: README.md "Revision history")
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn
@@ -679,7 +681,7 @@ def practice_player_truth(g, team: int) -> dict:
                                           for s in g.sheet.stones], "noise": [float(z) for z in g._noise(team)]}   # sport.toml [devworld] opponents: public content only
                                         # (decided 10-21): the empty sheet, the black-box practice player (its own
                                         # container: practice_player/, [devworld.practice_player]), self-play; never a
-                                        # scripted level (L1-L4 are official opponents)
+                                        # scripted level (L1-L3 are official opponents)
 SET_KEYS = ("stones", "hammer", "throw_in_end")
 
 
@@ -830,7 +832,7 @@ class Curling:
         low level's game spec, match format, seed 1."""
         from core import local
         from core.sport import MatchConfig
-        cfg = MatchConfig(sport=self.name, format="match", seats=("A",), seed=1, first="A", action_level="low", level=3)
+        cfg = MatchConfig(sport=self.name, format="match", seats=("A",), seed=1, first="A", action_level="low", level=2)
         return local.seat_spec(self, cfg, "A", plugin=PLUGIN)
 
     def scene(self, cfg):
@@ -882,7 +884,7 @@ class Curling:
     def practice_config(self, cfg, seat, opponent, seed, scene=None, first=None):
         """The practice world of `seat` on seed 1 000 000 + S (its ice kd drawn like a match's from that seed, never
         the match's; deviation D8), at the task's action level, every throw the G1's delivery as in the match.
-        Opponents (public content only, decided 10-21; no scripted level, the BOSS never): "none", a one-seat `match`
+        Opponents (public content only, decided 10-21; no scripted level ever): "none", a one-seat `match`
         world (you are yellow) whose other team never throws (its turns pass), so every act is one throw of yours;
         "self", a `duel` world of seats A (yellow) and B (red), both yours; "practice_player", that `duel` world with
         your seat yours (a match task's seat: A) and the other seat the practice player's (core/practice.py plays its

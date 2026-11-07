@@ -523,7 +523,11 @@ def main(argv=None) -> int:
         rec["traceback"] = traceback.format_exc()[-4000:]
     rec["ended"] = time.time()
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.out).write_text(json.dumps(rec, indent=1, sort_keys=True, default=str))
+    # tmp + rename, as queue.write_res (not imported: this script runs against another tree's framework/): `eo growth
+    # status` / `collect` may read res/ while the queue still runs
+    tmp = Path(a.out).with_name(Path(a.out).name + ".tmp")
+    tmp.write_text(json.dumps(rec, indent=1, sort_keys=True, default=str))
+    os.replace(tmp, a.out)
     print(json.dumps({k: rec.get(k) for k in ("state", "valid", "valid_waived", "wscores", "faults",
                                                 "gateway_cut_ok", "gpu_needed", "error")}), flush=True)
     return 0 if not rec.get("error") else 1

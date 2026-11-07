@@ -1,13 +1,14 @@
 """amfootball's black-box practice player (sport.toml [devworld.practice_player]): the practice team a seat may play
 against in a practice world (opponent "practice_player"), a program of the platform's in its own container, at the
-high action level (walk / stand / throw / snap / handoff / tackle / block, the kick and try declarations; one act per
-call). Declared non-official: none of the scripted levels (af_coach.py) and none of the sport's files (af_plays.py and
+high action level (walk / stand / throw / snap / handoff / tackle / block, the kick and try declarations; since
+amfootball-2 one realtime batch per call, {"acts": [...]}: every robot whose command changed, as the platform seat's
+program does). Declared non-official: none of the scripted levels (af_coach.py) and none of the sport's files (af_plays.py and
 afrules.py are its own copies of the playbook and the rule constants: practice_player/sync.py).
 
     Practice(spec, seat, seed).act(view) -> {"type": ..., "entity": "N", ...} | None
 
-The strongest program we have at this interface: the playbook's level 3 (the strongest scripted level) on the true
-state its seat gets in a practice world (declared: sport.toml [devworld.practice_player] truth_state; the referee's
+The strongest program we have at this interface: the playbook's level 4 (level 3, the strongest scripted level, with
+the quick passing game: af_plays.Playbook._pass4) on the true state its seat gets in a practice world (declared: sport.toml [devworld.practice_player] truth_state; the referee's
 `practice_truth`: the ball and every robot in its team's frame, no latency) instead of a camera model. Without that
 field it plays on its own robots and the referee's information only (the ball's spot; opponents unseen).
 Deterministic.
@@ -18,7 +19,8 @@ import numpy as np
 
 import af_plays as PB
 
-LEVEL = 3
+BATCH_TOL = 0.005                      # a walk / stand / block is resent unless it repeats the last one within this
+LEVEL = 4                              # level 3 + the quick passing game (never an official level)
 
 
 class _View:
@@ -83,35 +85,27 @@ class Practice:
         got = self.pb.decide(_View(k - k % self.pb.lv["every"], self.seed, tr, state.get("referee") or {}))
         if not got:
             return None
-        # one act per call: the ball's acts and the declarations first (snap, hand-off, throw, a try's or a kick's
-        # choice), then the ball carrier and the tacklers, then the others in turn (a walk only when it changed enough)
-        order = self.robots[self.rr:] + self.robots[:self.rr]
-        holder = tr["holder"]
-        best, bkey = None, None
-        for i, n in enumerate(order):
+        # one batch per call (amfootball-2): every robot whose command changed (BATCH_TOL; a tackle when its target
+        # moved), the ball's acts and the declarations always
+        acts = []
+        for n in self.robots:
             cmd = got.get(f"{self.team}{n}")
             if cmd is None:
                 continue
             prev = self.last.get(n) or {}
             new_decl = (bool(cmd.get("try")) and prev.get("try") != cmd.get("try")) or \
                 (bool(cmd.get("kick")) and prev.get("kick") != cmd.get("kick"))
-            if cmd["type"] in ("walk", "stand", "block") and not new_decl and _same(cmd, prev):
-                continue
+            if cmd["type"] in ("walk", "stand", "block") and not new_decl and _same(cmd, prev, BATCH_TOL):
+                continue                              # (only a repeat: a walk held back until it changed by 0.08
             if cmd["type"] == "tackle" and prev.get("type") == "tackle" and \
-                    max(abs(float(a) - float(b)) for a, b in zip(cmd["to"], prev["to"])) < 0.15:
-                continue
-            key = (0 if cmd["type"] in ("snap", "handoff", "throw") or new_decl else
-                   1 if holder == f"{self.team}{n}" or cmd["type"] == "tackle" else 2, i)
-            if bkey is None or key < bkey:
-                best, bkey = n, key
-        if best is None:
+                    max(abs(float(a) - float(b)) for a, b in zip(cmd["to"], prev["to"])) < 0.05:
+                continue                              # left the formation's small corrections unsent: 8.8 delay-of-
+            self.last[n] = cmd                        # game fouls a match, 11-06)
+            acts.append({**cmd, "entity": n})
+        if not acts:
             return None
-        cmd = got[f"{self.team}{best}"]
-        if bkey[0] == 2:
-            self.rr = (self.robots.index(best) + 1) % len(self.robots)
-        self.last[best] = cmd
-        self.stats["acts"] += 1
-        return {**cmd, "entity": best}
+        self.stats["acts"] += len(acts)
+        return acts[0] if len(acts) == 1 else {"acts": acts}
 
 
 def _same(a, b, tol=0.08):

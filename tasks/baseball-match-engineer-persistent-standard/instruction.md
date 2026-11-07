@@ -1,7 +1,7 @@
 # Robot baseball · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control a team of five legged humanoids (Unitree G1, 29 DOF) in a Robot baseball match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
+You control a team of five legged humanoids (Unitree G1, 29 DOF) in a Robot baseball match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L1, L2, L3: its sight is a geometric model of the broadcast, centre-field and its own fielders' head cameras (no image drawn: the frame budget): a look every 2 control steps (40 ms) at the ball as it was 2 steps before (as old as your images: the camera latency), the head cameras posed as they are now; its noise and misses fitted to the camera reference (D13); L4: the BOSS reads the true world state instead of cameras: the ball's position, velocity and spin, every robot's state (your runners too), 2 control steps old as your images are, and the umpire's contact calls (D14); L4: the BOSS reads your commands 2 control steps after they take effect (the camera latency): your batter's rows sent before its pitch that turn the waist 0.5 rad are a committed swing, and it throws its chase pitch, not at three balls nor after 2 reads your batter did not swing at (D14).
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L1, L2: its sight is a geometric model of the broadcast, centre-field and its own fielders' head cameras (no image drawn: the frame budget): a look every 2 control steps (40 ms) at the ball as it was 2 steps before (as old as your images: the camera latency), the head cameras posed as they are now; its noise and misses fitted to the camera reference (D13); L3: level 3 reads the true world state instead of cameras: the ball's position, velocity and spin, every robot's state (your runners too), 2 control steps old as your images are, and the umpire's contact calls (D14); L3: level 3 reads your commands 2 control steps after they take effect (the camera latency): your batter's rows sent before its pitch that turn the waist 0.5 rad are a committed swing, and it throws its chase pitch, not at three balls nor after 2 reads your batter did not swing at (D14).
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
@@ -48,7 +48,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - The carried state may use up to 20 GB, the same for every entrant (credentials and the tools' reinstalled programs and caches do not count). `game status` shows how much you use and warns at 80 %. You may go over it during a match, but if you are still over it when the match ends, that match's state is not carried: your next match starts from your last carried state.
 - Each match uses a new seed. `game spec` says which match of the series this is.
 - From your second match on, you start with your earlier matches of the series: the previous one in `/app/series/prev/` and every one in `/app/series/library/` (one folder per match, named by its number and your opponent's code, or `solo`; `index.md` lists them). Each has a broadcast video of the whole match from the spectators' camera (`video.mp4`), the referee's event log (`events.jsonl`), its statistics (`stats.md`, `stats.json`) and your own side of the record (`you.jsonl.gz`: your commands, your acts and what the world did with them, when you observed). You also have the `DIAGNOSIS.md` you wrote at the end of the previous match and the code, weights and notes you carried over. These matches do not count toward the carried state.
-- You are asked to review your previous match, check your diagnosis against its video and records, decide what to improve, and verify each improvement in practice, or in short scenes you set up, or against your own programs before you field it. The practice player is a strong program; losing to it does not by itself show that a change is worse. What counts as an improvement, and what you compare against, is up to you.
+- You are asked to review your previous match, check your diagnosis against its video and records, decide what to improve, and verify each improvement in practice or in short scenes you set up before you field it. The practice player is a strong program; losing to it does not by itself show that a change is worse. What counts as an improvement, and what you compare against, is up to you.
 
 ## 4. Robot & Interface
 ### Robot and control
@@ -71,7 +71,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 5. Resources & Practice
 ### Practice
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), your own program or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays) or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
 - You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`), against any of the practice opponents; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 

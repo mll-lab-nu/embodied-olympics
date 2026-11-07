@@ -5,7 +5,7 @@ Robot soccer 3 v 3 under the RoboCup Humanoid Soccer League rules (sport.toml li
 Booster humanoids (world soccer-rc-9: bodies/booster_t1_23dof, the Booster T1 with 23 DoF, by default; bodies/booster_t2
 with SOCCER_BODY), one ball, the HSL M-Field, two halves of 10 game minutes and a penalty shoot-out when level. Formats
 on one world (soccer.World):
-  match   one seat (A) plays the robots of team A against the scripted team B inside the world (levels 1-4)
+  match   one seat (A) plays the robots of team A against the scripted team B inside the world (levels 1-3)
   duel    one seat per team (A, B), each commands its robots
   team    one seat per robot (A1 .. B3; sides A and B); teammates talk only through the core's team channel
   team_match  one seat per robot of team A against the scripted team B inside the world, the levels of `match`
@@ -324,7 +324,7 @@ class SoccerMatch(MatchBase):
                                  "the platform seat (MatchConfig.platform_seat)")
             self.pp_mode = PRACTICE_DEFAULT
             pr = {"opponent": "practice_player", "mode": self.pp_mode}   # the practice world's gait (below); cfg unchanged
-        self.level = 0 if self.no_opponent else int(cfg.level or 2) if self.single else 0   # default: level 2
+        self.level = 0 if self.no_opponent else int(cfg.level or 1) if self.single else 0   # default: level 1 (soccer-rc-30; the former level 2, the default before)
         if self.single and not self.no_opponent and self.level not in S.SCRIPTED_LEVELS and not self.pp_mode:
             raise ValueError(f"opponent level must be one of {list(S.SCRIPTED_LEVELS)}")
         first = str(cfg.first or "A")[:1]
@@ -875,7 +875,7 @@ class Soccer:
         if pp_platform_level(cfg):
             return PracticePlayerProgram(int(cfg.seed))
         import coach as _coach
-        return _coach.CoachProgram("B", int(cfg.level or 2), parity.seat_timing(cfg, DECL).latency("camera"))
+        return _coach.CoachProgram("B", int(cfg.level or 1), parity.seat_timing(cfg, DECL).latency("camera"))
 
     def action_layer(self, level):
         if level == "high":

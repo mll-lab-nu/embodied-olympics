@@ -304,8 +304,11 @@ def rules() -> dict:
                            "punt nets punt_net, the 2-point try from try2 before the goal line"),
         "ball": dict(semi_axes=[SC.BALL_A, SC.BALL_A, SC.BALL_C], radius=SC.BALL_R, mass=SC.BALL_MASS,
                      drag_cd=_r("BALL_CD"), drag_diameter=2 * SC.BALL_A, air_density=1.2,
+                     w_max=_c(FC, "BALL_W_MAX"),
                      note="an ellipsoid lying on its side at rest (centre radius above the turf); in flight the match "
-                          "applies quadratic drag 0.5 rho cd (pi d^2 / 4) |v| v (kit.aero.Ball) every physics step"),
+                          "applies quadratic drag 0.5 rho cd (pi d^2 / 4) |v| v (kit.aero.Ball) every physics step; "
+                          "before every physics step, in every state, the ball's angular speed is held to w_max "
+                          "(AF-D15: a faster tumble diverges under implicitfast at 5 ms)"),
         "robots": dict(team_size=SC.TEAM_SIZE, names=list(SC.ROBOTS), place_hold_s=_r("PLACE_HOLD_S"),
                        fall_tilt_deg=round(math.degrees(_r("FALL_TILT")), 9), up_tilt_deg=round(math.degrees(_r("UP_TILT")), 9),
                        up_hold_s=_r("UP_HOLD_S"), robot_r=_r("ROBOT_R"), hand_link=dict(SC.HAND_LINK),
@@ -363,13 +366,19 @@ def rules() -> dict:
                                 "fumble_exclude_s) or covered by a downed robot's trunk, waist or forearm (cover_links); nobody's "
                                 "after loose_max_s: "
                                 "dead (af_referee._loose_step)"),
-        "contact": dict(window_s=_c(FC, "CONTACT_WINDOW_S"), head_ns=_c(FC, "HEAD_NS"), pi_ns=_c(FC, "PI_NS"),
-                        late_ns=_c(FC, "LATE_NS"), late_s=_c(FC, "LATE_S"),
+        "contact": dict(window_s=_c(FC, "CONTACT_WINDOW_S"), pi_ns=_c(FC, "PI_NS"), pi_play_v=_c(FC, "PI_PLAY_V"),
+                        pi_play_r=_c(FC, "PI_PLAY_R"), pi_side_m=_c(FC, "PI_SIDE_M"),
+                        late_ns=_c(FC, "LATE_NS"), late_s=_c(FC, "LATE_S"), late_fall_s=_c(FC, "LATE_FALL_S"),
                         note="af_contact.digest every control step: opp_imp the normal impulse between two robots of "
                              "different teams over the control step's physics steps, head_imp the impulse on a robot's "
-                             "head geoms (head_links) by an opponent, touch; the referee calls head contact, pass "
-                             "interference and late hits when the impulse over window_s reaches head_ns, pi_ns, "
-                             "late_ns (af_referee)"),
+                             "head geoms (head_links) by an opponent (a reading only: no foul), touch; the referee "
+                             "calls pass interference when the impulse over window_s between the pass's target and an "
+                             "opponent reaches pi_ns from the release until the ball is touched, by the robot that "
+                             "moved into the other while not playing the ball (pi_side_m, pi_play_v, pi_play_r: "
+                             "af_referee._playing_ball), and late hits: a contact begun from late_s after the ball "
+                             "is dead between opponents not touching before, by an upright robot moving into the "
+                             "other, late_ns or more over its first window_s, the other knocked down within "
+                             "late_fall_s (af_referee._late_hits)"),
         "progress": dict(window_s=_c(FC, "PROGRESS_S"), min_m=_c(FC, "PROGRESS_M"),
                          contact_gap_s=_c(FC, "CONTACT_GAP_S"),
                          note="af_referee's carrier step: while the runner touches an opponent (a gap of at most "

@@ -247,13 +247,24 @@ def weights_config(task: Path, sport: Path, decl: dict) -> dict:
 
 
 def practice_player_sha(task: Path) -> list[str]:
-    """The sha256 of the practice player's own files (its container's tree, less the shared server), MIN_BYTES up."""
-    root = task / "environment" / "practice_player"
+    """The sha256 of the practice player's own files (its container's tree, less the shared server), MIN_BYTES up,
+    less the contents the seat holds by design: a file the task also gives the seat (environment/seat_files, the
+    seat's public library; environment/practice_sandbox, the public practice package) is public, not the player's
+    (e.g. badminton (G1)'s contact.py, the public contact model the practice player carries a copy of)."""
+    env = task / "environment"
+    root = env / "practice_player"
     if not root.is_dir():
         return []
-    return sorted(hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*")
-                  if p.is_file() and p.name != "practice_player_server.py" and "__pycache__" not in p.parts
-                  and p.stat().st_size >= 64)
+
+    def shas(top: Path) -> set[str]:
+        return {hashlib.sha256(p.read_bytes()).hexdigest() for p in top.rglob("*")
+                if p.is_file() and "__pycache__" not in p.parts and p.stat().st_size >= 64} if top.is_dir() else set()
+
+    public = shas(env / "seat_files") | shas(env / "practice_sandbox")
+    own = {hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*")
+           if p.is_file() and p.name != "practice_player_server.py" and "__pycache__" not in p.parts
+           and p.stat().st_size >= 64}
+    return sorted(own - public)
 
 
 def problems(out: dict) -> list[str]:

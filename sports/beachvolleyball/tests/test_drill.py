@@ -13,12 +13,13 @@ SPORT_DIR = HERE.parent
 sys.path[:0] = [str(SPORT_DIR.parents[1]), str(SPORT_DIR)]
 from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
+from plugin import PIN  # noqa: E402
 
 S = load_plugin(str(SPORT_DIR / "plugin.py"))
 import drill  # noqa: E402
 from tactics import Flight  # noqa: E402
 
-CFG = dict(sport="beachvolleyball", format="match", seats=("A",), first="A", action_level="high", level=2)
+CFG = dict(sport="beachvolleyball", format="match", seats=("A",), first="A", action_level="high", level=2, params=PIN)
 
 
 def test_drill_feeds_fly_as_recorded():

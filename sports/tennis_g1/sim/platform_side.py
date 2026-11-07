@@ -4,9 +4,10 @@ in a process of its own (core 0.4.1 Match.platform_commands; core 0.4.7 parity: 
 
     level 1 (L1)   rally network F1 + the S1C2 drop serve, the ball from its two cameras
     level 2 (L2)   rally network F2b + S1C2, cameras
-    level 3 (L3)   rally network F3 + S1C2, cameras
-    level 4 (BOSS) rally network c8 (F3 fine-tuned on the receive, tennis_g1-10) + S1C2 on the ball's TRUE state
-                   (sport.toml [[asymmetry]]: information only)
+    level 3 (L3)   rally network c8 (F3 fine-tuned on the receive, tennis_g1-10) + S1C2 on the ball's TRUE state
+                   (sport.toml [[asymmetry]] TG1L3: information only); level 4 until tennis_g1-11
+    (tennis_g1-11, the unified level rule of 2026-11-06: exactly three official levels; the former level 3, F3 + aim 0.1
+    on the cameras, is dropped: README.md, the revision history)
 
 What it reads at each decision (every 2 control steps, 50 Hz), all at a seat's timing (core/parity.py):
   state    Match.observe of its robot (the seat's observation fields; state latency 0)
@@ -15,14 +16,14 @@ What it reads at each decision (every 2 control steps, 50 Hz), all at a seat's t
            the player's process from the world's snapshots (the same tiles a seat gets, no PNG round trip); each
            snapshot is drawn and its ball detected as soon as it is taken (a pipeline: the decision itself then only
            fits and infers), but a decision uses only the frames a seat would have by then
-  truth    (BOSS only) the ball's true position and velocity at the decision step (flown on as below)
+  truth    (level 3 only) the ball's true position and velocity at the decision step (flown on as below)
 Its commands follow a seat's act's rule (core 0.5.0: e = r + L, no reaction delay; the joint layer plans nothing,
 L = 0): each carries decided_step and info_steps and takes effect at the boundary where the core receives it (its own
 computing time is its program latency, measured by the core like a seat's). By design each level hands a command to
 the core only LEVELS[level]["delay_steps"] (2) steps after its decision (the timing its networks were fine-tuned
 for): in effect at decision + L + 2 (later in real time only if its computation took longer); the ball it plays is
 flown on to that step (LEVELS[level]["ball_lead_steps"] = 2 past the decision: its estimate from the frames, or the
-BOSS's true ball, carried forward by the ball model, as tennis_g1-4/5's levels did and as the level table was measured).
+level 3's true ball, carried forward by the ball model, as tennis_g1-4/5's levels did and as the level table was measured).
 platform_commands(k, wait): wait=True (no wall clock: core/local.py) waits for each decision, so the match is a
 function of its inputs; wait=False (real time) returns those ready (a late one names its late_steps) and a decision
 step whose previous decision is still being computed is skipped (counted). A replay never plans: it applies the
@@ -59,19 +60,22 @@ EVERY = 2                    # a decision every 2 control steps (50 Hz of game t
 # probability that a rally shot aims at a training corner instead of the centre target. Neither changes its timing or
 # its information (the parity rule's action timing and observation ages). Chosen on the reference program in process
 # (stage 5's hook after lever 0, 20 seeds per candidate on the VM): L2 F2b + noise 0.02 (the reference won 0.75 of the
-# games), L3 F3 + aim 0.1 (0.50), the BOSS F3 on the true ball + aim 0.1 (0.10); L1 F1 as it was (1.00).
+# games), F3 + aim 0.1 on the cameras (0.50; level 3 until tennis_g1-10, dropped in tennis_g1-11), F3 on the true ball +
+# aim 0.1 (0.10); L1 F1 as it was (1.00).
 # tennis_g1-10 (the maintainer, 2026-11-05): the receiver placed at the centre of the serve's service court with the
-# home rule (sim/court.py, trained/g1player.py), and the BOSS's rally network c8 (rally_c8: F3 fine-tuned on the
-# receive at that placement); L1-L3 keep their networks and styles. Re-measured at the new placement (README.md,
-# screen/levels_record.json): stage 5 L1 20/20, L2 6/20, L3 3/20, L4 0/20 (verdict ok); head to head L1 0.175 vs L2,
-# L2 0.443 vs L3 (ordered, not separated: both return every serve), the BOSS 0.614 vs L3.
+# home rule (sim/court.py, trained/g1player.py), and the true-ball level's rally network c8 (rally_c8: F3 fine-tuned on
+# the receive at that placement). Re-measured at the new placement (README.md, screen/levels_record.json): stage 5
+# L1 20/20, L2 6/20, (F3 cam) 3/20, (c8 truth) 0/20.
+# tennis_g1-11 (the unified level rule, 2026-11-06): exactly three official levels, the hardest kept: L1 F1, L2 F2b +
+# noise 0.02, L3 c8 + aim 0.1 on the true ball (level 4 before); the camera F3 level (level 3 before) dropped (README.md,
+# screen/levels_record.json: the offline ladder of 11-06). A level's player is seeded seed * 7 + its seed_level (its
+# number unless set): L3 keeps seed_level 4, so it plays bit for bit as the former level 4 at the same match seed and
+# the records measured on level 4 stay its records.
 LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1", delay_steps=2, ball_lead_steps=2),
           2: dict(rally="rally_f2b", serve="serve_s1c2", ball="camera", name="L2", delay_steps=2, ball_lead_steps=2,
                   ball_noise_m=0.02),
-          3: dict(rally="rally_f3", serve="serve_s1c2", ball="camera", name="L3", delay_steps=2, ball_lead_steps=2,
-                  aim_corner_p=0.1),
-          4: dict(rally="rally_c8", serve="serve_s1c2", ball="truth", name="BOSS", delay_steps=2, ball_lead_steps=2,
-                  aim_corner_p=0.1)}
+          3: dict(rally="rally_c8", serve="serve_s1c2", ball="truth", name="L3", delay_steps=2, ball_lead_steps=2,
+                  aim_corner_p=0.1, seed_level=4)}
 
 # tennis_g1-9: format match's retest-only levels (sport.toml [devworld.practice_player]
 # platform_levels, tools/sportlib.retest_levels): never offered to a seat (not in [formats.match] or [official] levels);
@@ -320,7 +324,8 @@ class PlatformSide:
             return dict(side=self.side, ball="truth", practice_player=self.cfg["practice_player"], seed=self.seed,
                         lead=self.lead, spec=json.loads(json.dumps(spec, default=float)))
         return dict(side=self.side, ball=self.cfg["ball"], rally=self.cfg["rally"], serve=self.cfg["serve"],
-                    seed=self.seed * 7 + self.level, lead=self.lead + int(self.cfg["ball_lead_steps"]),
+                    seed=self.seed * 7 + int(self.cfg.get("seed_level", self.level)),
+                    lead=self.lead + int(self.cfg["ball_lead_steps"]),
                     aim_corner_p=float(self.cfg.get("aim_corner_p") or 0.0),
                     ball_noise_m=float(self.cfg.get("ball_noise_m") or 0.0),
                     spec=json.loads(json.dumps(spec, default=float)))   # the ball flown on to the command's effect step
@@ -464,7 +469,7 @@ class PlatformSide:
                     "level": self.level, "timing": {k: v for k, v in self.timing.items() if k != "late_steps"},
                     "late_steps_max": max(self.timing["late_steps"] or [0]), "brain": brain}
         return {"kind": f"trained player {self.cfg['name']}: {self.cfg['rally']} + {self.cfg['serve']}, ball from "
-                        f"{'its two cameras' if self.cfg['ball'] == 'camera' else 'the true state (BOSS)'}, its "
+                        f"{'its two cameras' if self.cfg['ball'] == 'camera' else 'the true state (level 3)'}, its "
                         f"commands {self.delay} steps after the state they answer (by design), the ball flown on "
                         f"{self.lead + int(self.cfg['ball_lead_steps'])} steps"
                         + (f", its ball misjudged per flight (sigma {self.cfg['ball_noise_m']} m)"

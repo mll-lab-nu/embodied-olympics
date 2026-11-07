@@ -687,7 +687,7 @@ def centre_guard(x, y):
 # ------------------------------------------------------------------------------------------------- the search
 NOISE_ME = (0.0076, 0.1031)          # my execution scatter, 1 sigma (release speed m/s, angle deg; [spec] the player's)
 NOISE_OPP = NOISE_ME                 # the other team's as I model it: every scripted level throws at my sizes
-OPP_NOISE = {4: (0.0, 0.0)}          # but the BOSS, which cancels its draw (D11); a duel: mine
+OPP_NOISE = {3: (0.0, 0.0)}          # but level 3, which cancels its draw (D11; level 4 until curling_g1-15); a duel: mine
 ICE_V = 0.87                         # a draw's release speed error [m/s] per unit error of kd (same rest distance)
 ICE_FITS, ICE_INFO = 2, 0.03         # until the ice has ICE_FITS fits, a throw that touches nothing is worth ICE_INFO
                                      # more (the chance to win it buys: the reply image teaches the ice)

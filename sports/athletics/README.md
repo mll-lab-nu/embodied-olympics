@@ -20,12 +20,12 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 
 | task | format | level |
 |---|---|---|
-| `athletics-100m-engineer-standard` | `100m` | low: A alone in lane 4; the mean time of three attempts (a failed attempt counts 120 s) |
-| `athletics-110mh-engineer-standard` | `110mh` | low: ten 0.08 m hurdles; the mean time of three attempts (a failed attempt counts 150 s) |
+| `athletics-100m-engineer-standard` | `100m` | low: A alone in lane 4; the mean time of three attempts (a failed attempt counts 120 s; no finish at all: the mean distance / 120 s) |
+| `athletics-110mh-engineer-standard` | `110mh` | low: ten 0.08 m hurdles; the mean time of three attempts (a failed attempt counts 150 s; no finish at all: the mean distance / 150 s) |
 | `athletics-100m-engineer-persistent-standard` | `100m` | low: a series of meetings, the program and notes carried |
 | `athletics-110mh-engineer-persistent-standard` | `110mh` | low: a series of meetings, the program and notes carried |
-| `athletics-100m-duel-engineer-standard` | `100m-duel` | low: A and B in lanes 4 and 5; the first to win two races |
-| `athletics-110mh-duel-engineer-standard` | `110mh-duel` | low |
+| `athletics-100m-duel-engineer-standard` | `100m-duel` | low: A and B in lanes 4 and 5; the first to win two races (preview since athletics-12, not in the release) |
+| `athletics-110mh-duel-engineer-standard` | `110mh-duel` | low (preview since athletics-12, not in the release) |
 | `athletics-100m-practice-athlete-standard` | `100m-practice` | high (practice, not in the release) |
 | `athletics-100m-duel-practice-athlete-standard` | `100m-duel-practice` | high (practice, not in the release) |
 
@@ -62,6 +62,20 @@ every rule on the match side; tolerances `track_parity.TOL`):
 
 On the RTX PRO 6000 (CUDA graph) the twin steps 4096 worlds of the 100 m at 53 control steps per second (2160
 simulated seconds per second), the 110 m hurdles at 12 (506), 2048 worlds of the 110 m hurdles duel at 12 (252).
+
+### Revision athletics-12 (2026-11-06): a meeting alone without a finish is placed by the distance covered; the duels are previews; the solos on one MIG half
+
+The user's decision of 2026-11-06 (the 110 m hurdles had no finisher among the model runs: every one scored the floor
+110 / 150 = 0.733 and all tied). Alone, a meeting with at least one valid finish scores as before (the distance / the
+mean time of the three attempts, a failed attempt counting the time limit). A meeting without any valid finish scores
+the mean distance covered over its three attempts divided by the race's time limit (m/s): each attempt's distance is
+the referee's `progress_m` (the farthest the torso's front got while running; a disqualified attempt keeps what it
+covered up to the foul, a false start about nothing; a race not run counts 0). The best such meeting stays below
+distance / limit, every meeting with a finish above it, so finishers always rank first and the success line
+(`score_at_least` 0.8334 / 0.7334) is unchanged. Both events, 100 m and 110 m hurdles; the duels are unchanged (a race
+already goes to the farther robot when nobody finishes). final.json `sport_fields` adds `attempt_progress_m` and
+`countback_progress_m` (equal means: the better best distance, then the second-best, then the seeded lot); the series
+feed lists them. The goldens replay unchanged (the solo golden's reference finishes; the duels' scores are race wins).
 
 ### The hurdle height from the G1's ability (2026-10-31, owner's decision; no change to the game: athletics-9)
 
@@ -205,7 +219,7 @@ re-recorded: platform 54/54, competition 4/4; our reference 51/54 (0.94), 4/4; b
   event, the internal screening notes §8.2): the result is the mean time of the three races, an attempt without a valid
   finish (DNF within the time limit, DQ, false start, withdrawn, not run) counting the race's time limit (120 s / 150
   s), the worst result (owner 2026-10-31), so the mean is always finite; the score is the distance / the mean time
-  (m/s); equal means go to the better best attempt, then the second-best (count-back), then a seeded lot. The
+  (m/s; since athletics-12 a meeting without any valid finish scores its mean distance covered / the time limit); equal means go to the better best attempt, then the second-best (count-back), then a seeded lot. The
   Reference runs every attempt (it withdrew once it had a valid time while the best time counted). Before: **four races alone** (race 1 to race 4, the best valid
   time counted; athletics-8, 2026-10-28; six from athletics-5, three before): each race is followed by a review in which the player may change, test and restart its program.
   **The duel keeps three races** (heat, semi-final, final; the first to win two): the duel is decided by race wins,

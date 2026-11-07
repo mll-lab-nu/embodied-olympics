@@ -57,7 +57,7 @@
    "vcpu": 4
   },
   "platform_seat": {
-   "basis": "measured: platseat_1101 (#533): the defender's program takes 0.05 ms a step; on 1 vCPU, 12 passing matches (L1-L4, 3 seeds each) had 0.02 % late replies, at most 1 step late, and 12/12 identical replays; 2 and 16 vCPU gave the same",
+   "basis": "measured: platseat_1101 (#533): the defender's program takes 0.05 ms a step; on 1 vCPU, 12 passing matches (racing-full-5.2's L1-L4, 3 seeds each) had 0.02 % late replies, at most 1 step late, and 12/12 identical replays; 2 and 16 vCPU gave the same",
    "vcpu": 1
   },
   "practice_players": {
@@ -228,8 +228,7 @@
       "levels": [
        "L1",
        "L2",
-       "L3",
-       "L4"
+       "L3"
       ]
      },
      "ref": "opponent"
@@ -249,7 +248,7 @@
   "max_unit_sim_s": 380,
   "max_units": 2,
   "rule": {
-   "ref": "racing_full/passing@racing-full-5.2+core-0.5",
+   "ref": "racing_full/passing@racing-full-5.3+core-0.5",
    "text": "Passing: you, the attacker, win with a complete pass (or an attempt the defender loses by its fault); otherwise the defender wins, so every passing match has a winner."
   },
   "wall_bound_s": 4960.2

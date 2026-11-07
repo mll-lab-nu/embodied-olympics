@@ -1,7 +1,7 @@
 # Billiards (G1) · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control a legged humanoid (Unitree G1, 29 DOF) in a Billiards (G1) match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
+You control a legged humanoid (Unitree G1, 29 DOF) in a Billiards (G1) match from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your information: it acts on its turn and sees the world only through what your seat gets. Declared exceptions, which concern information only (`game spec` names those of your level): L4: the BOSS plans on the true ball positions instead of the head camera's images; L4: before each shot the BOSS may play trial strokes (at most 6) on a copy of the true table and see where the balls go; the robot's stroke is deterministic, so the shot it then plays is one of its trials, but no trial sees the real shot's execution scatter (drawn from the seed only when the shot is played); L4: after each of your shots the BOSS reads your call and the cue direction your joint command produced (the stroke's measurement, before the scatter); you never see its commands (levels 1-3 read nothing of yours).
+- The platform runs your opponent under your information: it acts on its turn and sees the world only through what your seat gets. Declared exceptions, which concern information only (`game spec` names those of your level): L3: level 3 plans on the true ball positions instead of the head camera's images; L3: before each shot level 3 may play trial strokes (at most 6) on a copy of the true table and see where the balls go; the robot's stroke is deterministic, so the shot it then plays is one of its trials, but no trial sees the real shot's execution scatter (drawn from the seed only when the shot is played); L3: after each of your shots level 3 reads your call and the cue direction your joint command produced (the stroke's measurement, before the scatter); you never see its commands (levels 1 and 2 read nothing of yours).
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
@@ -58,8 +58,8 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 5. Resources & Practice
 ### Practice
-- A practice service runs next to your seat (`game practice`; `http://practice:8100/` explains it): copies of this world that you reset and step yourself; practice opponents: none (no opponent plays) or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id). It is available before, during and after play.
-- You can reset a practice world and set up a short scene with `game practice set`, against any of the practice opponents; then play on from there. You need not play whole matches.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays) or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`), against any of the practice opponents; then play on from there. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
@@ -113,5 +113,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
-- Development: `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/lib/bodies/gpu/README.md`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

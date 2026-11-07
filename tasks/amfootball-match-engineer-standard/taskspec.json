@@ -48,6 +48,11 @@
    "world_vcpu": 20
   },
   "machine_vcpu": 48,
+  "mig_half_slot": {
+   "fits": false,
+   "rule": "a single-seat GPU format whose own size fits 24 vCPU runs on one MIG half's slot: its seat one whole L3 domain of the card and that half, its world and the system half of the card's third domain; two such matches share one card (g4-standard-48: 2, -96: 4, -192: 8)",
+   "vcpu": 24
+  },
   "min_seat": {
    "source": "platform",
    "vcpu": 8
@@ -402,8 +407,8 @@
   "max_unit_sim_s": 1800,
   "max_units": 40,
   "rule": {
-   "ref": "amfootball/match@amfootball-1+core-0.2",
-   "text": "The winner: more points after two halves wins; if level, in a fixture that allows a draw the match is a draw, otherwise overtime: one series each from the opponents' 25-yard line, then rounds of 2-point tries, at most 3; then (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
+   "ref": "amfootball/match@amfootball-4+core-0.2",
+   "text": "The winner: more points after two halves wins; if level, in a fixture that allows a draw the match is a draw, otherwise overtime: one series each from the opponents' 25-yard line, then rounds of 2-point tries, at most 3; then (last resort, not from the rulebook) a coin toss drawn from the seed. The offence must snap within the 25 s play clock: each delay of game costs 5 yards and the third in one down also costs the down; 12 delays of game in a row by one team's offence without a snap are a refusal to play: that team forfeits and loses by 60 points; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
   "wall_bound_s": 17880.2
  },

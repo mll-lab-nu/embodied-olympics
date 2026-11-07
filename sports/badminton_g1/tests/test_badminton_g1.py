@@ -396,10 +396,10 @@ def test_joint_layer_nothing_given():
     import robot as RB
     import bodies.unitree_g1.falcon as FM
     m = SPORT.build(cfg("match", level="low"))
-    assert m.g.modes == ("joint", "falcon")
+    assert m.g.modes == ("joint", "joint")             # the Engineer track's levels: joint-layer programs (LEVELS-A)
     w = m.g.worlds[0]
     assert isinstance(w.rig.policy, RB.NoWalker) and isinstance(w.arb, W.JointArbiter) and w.rig.walker == "none"
-    assert isinstance(m.g.worlds[1].rig.policy, FM.Falcon)
+    assert isinstance(SPORT.build(cfg("match", level="high")).g.worlds[1].rig.policy, FM.Falcon)
     assert set(w.arb.owner.values()) == {"plan"}
     for c in ({"type": "walk", "v": [0.3, 0.0, 0.0]}, {"type": "walk_to", "goal": [0.0, -1.2]},
               {"type": "release", "group": "arms"}, {"type": "plan", "groups": ["legs"], "q": [[0.0] * 12],
@@ -1231,11 +1231,64 @@ def test_retest_levels_play_the_practice_player():
         assert cmds and m.opp.report()["partner"] == OP.PARTNERS[lv]
 
 
+def _stiff(m):
+    """A at the joint layer stands stiff where it was placed (else it sinks and moves a foot before the serve)."""
+    q = [float(x) for x in m.g.worlds[0].arb.target()]
+    assert "rejected" not in m.apply("A", {"type": "plan", "groups": ["legs", "waist", "arms"], "q": [q], "kp": 300,
+                                           "kd": 6})
+    return m
+
+
+def test_official_levels_play_at_the_camera():
+    """Format match's three official levels (LEVELS-A 11-06). At the Engineer track (the joint layer, x1) each is a
+    joint-layer program of the platform on robot B (opponent.CAMERA_LEVELS) that reads the camera model's fit where the
+    practice player reads the truth: its view from the match holds no true shuttle state, it fits the shot coming to it
+    from the camera channel, serves legally and returns A's serve; its commands carry their decision step and the camera
+    step. Level 3's weights are its own (opp_l3_policy.npz, a private official file), never the practice player's.
+    At the Athlete track (the skill layer, x20) each level is a style of the reference G1 (opponent.LEVELS)."""
+    import hashlib
+    import opponent as OP
+    assert sorted(OP.CAMERA_LEVELS) == list(P.JOINT_LEVELS) == sorted(OP.LEVELS) == [1, 2, 3]
+    assert DECL["formats"]["match"]["levels"] == DECL["official"]["levels"] == [1, 2, 3]
+    assert "opp_l3_policy.npz" in DECL["package"]["private_official"]
+    h = lambda f: hashlib.sha256((Path(PLUGIN).parent / f).read_bytes()).hexdigest()
+    assert h(OP.CAMERA_LEVELS[3][1]) != h("practice_player/rl/g1_twinstroke.npz")
+    serve = json.loads((DATA / "recv_serves.json").read_text())
+    f = next(s for s in serve if s["cls"] == "ref27_R_short")
+    p, v = RL.to_side(1, f["p0"]), RL.to_side(1, f["v0"])
+    for lv in (1, 2, 3):
+        m = _retest_match(lv, server=1)                 # the Athlete track: the reference G1's style
+        assert not m.partner and isinstance(m.opp, OP.Opponent) and m.opp.style == OP.LEVELS[lv]
+        assert m.g.modes == ("falcon", "falcon")
+        m = _retest_match(lv, server=1, action_level="low")
+        assert m.partner and not m.partner_truth and m.g.modes == ("joint", "joint")
+        assert isinstance(m.opp, OP.PartnerOpponent) and m.opp.camera and m.opp.timed
+        assert "practice_truth" not in m.partner_view()["state"]["robot"]
+        cmds = []
+        for _ in range(80):
+            for side, c in m.platform_commands(m.k, True):
+                assert c["decided_step"] == m.k and "truth" not in c["info_steps"]
+                cmds.append(c)
+                m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
+            m.step()
+        assert cmds
+        m = _stiff(_retest_match(lv, server=1, action_level="low"))
+        pt = _retest_point(m)
+        assert [(s["side"], s["serve"]) for s in m.g.shots][:1] == [(1, True)], (lv, pt)
+        m = _stiff(_retest_match(lv, server=0, action_level="low"))
+        pt = _retest_point(m, (p.tolist(), v.tolist()))
+        assert m.opp.n_fits > 0, (lv, pt)
+        if lv > 1:                                      # (level 1, without the receive library, misses this one)
+            assert any(s["side"] == 1 and not s["serve"] for s in m.g.shots), (lv, pt, m.g.shots)
+        r = m.opp.report()
+        assert r["acts"] > 0 and r["refused"] == 0 and r["faults"] == 0 and r["policy"] == OP.CAMERA_LEVELS[lv][1]
+
+
 def test_retest_levels_are_never_offered():
     """The retest-only levels are declared for the platform only (sport.toml [devworld.practice_player]
     platform_levels: the simulator directory then holds practice_player/, a private_official directory): not in format
-    match's levels, the official ladder, the hidden seed cells or a seat's /spec; the duel refuses them; level 1 is the
-    reference G1 as before."""
+    match's levels, the official ladder, the hidden seed cells or a seat's /spec; the duel refuses them; level 1 at the
+    Engineer track is a joint-layer program on the camera model."""
     import opponent as OP
     lv = DECL["devworld"]["practice_player"]["platform_levels"]
     assert sorted(lv) == sorted(OP.PARTNERS) == [21, 22] and tuple(lv) == P.RETEST_LEVELS
@@ -1250,17 +1303,22 @@ def test_retest_levels_are_never_offered():
         except ValueError:
             pass
     m = SPORT.build(cfg("match", level="low"))
-    assert not m.partner and isinstance(m.opp, OP.Opponent) and m.g.modes == ("joint", "falcon")
+    assert m.partner and isinstance(m.opp, OP.PartnerOpponent) and m.opp.camera and m.g.modes == ("joint", "joint")
     spec = json.dumps(SPORT.spec(m.cfg, "A", m))
     assert "platform_levels" not in spec and "practice_truth" not in spec and "PartnerOpponent" not in spec
 
 
 def test_retest_opponent_in_real_time():
     """In a real-time world (slowdown set, the core never waits for the platform) the retest
-    opponent runs in one process of its own (on the platform seat's CPUs where the deployment reserves them), started
+    opponent and an official joint-layer level's (3) run in one process of their own (on the platform seat's CPUs where the deployment reserves them), started
     before t0; its acts come back while the world runs and take effect at the first boundary after they are back."""
     import time as _time
-    m = SPORT.build(MatchConfig(sport="badminton_g1", format="match", seats=("A",), seed=1, level=22,
+    for lv in (22, 3):                                  # a retest level and an official joint-layer level
+        _real_time_opponent(lv, _time)
+
+
+def _real_time_opponent(lv, _time):
+    m = SPORT.build(MatchConfig(sport="badminton_g1", format="match", seats=("A",), seed=1, level=lv,
                                 action_level="low", slowdown=1.0))
     try:
         assert m.opp.proc is not None and m.opp.proc.is_alive() and m.opp.every == 1

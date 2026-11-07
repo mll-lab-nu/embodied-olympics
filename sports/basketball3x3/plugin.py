@@ -1180,8 +1180,9 @@ class Basketball3x3:
             )
         elif m.practice:  # a practice world (devworld.py)
             opp = {"none": "nobody (practice): your team alone on the court, every check ball yours",
-                   "practice_player": "the practice player (practice): the official level 3's program on its own side's "
-                                      "true ball position, its robots walking on FALCON's released policy, the platform's",
+                   "practice_player": "the practice player (practice, a non-official tier above the official levels): "
+                                      "level 3's players without the scripted team's handicaps, on its own side's true "
+                                      "ball position, its robots walking on FALCON's released policy, the platform's",
                    "self": "your own other seat (practice: both teams yours)"}.get(m.practice, "practice")
         else:
             opp = "another player's team (one seat commanding its three robots)" if coach else "another team of players"
@@ -1334,13 +1335,22 @@ class Basketball3x3:
                 f"fouled at a contact when the opponent came towards it faster than {W.PUSH_MOVING_V} m/s (a standing "
                 "robot's sway is below it), whatever its own speed and whether or not anyone falls: called at the "
                 "contact, once per impact (a body that knocks the held ball loose before it touches the holder "
-                "touches a robot no longer holding it; no offensive foul: a holder walking into a defender is judged "
+                "touches a robot no longer holding it, unless that body is down or not upright and moves into the "
+                "ball: D25 below; no "
+                "offensive foul: a holder walking into a defender is judged "
                 f"by the defender's approach). A robot that falls within {W.PUSH_WINDOW_S} s ({W.PUSH_WINDOW_K} "
                 "world steps) of a contact with an opponent is that opponent's foul when, at an impact of the chain, "
                 "the opponent came towards it faster than it came towards the opponent by more than "
                 f"{W.PUSH_MIN_V} m/s (its own speed away counts as 0), or, at a contact while it held the ball, "
                 f"faster than {W.PUSH_MOVING_V} m/s; only the contacts of the check ball under way count; the "
-                "stoppage names the rule (contact, holder or relative) and the approach (m/s); team fouls: from a "
+                "stoppage names the rule (contact, holder or relative) and the approach (m/s). A robot of the team "
+                "without the ball that is down (fallen) or not upright (its pelvis below "
+                f"{W.UP_Z} m, its trunk more than {round(math.degrees(W.UP_TILT))} degrees from vertical, or a body "
+                "link on the floor) and whose body, at its impact on the ball's holder or the ball it holds (in a world "
+                f"step that starts with the ball held), moves into it faster than {W.DOWN_MOVING_V} m/s fouls the holder "
+                "(D25: rule contact_down, the approach that speed; the impact as D6's: the first contact, anew only "
+                f"after {W.PUSH_WINDOW_S} s without one; a holder that walks into a still lying robot, or a loose or "
+                "flying ball that hits one, is no foul). Team fouls: from a "
                 f"team's {W.TEAM_FOUL_PENALTY}th foul of the game each of its fouls, that one included, also gives the "
                 f"fouled team {W.PENALTY_POINTS} point (it keeps the ball); a double foul counts for both teams and "
                 "gives no point (its check ball replayed if that team had the ball)",

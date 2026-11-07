@@ -13,10 +13,11 @@ Per pair: decided points (a D9 let decides nothing) with the Wilson 95 % interva
 each; a game that ended level, 10:10 or a level bound since tennis_g1-6, is counted as level, never as won), the
 return of serve (the receiver's first shot lands in, of the good serves) and the rally continuation (of the
 opponent's in-shots from hit 2 on, the fraction returned in; a shot whose point ended in a D9 let is censored).
-Players (tennis_g1-8): L1 = cam:rally_f1, L2 = cam:rally_f2b:noise=0.02, L3 = cam:rally_f3:aim=0.1, BOSS =
-truth:rally_f3:aim=0.1 (screen/duel.py specs; up to tennis_g1-7 without noise / aim); since tennis_g1-10 the BOSS is
-truth:rally_c8:aim=0.1 and every player is placed at the service box's centre when it receives, with the home rule
-(sim/court.py, trained/g1player.py); all with the S1C2 drop serve (sim/platform_side.py LEVELS)."""
+Players (tennis_g1-11, the unified level rule of 2026-11-06): L1 = cam:rally_f1, L2 = cam:rally_f2b:noise=0.02,
+L3 = truth:rally_c8:aim=0.1 (level 4 until tennis_g1-10); cam:rally_f3:aim=0.1 is the camera level 3 of tennis_g1-8..10
+(dropped), named F3cam here; truth:rally_f3:aim=0.1 level 4 of tennis_g1-8/9 (screen/duel.py specs; up to tennis_g1-7
+without noise / aim). Since tennis_g1-10 every player is placed at the service box's centre when it receives, with the
+home rule (sim/court.py, trained/g1player.py); all with the S1C2 drop serve (sim/platform_side.py LEVELS)."""
 from __future__ import annotations
 
 import json
@@ -27,11 +28,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RECORD = HERE / "levels_record.json"
-NAMES = {"cam:rally_f1": "L1", "cam:rally_f2b:noise=0.02": "L2", "cam:rally_f3:aim=0.1": "L3",   # tennis_g1-8
-         "truth:rally_c8:aim=0.1": "BOSS",                                                          # tennis_g1-10
-         "truth:rally_f3:aim=0.1": "BOSS (to tennis_g1-9)",
+NAMES = {"cam:rally_f1": "L1", "cam:rally_f2b:noise=0.02": "L2",                               # tennis_g1-8
+         "truth:rally_c8:aim=0.1": "L3",                                       # tennis_g1-11 (level 4 in tennis_g1-10)
+         "cam:rally_f3:aim=0.1": "F3cam",                         # the camera level 3 of tennis_g1-8..10 (dropped)
+         "truth:rally_f3:aim=0.1": "L4 (to tennis_g1-9)",
          "cam:rally_f2b": "L2 (to tennis_g1-7)", "cam:rally_f3": "L3 (to tennis_g1-7)",
-         "truth:rally_f3": "BOSS (to tennis_g1-7)"}
+         "truth:rally_f3": "L4 (to tennis_g1-7)"}
 
 
 def wilson(k, n, z=1.96):

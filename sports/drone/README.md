@@ -119,7 +119,7 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 | `builtin_players.py` | built-in players | `Reference`: the camera-only pilot (maps the circuit from the FPV images on lap 1 and keeps the map for the next units, tracks shutters and panels, flies a racing line from its state rolled forward over its own compute time; revision 13 tuned it at real time); `OpenReference`: its decisions lowered to acro commands (live: a control thread at every step and a camera thread); with `truth` it is the truth-perception variant; `Random` |
 | `lowlevel/` | the low level | `evaluator.py` (API test on hidden requests from restored race states, competition test), `reference/fly.py` (our fly from the toolkit), `boundary/fly.py`, `cases/` |
 | `seat/` | the low level's toolkit | `toolkit.toml`, `lib/quad_model.py` |
-| `screen/` | screening (not in a task) | `rl_train/` (L3's training: vectorised world, PPO, equivalence and parity checks), `hooks.py` (variants for step 4), `hooks_match.py`, `hooks_low.py` (the low level), `practice_player_hooks.py` (the practice player's strength), `pp_train/` (the practice racer's training: `rl_train/` with a configurable effect delay, segment resume), `pptrain_hooks.py` (the practice racer's strength at the low level), `reference.py` (the stage-5 reference hook) |
+| `screen/` | screening (not in a task) | `rl_train/` (L3's training: vectorised world, PPO, equivalence and parity checks), `hooks.py` (variants for step 4), `hooks_match.py`, `hooks_low.py` (the low level), `practice_player_hooks.py` (the practice player's strength), `pp_train/` (the practice racer's training: `rl_train/` with a configurable effect delay, segment resume), `pptrain_hooks.py` (the practice racer's strength at the low level), `ladder_hooks.py` + `ladder_1106.json` (the match opponents' ladder, below), `reference.py` (the stage-5 reference hook) |
 | `grade.py` | reward fields | the reward keys from final.json |
 | `tests/test_drone.py` | exploit list | E1-E18, the B9 test and the revision-9 tests (failsafe, safe action, bounds, practice player, peer pilot) |
 | `golden/` | golden replays | recorded with built-in players (`tools/golden.py record`) |
@@ -135,6 +135,28 @@ test; closing faster; behind) is placed last and warned; three warnings disquali
 restarts the heat once; a drone slow in a gate's approach for 3 s is stopped (obstruction). The replay video
 (spectators only, core 0.2.28) draws the same course plus every seat's drone (mocap bodies with the quad's look and a
 translucent beacon in the seat's colour: red A, blue B).
+
+The match opponents' ladder (LEVELS, 2026-11-06; revision 22, nothing in play changed): format match has three
+official levels, L1 < L2 < L3, with no warm-up level, and none of them is the practice player (L3 is `rl_pilot.py` +
+`rl/rl_pilot_v1.npz`; the practice racer is `practice_player/racer.py` + `racer_v1.npz`, trained apart, other weights).
+`screen/ladder_hooks.py` with `tools/screen/play.py` (in process, low level, portable float mode, fresh seeds 61101-61140,
+heat-1 start slots swapped for every other pair of seeds) plays two levels head to head in format match: the platform's
+own opponent of one level against a seat copy of the other (`peer1`, `peer2`; `l3rl` = the official L3 policy as a seat,
+with its trained 3-step effect delay, a little slower than the platform's), both ways round, half the games each. Record:
+`screen/ladder_1106.json` (share = wins / games with the Wilson 95 % interval; margin = mean heat wins minus heat losses
+per match with a bootstrap 95 % interval).
+
+| Games (first side = the higher level) | n | W-L-D | share [95 %] | margin [95 %] |
+|---|---|---|---|---|
+| L2 v L1, level-3 circuit | 40 | 40-0-0 | 1.00 [0.91, 1.00] | +1.93 [+1.82, +2.00] |
+| L2 v L1, level-1 circuit | 40 | 39-1-0 | 0.98 [0.87, 1.00] | +1.77 [+1.52, +1.95] |
+| L3 v L2, level-3 circuit | 40 | 39-1-0 | 0.98 [0.87, 1.00] | +1.73 [+1.52, +1.90] |
+
+Seat A against the official opponent of each level on its own circuit (20 matches per level, seeds 61101-61120;
+wins of A, share [95 %], margin): the camera + IMU reference (`builtin_players.OpenReference`) L1 20/20, L2 1/20
+[0.01, 0.24] (-1.40), L3 2/20 [0.03, 0.30] (-1.65): it beats L1 and rarely beats L2 or L3, which its record cannot
+order (the head-to-head row does); the practice pilot mode strong 20/20, 9/20 [0.26, 0.66], 2/20 [0.03, 0.30]; the
+practice racer 20/20, 20/20, 20/20 (the practice player may be stronger than every official level; it is never one).
 
 Run everything: `PYTHON=python3.12 tools/check drone`. Generate the tasks: `python3 tools/generate.py drone`. The API
 cases: `python3 sports/drone/lowlevel/evaluator.py record DIR` then `make-cases DIR` (in the sport's image).

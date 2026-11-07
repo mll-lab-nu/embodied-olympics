@@ -1,66 +1,66 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1fbafe7c66e71fd05e91f8007fc743d116dfa4df8cb438e4ebe2a854904051c0",
+   "digest": "sha256:598de2734d39f7091b2a04a25e6d585c514a7ca518b04d0d41bb6ad4bf3ecf27",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:bb0e6413189c29fd17b34c8a60dcca974cb307b75d7ef5c54aab9b88aeaac9c8",
-   "ref": "amfootball-judge@amfootball-1+core-0.2"
+   "digest": "sha256:dc071a3b48286f6361528a00ba842fcfaf6f85bcef2646de1d4be83a4e341bab",
+   "ref": "amfootball-judge@amfootball-4+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:9fb75e60531f80e0a99937e87774d65769f97576d5d73613e73f377630a7d1a1",
+   "digest": "sha256:9da926e9c7d8e8c89456a191ae13dfe2414a0e189cf7d2ebfd93c2d768670441",
    "in": "seat_runtime",
-   "ref": "amfootball-practice@amfootball-1+core-0.2"
+   "ref": "amfootball-practice@amfootball-4+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:8c82d7e22cb25544c30727f98797d65b9dd6e1751bc21e3ffe84179d3708c448",
+   "digest": "sha256:229a44e47e8e9da3729487ee9deee0aa27ab6d4f6c21a6e42b5b4bd859be6f5f",
    "in": "official_runtime",
-   "ref": "amfootball-practice-player@amfootball-1+core-0.2"
+   "ref": "amfootball-practice-player@amfootball-4+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:15253fdf8073a8da1d17ea203fb32cd32bf532f6ca95c2ec18e52fd1ef047856",
+   "digest": "sha256:34214f17a55c954b086b93f5310103e8510fe1ff21a2ef585a1e6141d831daa0",
    "in": "official_runtime",
-   "ref": "amfootball-practice-world@amfootball-1+core-0.2"
+   "ref": "amfootball-practice-world@amfootball-4+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
-   "digest": "sha256:82232e46988398feac9d8735094a5223197c426c4e282f5589173ccf6b25696b",
+   "digest": "sha256:dbf9dc7ea598a7bf2b0f10038ff3604925d3a398042a7fc03b0477def0a9994a",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:4d4e90bee2c427b54c474ecd32f1614a248518c1dc3ee4466753e0b67ab202d0",
+   "digest": "sha256:01194e02c138a8531885d7f25cb5ff6ba12d7ec89c10f8b3220af3399266c988",
    "in": "seat_runtime",
    "ref": "amfootball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:055d51bdd9216c9fb230ca0ed10628f386e2818eb8f71b0c4ed896ddad71cfd5",
+   "digest": "sha256:23732fd7a010e62c5934a9c21ab7c086d1fb245f13c691bf3ce2ace3e0505835",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:e3f4a994b7ec6b2e0b402319c365d6fbc3c736311dc09769eebcbece8c32c714",
+   "digest": "sha256:b62ee17f7c7f606b30ca98f50f9f456e4e47e97f299f14830a6656cf81b4d9fa",
    "in": "seat_runtime",
-   "ref": "amfootball-toolkit@amfootball-1+core-0.2"
+   "ref": "amfootball-toolkit@amfootball-4+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:0afbd67d3e229415f899c89d8dcaa49322337b929d0578eb6267d007775dd5d8",
+   "digest": "sha256:a6984b8937013b964a676d6bda4d2c19832ebbfe68cc4192cd12db1cf535bd28",
    "in": "official_runtime",
-   "ref": "amfootball-world-decl@amfootball-1+core-0.2"
+   "ref": "amfootball-world-decl@amfootball-4+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:b2d565dc88456cea52059e717921febade9a31486e236ecf0a3cd5777da4f3d2",
+   "digest": "sha256:cf4a9744cc4b2d4bec52598ea76bd29986b48829039355c6c4db155d56f0e901",
    "in": "official_runtime",
-   "ref": "amfootball-world@amfootball-1+core-0.2"
+   "ref": "amfootball-world@amfootball-4+core-0.2"
   }
  },
  "compat": {
@@ -69,12 +69,23 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:556873aa6b921fb7182818eeb96737472e3fd2b2b58216baeee77e4e274e122e",
+  "digest": "sha256:0b9f2264944e14b882feca7d10a0db6af4427ef636834ee58b65ef5d4fd7e4c6",
   "path": "instruction.md"
  },
- "private": {},
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:330c7ffe687d70e2bbde50a96315dd649a29c68f2bd6ad248c41a4bbb46c70b5",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:bf61a1e9f14a566fdabd706d978cf9206ac290876a6017ada38b6f8cda5a9fe8",
+   "ref": "private://amfootball/hidden-seeds"
+  }
+ },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
@@ -92,12 +103,7 @@
     "source": "sport.toml [pool] memory_mib; release rule 11-03"
    }
   ],
-  "gaps": [
-   {
-    "path": "private.seed_pool",
-    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
-   }
-  ],
+  "gaps": [],
   "generator": "gen-2",
   "images": {
    "official_runtime": {
@@ -109,16 +115,16 @@
   },
   "legacy_task_id": "amfootball-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:5023e8977befc9d2ed282bc66b407f9119a44fc79740fa757851a6c09b40102b",
+   "source": "sha256:2ce19affef18baeee3a71aceded9aaf4549fdf15324bf00861b00c7a5f8df08f",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "amfootball-1+core-0.2"
+  "sport_revision": "amfootball-4+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "amfootball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:79a54f9aeb45bd95cf832434acdf5df721711d505af699c7ee7b94cf17fda1b8",
+  "digest": "sha256:df380c319358a41c1f218c76fb5d1cb29c1c867018ffb26489639e834ba5e90b",
   "path": "taskspec.json"
  }
 }

@@ -13,7 +13,8 @@ DECL = tomllib.loads((HERE / "sport.toml").read_text())
 
 
 def cut_names() -> list:
-    """The names eightball.py defines inside its `# >>> sandbox-cut` regions (the practice sandbox's copy has none)."""
+    """The names eightball.py defines inside its `# >>> sandbox-cut` regions (none since billiards_g1-11: the scripted
+    opponent is eightball_opponent.py)."""
     out, cut = [], False
     for line in (HERE / "eightball.py").read_text().splitlines():
         if line.startswith("# >>> sandbox-cut"):
@@ -29,7 +30,7 @@ def cut_names() -> list:
 
 def test_exploit_practice_world_public_only():
     """E13: the practice world offers public content only (decided 10-21): opponents none, self and our own practice
-    player on the practice seed (its own rack); never a scripted level or the BOSS (refused). A practice world runs without the private files
+    player on the practice seed (its own rack); never a scripted level (refused). A practice world runs without the private files
     (a fresh process with eightball.py's cut names removed, as in the sandbox: skill.py, builtin_players.py and the
     scripted opponent never used); /set replies {ok} only and no reply or observation holds a ball coordinate. The
     platform skill's public facts (robot_facts.json) are its current ones."""
@@ -40,10 +41,12 @@ def test_exploit_practice_world_public_only():
     dw, pk = DECL["devworld"], DECL["package"]
     assert dw["opponents"] == ["none", "practice_player", "self"] and dw["practice_player"]["official"] is False
     assert dw["opponents_by_format"] == {"eightball": ["none", "practice_player"], "duel": ["self", "practice_player"]}
-    for f in ("skill.py", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json", "builtin_players.py",
+    for f in ("eightball_opponent.py", "skill.py", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json", "builtin_players.py",
               "lowlevel/reference", "lowlevel/cases/hidden.jsonl"):
         assert f in pk["private_official"] and f not in pk["shared_physics"] + pk["public_practice"], f
-    assert pk["transitional_cut"] == ["eightball.py"] and {"LEVELS", "Match", "opponent_decision"} <= set(cut_names())
+    assert pk["transitional_cut"] == [] and cut_names() == []          # billiards_g1-11: the opponent's own module
+    import eightball_opponent as EO                          # (the plugin's directory is on sys.path now)
+    assert {"LEVELS", "opponent_decision", "trial_decision"} <= set(vars(EO))
     facts = {"bridges": list(skill.BRIDGES), "speed_cap_m_s": {b: skill.speed_cap(b) for b in skill.BRIDGES},
              "break": {"bridge": "cloth", "speed_cap_m_s": skill.BREAK_V}, "reach": skill.reach_table()}
     assert json.loads(json.dumps(facts)) == json.loads((HERE / "robot_facts.json").read_text()), \
@@ -62,17 +65,19 @@ def test_exploit_practice_world_public_only():
             raise AssertionError(f"accepted {seed, opp}")
         except Refused:
             pass
-    # a practice world plays without the private files: a fresh process, eightball.py's cut names removed
+    # a practice world plays without the private files: a fresh process where the scripted opponent's module
+    # (eightball_opponent.py, private since billiards_g1-11) cannot be imported, as in the practice sandbox
     import stage
     hold = {"type": "stroke", "stance": [-0.8, 1.0, 0.0], "bridge": "rest",
             "rows": [[round(float(q), 6) for q in stage.carry("rest")]]}          # held: a shot-clock foul
     code = ("import json, sys; sys.path[:0] = %r\n"
+            "sys.modules['eightball_opponent'] = None\n"
             "import eightball\n"
-            "for n in %r: delattr(eightball, n)\n"
+            "assert not %r, 'eightball.py has sandbox-cut regions again'\n"
             "from core.episode import load_plugin\nfrom core.sport import MatchConfig\n"
             "S = load_plugin(%r)\n"
             "c = MatchConfig(sport='billiards_g1', format='eightball', seats=('A',), seed=4021, first='A', "
-            "action_level='low', level=4)\n"
+            "action_level='low', level=3)\n"
             "out = {}\n"
             "for opp, first in (('none', None), ('self', 'B')):\n"
             "    m = S.build(S.practice_config(c, 'A', opp, 9, None, first=first))\n"
@@ -83,7 +88,7 @@ def test_exploit_practice_world_public_only():
             "    out[opp] = [s, m.to_move(), info['rec']['foul'] is not None, [('pass' in r) for r in info['opp']],\n"
             "                m.observe(m.to_move())['ball_in_hand'], lay.reply(s, cmd, info, m).get('opponent_shots')]\n"
             "print(json.dumps(out))\n"
-            "print(sorted(x for x in sys.modules if x in ('skill', 'builtin_players')))\n"
+            "print(sorted(x for x in sys.modules if x in ('skill', 'builtin_players') or (x == 'eightball_opponent' and sys.modules[x] is not None)))\n"
             % ([str(HERE.parents[1]), str(HERE)], cut_names(), PLUGIN, hold))
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=600)
     assert r.returncode == 0 and r.stdout.strip().splitlines()[-1] == "[]", (r.stdout[-800:], r.stderr[-2000:])
@@ -116,3 +121,30 @@ def test_exploit_practice_world_public_only():
         raise AssertionError("set a duel world")
     except Refused:
         pass
+
+
+def test_practice_service_warms_the_table():
+    """PRACFIX 11-06 (billiards_g1-11): the practice service's own process (python3 -m core.practice) starts one
+    background process that plays plugin.WARM_SHOTS, so pooltool's numba kernels are compiled (and cached) before the
+    seat's first practice shot; any other process that imports the plugin (a world, a match, this test) starts none.
+    WARM_SHOTS itself runs in the sport's image."""
+    import os
+    sys.path.insert(0, str(HERE))
+    import plugin
+    started = []
+    real = subprocess.Popen
+    subprocess.Popen = lambda *a, **k: started.append(a)
+    old = os.environ.get("PRACTICE_PORT")
+    os.environ["PRACTICE_PORT"] = "8100"
+    try:
+        plugin._warm_table()                         # __main__ is not core.practice here: nothing started
+    finally:
+        subprocess.Popen = real
+        if old is None:
+            os.environ.pop("PRACTICE_PORT", None)
+        else:
+            os.environ["PRACTICE_PORT"] = old
+    assert started == []
+    r = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(HERE)!r}); {plugin.WARM_SHOTS}"],
+                       cwd=str(HERE), capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stderr[-2000:]

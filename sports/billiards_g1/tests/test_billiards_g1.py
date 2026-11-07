@@ -23,6 +23,7 @@ BREAK = {"type": "shoot", "aim_deg": 90.0, "speed": 1.5, "cue_x": 0.4953, "cue_y
 REVIEW = {"why": "w", "plan": "p"}
 
 import eightball as E8  # noqa: E402  (the plugin's directory is on sys.path now)
+import eightball_opponent as EO  # noqa: E402  (the scripted opponent, private)
 import headcam as HC  # noqa: E402
 import skill  # noqa: E402
 import stage  # noqa: E402
@@ -399,13 +400,13 @@ def test_exploit_opponent_plays_legal():
         seen = set()
         strokes = [(float(rng.uniform(0, 360)), float(rng.uniform(0.6, E8.V_RANGE[1])), 0.0)   # the robot's speeds
                    for _ in range(24)]
-        kick = E8.plan_decision(copy.deepcopy(g0), 1, dict(E8.LEVELS[2], aim_sigma_deg=0.0, speed_err=0.0),
+        kick = EO.plan_decision(copy.deepcopy(g0), 1, dict(select="plan", search="base", aim_sigma_deg=0.0, speed_err=0.0),
                                 np.random.default_rng(0))     # snookered, the random strokes all foul: a legal kick
         for i, (phi, V, b) in enumerate(strokes + [(kick["aim_deg"], kick["speed"], kick["spin_y"])]):
             call = None if i % 3 else ("9", "lt")
             g = copy.deepcopy(g0)
             out = E8.simulate(dict(g.pos), phi, V, 0.0, b)[1]
-            v = E8.verdict(g, 1, out, call)
+            v = EO.verdict(g, 1, out, call)
             rec = g.shoot(1, {"type": "shoot", "aim_deg": phi, "speed": V, "spin_x": 0.0, "spin_y": b,
                               "call": "safety" if call is None else f"{call[0]}:{call[1]}"})
             want = ("win" if g.winner == 1 else "lose") if rec["game_over"] else "foul" if rec["foul"] else "ok"
@@ -416,16 +417,16 @@ def test_exploit_opponent_plays_legal():
         E8.EXEC_SIGMA.update(real)
     g = copy.deepcopy(g0)
     balls = {k: v for k, v in g.pos.items() if k != "cue"}
-    assert E8._plan_safety(g, 1, g.pos["cue"], balls, g.targets(1), 0.2) is None    # no safety on a clear path
-    lv = dict(E8.LEVELS[2], aim_sigma_deg=0.0, speed_err=0.0)       # (level 1 plays no kicks: "simple" safety)
-    dec = E8.plan_decision(g, 1, lv, np.random.default_rng(0))
+    assert EO._plan_safety(g, 1, g.pos["cue"], balls, g.targets(1), 0.2) is None    # no safety on a clear path
+    lv = dict(select="plan", search="base", aim_sigma_deg=0.0, speed_err=0.0)   # the former level 2's planner (billiards_g1-12 dropped it; level 1 plays no kicks: "simple" safety)
+    dec = EO.plan_decision(g, 1, lv, np.random.default_rng(0))
     out = E8.simulate(dict(g.pos), dec["aim_deg"], dec["speed"], 0.0, dec["spin_y"])[1]
-    assert dec["call"] == "safety" and E8.verdict(g, 1, out, None) == "ok", (dec, out["first_hit"])
+    assert dec["call"] == "safety" and EO.verdict(g, 1, out, None) == "ok", (dec, out["first_hit"])
     g = copy.deepcopy(g0)                                          # on the 8 it never calls safety (an 8 that drops
     for b in ("9", "10"):                                          # on a safety loses; called into a pocket it may win)
         g.pos.pop(b)
     assert g.on_the_8(1)
-    dec = E8.plan_decision(g, 1, lv, np.random.default_rng(0))
+    dec = EO.plan_decision(g, 1, lv, np.random.default_rng(0))
     assert dec["call"].startswith("8:"), dec
 
 
@@ -624,20 +625,20 @@ def test_exploit_unplayable_stroke_refused():
         assert m.state_digest() == d0 and m.k == 0
 
 
-def test_boss_reads_the_players_aim():
-    """The BOSS reads the player's strokes (eightball.read_error): a straight pot into the top-right pocket stroked at
+def test_privileged_level_reads_the_players_aim():
+    """Level 3 (privileged) reads the player's strokes (eightball_opponent.read_error): a straight pot into the top-right pocket stroked at
     the centre of the aims that pot it reads as about no error, 0.4 deg off as about 0.4 deg; a safety or a break is not
     read; the estimate starts at READ_PRIOR and moves towards the errors read (read_sigma)."""
     d = np.array([1.0, 1.0]) / math.sqrt(2.0)
     aim = E8.POCKET_AIM["rt"]
     table = {"cue": tuple(aim - 1.0 * d), "9": tuple(aim - 0.4 * d)}
     st = {"contact": True, "V0": 1.2, "a": 0.0, "b": 0.0, "theta": 0.0}
-    errs = [E8.read_error(table, {"call": "9:rt", "stroke": dict(st, phi=45.0 + off)}) for off in (0.0, 0.4)]
+    errs = [EO.read_error(table, {"call": "9:rt", "stroke": dict(st, phi=45.0 + off)}) for off in (0.0, 0.4)]
     assert abs(errs[0]) < 0.1 and abs(errs[1] - 0.4) < 0.1, errs
-    assert E8.read_error(table, {"call": "safety", "stroke": dict(st, phi=45.0)}) is None
-    assert E8.read_error(table, {"break": True, "call": None, "stroke": dict(st, phi=45.0)}) is None
-    assert E8.read_sigma([]) == E8.READ_PRIOR[0]
-    assert E8.read_sigma([1.0] * 20) > E8.READ_PRIOR[0] > E8.read_sigma([0.05] * 20)
+    assert EO.read_error(table, {"call": "safety", "stroke": dict(st, phi=45.0)}) is None
+    assert EO.read_error(table, {"break": True, "call": None, "stroke": dict(st, phi=45.0)}) is None
+    assert EO.read_sigma([]) == EO.READ_PRIOR[0]
+    assert EO.read_sigma([1.0] * 20) > EO.READ_PRIOR[0] > EO.read_sigma([0.05] * 20)
 
 
 def test_stage_run_rounds_the_stance_as_the_match():

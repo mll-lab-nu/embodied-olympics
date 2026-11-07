@@ -48,6 +48,9 @@ Its opponent name and its directory are always practice_player. The container (i
                                                      PRACTICE_PLAYER_CLASSES = {name: module:Class} of the variants)
   POST /act   {"world", "seat", "view"}          -> {"act": body | null}   view = {"state", "observation"}, as
                                                      core/local.py gives a built-in player
+  POST /act_many {"world", "acts": [{"seat", "view"}, ...]} -> {"acts": [{"act": body | null} | {"error": why}, ...]}
+                                                     core 0.5.39: the seats of one boundary in one call (a stepped
+                                                     world with several practice player seats), answered in order
   POST /end   {"world"}                          -> {"ok": true}   (a player with close() is closed)
   GET  /                                          -> {"practice_player": PRACTICE_PLAYER_CLASS, "worlds": n}
 
@@ -90,6 +93,9 @@ class Local:
         p = self.players.get((world, seat))
         return {"act": None if p is None else p.act(view)}
 
+    def act_many(self, world, seat_views):
+        return {"acts": act_each(self, world, seat_views)}
+
     def end(self, world):
         for k in [k for k in self.players if k[0] == world]:
             p = self.players.pop(k, None)
@@ -97,6 +103,17 @@ class Local:
             if callable(close):
                 close()
         return {"ok": True}
+
+
+def act_each(pp, world, seat_views) -> list:
+    """/act_many's answers: each seat's /act in order; a seat that fails answers {"error": reason} (the others still act)."""
+    out = []
+    for seat, view in seat_views:
+        try:
+            out.append(pp.act(world, seat, view))
+        except Exception as exc:  # noqa: BLE001
+            out.append({"error": f"{type(exc).__name__}: {exc}"})
+    return out
 
 
 class Client:
@@ -127,6 +144,9 @@ class Client:
 
     def act(self, world, seat, view):
         return self._post("/act", {"world": world, "seat": seat, "view": view})
+
+    def act_many(self, world, seat_views):
+        return self._post("/act_many", {"world": world, "acts": [{"seat": s, "view": v} for s, v in seat_views]})
 
     def end(self, world):
         return self._post("/end", {"world": world})

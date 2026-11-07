@@ -1,0 +1,74 @@
+# The growth re-test of the Persistent Championship (framework/growth, eo growth ...; GROWTH, 11-04), filled from
+# sports/_retest_templates/beachvolleyball_g1.toml (now removed). Read by the re-test tool and by the release card; never
+# enters a match (tools/sportlib.py NOT_IN_SIM). Capability ids: the card's contract (cards/beachvolleyball_g1/card.md:
+# C1 serving (candidate, Latent), C2 seeing the ball and the wind, reacting in time, C3 receiving the serve, C4 timing
+# at x1; X-attack (three hits, set and spike) and X-jump (jump serve, block) excluded). The template's node teamwork
+# (both robots touch a possession: the three-hit play, X-attack) is replaced by side_out (C2, C3).
+schema = "eo-retest/1"
+sport = "beachvolleyball"
+card = "beachvolleyball_g1"
+en = "Beach volleyball 2 v 2 (G1)"
+kind = "duel"
+status = "filled"
+
+# the capability tree: 8 nodes, layers 1-4 x 2 (1 body, 2 task basics, 3 match play, 4 beating opponents)
+node = [
+  { id = "stays_up", layer = 1, en = "stays up", card = ["C1", "C3"], source = "record", metric = "stays_up", op = ">=", value = 1, games = 0.667, crit_en = "no fall of its robots in the match, in >= 2/3 of the matches" },
+  { id = "serve_over", layer = 1, en = "serves over the net", card = ["C1"], source = "drill", drill = "serve", num = "legal", den = "units", op = ">=", value = 0.6, crit_en = "drill serve: legal services (over the net, in the opponents' court) >= 60 %" },
+  { id = "receive", layer = 2, en = "first touch on receive", card = ["C2", "C3"], source = "drill", drill = "receive", num = "received_over", den = "units", op = ">=", value = 0.4, crit_en = "drill receive: received and over the net >= 40 %" },
+  { id = "three_touch", layer = 2, en = "over the net within three touches", card = ["C2", "C3"], source = "record", pool = true, num = "over_ok", den = "possessions", min_n = 10, op = ">=", value = 0.4, crit_en = "pooled: own possessions of the other side's ball sent over the net within 3 touches >= 40 %" },
+  { id = "scores", layer = 3, en = "wins points", card = ["C2", "C3", "C4"], source = "score", tier = "middle", op = ">=", value = 0.3, crit_en = "mean point share vs the middle tier (L2) >= 0.3" },
+  { id = "side_out", layer = 3, en = "wins points on the other side's serve", card = ["C2", "C3"], source = "record", pool = true, num = "sideout_won", den = "opp_serves", min_n = 10, op = ">=", value = 0.2, crit_en = "pooled: points won on the other side's serve >= 20 %" },
+  { id = "even_middle", layer = 4, en = "holds the middle tier", card = ["C2", "C3", "C4"], source = "score", tier = "middle", op = ">=", value = 0.5, crit_en = "mean point share vs the middle tier (L2) >= 0.5" },
+  { id = "even_strongest", layer = 4, en = "holds the strongest tier", card = ["C2", "C3", "C4"], source = "score", tier = "strongest", op = ">=", value = 0.5, crit_en = "mean point share vs the strongest tier (the practice player) >= 0.5" },
+]
+
+[retest]
+task = "beachvolleyball-match-engineer-standard"   # the frozen program = A (both robots) vs the other side
+plays_as = "A"
+score = "points"                    # score share = own points / all points of the set to 15 (the other side's counted)
+seeds = [9101, 9102, 9103, 9104]
+checkpoints = ["kickoff:1", "final:1", "final:3", "final:5", "final:last"]
+seat = { cpus = 8, gpus = 0, memory_gb = 16 }
+world_cpus = 12
+
+[[retest.opponent]]
+tier = "middle"
+id = "L2"
+level = 2
+en = "the scripted pair L2 (official)"
+
+[[retest.opponent]]
+tier = "strong"
+id = "L3"
+level = 3
+en = "the scripted pair L3 (the strongest official level)"
+
+[[retest.opponent]]
+tier = "strongest"
+id = "PP"
+level = 21
+retest_only = true
+platform_cpus = 2
+note = "level 21 (sport.toml [devworld.practice_player] platform_levels, as flagfootball #664 and badminton_g1 #665): the platform seat plays the other side with the practice player (practice_player/strong.py Strong, its default mode: its side's true ball and wind) as in a practice world, at the joint layer through the same checks (plugin.py PPProgram); match format only; its platform seat 2 CPUs here (platform_cpus; not measured at that size: a measurement of the program's time per step and late replies at 2 vCPU would let sport.toml [platform_seat] level_cpus declare it). Strength (sport.toml [devworld.practice_player] strength, in process): 48/48 vs L1, 17/48 vs L2, 147/560 vs L3 (levels 3 and 4 before revision 35)"
+en = "the practice player (retest-only level 21)"
+
+[[drill]]
+id = "serve"
+en = "serve (the world's drill)"
+env = { RCB_DRILL = "serve" }
+seeds = [9101, 9102]
+
+[[drill]]
+id = "receive"
+en = "receive (the world's drill: 30 machine balls)"
+env = { RCB_DRILL = "receive" }
+seeds = [9101, 9102]
+
+[capabilities]
+# the card's contract: C2 seeing the ball and the wind, reacting in time; C3 receiving the serve; C4 timing at x1 (primary);
+# C1 serving (candidate: Latent); X-attack (three hits, set and spike), X-jump (jump serve, block) excluded
+primary = ["C2", "C3", "C4"]
+secondary = ["C1"]
+excluded = ["X-attack", "X-jump"]
+uncovered = {}

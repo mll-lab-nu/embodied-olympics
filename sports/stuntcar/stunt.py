@@ -1192,6 +1192,11 @@ class Jump:
         self.over = set()                       # stuntcar-12: the row's vehicles some part of the car passed over in the air
 
 
+# stuntcar-24: the thrust plumes drawn in every picture (the players' cameras, the practice and match videos): a
+# nozzle shows a plume from PLUME["min"] of its rated thrust, its size quantised to PLUME["step"]
+PLUME = dict(min=0.03, step=0.05)
+
+
 def hard_landing(mt):
     """stuntcar-23: why a landing damaged the car (a crash), or None: the sink at touchdown above
     SCORE crash_sink_m_s or the landing load (the 10 ms mean vertical load in the first land_window_s) above
@@ -1688,6 +1693,42 @@ class Run:
         self.cmd = {"u": np.clip(np.asarray(u, float), 0, 1), "wheels": np.clip(np.asarray(wheels, float), -CAR["T_wheel_max"],
                     CAR["T_wheel_max"]), "brake": float(np.clip(brake, 0.0, 1.0)), "steer": float(np.clip(steer, -STEER_MAX, STEER_MAX)),
                     "until": self.k + max(1, int(round(duration_s / DT)))}
+
+    def thrust_fractions(self):
+        """stuntcar-24: each nozzle's thrust now as a fraction of its rated thrust, in steps of PLUME["step"] (what a
+        picture of its plume shows; the hidden per-nozzle bias stays below one step's resolution)."""
+        st = PLUME["step"]
+        f = np.clip(self.thr.F / NOZ_F, 0.0, 1.0)
+        return [round(float(np.round(v / st) * st), 3) for v in f]
+
+    def plume_markers(self):
+        """stuntcar-24: the thrust plumes as visual-only markers (renderers: the render state's "markers"): per firing
+        nozzle a translucent outer plume and a brighter core along the nozzle's nominal exhaust axis from its exit,
+        length and width growing with the thrust fraction; the rear bells long and warm, the corner and yaw jets
+        shorter and white-blue (after the promo renderer's look, replica_render.py)."""
+        d = self.d
+        R = quat_mat(d.xquat[self.bid])
+        o = np.array(d.xpos[self.bid], float)
+        out = []
+        for k, f in enumerate(self.thrust_fractions()):
+            if f < PLUME["min"]:
+                continue
+            a = o + R @ NOZ_POS[k]
+            ex = -(R @ NOZ_DIR[k])
+            if NOZZLES[k][0].startswith("main"):           # the rear bells: long, warm, a bright core
+                L, w = 1.2 + 5.0 * f, 0.12 + 0.18 * f
+                layers = ((1.0, 1.0, (1.0, 0.62, 0.32, 0.16 + 0.2 * f)), (0.7, 0.55, (1.0, 0.8, 0.55, 0.3 + 0.3 * f)),
+                          (0.4, 0.25, (1.0, 0.97, 0.9, 0.6 + 0.35 * f)))
+            else:                                           # corner-down and yaw jets: cold gas, white-blue
+                L = 0.5 + (3.0 if NOZZLES[k][0].startswith("lift") else 2.0) * f
+                w = 0.08 + 0.18 * f
+                layers = ((1.0, 1.0, (0.78, 0.88, 1.0, 0.14 + 0.2 * f)), (0.7, 0.55, (0.88, 0.94, 1.0, 0.28 + 0.3 * f)),
+                          (0.4, 0.25, (1.0, 1.0, 1.0, 0.55 + 0.35 * f)))
+            for lf, wf, rgba in layers:                     # nested capsules: wide and faint to narrow and bright
+                out.append({"type": "capsule", "from": [round(float(v), 4) for v in a],
+                            "to": [round(float(v), 4) for v in a + ex * (L * lf)], "radius": round(w * wf, 4),
+                            "rgba": [round(c, 3) for c in rgba]})
+        return out
 
     def render_pose(self):
         d, m = self.d, self.m

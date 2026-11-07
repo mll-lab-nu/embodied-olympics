@@ -124,47 +124,48 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-fl-athletics",
+   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "code_note": "SOLOCARD 11-06, pair SH: a 100m and a 110mh solo at once on the two MIG halves of one card (seats both at full load together 400 s); world CPU (5 s samples) max 1.0 core of 6, CPU pressure 0; the other half's seat at full load during 100 of its 132 s of match",
    "gpus_per_seat": 1,
    "integrity": {
-    "acts": 5314,
+    "acts": 5307,
     "late_acts": 0,
-    "late_step_max_s": 0.0023362580000139133,
-    "late_step_p99_s": 0.0015629445000615765,
+    "late_step_max_s": 0.0031229350001922285,
+    "late_step_p99_s": 0.001639214000078936,
     "plan_miss_fraction": 0.0,
     "render_miss_fraction": 0.0,
-    "world_lag_max_s": 0.0009,
-    "world_lag_p99_s": 0.0001
+    "world_lag_max_s": 0.0017,
+    "world_lag_p99_s": 0.0004
    },
-   "judged_at": "2026-11-04T16:18:03Z",
+   "judged_at": "2026-11-06T11:58:48Z",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.95,
-     "cpu_s": 6584.0,
+     "busy_cores": 14.97,
+     "cpu_s": 6292.7,
      "gpu": {
       "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
-      "matmuls": 124541,
-      "wall_s": 420.13
+      "matmuls": 113874,
+      "wall_s": 420.12
      },
-     "mem_rss_mb": 14502.6,
-     "mem_rss_peak_mb": 14502.6,
+     "mem_rss_mb": 16552.1,
+     "mem_rss_peak_mb": 16552.1,
      "plan": {
       "cpus": 16,
       "gpu": true,
       "mem_fraction": 0.5,
-      "mem_mb": 14336,
+      "mem_mb": 16384,
       "memory": {
-       "cgroup_dir": "/sys/fs/cgroup",
-       "cgroup_mb": 28672,
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T113948-e88ffd_run-1-seat_A.scope",
+       "cgroup_mb": 33792,
        "declared_mb": 32768,
-       "mb": 28672,
+       "mb": 32768,
        "source": "declared+cgroup"
       },
-      "memory_limit_mb": 28672
+      "memory_limit_mb": 32768
      },
      "seat_cgroup": {
-      "memory.current": 14915.9,
+      "memory.current": 18660.9,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -173,18 +174,18 @@
        "oom_group_kill": 0,
        "oom_kill": 0
       },
-      "memory.max": 28672.0,
-      "memory.peak": 14972.2,
+      "memory.max": 33792.0,
+      "memory.peak": 18713.6,
       "memory.swap.current": 0.0
      },
-     "wall_s": 440.3
+     "wall_s": 420.3
     }
    },
-   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:1113ffcd908ff8c6a989554624f459cd29adf263f7863cd50840ac6ac7a42c27",
-   "report": "ADHOC-20261104T150705-30cad0/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "machine_class": "gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load",
+   "release": "sha256:8093c9cd598b2177a0944aa9d4779900fb275e032279ac89ed738e58113891a1",
+   "report": "ADHOC-20261106T113948-e88ffd/run-1 on gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load",
    "result": "pass",
-   "run_id": "ADHOC-20261104T150705-30cad0/run-1",
+   "run_id": "ADHOC-20261106T113948-e88ffd/run-1",
    "seats": 1,
    "slowdown": 1.0,
    "sport": "athletics",
@@ -193,7 +194,8 @@
     "late_step_p99_s": 0.05,
     "model_access_lost": {
      "match_fraction": 0.05,
-     "min_s": 120
+     "min_s": 300,
+     "prep_giveback_max_s": 600
     },
     "plan_miss_floor": 2,
     "plan_miss_fraction": 0.01,
@@ -205,47 +207,48 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-fl-athletics",
+   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "code_note": "SOLOCARD 11-06 re-test, pair SP3: a persistent 110mh solo on one MIG half, then a persistent 100m solo on the other half of the same card; this row = the 100m half, its whole match (132 s) played while the 110mh half's seat ran at full load; the 110mh half also passed (lag p99/max 0.1/1.8 ms). World CPU during play at most 1 core of 6, CPU pressure 0 then; after match_end the series video draws on all 6 for ~30 s (CPU pressure up to 17 % then; accepted)",
    "gpus_per_seat": 1,
    "integrity": {
-    "acts": 5315,
+    "acts": 5307,
     "late_acts": 0,
-    "late_step_max_s": 0.004040015000100539,
-    "late_step_p99_s": 0.001572786000076576,
+    "late_step_max_s": 0.0020435910000173862,
+    "late_step_p99_s": 0.0017470598000204518,
     "plan_miss_fraction": 0.0,
     "render_miss_fraction": 0.0,
-    "world_lag_max_s": 0.0015,
-    "world_lag_p99_s": 0.0001
+    "world_lag_max_s": 0.0008,
+    "world_lag_p99_s": 0.0002
    },
-   "judged_at": "2026-11-04T16:18:03Z",
+   "judged_at": "2026-11-06T14:12:55Z",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.96,
-     "cpu_s": 11973.1,
+     "busy_cores": 14.98,
+     "cpu_s": 11688.4,
      "gpu": {
       "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
-      "matmuls": 237198,
-      "wall_s": 800.12
+      "matmuls": 213508,
+      "wall_s": 780.16
      },
-     "mem_rss_mb": 14503.1,
-     "mem_rss_peak_mb": 14503.1,
+     "mem_rss_mb": 16552.5,
+     "mem_rss_peak_mb": 16552.5,
      "plan": {
       "cpus": 16,
       "gpu": true,
       "mem_fraction": 0.5,
-      "mem_mb": 14336,
+      "mem_mb": 16384,
       "memory": {
-       "cgroup_dir": "/sys/fs/cgroup",
-       "cgroup_mb": 28672,
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T135144-0a4bab_run-1-seat_A.scope",
+       "cgroup_mb": 33792,
        "declared_mb": 32768,
-       "mb": 28672,
+       "mb": 32768,
        "source": "declared+cgroup"
       },
-      "memory_limit_mb": 28672
+      "memory_limit_mb": 32768
      },
      "seat_cgroup": {
-      "memory.current": 14889.8,
+      "memory.current": 18664.2,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -254,18 +257,18 @@
        "oom_group_kill": 0,
        "oom_kill": 0
       },
-      "memory.max": 28672.0,
-      "memory.peak": 14954.3,
+      "memory.max": 33792.0,
+      "memory.peak": 18723.8,
       "memory.swap.current": 0.0
      },
-     "wall_s": 800.5
+     "wall_s": 780.5
     }
    },
-   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:92dae5ad0a3a18a70fc80b39f2f75c04c1de081a1bf272a7d25d95ca77eb61e0",
-   "report": "ADHOC-20261104T152532-1a76ee/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "machine_class": "gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load",
+   "release": "sha256:6765734194f489bd6d1c0cbf893f5bbb8bcb688c0120febfc7ddb503d6403aec",
+   "report": "ADHOC-20261106T135144-0a4bab/run-1 on gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load",
    "result": "pass",
-   "run_id": "ADHOC-20261104T152532-1a76ee/run-1",
+   "run_id": "ADHOC-20261106T135144-0a4bab/run-1",
    "seats": 1,
    "slowdown": 1.0,
    "sport": "athletics",
@@ -274,7 +277,8 @@
     "late_step_p99_s": 0.05,
     "model_access_lost": {
      "match_fraction": 0.05,
-     "min_s": 120
+     "min_s": 300,
+     "prep_giveback_max_s": 600
     },
     "plan_miss_floor": 2,
     "plan_miss_fraction": 0.01,
@@ -408,47 +412,48 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-fl-athletics",
+   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "code_note": "SOLOCARD 11-06, pair SH: a 100m and a 110mh solo at once on the two MIG halves of one card (seats both at full load together 400 s); world CPU (5 s samples) max 1.0 core of 6, CPU pressure 0; the other half's seat at full load during its whole match (172 s)",
    "gpus_per_seat": 1,
    "integrity": {
-    "acts": 7100,
+    "acts": 7086,
     "late_acts": 0,
-    "late_step_max_s": 0.0037161010000090755,
-    "late_step_p99_s": 0.0017065440799433414,
+    "late_step_max_s": 0.004111219000151323,
+    "late_step_p99_s": 0.0017410421401473286,
     "plan_miss_fraction": 0.0,
     "render_miss_fraction": 0.0,
-    "world_lag_max_s": 0.0022,
-    "world_lag_p99_s": 0.0001
+    "world_lag_max_s": 0.0012,
+    "world_lag_p99_s": 0.0002
    },
-   "judged_at": "2026-11-04T16:18:03Z",
+   "judged_at": "2026-11-06T11:58:48Z",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.94,
-     "cpu_s": 6874.9,
+     "busy_cores": 14.96,
+     "cpu_s": 6886.1,
      "gpu": {
       "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
-      "matmuls": 136416,
-      "wall_s": 460.1
+      "matmuls": 125231,
+      "wall_s": 460.13
      },
-     "mem_rss_mb": 14502.8,
-     "mem_rss_peak_mb": 14502.8,
+     "mem_rss_mb": 16552.2,
+     "mem_rss_peak_mb": 16552.2,
      "plan": {
       "cpus": 16,
       "gpu": true,
       "mem_fraction": 0.5,
-      "mem_mb": 14336,
+      "mem_mb": 16384,
       "memory": {
-       "cgroup_dir": "/sys/fs/cgroup",
-       "cgroup_mb": 28672,
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T114016-f70045_run-1-seat_A.scope",
+       "cgroup_mb": 33792,
        "declared_mb": 32768,
-       "mb": 28672,
+       "mb": 32768,
        "source": "declared+cgroup"
       },
-      "memory_limit_mb": 28672
+      "memory_limit_mb": 32768
      },
      "seat_cgroup": {
-      "memory.current": 14890.2,
+      "memory.current": 18663.5,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -457,18 +462,18 @@
        "oom_group_kill": 0,
        "oom_kill": 0
       },
-      "memory.max": 28672.0,
-      "memory.peak": 14946.4,
+      "memory.max": 33792.0,
+      "memory.peak": 18716.9,
       "memory.swap.current": 0.0
      },
      "wall_s": 460.3
     }
    },
-   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:03fe60078b77a8b2084e9991c20fc73f75649791d810548d0d713375bd5eba3b",
-   "report": "ADHOC-20261104T151607-258704/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "machine_class": "gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load",
+   "release": "sha256:b9ae93b50ad12f96351e4dd86a9a1e1c8d860a2039d1bbe98546180740553c3a",
+   "report": "ADHOC-20261106T114016-f70045/run-1 on gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load",
    "result": "pass",
-   "run_id": "ADHOC-20261104T151607-258704/run-1",
+   "run_id": "ADHOC-20261106T114016-f70045/run-1",
    "seats": 1,
    "slowdown": 1.0,
    "sport": "athletics",
@@ -477,7 +482,8 @@
     "late_step_p99_s": 0.05,
     "model_access_lost": {
      "match_fraction": 0.05,
-     "min_s": 120
+     "min_s": 300,
+     "prep_giveback_max_s": 600
     },
     "plan_miss_floor": 2,
     "plan_miss_fraction": 0.01,
@@ -489,47 +495,48 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-fl-athletics",
+   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "code_note": "SOLOCARD 11-06, pair SP2: a persistent 100m and a persistent 110mh solo at once on the two MIG halves of one card (seats both at full load together 460 s); world CPU during play about 1 core of 6; after match_end the series video uses all 6 for ~30 s; the other half's seat at full load during its whole match (129 s)",
    "gpus_per_seat": 1,
    "integrity": {
-    "acts": 7103,
+    "acts": 5119,
     "late_acts": 0,
-    "late_step_max_s": 0.004590290000123787,
-    "late_step_p99_s": 0.0016867700999455338,
+    "late_step_max_s": 0.004096886000297673,
+    "late_step_p99_s": 0.0017150953997952456,
     "plan_miss_fraction": 0.0,
     "render_miss_fraction": 0.0,
-    "world_lag_max_s": 0.0031,
+    "world_lag_max_s": 0.0016,
     "world_lag_p99_s": 0.0001
    },
-   "judged_at": "2026-11-04T16:18:03Z",
+   "judged_at": "2026-11-06T13:31:54Z",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 14.95,
-     "cpu_s": 12861.8,
+     "busy_cores": 14.98,
+     "cpu_s": 11690.1,
      "gpu": {
       "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb",
-      "matmuls": 254978,
-      "wall_s": 860.12
+      "matmuls": 218845,
+      "wall_s": 780.16
      },
-     "mem_rss_mb": 14502.8,
-     "mem_rss_peak_mb": 14502.8,
+     "mem_rss_mb": 16553.3,
+     "mem_rss_peak_mb": 16553.3,
      "plan": {
       "cpus": 16,
       "gpu": true,
       "mem_fraction": 0.5,
-      "mem_mb": 14336,
+      "mem_mb": 16384,
       "memory": {
-       "cgroup_dir": "/sys/fs/cgroup",
-       "cgroup_mb": 28672,
+       "cgroup_dir": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/eo-ADHOC-20261106T130504-938a7a_run-1-seat_A.scope",
+       "cgroup_mb": 33792,
        "declared_mb": 32768,
-       "mb": 28672,
+       "mb": 32768,
        "source": "declared+cgroup"
       },
-      "memory_limit_mb": 28672
+      "memory_limit_mb": 32768
      },
      "seat_cgroup": {
-      "memory.current": 14890.1,
+      "memory.current": 18662.9,
       "memory.events": {
        "high": 0,
        "low": 0,
@@ -538,18 +545,18 @@
        "oom_group_kill": 0,
        "oom_kill": 0
       },
-      "memory.max": 28672.0,
-      "memory.peak": 14953.5,
+      "memory.max": 33792.0,
+      "memory.peak": 18723.7,
       "memory.swap.current": 0.0
      },
-     "wall_s": 860.5
+     "wall_s": 780.5
     }
    },
-   "machine_class": "gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:8e8aa1e45c2118fa65b4654f370a45dea6f135be6533fa678f308f1f15e77f8c",
-   "report": "ADHOC-20261104T154040-b5f9c8/run-1 on gcp g4-standard-48 (1 RTX PRO 6000 in 2 MIG 2g.48gb halves, 48 vCPU, AMD EPYC 9B45)",
+   "machine_class": "gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load",
+   "release": "sha256:28b0fb4a40f50a315a8e17798fa0ed8ddaa7364a741e21d05857c30a3d7e0cbf",
+   "report": "ADHOC-20261106T130504-938a7a/run-1 on gcp g4-standard-48, one MIG half's slot (24 vCPU: seat 16 + world 6 + system 2; 1 RTX PRO 6000 in 2 MIG 2g.48gb halves, AMD EPYC 9B45), the other half running a second solo at full load",
    "result": "pass",
-   "run_id": "ADHOC-20261104T154040-b5f9c8/run-1",
+   "run_id": "ADHOC-20261106T130504-938a7a/run-1",
    "seats": 1,
    "slowdown": 1.0,
    "sport": "athletics",
@@ -558,7 +565,8 @@
     "late_step_p99_s": 0.05,
     "model_access_lost": {
      "match_fraction": 0.05,
-     "min_s": 120
+     "min_s": 300,
+     "prep_giveback_max_s": 600
     },
     "plan_miss_floor": 2,
     "plan_miss_fraction": 0.01,

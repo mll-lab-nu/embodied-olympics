@@ -1,0 +1,210 @@
+{
+ "what": "LEVELS 11-06: the ladder of format match's opponent levels (sport.toml [formats.match], opponent_pilot.PEER)",
+ "revision": "drone-race-22+core-0.2",
+ "harness": "screen/ladder_hooks.py with tools/screen/play.py, in process, low level (acro), --every 1; float mode portable",
+ "seeds": "fresh public seeds 61101-61140 (direct pairs), 61101-61120 (the other rows); heat-1 start slots swapped for every other pair of seeds (--opt flip=1)",
+ "direct_pairs": "two levels head to head in format match: the platform's own opponent of one level against a seat copy of the other (peer1 / peer2 = opponent_pilot's peer pilot as seat A; l3rl = the official L3 policy as a seat, its trained 3-step effect delay), both orientations, half the games each; circuit = the level-1 or level-3 circuit (--opt course / circuit)",
+ "other_rows": "seat A against the official opponent of each level on its own circuit: reference = the camera + IMU reference (builtin_players.OpenReference, the Engineer track's reference program), racer = the practice racer (practice_player/racer.py, its declared truth), pp_strong = the practice pilot mode strong",
+ "columns": "games; wins-losses-draws of the first-named side (the higher level, or seat A); share = wins / games with the Wilson 95 % interval; margin = mean heat-win difference per match with a bootstrap 95 % interval",
+ "results": {
+  "L2 v L1 (circuit 1)": {
+   "games": 40,
+   "wins": 39,
+   "losses": 1,
+   "draws": 0,
+   "share": 0.975,
+   "ci": [
+    0.871,
+    0.996
+   ],
+   "margin": 1.775,
+   "margin_ci": [
+    1.525,
+    1.95
+   ],
+   "o1": "19-1-0",
+   "o2": "20-0-0"
+  },
+  "L2 v L1 (circuit 3)": {
+   "games": 40,
+   "wins": 40,
+   "losses": 0,
+   "draws": 0,
+   "share": 1.0,
+   "ci": [
+    0.912,
+    1.0
+   ],
+   "margin": 1.925,
+   "margin_ci": [
+    1.825,
+    2.0
+   ],
+   "o1": "20-0-0",
+   "o2": "20-0-0"
+  },
+  "L3 v L2 (circuit 3)": {
+   "games": 40,
+   "wins": 39,
+   "losses": 1,
+   "draws": 0,
+   "share": 0.975,
+   "ci": [
+    0.871,
+    0.996
+   ],
+   "margin": 1.725,
+   "margin_ci": [
+    1.525,
+    1.9
+   ],
+   "o1": "19-1-0",
+   "o2": "20-0-0"
+  },
+  "practice_pilot strong v L1": {
+   "games": 20,
+   "wins": 20,
+   "losses": 0,
+   "draws": 0,
+   "share": 1.0,
+   "ci": [
+    0.839,
+    1.0
+   ],
+   "margin": 1.75,
+   "margin_ci": [
+    1.55,
+    1.9
+   ]
+  },
+  "practice_pilot strong v L2": {
+   "games": 20,
+   "wins": 9,
+   "losses": 11,
+   "draws": 0,
+   "share": 0.45,
+   "ci": [
+    0.258,
+    0.658
+   ],
+   "margin": 0.0,
+   "margin_ci": [
+    -0.75,
+    0.8
+   ]
+  },
+  "practice_pilot strong v L3": {
+   "games": 20,
+   "wins": 2,
+   "losses": 18,
+   "draws": 0,
+   "share": 0.1,
+   "ci": [
+    0.028,
+    0.301
+   ],
+   "margin": -1.55,
+   "margin_ci": [
+    -1.95,
+    -1.0
+   ]
+  },
+  "practice racer v L1": {
+   "games": 20,
+   "wins": 20,
+   "losses": 0,
+   "draws": 0,
+   "share": 1.0,
+   "ci": [
+    0.839,
+    1.0
+   ],
+   "margin": 1.85,
+   "margin_ci": [
+    1.7,
+    2.0
+   ]
+  },
+  "practice racer v L2": {
+   "games": 20,
+   "wins": 20,
+   "losses": 0,
+   "draws": 0,
+   "share": 1.0,
+   "ci": [
+    0.839,
+    1.0
+   ],
+   "margin": 1.95,
+   "margin_ci": [
+    1.85,
+    2.0
+   ]
+  },
+  "practice racer v L3": {
+   "games": 20,
+   "wins": 20,
+   "losses": 0,
+   "draws": 0,
+   "share": 1.0,
+   "ci": [
+    0.839,
+    1.0
+   ],
+   "margin": 1.95,
+   "margin_ci": [
+    1.85,
+    2.0
+   ]
+  },
+  "reference v L1": {
+   "games": 20,
+   "wins": 20,
+   "losses": 0,
+   "draws": 0,
+   "share": 1.0,
+   "ci": [
+    0.839,
+    1.0
+   ],
+   "margin": 1.9,
+   "margin_ci": [
+    1.75,
+    2.0
+   ]
+  },
+  "reference v L2": {
+   "games": 20,
+   "wins": 1,
+   "losses": 19,
+   "draws": 0,
+   "share": 0.05,
+   "ci": [
+    0.009,
+    0.236
+   ],
+   "margin": -1.4,
+   "margin_ci": [
+    -1.7,
+    -1.05
+   ]
+  },
+  "reference v L3": {
+   "games": 20,
+   "wins": 2,
+   "losses": 18,
+   "draws": 0,
+   "share": 0.1,
+   "ci": [
+    0.028,
+    0.301
+   ],
+   "margin": -1.65,
+   "margin_ci": [
+    -2.0,
+    -1.1
+   ]
+  }
+ },
+ "verdict": "ladder holds: L2 beats L1 (both circuits) and L3 beats L2, every 95 % interval above one half; the reference's record falls from L1 to L2, at L2 and L3 it is near zero"
+}

@@ -1,7 +1,7 @@
 """Baseball's practice partner: the black-box practice player (sport.toml [devworld.practice_player]; core/practice_player.py serves it).
 
 A player program of its own, written for practice only: none of the scripted team's levels (scripted.py, tactics.py,
-the BOSS); it imports none of the sport's modules. It runs in its own container next to a seat's practice service and
+the top level); it imports none of the sport's modules. It runs in its own container next to a seat's practice service and
 plays the other side of a practice world through the player's interface only: its side's observation (the
 whitelisted state: the game, its robots' bodies, its stations; the camera images: its robots' head cameras, the
 broadcast and the centre-field camera) and /spec; in mode strong also its own side's ground truth of the ball
@@ -538,7 +538,7 @@ class Partner:
         """Where its next pitch is aimed at the zone's plane (y, z; m). Mode strong: one of its spots (AIMS, all in the
         zone, drawn by their shares from its own stream), a little off it (its spot study, 4 half-innings a spot, 12
         spots, against the reference: along the away edge 0.5-1.25 runs a half-inning, low and away 1.75, the rest
-        2.0-4.0; against the BOSS every spot about its 4-run cap). Mode l1: the zone's middle (with no balls a little
+        2.0-4.0; against the top level (L3) every spot about its 4-run cap). Mode l1: the zone's middle (with no balls a little
         off it)."""
         if self.mode == "strong":
             w = np.array([a[2] for a in self.AIMS])

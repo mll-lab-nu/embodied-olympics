@@ -3,7 +3,7 @@ player's own planner, taken from sports/curling_g1/builtin_players.py at f77eb56
 player is our strongest program; badminton_g1's practice player takes its Engineer reference the same way). Lines
 "import base64" up to the Reference class, unchanged: its eyes (perceive), its ice (IceFit, path), its model of the
 sheet (flight, run, model_throw), its search valued by the match's win chance (plan, search, wp) and the Reference
-class. Not the official scripted team (curling_opponent.py, boss.py): framework/task/practice.py refuses a practice
+class. Not the official scripted team (curling_opponent.py, deep.py): framework/task/practice.py refuses a practice
 player that imports an official module or holds an official file. strong.py feeds it the practice player's own true
 state (truth_state) and lowers its throws with lower.py; tests/test_practice.py checks that plan() still agrees with
 builtin_players.plan().
@@ -651,7 +651,7 @@ def centre_guard(x, y):
 # ------------------------------------------------------------------------------------------------- the search
 NOISE_ME = (0.0076, 0.1031)          # my execution scatter, 1 sigma (release speed m/s, angle deg; [spec] the player's)
 NOISE_OPP = NOISE_ME                 # the other team's as I model it: every scripted level throws at my sizes
-OPP_NOISE = {4: (0.0, 0.0)}          # but the BOSS, which cancels its draw (D11); a duel: mine
+OPP_NOISE = {3: (0.0, 0.0)}          # but level 3, which cancels its draw (D11; level 4 until curling_g1-15); a duel: mine
 ICE_V = 0.87                         # a draw's release speed error [m/s] per unit error of kd (same rest distance)
 ICE_FITS, ICE_INFO = 2, 0.03         # until the ice has ICE_FITS fits, a throw that touches nothing is worth ICE_INFO
                                      # more (the chance to win it buys: the reply image teaches the ice)

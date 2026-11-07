@@ -4,9 +4,9 @@
   --vs practice_player   in the practice world (core/practice.py PracticeWorld, opponent practice_player, the practice
                          player in process: core/practice_player.py Local), the reference on seat A, who breaks
                          alternating with the seed (first: you on even seeds, opponent on odd)
-  --vs L1 .. L4          in the match (format eightball, level 1-3: the official scripted opponent; L4: the BOSS), as
+  --vs L1 .. L3          in the match (format eightball, levels 1-3: the official scripted opponent; L3 privileged), as
                          a comparison
-  --pp-vs L1 .. L4       the practice player itself on seat A of that match (its looks drawn as the practice world
+  --pp-vs L1 .. L3       the practice player itself on seat A of that match (its looks drawn as the practice world
                          draws them; a truth mode reads the match's true table, put in its view by this harness)
   --pp MODE              the practice player's mode (pp_player.MODES: strong, l1; PP_MODE)
   --think S              its thinking a turn at most (the seat's /new scene think_s, 20-600 s; PP_THINK_S)
@@ -221,8 +221,8 @@ def summary(paths):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vs", choices=["practice_player", "L1", "L2", "L3", "L4"])
-    ap.add_argument("--pp-vs", choices=["L1", "L2", "L3", "L4"])
+    ap.add_argument("--vs", choices=["practice_player", "L1", "L2", "L3"])
+    ap.add_argument("--pp-vs", choices=["L1", "L2", "L3"])
     ap.add_argument("--pp", help="the practice player's mode (pp_player.MODES)")
     ap.add_argument("--seeds", default="1-40")
     ap.add_argument("--out")

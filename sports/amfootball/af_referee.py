@@ -10,20 +10,27 @@ a mixin of af_world.World. Every decision is a deterministic function of the sim
   dead ball    AF-D4: the runner down (a geom other than its feet and hands on the ground, contacted or not), forward
                progress stopped (the runner in contact with an opponent and less than PROGRESS_M of forward progress
                over the last PROGRESS_S: dead at its most forward point), out of bounds (a foot on or over a line), a
-               forward pass on the ground (incomplete), a touchdown, a recovery by a downed robot
+               forward pass on the ground (incomplete), a touchdown, a recovery by a downed robot; the dead ball
+               rolls on FC.DEAD_ROLL_S out of play (robots pass through it), then it is spotted: where it died between
+               the hash marks, on the nearer hash mark outside them, an incomplete pass back at the previous spot
   fumbles      AF-D7 live: a ball that slips out (the grip, af_world) or a backward pass on the ground is loose: an
                upright robot's closed arm takes it (the catch rule: pickup, may advance), a downed robot touching it
                recovers it there (cover: dead), out of bounds the team last in possession keeps it (never ahead of the
                fumble), loose LOOSE_MAX_S: dead, the last team in possession, never ahead of the fumble
   scoring      touchdown 6; the try: 1 (kick, executed) or 2 (one down from the 2); field goal 3; safety 2
   fouls        AF-D5, only measurable ones: pre-snap (false start, encroachment, offside, illegal formation, delay of
-               game) dead, 5 yd; illegal forward pass dead, 5 yd + loss of down; live-ball contact fouls (pass
-               interference, head contact, roughing the passer, roughness on a downed robot) are flagged, the play goes
-               on and the offended team gets the better of the play's result and the penalty; dead-ball contact
-               (late hit) 15 yd from the next spot
+               game) dead, 5 yd; illegal forward pass dead, 5 yd + loss of down; pass interference (from the
+               release of a forward pass until a robot touches the ball: the pass's target and an opponent, by the
+               robot that initiated the contact while not playing the ball; the defence's only on a pass not
+               completed) is flagged, the play goes on and the offended team gets the better of the play's result and
+               the penalty; dead-ball contact (late hit) 15 yd from the next spot. Robots run no injury risk: no
+               safety fouls (head contact, roughing the passer, unnecessary roughness; amfootball-2)
   piles        AF-D8: UNPILE_S after the ball is dead, robots still down and touching another robot are lifted by the
                referee and placed upright UNPILE_GAP apart (no injury); a robot down INJURED_S is taken to its team
                area for a down (as flagfootball)
+  down at the  AF-D17 (amfootball-4): a robot down (or getting up) at the snap is never offside, encroaching or a false
+  snap         start by its position; one down in the neutral zone or beyond its side of it is taken to its team area
+               for the down the snap starts (a robot lying beyond the line gains nothing)
   clock        two halves of HALF_S (AF-D6), as flagfootball (stops from a score to the snap; in each half's last 2 min
                also after an incomplete pass, out of bounds, a first down, a change of possession, a penalty)
   overtime     one series each from the opponent's 25, then at most OT_TRY_ROUNDS rounds of 2-point tries, then a coin
@@ -60,7 +67,7 @@ ENCROACH_NS = 10.0                    # contact impulse between opponents in the
                                       # the neutral zone or beyond: encroachment (L3 v L3: lining-up bumps p50 7 N s)
 SET_WIN_S = 0.24                      # false start: the trunk's mean speed over this (the gait's sway averages out:
                                       # standing robots' instantaneous trunk speed p99 0.29 m/s, max 0.33)
-LATE_WIN_S = 3.0                      # late hits: contact from LATE_S to LATE_WIN_S after the ball is dead (later, the
+LATE_WIN_S = 3.0                      # late hits: a new contact from LATE_S to LATE_WIN_S after the ball is dead (later, the
                                       # teams line up: contact then is encroachment's business at the ready)
 LATE_V = 0.5                          # m/s: ... by a robot closing on the other at least this fast
 UNPILE_NEAR_M = 1.0                   # ... and robots down within this of an opponent (their get-up next to it would be
@@ -71,9 +78,13 @@ SPOT_MAX = HALF_L - 1 * YD            # a penalty never puts the ball nearer tha
 FOULS = {                             # why: (yards, automatic first down against the defence)
     "false_start": (FC.PEN5, False), "encroachment": (FC.PEN5, False), "offside": (FC.PEN5, False),
     "illegal_formation": (FC.PEN5, False), "delay_of_game": (FC.PEN5, False), "illegal_forward_pass": (FC.PEN5, False),
-    "pass_interference": (FC.PEN10, True), "head_contact": (FC.PEN15, True), "roughing_passer": (FC.PEN15, True),
-    "unnecessary_roughness": (FC.PEN15, True), "late_hit": (FC.PEN15, True),
+    "pass_interference": (FC.PEN10, True), "late_hit": (FC.PEN15, True),
 }
+
+
+def hash_y(y):
+    """the lateral spot of a ball dead at y (world): where it died between the hash marks, else the nearer one"""
+    return float(min(FC.HASH_Y, max(-FC.HASH_Y, float(y))))
 
 
 def _n(s):
@@ -84,7 +95,9 @@ class Referee:
     # ------------------------------------------------------------------ state
     def _rules_reset(self):
         self.contact = {}                     # (a, b) opponents -> deque of per-step impulses (CONTACT_WINDOW_S)
-        self.head = {}                        # (victim, hitter) -> deque
+        self.spot_y = 0.0                     # the ball's lateral spot (world y, between the hash marks)
+        self.roll_k = None                    # the dead ball rolls (out of play) until this control step
+        self._roll_next = False               # the next dead ball comes out of a play (it rolls on)
         self.flags = []
         self.progress = None
         self.setv = {r: deque(maxlen=_n(FC.SET_S)) for r in W.ROBOTS}
@@ -92,6 +105,8 @@ class Referee:
         self.dead_k = 0
         self.unpiled = True
         self.late_seen = set()
+        self.late_pre = set()                 # opponent pairs in contact at the dead moment or within LATE_S after it
+        self.late_new = {}                    # pair -> the new contact after LATE_S: dict(k0, who)
         self.last_play = None
         self.try_team = None                  # the team that scored the touchdown whose try is pending / in play
         self.try_pts = None                   # 2 while the 2-point try is in play
@@ -104,6 +119,7 @@ class Referee:
         self.to_gain = 0.0
         self.delays = 0
         self.down = 1
+        self.refusing = {t: 0 for t in W.TEAMS}  # AF-D16: delays of game in a row without a snap, per team
 
     # ------------------------------------------------------------------ series, formation, kicks
     def _new_series(self, team, los_t):
@@ -119,6 +135,10 @@ class Referee:
 
     def los_world(self):
         return float(W.from_team(self.offense, (self.los, 0.0))[0])
+
+    def spot_world(self):
+        """the ball's spot (world x, y): the scrimmage line, the lateral spot"""
+        return self.los_world(), float(self.spot_y)
 
     def formation_spots(self, team, offence):
         """The standard formation (team frame, relative to the scrimmage line at x = 0): (dx, y, yaw) per robot number.
@@ -143,6 +163,8 @@ class Referee:
         """Both teams placed in the standard formation at the scrimmage line (after every kick, at each period's and
         each overtime series' start, before a 2-point try)."""
         off = self.offense
+        y0 = float(W.to_team(off, (0.0, self.spot_y))[1])          # the ball's lateral spot in the offence's frame
+        self._roll_next = False                                     # a placement: the ball is spotted at once
         for t in W.TEAMS:
             o = t == off
             spots = self.formation_spots(t, o)
@@ -151,12 +173,13 @@ class Referee:
                     continue
                 x_off = self.los + dx                               # the offence's frame
                 x_off = float(np.clip(x_off, -END_X + 0.5, END_X - 0.5))
-                xw, yw = W.from_team(off, (x_off, y))
+                xw, yw = W.from_team(off, (x_off, y + y0))
                 self.place(r, float(xw), float(yw), W.yaw_to_team(off, 0.0 if o else math.pi))
         self.progress = None
 
     def _kickoff(self, receiving):
         self._new_series(receiving, FC.KICKOFF_START)
+        self.spot_y = 0.0
         self.formation()
         self.event("kickoff", team=W.OTHER[receiving], receiving=receiving)
         self._enter_dead("kickoff", spot_s=READY_LONG_S)
@@ -187,6 +210,7 @@ class Referee:
             if self.ot is not None:
                 return self._ot_series_over()
             self._new_series(W.OTHER[off], to)
+            self.spot_y = 0.0
             self.formation()
             self._enter_dead("punt", spot_s=READY_LONG_S)
             return True
@@ -215,28 +239,38 @@ class Referee:
         self._new_series(team, HALF_L - FC.TRY2)
         self.to_gain = HALF_L
         self.try_dfouls = 0
+        self.spot_y = 0.0
         self.formation()
         self._enter_dead("try", spot_s=SPOT_S)
 
     # ------------------------------------------------------------------ dead ball
     def _enter_dead(self, why, spot_s=SPOT_S):
+        roll = self._roll_next
+        self._roll_next = False
         self.state = "dead"
         self.ball_state = "dead"
         self.air = None
         self.play = None
         self.flags = []
         self.progress = None
-        self.spot_ball(self.los_world(), 0.0)
+        if roll:                                          # out of a play: the ball rolls on out of play, then spotted
+            self.roll_ball(*self.spot_world(), until_k=self.k + _n(FC.DEAD_ROLL_S))
+        else:                                             # a placement (kicks, periods, tries, pre-snap fouls): at once
+            self.spot_ball(*self.spot_world())
         self.ready_k = self.k + _n(spot_s)
         self.dead_why = why
         self.dead_k = self.k
         self.unpiled = False
         self.late_seen = set()
+        self.late_pre = {key for key, v in self.contacts.opp_imp.items() if v > 0.0}
+        self.late_new = {}
         for r in W.ROBOTS:
             if r not in self.joint and self.prog[r]["type"] in ("throw", "tackle"):
                 self.prog[r] = dict(type="stand")
 
     def _dead_step(self):
+        if self.roll_k is not None and self.k >= self.roll_k:
+            self.spot_ball(*self.ball_spot)               # the officials spot the dead ball
         if self.try_award:
             self.try_award = False
             return self._try_over(self.try_pts or 2, "awarded")
@@ -308,13 +342,15 @@ class Referee:
     def _do_snap(self, snapper, qb):
         off, dfn = self.offense, W.OTHER[self.offense]
         lim = FC.NEUTRAL / 2 + LINE_MARGIN - 0.12             # the trunk's front is ~0.12 m ahead of its centre
-        on = [r for r in W.TEAM_ROBOTS[off] if not self.injured[r]]
-        for r in on:
+        down = [r for r in W.ROBOTS if r not in self.absent and not self.injured[r] and self.fallen[r] is not None
+                and self._in_neutral_zone(r)]                # AF-D17: a robot down (or getting up) at the snap is never
+        on = [r for r in W.TEAM_ROBOTS[off] if not self.injured[r] and r not in down]   # offside: one in the neutral
+        for r in on:                                          # zone or beyond sits the down out (below)
             if self._tx(r) > self.los - lim:
                 return self._foul_dead(off, "encroachment" if r != snapper else "false_start", r) \
                     if self._tx(r) > self.los + 0.05 else self._foul_dead(off, "offside", r)
         for r in W.TEAM_ROBOTS[dfn]:
-            if not self.injured[r] and self._tx(r) < self.los + lim:
+            if not self.injured[r] and r not in down and self._tx(r) < self.los + lim:
                 return self._foul_dead(dfn, "offside", r)
         late = [who for k, who in self.encroach if self.k - k <= _n(FC.SET_S)]
         if late:                                              # contact in the last SET_S before the snap: the lines
@@ -342,7 +378,10 @@ class Referee:
         n_line = sum(1 for r in on if self.los - lim - FC.LINE_DEPTH <= self._tx(r) <= self.los)
         if n_line < min(FC.LINE_MIN, len(on)):
             return self._foul_dead(off, "illegal_formation", None)
+        for r in down:                                     # AF-D17: taken to its team area for this down (it gains
+            self._take_off(r, why="down_beyond_line")      # nothing by lying beyond the line)
         self.state = "play"
+        self.refusing[off] = 0                             # AF-D16: a snap ends the refusal count
         self.play = dict(k0=self.k, qb=qb, snapper=snapper, handed=False, passed=False, forward=False, turnover=False,
                          carried_beyond=False, passer=None, release_k=None, target=None, poss_x=None, poss_ez=False,
                          changed=False, change_k=None, flagged=set())
@@ -409,8 +448,6 @@ class Referee:
         n = _n(FC.CONTACT_WINDOW_S)
         for key in set(self.contact) | set(c.opp_imp):
             self.contact.setdefault(key, deque(maxlen=n)).append(c.opp_imp.get(key, 0.0))
-        for key in set(self.head) | set(c.head_imp):
-            self.head.setdefault(key, deque(maxlen=n)).append(c.head_imp.get(key, 0.0))
 
     def _win(self, dq, since_k):
         """the window's impulse from control step since_k on"""
@@ -567,6 +604,8 @@ class Referee:
         else:
             if not a.get("fumble"):
                 if a["forward"]:
+                    if self.play is not None:
+                        self.play["completed"] = True
                     self.stats[r]["completions"] += 1
                     self.stats[a["thrower"]]["completions"] += 1
                     self.team_stats[t]["completions"] += 1
@@ -605,75 +644,113 @@ class Referee:
         p["poss_ez"] = x <= -HALF_L
 
     # ------------------------------------------------------------------ contact fouls
-    def _flag(self, team, why, robot, other=None, x=None):
+    def _flag(self, team, why, robot, other=None, x=None, k=None):
         key = (why, robot, other)
         if key in self.play["flagged"]:
             return
         self.play["flagged"].add(key)
         bp = self.ball_pos()[:2]
-        f = dict(team=team, why=why, robot=robot, other=other, k=self.k, x=x,
+        f = dict(team=team, why=why, robot=robot, other=other, k=self.k if k is None else k, x=x,
                  bx={t: float(W.to_team(t, bp)[0]) for t in W.TEAMS})
         self.flags.append(f)
         self.stats[robot]["fouls"] += 1
         self.event("foul", team=team, why=why, robot=robot, kind="live", down=self.down)
 
     def _live_fouls(self):
-        p, c = self.play, self.contacts
-        for (victim, hitter), dq in sorted(self.head.items()):
-            if c.head_imp.get((victim, hitter), 0.0) > 0.0 and sum(dq) >= FC.HEAD_NS:
-                if self._mover(hitter, victim) == hitter:
-                    self._flag(hitter[0], "head_contact", hitter, victim)
-                dq.clear()
-        if self.ball_state == "air" and self.air and self.air.get("forward") and p.get("target") and \
-                self._bx() > self.los:
-            tg = p["target"]
-            for key in sorted(self.contact):
-                if tg not in key or c.opp_imp.get(key, 0.0) <= 0.0:
-                    continue
-                if sum(self.contact[key]) >= FC.PI_NS:
-                    o = key[0] if key[1] == tg else key[1]
-                    who = self._mover(tg, o)
-                    if who == o:
-                        self._flag(o[0], "pass_interference", o, tg,
-                                   x=float(W.to_team(self.offense, self.rob[tg].xy(self.d))[0]))
-                    elif who == tg:
-                        self._flag(tg[0], "pass_interference", tg, o)
-                    self.contact[key].clear()
-        if p.get("passer") and p.get("release_k") is not None:
-            since = p["release_k"] + _n(FC.LATE_S)
-            qb = p["passer"]
-            if self.k > since and self.holder != qb:
-                for key in sorted(self.contact):
-                    if qb in key and c.opp_imp.get(key, 0.0) > 0.0 and self._win(self.contact[key], since) >= FC.LATE_NS:
-                        o = key[0] if key[1] == qb else key[1]
-                        if self._mover(o, qb, vmin=LATE_V) == o and self.fallen[o] is None:
-                            self._flag(o[0], "roughing_passer", o, qb)
+        """pass interference (NFL 8-5, amfootball-2): from the release of a forward pass until a robot other than the
+        passer touches the ball, contact of PI_NS or more (from the release on) between the pass's target beyond the
+        scrimmage line and an opponent, by the robot that moved into the other while it was not playing the ball
+        (_playing_ball). The offence's is flagged at once (the defence takes the better: a completion called back);
+        the defence's is kept and flagged at the play's end only if the pass was not completed (incomplete or
+        intercepted; on a completion the offence would decline it)"""
+        p, c, a = self.play, self.contacts, self.air
+        if self.ball_state != "air" or not a or not a.get("forward") or not p.get("target") or a.get("touched"):
+            return
+        if any(r != a["thrower"] for r in c.ball_touch):
+            a["touched"] = True                           # the ball touched: no pass interference from now on
+            return
+        tg, since, P = p["target"], p["release_k"], None
         for key in sorted(self.contact):
-            if c.opp_imp.get(key, 0.0) <= 0.0:
+            if tg not in key or c.opp_imp.get(key, 0.0) <= 0.0 or self._win(self.contact[key], since) < FC.PI_NS:
                 continue
-            for v, o in (key, key[::-1]):
-                if v == self.holder or self.fallen[v] is None or self.fallen[o] is not None:
-                    continue
-                since = self.fallen[v] + _n(FC.LATE_S)
-                if self.k > since and self._win(self.contact[key], since) >= FC.LATE_NS and \
-                        self._mover(o, v, vmin=LATE_V) == o:
-                    self._flag(o[0], "unnecessary_roughness", o, v)
+            o = key[0] if key[1] == tg else key[1]
+            who = self._mover(tg, o)
+            x = float(W.to_team(self.offense, self.rob[tg].xy(self.d))[0])
+            if who is None or x <= self.los or self.fallen[who] is not None:   # a tie: nobody's; behind the line:
+                continue                                  # blocking; a robot falling into another moves nobody
+            if P is None:
+                P = self._landing()
+            if self._playing_ball(who, tg if who == o else o, P):
+                continue
+            if who == o:
+                dpi = p.setdefault("dpi", [])
+                if not any(f[2] == o for f in dpi):
+                    dpi.append((o[0], "pass_interference", o, tg, x, self.k))
+            else:
+                self._flag(tg[0], "pass_interference", tg, o)
+
+    def _landing(self):
+        """where the pass in the air comes down to CATCH_Z (world xy; no wind, the ball's drag): its own position
+        once below CATCH_Z and falling"""
+        bp, bv = self.ball_pos(), self.ball_v()
+        vh = float(np.hypot(bv[0], bv[1]))
+        if vh < 1e-6 or (bp[2] <= FC.CATCH_Z and bv[2] < 0.0):
+            return bp[:2].copy()
+        rng = self._flight_range(float(np.linalg.norm(bv)), math.atan2(float(bv[2]), vh), float(bp[2])) or 0.0
+        return bp[:2] + rng * bv[:2] / vh
+
+    def _playing_ball(self, r, other, P):
+        """robot r plays the ball (a pass coming down at P): it has position on the ball, no more than PI_SIDE_M
+        farther from P than the other robot (side by side or ahead of it: contact from farther away goes through the
+        opponent, NFL 8-5-3), and it goes for the ball: it closes on P at PI_PLAY_V or more or stands within PI_PLAY_R
+        of P (in reach to catch or bat it)"""
+        d = self.d
+        xy = self.rob[r].xy(d)
+        dist = float(np.hypot(*(P - xy)))
+        if dist > float(np.hypot(*(P - self.rob[other].xy(d)))) + FC.PI_SIDE_M:
+            return False
+        return dist <= FC.PI_PLAY_R or float(self.rob[r].vel(d) @ ((P - xy) / max(1e-6, dist))) >= FC.PI_PLAY_V
 
     def _late_hits(self):
-        """dead-ball fouls: contact by an opponent from LATE_S after the ball is dead on"""
-        since = self.dead_k + _n(FC.LATE_S)
-        if self.k <= since or self.k > self.dead_k + _n(LATE_WIN_S):
-            return
+        """dead-ball fouls (amfootball-2): a late hit is a NEW contact after the whistle that knocks the opponent down:
+        two opponents not in contact at the dead moment nor within LATE_S after it touch between LATE_S and LATE_WIN_S
+        after it, the robot that moved into the other (on its feet, closing at LATE_V or more when the contact begins)
+        the hitter, the other on its feet then; the contact's impulse over its first CONTACT_WINDOW_S reaches LATE_NS (a
+        floor that ignores brushes) and the other falls within LATE_FALL_S of the contact's start. Contacts that
+        continue from the play (piles, robots pressing while lining up), contacts nobody began, contact with a robot
+        already down and a bump that knocks nobody down never count (calibration: afconst.py)."""
         c = self.contacts
-        for key in sorted(self.contact):
-            if key in self.late_seen or c.opp_imp.get(key, 0.0) <= 0.0:
+        for key, nc in sorted(self.late_new.items()):        # a hit pending: is its victim knocked down?
+            if not nc["hit"] or key in self.late_seen:
                 continue
-            if self._win(self.contact[key], since) >= FC.LATE_NS:
-                who = self._mover(*key, vmin=LATE_V)
-                if who is None or self.fallen[who] is not None:   # a robot falling onto a pile hits nobody late
-                    continue
+            v = nc["victim"]
+            if self.fallen[v] is not None and self.fallen[v] >= nc["k0"]:
                 self.late_seen.add(key)
-                self._deadball_foul(who[0], "late_hit", who, key[0] if key[1] == who else key[1])
+                self._deadball_foul(nc["who"][0], "late_hit", nc["who"], v)
+            elif self.k - nc["k0"] > _n(FC.LATE_FALL_S):
+                nc["hit"] = False
+        t = self.k - self.dead_k
+        touching = sorted(key for key, v in c.opp_imp.items() if v > 0.0)
+        if t <= _n(FC.LATE_S):
+            self.late_pre.update(touching)
+            return
+        if t > _n(LATE_WIN_S):
+            return
+        for key in touching:
+            if key in self.late_pre or key in self.late_seen:
+                continue
+            nc = self.late_new.get(key)
+            if nc is None:
+                who = self._mover(*key, vmin=LATE_V)
+                other = None if who is None else (key[0] if key[1] == who else key[1])
+                if who is None or self.fallen[who] is not None or self.fallen[other] is not None:
+                    self.late_pre.add(key)                    # nobody's contact, a falling hitter, a robot down
+                    continue
+                nc = self.late_new[key] = dict(k0=self.k, who=who, victim=other, hit=False)
+            if nc["hit"] or self.k - nc["k0"] >= _n(FC.CONTACT_WINDOW_S):   # the hit: its first CONTACT_WINDOW_S
+                continue
+            if self._win(self.contact[key], nc["k0"] - 1) >= FC.LATE_NS:     # from the contact's first step on
+                nc["hit"] = True
 
     def _deadball_foul(self, team, why, robot, other):
         self.team_stats[team]["penalties"] += 1
@@ -692,15 +769,21 @@ class Referee:
             self.to_gain = min(HALF_L, self.los + FC.TO_GAIN)
             self.team_stats[self.offense]["first_downs"] += 1
             self.event("first_down", team=self.offense, x=round(self.los, 2), by="penalty")
-        self.spot_ball(self.los_world(), 0.0)
+        self.respot_ball(*self.spot_world())
         self._last_min_stop()
 
     # ------------------------------------------------------------------ the play's end, the flags
     def _end(self, R):
         """The play is over with result R (dict: why, team in possession, x in its frame | score td / safety |
         touchback | incomplete); the live-ball flags are settled first."""
+        p = self.play or {}
+        if p.get("dpi") and not p.get("completed"):        # the defence's pass interference: on a pass not completed
+            for f in p["dpi"]:
+                self._flag(*f)
         if self.flags:
             R = self._settle_flags(R)
+        self.spot_y = self._lateral(R)
+        self._roll_next = True
         self.state = "play_over"
         self.last_play = dict(why=R.get("why"), team=R.get("team"), x=None if R.get("x") is None else round(R["x"], 2),
                               score=R.get("score"))
@@ -708,6 +791,17 @@ class Referee:
                 R.get("why") in ("down", "forward_progress", "out_of_bounds"):
             self.event("dead", why=R["why"], runner=R["runner"], x=round(R.get("x", 0.0) or 0.0, 2), team=R["team"])
         return self._apply(R)
+
+    def _lateral(self, R):
+        """the next lateral spot (world y) after the play's result R (AF-D4): the middle after a score or a
+        touchback; the previous spot after an incomplete pass, a replay or a penalty enforced from the previous spot;
+        else where the ball died, between the hash marks"""
+        if R.get("score") or R.get("touchback"):
+            return 0.0
+        if R.get("incomplete") or R.get("replay") or R.get("offsetting") or \
+                (R.get("why") in ("penalty", "illegal_forward_pass") and not R.get("from_end")):
+            return float(self.spot_y)
+        return hash_y(self.ball_pos()[1])
 
     def _value(self, R):
         """The result's worth to the offence (the team that snapped): which result a team accepts."""
@@ -754,7 +848,7 @@ class Referee:
             if f["why"] != "pass_interference" and R.get("team") == off and R.get("x") is not None and \
                     not R.get("score") and not R.get("incomplete") and not R.get("touchback"):
                 x2 = min(SPOT_MAX, R["x"] + min(y, 0.5 * (HALF_L - R["x"])))
-                out.append(dict(why="penalty", team=off, x=x2, first_down=True, penalty=f))
+                out.append(dict(why="penalty", team=off, x=x2, first_down=True, penalty=f, from_end=True))
         else:
             x = base - min(y, 0.5 * (base + HALF_L))
             out.append(dict(why="penalty", team=off, x=x, replay=True, penalty=f))
@@ -893,6 +987,7 @@ class Referee:
         self.try_dfouls = 0
         self._new_series(team, HALF_L - FC.TRY2)
         self.to_gain = HALF_L
+        self.spot_y = 0.0
         self._enter_dead("touchdown", spot_s=READY_LONG_S)
 
     def _try_over(self, pts, why, team=None):
@@ -937,9 +1032,15 @@ class Referee:
         self._last_min_stop()
         off = self.offense
         y = FOULS[why][0]
+        if why == "delay_of_game" and team == off:          # AF-D16: refusal to play
+            self.refusing[team] += 1
+            if self.refusing[team] >= FC.REFUSAL_DELAYS:
+                return self._refusal(team)
         if self.state == "play" and self.play and self.play["turnover"]:
             h = self.holder or (self.air or {}).get("thrower")
             self.state = "play_over"
+            self.spot_y = hash_y(self.ball_pos()[1])
+            self._roll_next = True
             if h:
                 x = float(W.to_team(h[0], self.ball_pos()[:2])[0])
                 return self._apply(self._spot_result(h, x, "foul"))
@@ -994,6 +1095,15 @@ class Referee:
             self.event("first_down", team=off, x=round(self.los, 2), by="penalty")
         return self._enter_dead("foul")
 
+    def _refusal(self, team):
+        """AF-D16 (NFL 17-1, a team refusing to play forfeits): the offence's REFUSAL_DELAYS-th delay of game in a row
+        without a snap ends the match; the other team wins by FORFEIT_MARGIN points (the task's forfeit score)."""
+        o = W.OTHER[team]
+        self.score[o] = max(self.score[o], self.score[team] + FC.FORFEIT_MARGIN)
+        self.state = "dead"
+        self.event("refusal_to_play", team=team, delays=self.refusing[team], score=dict(self.score))
+        self._finish("refusal_to_play", winner=o)
+
     # ------------------------------------------------------------------ the clock
     def _clock_restarts(self):
         return self.dead_why not in ("touchdown", "after_try", "safety", "kickoff", "field_goal", "try")
@@ -1032,16 +1142,18 @@ class Referee:
         if (self.k - self.fallen[r]) * CONTROL_DT >= INJURED_S:
             self._take_off(r)
 
-    def _take_off(self, r):
+    def _take_off(self, r, why=None):
+        """robot r to its team area: down INJURED_S (why None), or down beyond its side of the line at the snap (AF-D17,
+        why "down_beyond_line": it sits out the down that snap starts)"""
         if self.holder == r:
             return
         self.stats[r]["injured"] += 1
-        self.event("injured", robot=r)
+        self.event("injured", robot=r, **({} if why is None else dict(why=why)))
         t = r[0]
         x_t = -0.5 * FC.TEAM_SIZE + 1.0 * (int(r[1:]) - 1)
         xw, yw = W.from_team(t, (x_t, -W.BENCH_Y))
         self.place(r, float(xw), float(yw), W.yaw_to_team(t, math.pi / 2))
-        self.injured[r] = dict(k=self.k, served=self.state != "play")
+        self.injured[r] = dict(k=self.k, served=self.state != "play" and why is None)
 
     def _unpile(self):
         """AF-D8: robots still down and touching another robot are lifted and placed upright UNPILE_GAP apart."""
@@ -1114,10 +1226,12 @@ class Referee:
         self.try_team, self.try_pts = None, None
         if self.period == "ot":
             self._new_series(team, FC.OT_START)
+            self.spot_y = 0.0
         else:
             self._new_series(team, HALF_L - FC.TRY2)
             self.try_team, self.try_pts, self.td_k = team, 2, self.k
             self.to_gain = HALF_L
+            self.spot_y = 0.0
         self.formation()
         self._enter_dead("overtime", spot_s=READY_LONG_S)
 

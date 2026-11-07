@@ -117,7 +117,7 @@ def fit(d: str, sigmas=(scripted.SIGMA_PX,), misses=(scripted.MISS,)):
     for sig in sigmas:
         for miss in misses:
             scripted.SIGMA_PX, scripted.MISS = sig, miss
-            S = scripted.Sight(3, np.random.default_rng(1))
+            S = scripted.Sight("reference", np.random.default_rng(1))
             mod = []
             for ph, t, _ in items:
                 S.ring = [np.array(t, float)]

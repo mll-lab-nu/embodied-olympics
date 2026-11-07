@@ -51,6 +51,32 @@ class Cases(unittest.TestCase):
         self.assertTrue({"cmd_session", "cmd_rate", "cmd_idem", "cmd_idle", "cmd_status"} <= names)
 
 
+class Capacity(unittest.TestCase):
+    def test_too_small_host_is_skipped(self):
+        """A task sized for the 48-vCPU machine on a 32-thread host: NoCapacity at once (no wait, no pool_alloc call)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            compose = Path(tmp) / "docker-compose.yaml"
+            compose.write_text("x: ${RCB_SIM_CPUS:-1-6,25-30}\na: ${RCB_POOL_CPUS_A:-8-15,32-39}\n"
+                               "b: ${RCB_POOL_CPUS_B:-16-23,40-47}\n")
+            orig = C.task_cpus
+            C.task_cpus = lambda c: (44, 32)
+            try:
+                with self.assertRaises(C.NoCapacity) as e:
+                    C.alloc_pool("t", compose, wait_s=0)
+            finally:
+                C.task_cpus = orig
+            self.assertIn("needs 44 logical CPUs", str(e.exception))
+            need, have = C.task_cpus(compose)
+            self.assertEqual(need, 44)
+
+    def test_skip_row_and_exit_code(self):
+        rows = [C.row("stack", None, {"stack": "programs", "skipped": "no capacity"}, "skipped: no capacity (x)"),
+                C.row("golden", True, {"cases": 2})]
+        md = C.markdown({"case": "P1", "task": "t", "started": "", "host": "h", "checks": ["ready"]}, rows)
+        self.assertIn("| stack | SKIP |", md)
+        self.assertEqual(C.SKIPPED_NO_CAPACITY, 3)
+
+
 class Verdicts(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -75,6 +101,25 @@ class Verdicts(unittest.TestCase):
         run.barrier_data["early_start"] = {"http": 409}
         run.final["t0"]["source"] = "barrier_timeout"
         self.assertFalse(run.barrier_check()["pass"])
+
+    def test_wait_new_act(self):
+        """deploy: after the swap the run waits for the new process's first act (badminton (G1) at skill level acts
+        once per shot, 11-06 P0: no act within the fixed 30 s)."""
+        run = fake_run(self.root, seats=("A",), after_swap=0.0, after_swap_max=12.0)
+        run.svc, run.new_pid = {"A": "player"}, 482
+        reads = iter(["", json.dumps({"ep": "act", "pid": 58, "t0": 2e9}) + "\n",
+                      json.dumps({"ep": "act", "pid": 482, "t0": 2e9}) + "\n"])
+        run.stack = types.SimpleNamespace(read=lambda svc, path: next(reads, ""))
+        slept = []
+        orig = C.time.sleep
+        C.time.sleep = lambda s: slept.append(s)
+        try:
+            run.wait_new_act(1e9)                # t_swap long ago: end = t_swap + 12 s is past -> no wait at all
+            self.assertEqual(slept, [])
+            run.wait_new_act(C.time.time())
+        finally:
+            C.time.sleep = orig
+        self.assertEqual(len(slept), 2)          # two reads without the new pid's act, the third has it
 
     def test_rate(self):
         run = fake_run(self.root, seats=("A",))
@@ -109,6 +154,20 @@ class Verdicts(unittest.TestCase):
         rows.append({"ev": "act_received", "request_id": "s"})       # applied twice
         (run.out / "data" / "episode.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
         self.assertFalse(run.idempotency_check()["pass"])
+
+    def test_idempotency_runs_before_rate(self):
+        """fw-nightly P4 (10-29 .. 11-06): after the rate program's minute the drone's flight was over and every
+        idempotency act got 409; the synthetic stack sends the idempotency acts first."""
+        run = fake_run(self.root, seats=("A",))
+        run.checks, run.case, run.svc = ["rate", "idempotency"], {"rate": {"act": {"type": "noop"}, "seconds": 1}}, \
+            {"A": "player"}
+        order = []
+        run.stack = types.SimpleNamespace(prepare=lambda: None, limits_row=lambda: {}, up=lambda: None,
+                                          cp_in=lambda *a: None, exec=lambda *a, **k: None)
+        run.seat_py = lambda seat, cmd, timeout=0: order.append(cmd.split()[0]) or {"ok": True}
+        run.end_match = lambda: None
+        run.run_synth()
+        self.assertEqual(order, ["spec", "idem", "rate"])
 
 
 if __name__ == "__main__":

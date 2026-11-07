@@ -1,0 +1,54 @@
+{
+ "schema": "beachvolleyball-ball-twin/1",
+ "ball": {
+  "r": 0.1065,
+  "m": 0.27,
+  "diameter": 0.213,
+  "cd": 0.47,
+  "rho": 1.2,
+  "e_hand": 0.6,
+  "e_body": 0.3,
+  "e_net": 0.1
+ },
+ "steps": {
+  "control_dt": 0.01,
+  "physics_dt": 0.002,
+  "ball_dt": 0.001,
+  "ball_sub": 2,
+  "physics_sub": 5
+ },
+ "court": {
+  "half_l": 4.2,
+  "half_w": 2.1,
+  "net_top": 1.56,
+  "net_depth": 1.0,
+  "net_half": 3.35,
+  "net_t": 0.002,
+  "antenna_y": 2.1,
+  "antenna_top": 2.3600000000000003,
+  "antenna_r": 0.005,
+  "g": -9.81
+ },
+ "contact": {
+  "near": 1.8,
+  "eps": 1e-06,
+  "stop_tol": 0.01
+ },
+ "carry": {
+  "grip": 0.7,
+  "cos_grip": 0.8192319205190405,
+  "lift": 0.05,
+  "serve_palm": 0
+ },
+ "wind": {
+  "max_m_s": 5.0
+ },
+ "sources": {
+  "ball": "sport.toml [spec] ball; aero.RHO",
+  "steps": "world.py DT, H, BALL_DT, BALL_SUB, SUB",
+  "court": "court.py HALF_L, HALF_W, NET_TOP, NET_DEPTH, NET_HALF, ANTENNA_*, G; world.NET_T",
+  "contact": "world.py NEAR, EPS; impact.STOP_TOL",
+  "carry": "world.py GRIP, COS_GRIP, LIFT, SERVE_PALM",
+  "wind": "sport.toml [spec] wind_max_m_s"
+ }
+}

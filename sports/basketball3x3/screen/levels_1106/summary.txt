@@ -1,0 +1,12 @@
+L2 vs L1 (head to head, both seats): n 20, won 18 lost 2 level 0; win rate 0.9 [0.699, 0.972]; points 146:68; point share 0.699 [0.615, 0.778]
+L3 vs L2 (head to head, both seats): n 20, won 20 lost 0 level 0; win rate 1.0 [0.839, 1.0]; points 252:100; point share 0.725 [0.681, 0.77]
+L3 vs L1 (head to head, both seats): n 20, won 20 lost 0 level 0; win rate 1.0 [0.839, 1.0]; points 252:28; point share 0.906 [0.866, 0.945]
+reference (truth) vs L1: n 20, won 20 lost 0 level 0; win rate 1.0 [0.839, 1.0]; points 274:36; point share 0.891 [0.849, 0.93]
+reference (truth) vs L2: n 20, won 20 lost 0 level 0; win rate 1.0 [0.839, 1.0]; points 278:154; point share 0.651 [0.613, 0.691]
+reference (truth) vs L3: n 20, won 0 lost 16 level 4; win rate 0.0 [0.0, 0.161]; points 174:266; point share 0.389 [0.353, 0.425]
+practice player (low-20) vs L1: n 20, won 20 lost 0 level 0; win rate 1.0 [0.839, 1.0]; points 282:26; point share 0.922 [0.887, 0.956]; FG 141/159 vs 13/171; call ms p50/p99/max {'p50': 0.19, 'p99': 10.28, 'max': 206.19}
+practice player (low-20) vs L2: n 20, won 20 lost 0 level 0; win rate 1.0 [0.839, 1.0]; points 282:64; point share 0.83 [0.779, 0.88]; FG 141/164 vs 32/168; call ms p50/p99/max {'p50': 0.2, 'p99': 11.08, 'max': 208.98}
+practice player (low-20) vs L3: n 20, won 19 lost 0 level 1; win rate 0.95 [0.764, 0.991]; points 184:70; point share 0.735 [0.688, 0.785]; FG 92/155 vs 35/163; call ms p50/p99/max {'p50': 0.2, 'p99': 9.72, 'max': 207.56}
+practice player (low-20) vs the camera reference coach: n 20, won 20 lost 0 level 0; win rate 1.0 [0.839, 1.0]; points 274:92; point share 0.764 [0.708, 0.821]; FG 137/159 vs 46/167; call ms p50/p99/max {'p50': 4.38, 'p99': 5.38, 'max': 192.81}
+practice player at low-18's cadence vs L3: n 20, won 13 lost 2 level 5; win rate 0.65 [0.433, 0.819]; points 154:110; point share 0.579 [0.519, 0.636]; FG 77/148 vs 55/160; call ms p50/p99/max {'p50': 0.16, 'p99': 28.66, 'max': 236.78}
+practice player vs L3: share at low-20's cadence minus low-18's (paired by seed): n 20, +0.156 [+0.082, +0.230]

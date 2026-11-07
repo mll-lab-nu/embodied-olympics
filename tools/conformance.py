@@ -27,9 +27,10 @@ Checks (each one a row {check, pass, numbers, note}; pass null = not available y
           `ready` calls at the first review (timed by a wrapper around ro_client.Seat.call), all < 1 s; when every seat is
           ready the world runs again < 1 s later (a status probe at 4 Hz in the last seat)
   deploy  mid-match seat A's program is replaced by v2 (the same code + a harmless change: a comment line and a file,
-          so the program hash differs; the old process is killed by PID and v2 started); after --after-swap s the
-          match is ended (SIGUSR1 to the sim's server, as Harbor's verifier.collect); final.json deploys[] must hold the
-          new hash with effect_k after the swap, and every later command must come from the new process
+          so the program hash differs; the old process is killed by PID and v2 started); after --after-swap s and
+          v2's first act (waited for up to --after-swap-max s from the swap, a case's after_swap_max) the match is
+          ended (SIGUSR1 to the sim's server, as Harbor's verifier.collect); final.json deploys[] must hold the new hash
+          with effect_k after the swap, and every later command must come from the new process
   pool    a baseline window, then 12 bounded busy loops (`timeout 90`) in seat A's container: A's containers together
           stay <= the pool's cores (cgroup cpu.stat), the other seats' and the sim's CPU throughput (a 1 s loop
           benchmark inside them) and the sim's step rate (the probe) change < 5 %; then a bounded memory hog in seat A
@@ -61,6 +62,10 @@ A run writes OUT/results.json, OUT/results.md (a short table) and the run's file
 OUT/seat_<s>: the seat's /app/output, the call log, the probe; OUT/obs: the raw replies). Standard library only,
 python >= 3.11, docker + docker compose v2 on the host that runs it (--remote: rsync this repo and the task to HOST,
 run there, copy OUT back).
+
+Exit: 0 every check passed (or n/a), 1 a check failed, 3 nothing failed but a stack did not fit on this host (the task
+needs more logical CPUs than the host has, or other trials held the cores for $CONFORMANCE_ALLOC_WAIT_S, default
+1200 s): its row says "skipped: no capacity" and its checks did not run.
 """
 from __future__ import annotations
 
@@ -590,6 +595,43 @@ class Task:
 
 
 # ------------------------------------------------------------------ the compose stack
+SKIPPED_NO_CAPACITY = 3          # exit code: nothing failed, a stack did not fit on this host (conformance.sh: a warning)
+ALLOC_WAIT_S = float(os.environ.get("CONFORMANCE_ALLOC_WAIT_S", "1200"))   # how long a busy host is waited for
+
+
+class NoCapacity(RuntimeError):
+    """The task's cpusets do not fit on this host: never (the host has fewer logical CPUs than the task's machine,
+    e.g. a 48-vCPU duel on a 32-thread host) or not within ALLOC_WAIT_S (other trials hold the cores)."""
+
+
+def task_cpus(compose: Path) -> tuple[int, int]:
+    """(the logical CPUs the task's cpusets need: world + seats + platform seat, the host's usable logical CPUs)."""
+    import pool_alloc
+    seats, sim, _g, plat = pool_alloc.sizes_from_compose(compose)
+    return sim + plat + sum(seats.values()), sum(len(c["threads"]) for c in pool_alloc.topology())
+
+
+def alloc_pool(project: str, compose: Path, wait_s: float = ALLOC_WAIT_S) -> dict:
+    """tools/pool_alloc.py alloc for the trial; a host too small for the task -> NoCapacity at once; a host whose cores
+    are held by other trials -> retried every 30 s up to wait_s, then NoCapacity."""
+    need, have = task_cpus(compose)
+    if need > have:
+        raise NoCapacity(f"the task needs {need} logical CPUs (world + seats + platform seat), this host has {have}")
+    end = time.time() + wait_s
+    while True:
+        r = sh([sys.executable, str(REPO / "tools" / "pool_alloc.py"), "alloc", "--trial", project,
+                "--compose", str(compose), "--json"], timeout=120)
+        if r.returncode == 0:
+            return json.loads(r.stdout)
+        why = (r.stderr or r.stdout).strip()[-300:]
+        if r.returncode != 3:                            # 3: no room; anything else is an error of the tool
+            raise RuntimeError(f"pool_alloc failed ({why})")
+        if time.time() >= end:
+            raise NoCapacity(f"{why}; waited {wait_s:.0f} s for other trials to free cores")
+        log(f"pool_alloc: no room yet ({why}); retrying in 30 s")
+        time.sleep(30)
+
+
 class Stack(dk.ComposeProject):
     """The task's compose stack (framework/backends/docker.py ComposeProject: override, tags, lean, up, down, exec,
     cp, cgroup readings), plus this tool's own: the per-seat pool cpusets of the trial and the limits row."""
@@ -599,11 +641,7 @@ class Stack(dk.ComposeProject):
         env = dict(env)
         pool_alloc = None
         if "RCB_POOL_CPUS_" in task.compose.read_text():     # D4: disjoint cpusets for this trial (tools/pool_alloc.py)
-            r = sh([sys.executable, str(REPO / "tools" / "pool_alloc.py"), "alloc", "--trial", project,
-                    "--compose", str(task.compose), "--json"], timeout=120)
-            if r.returncode != 0:
-                raise RuntimeError(f"pool_alloc: no room on this host ({(r.stderr or r.stdout).strip()[-300:]})")
-            pool_alloc = json.loads(r.stdout)
+            pool_alloc = alloc_pool(project, task.compose)
             for k, v in pool_alloc.items():
                 env.setdefault(k, v)
             log(f"pool cpusets: {pool_alloc}")
@@ -763,7 +801,26 @@ class Run:
             self.pool()
         if t_swap is not None:
             time.sleep(max(0.0, self.a.after_swap - (time.time() - t_swap)))
+            self.wait_new_act(t_swap)
         self.end_match()
+
+    def wait_new_act(self, t_swap: float):
+        """After --after-swap s: wait (up to --after-swap-max s from the swap) for the new process's first act. A program
+        that acts only on the ball (badminton (G1) at skill level: one act per shot, a slowdown of 20) may not have
+        acted yet, and the deploy check needs one act of the new version."""
+        seat, end = self.seats[0], t_swap + max(self.a.after_swap, self.a.after_swap_max)
+        while self.new_pid is not None and time.time() < end:
+            txt = self.stack.read(self.svc[seat], "/app/output/pilot_calls.jsonl") or ""
+            for line in txt.splitlines():
+                try:
+                    c = json.loads(line)
+                except ValueError:
+                    continue
+                if c.get("ep") == "act" and str(c.get("pid")) == str(self.new_pid) and c.get("t0", 0) > t_swap:
+                    log(f"the new program's first act {c['t0'] - t_swap:.0f} s after the swap")
+                    return
+            time.sleep(5)
+        log(f"no act of the new program within {end - t_swap:.0f} s of the swap")
 
     def finish_obs(self):
         d = self.out / "obs"
@@ -1367,13 +1424,15 @@ class Run:
         conf = self.case
         for seat in self.seats[1:]:                     # the other seats start and answer their reviews
             st.exec(self.svc[seat], "python3 /tmp/pilot_seat.py idle 7200 > /tmp/pilot_idle.json 2>&1", detach=True)
+        # idempotency first: its four acts need the seat's run still open; after the rate program's minute a sport
+        # with a bounded run (the drone's flight of a heat) refuses every act (409), and the check saw no act at all
+        if "idempotency" in self.checks:
+            ic = conf.get("idempotency") or {"act": (conf.get("rate") or {}).get("act", {"type": "noop"})}
+            self.idem_data = self.seat_py(self.seats[0], "idem " + shlex.quote(json.dumps(ic)), timeout=900)
         if "rate" in self.checks:
             rc = conf.get("rate") or {}
             secs = float(rc.get("seconds", 60)) * len(rc.get("modes") or ["separate"])
             self.rate_data = self.seat_py(self.seats[0], "rate " + shlex.quote(json.dumps(rc)), timeout=secs + 900)
-        if "idempotency" in self.checks:
-            ic = conf.get("idempotency") or {"act": (conf.get("rate") or {}).get("act", {"type": "noop"})}
-            self.idem_data = self.seat_py(self.seats[0], "idem " + shlex.quote(json.dumps(ic)), timeout=900)
         self.end_match()
 
     def rate_check(self) -> dict:
@@ -1577,6 +1636,10 @@ class Run:
                    **{f"PLAYER_MODE_{s}": "oracle" for s in self.seats}, **extra, **self.a.env_over}
             try:
                 self.stack = Stack(self.task, self.out, env, keep=self.a.keep)
+            except NoCapacity as e:                   # not a failure of the task: its checks did not run here
+                self.rows.append(row("stack", None, {"stack": gname, "skipped": "no capacity"},
+                                     f"skipped: no capacity ({e})"))
+                continue
             except RuntimeError as e:
                 self.rows.append(row("stack", False, {"stack": gname}, str(e)))
                 continue
@@ -1652,7 +1715,8 @@ def markdown(meta: dict, rows: list[dict]) -> str:
            f"checks {','.join(meta['checks'])}", "", "| check | result | key numbers | note |", "|---|---|---|---|"]
     for r in rows:
         nums = json.dumps(brief(r), ensure_ascii=False)
-        out.append(f"| {r['check']} | {mark[r['pass']]} | {nums[:400].replace('|', '/')} | "
+        res = "SKIP" if (r.get("numbers") or {}).get("skipped") else mark[r["pass"]]
+        out.append(f"| {r['check']} | {res} | {nums[:400].replace('|', '/')} | "
                    f"{r['note'][:300].replace('|', '/')} |")
     return "\n".join(out) + "\n"
 
@@ -1774,8 +1838,9 @@ def main(argv):
     ap.add_argument("--practice-seed", type=int, default=7)
     ap.add_argument("--opponent", default=None, help="practice /new opponent(s), comma-separated (/set with the first)")
     ap.add_argument("--set-body", default=None, help="practice /set body (JSON, without id)")
-    ap.add_argument("--set-reply-keys", default="queued,placed,launched",
-                    help="keys a /set reply may carry besides ok / now (bookkeeping, not world state)")
+    ap.add_argument("--set-reply-keys", default=None,
+                    help="keys a /set reply may carry besides ok / now (bookkeeping, not world state; comma-separated; "
+                         "default: the case's set_reply_keys, else queued,placed,launched)")
     ap.add_argument("--practice-acts", default=None, help="practice /step acts (JSON list; turn-based: one action)")
     ap.add_argument("--start-gap", type=float, default=2.0)
     ap.add_argument("--review-timeout", type=float, default=None)
@@ -1787,6 +1852,8 @@ def main(argv):
                     help="SRC=DST: also copy solution/SRC to DST in every seat before the start (e.g. skill=/app/output/skill)")
     ap.add_argument("--swap", default=None, help="inplace[,onboard:REL] (REL under /app/output)")
     ap.add_argument("--after-swap", type=float, default=30)
+    ap.add_argument("--after-swap-max", type=float, default=None,
+                    help="deploy: wait up to this many s from the swap for the new process's first act (300)")
     ap.add_argument("--collect-timeout", type=float, default=900)
     ap.add_argument("--drill", default=None)
     ap.add_argument("--drill-n", type=int, default=None)
@@ -1818,6 +1885,7 @@ def main(argv):
     a.drill_timeout = a.drill_timeout or p.get("drill_timeout") or 3600
     a.copy = a.copy if a.copy is not None else list(p.get("copy") or [])
     a.swap = a.swap or p.get("swap") or "inplace"
+    a.after_swap_max = a.after_swap_max if a.after_swap_max is not None else float(p.get("after_swap_max", 300))
     a.prog_v2 = a.prog_v2 or p.get("prog_v2")
     if a.drill_task is None:
         a.drill_task = p.get("drill_task")
@@ -1826,7 +1894,8 @@ def main(argv):
         if c not in ALL_CHECKS:
             ap.error(f"unknown check {c}")
     a.set_body = json.loads(a.set_body) if a.set_body else p.get("set")
-    a.set_reply_keys = [k for k in a.set_reply_keys.split(",") if k]
+    a.set_reply_keys = [k for k in a.set_reply_keys.split(",") if k] if a.set_reply_keys is not None else \
+        list(p.get("set_reply_keys") or ("queued", "placed", "launched"))
     a.practice_acts = json.loads(a.practice_acts) if a.practice_acts else p.get("acts")
     a.env_over = dict(kv.split("=", 1) for kv in a.env)
     if a.seed is not None:
@@ -1849,7 +1918,9 @@ def main(argv):
     md = markdown(meta, rows)
     (out / "results.md").write_text(md)
     print(md)
-    return 0 if all(r["pass"] is not False for r in rows) else 1
+    if any(r["pass"] is False for r in rows):
+        return 1
+    return SKIPPED_NO_CAPACITY if any((r.get("numbers") or {}).get("skipped") == "no capacity" for r in rows) else 0
 
 
 if __name__ == "__main__":

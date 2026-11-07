@@ -12,7 +12,7 @@ import sensitivity as SE
 FORMAT = "match"
 ACTION_LEVEL = "high"
 DELAY = 0
-LEVELS = [2, 3]                         # the official levels (sport.toml [official]; L1 is a warm-up)
+LEVELS = [1, 2, 3]                      # the official levels (sport.toml [official]; three since revision 35)
 REFERENCE = "reference_truth"           # the replicas and the impairments see the truth: they pair with it (the camera
 REFERENCE_TRUTH = "reference_truth"     # reference, variant "reference", is the [reference] check's: tools/check stage 5)
 REPLICAS = ["rep1", "rep2"]
@@ -72,7 +72,7 @@ def wants_images(player, m, seat):
 
 def summary(result, players):
     """The match's result for the gates; necessity_share: the share of the points the program earned itself, without
-    the scripted pair's double faults (its second service failed too: a point given away), for the skill-necessity
+    the scripted pair's service faults (a point given away), for the skill-necessity
     gate (tools/screen/gates.py)."""
     m = _M["m"]
     mine = [p for p in m.points if p["winner"] == "A"]

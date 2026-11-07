@@ -105,8 +105,21 @@ RETEST_LEVELS = tuple(int(x) for x in ((DECL.get("devworld") or {}).get("practic
 #                                            to a seat; the opponent is then the platform's practice player
 
 
+JOINT_LEVELS = (1, 2, 3)                    # format match's official levels at the Engineer track (the joint layer, x1):
+#                                             the opponent plays robot B at the joint layer (opponent.CAMERA_LEVELS: at
+#                                             your information, the camera model); at the Athlete track (the skill layer,
+#                                             x20) every level is a style of the reference G1 (opponent.LEVELS)
+
+
 def retest_level(cfg) -> bool:
     return cfg.level is not None and len(cfg.seats) == 1 and int(cfg.level) in RETEST_LEVELS
+
+
+def joint_level(cfg) -> bool:
+    """Format match against a joint-layer opponent on robot B: an official level at the Engineer track or a
+    retest-only level."""
+    return cfg.level is not None and len(cfg.seats) == 1 and (
+        int(cfg.level) in RETEST_LEVELS or int(cfg.level) in JOINT_LEVELS and cfg.action_level == "low")
 
 
 def side_modes(cfg, duel: bool, practice: dict) -> tuple:
@@ -117,8 +130,8 @@ def side_modes(cfg, duel: bool, practice: dict) -> tuple:
     the machine plays the shuttle), on either track."""
     if practice.get("opponent") == "none":
         return ("joint" if cfg.action_level == "low" else "falcon", "absent")
-    if not duel and retest_level(cfg):                          # the practice player at the joint layer, as in
-        return ("joint" if cfg.action_level == "low" else "falcon", "joint")   # its practice world
+    if not duel and joint_level(cfg):                           # Engineer levels and the retest-only levels: robot B
+        return ("joint" if cfg.action_level == "low" else "falcon", "joint")   # at the joint layer
     if practice.get("opponent") == "practice_player" and PP_LEVEL == "low":   # the practice player (the
         mine = practice.get("seat") or cfg.seats[0]                            # Engineer reference) at the joint layer
         own = "joint" if cfg.action_level == "low" else "falcon"
@@ -148,7 +161,8 @@ class BadmintonG1(MatchBase):
         self.duel = len(cfg.seats) > 1
         if self.duel and cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
             raise ValueError(f"opponent level {cfg.level}: format match only")
-        self.partner = retest_level(cfg)        # the opponent is the practice player (a retest-only level)
+        self.partner = joint_level(cfg)         # the opponent plays robot B at the joint layer (Engineer levels, 21 / 22)
+        self.partner_truth = retest_level(cfg)  # ... reading the shuttle's true state (the practice player: 21 / 22)
         self.court = court_of(cfg)
         self.practice = (cfg.params or {}).get("practice") or {}
         if self.duel:
@@ -375,15 +389,16 @@ class BadmintonG1(MatchBase):
                                                  # world (two robots) has it (null: no scripted level there)
         pr = (self.cfg.params or {}).get("practice") or {}
         if PP_TRUTH and pr.get("opponent") == "practice_player" and seat != (pr.get("seat") or self.cfg.seats[0]) \
-                or seat == OPPONENT and self.partner:   # PPTRAIN-G1: the practice player's own seat (never yours) reads
+                or seat == OPPONENT and self.partner_truth:   # PPTRAIN-G1: the practice player's own seat (never yours) reads
             o["robot"]["practice_truth"] = {"shuttle_pos": r(RL.to_side(s, g.sh.p), 4),   # the shuttle's true state
                                             "shuttle_vel": r(RL.to_side(s, g.sh.v), 4),   # (declared: sport.toml
                                             "live": bool(g.sh.live), "step": int(g.k)}   # truth_state)
         return o
 
     def partner_view(self) -> dict:
-        """The practice player's view as its practice world gives it (core/practice.py pp_view, realtime_images =
-        false): the whitelisted state of its robot with the shuttle's true state, no images (opponent.PartnerOpponent)."""
+        """Robot B's joint-layer player's view as the practice player's practice world gives it (core/practice.py
+        pp_view, realtime_images = false): the whitelisted state of its robot, no images, with the shuttle's true state
+        at the retest-only levels (opponent.PartnerOpponent; at the Engineer levels it puts its camera fit there)."""
         from core.observe import filter_fields
         if "whitelist" not in _LOCAL:
             _LOCAL["whitelist"] = spec_mod.whitelist(DECL)

@@ -1,7 +1,8 @@
 """tennis_g1's black-box practice player (sport.toml [devworld.practice_player]; "the practice NPC" until the framework's
-rename of 10-30). Since tennis_g1-9 the default is practice_player/strong.py (StrongPartner): the same program as the
-official level 4 (the BOSS: the F3 rally network and the S1C2 drop serve on the true ball, corner aim 0.1, its 2-step
-command timing), its own code and its own network file (practice_player/strong_nets.npz), reading the ball's true state
+rename of 10-30). Since tennis_g1-9 the default is practice_player/strong.py (StrongPartner): the official level 3's
+networks (the c8 rally network and the S1C2 drop serve on the true ball, its 2-step command timing; level 4 until
+tennis_g1-10) with a corner aim of its own since tennis_g1-11 (level 3 aims 0.1), so it is not the official level 3's
+program (the unified level rule, 2026-11-06), its own code and its own network file (practice_player/strong_nets.npz), reading the ball's true state
 that the practice world gives its seat only (declared truth_state). The scripted partner of before
 (practice_player/partner.py) stays selectable as the variant `scripted`: it plays from a seat's observation (its
 robot's state + the two cameras' images, no ball state). Both act through the joint layer only; the directory is no
@@ -316,7 +317,7 @@ def test_strong_declared():
 
 
 def test_strong_net_file_is_its_own():
-    """practice_player/strong_nets.npz holds the BOSS's networks (trained/: rally_c8, serve_s1c2) value for value under
+    """practice_player/strong_nets.npz holds level 3's networks (trained/: rally_c8, serve_s1c2) value for value under
     keys of its own, in a file whose content is none of trained/'s (the framework's digest check); strong.json has
     ATHLETE's joint order, default pose, action scale and gains."""
     import hashlib
@@ -343,9 +344,10 @@ def test_strong_net_file_is_its_own():
     assert conf["kd"] == meta["joint_damping"]
 
 
-def _strong_against_boss(first: str, seed: int, steps: int):
-    """A duel world of two trained players on the true ball (trained/g1player.Player as sim/platform_side.py LEVELS[4]
-    runs it), robot `first` serving first; at every decision of robot A, StrongPartner's brain, given A's state as its
+def _strong_against_trained(first: str, seed: int, steps: int):
+    """A duel world of two trained players on the true ball (trained/g1player.Player as sim/platform_side.py LEVELS[3]
+    runs it, at the practice player's corner aim), robot `first` serving first; at every decision of robot A,
+    StrongPartner's brain, given A's state as its
     seat's view gives it (JSON, with state.robot.practice_truth), must return the same commands, bit for bit, and the
     act it sends at step k must be the one it decided at k - 2. Returns (the duel, A's two players, A's states at its
     decisions, the decision records)."""
@@ -364,8 +366,8 @@ def _strong_against_boss(first: str, seed: int, steps: int):
     pp_truth = type(m).observe.__globals__["pp_truth"]     # the plugin module of this sport instance
     spec = _spec(m, cfg, "A")
     kin = GP.Kin(mj.MjModel.from_xml_string(RS.robot_xml()))
-    boss = {s: GP.Player(spec, rally="rally_c8", serve="serve_s1c2", seed=11 + (s == "B"), kin=kin,
-                         ball_lead_steps=2, aim_corner_p=0.1) for s in "AB"}
+    trn = {s: GP.Player(spec, rally="rally_c8", serve="serve_s1c2", seed=11 + (s == "B"), kin=kin,
+                         ball_lead_steps=2, aim_corner_p=ST.StrongPartner.AIM_CORNER_P) for s in "AB"}
     mine = ST.StrongPartner(spec, "A", 11)
     rec, seen = {}, []
     orig = mine.brain.decide
@@ -383,15 +385,15 @@ def _strong_against_boss(first: str, seed: int, steps: int):
                 st["step"] = k
                 parked = g.W.b_mode == "parked"
                 p, v, _ = g.W.ball()
-                cmds = boss[s].decide(k, st, truth=None if parked else (GW.own(s, p), GW.own(s, v)),
+                cmds = trn[s].decide(k, st, truth=None if parked else (GW.own(s, p), GW.own(s, v)),
                                       truth_parked=parked)
                 if s == "A":
                     view = {"state": json.loads(json.dumps(dict(st, seat="A", world="running", robot=dict(
                         st["robot"], practice_truth=pp_truth(g, "A"))))), "observation": {}}
                     body = mine.act(view)
                     assert json.dumps(rec[k]) == json.dumps(cmds), k          # the same commands, bit for bit
-                    assert np.array_equal(mine.brain.p0, boss["A"].p0), k    # the same home (the home rule)
-                    assert mine.brain.receiving == boss["A"].receiving, k
+                    assert np.array_equal(mine.brain.p0, trn["A"].p0), k    # the same home (the home rule)
+                    assert mine.brain.receiving == trn["A"].receiving, k
                     seen.append((k, st, mine.brain.receiving, mine.brain.p0.copy()))
                     if body is not None:
                         sent.append((k, body))
@@ -414,31 +416,36 @@ def _strong_against_boss(first: str, seed: int, steps: int):
         want = next((c for c in cmds if c["type"] == "toss"), None) or next(c for c in cmds if c["type"] == "joints")
         assert body == want, k
     assert mine.stats["ball_true"] > 0 and mine.stats["no_truth"] == 0, mine.stats
-    return m, boss["A"], mine, seen, rec
+    return m, trn["A"], mine, seen, rec
 
 
-def test_strong_is_the_boss():
-    """The practice player decides as the BOSS does (trained/g1player.Player on the true ball with the c8 rally network
-    (tennis_g1-10), aim 0.1, its ball flown on 2 steps; sim/platform_side.py LEVELS[4]): robot A serves the first point
-    of a duel of two such players (seed 5); for 1200 control steps StrongPartner's brain returns A's commands bit for
-    bit (_strong_against_boss)."""
+def test_strong_is_level3s_program():
+    """The practice player is level 3's networks and timing (trained/g1player.Player on the true ball with the c8 rally
+    network, its ball flown on 2 steps; sim/platform_side.py LEVELS[3], level 4 until tennis_g1-10) with a corner aim of
+    its own (tennis_g1-11: the official level 3 must not be the practice player's program; level 3 aims 0.1): robot A
+    serves the first point of a duel of two such players at the practice player's aim (seed 5); for 1200 control steps
+    StrongPartner's brain returns A's commands bit for bit (_strong_against_trained)."""
     import platform_side as PS
     import strong as ST
-    assert PS.LEVELS[4]["ball"] == "truth" and PS.LEVELS[4]["rally"] == "rally_c8"
-    assert PS.LEVELS[4]["serve"] == "serve_s1c2" and PS.LEVELS[4]["aim_corner_p"] == ST.StrongPartner.AIM_CORNER_P
-    assert PS.LEVELS[4]["delay_steps"] == ST.StrongPartner.HOLD_STEPS
-    assert PS.LEVELS[4]["ball_lead_steps"] == ST.StrongPartner.LEAD_STEPS
-    _strong_against_boss("A", 5, 1200)
+    assert PS.LEVELS[3]["ball"] == "truth" and PS.LEVELS[3]["rally"] == "rally_c8"
+    assert PS.LEVELS[3]["serve"] == "serve_s1c2"
+    assert PS.LEVELS[3]["delay_steps"] == ST.StrongPartner.HOLD_STEPS
+    assert PS.LEVELS[3]["ball_lead_steps"] == ST.StrongPartner.LEAD_STEPS
+    assert ST.StrongPartner.AIM_CORNER_P != PS.LEVELS[3]["aim_corner_p"]          # not the official level 3's program
+    assert all(ST.StrongPartner.AIM_CORNER_P != lv.get("aim_corner_p") or lv["ball"] != "truth"
+               for lv in PS.LEVELS.values())
+    _strong_against_trained("A", 5, 1200)
 
 
-def test_strong_is_the_boss_on_the_receive():
+def test_strong_is_level3s_program_on_the_receive():
     """The receive point (tennis_g1-10: the placement and the home rule): robot A receives the first point (B serves,
     seed 5). A is placed at the centre of the serve's service court (sim/court.py: 0.5 x the half width from the centre
     line, 3.5 m from the net), its home stays there while the serve comes, its return is struck, and from the next
-    decision its home is the ready spot on the centre line, in the BOSS (trained/g1player.py) and in the practice player
-    alike; all the while StrongPartner's brain returns A's commands bit for bit (_strong_against_boss)."""
+    decision its home is the ready spot on the centre line, in the trained player (trained/g1player.py) and in the
+    practice player alike; all the while StrongPartner's brain returns A's commands bit for bit
+    (_strong_against_trained)."""
     import court as CO
-    m, boss, mine, seen, rec = _strong_against_boss("B", 5, 1200)
+    m, trn, mine, seen, rec = _strong_against_trained("B", 5, 1200)
     first = [x for x in seen if x[1].get("point") == seen[0][1].get("point")]
     k0, st0, recv0, home0 = first[0]
     assert st0["you_receive_serve"] and recv0                                   # A receives this point
@@ -453,7 +460,7 @@ def test_strong_is_the_boss_on_the_receive():
     assert all(x[2] and np.array_equal(x[3][:2], home0[:2]) for x in before)    # its home at the placement till then
     after = [x for x in first if x[0] >= kr]
     assert all(not x[2] and tuple(x[3][:2]) == (0.0, -3.5) for x in after)     # then on the centre line, 3.5 m
-    assert not boss.receiving and tuple(boss.p0[:2]) == (0.0, -3.5)
+    assert not trn.receiving and tuple(trn.p0[:2]) == (0.0, -3.5)
 
 
 def test_strong_plays_practice_world():
@@ -527,7 +534,8 @@ def test_retest_level_plays_the_practice_player():
 def test_retest_level_is_never_offered():
     """Level 21 is declared for the platform only: not in format match's levels or the official ladder; the simulator
     directory then holds practice_player/ (a private_official directory, never a seat's); the duel refuses it;
-    level 4 is the official level 4 as before; a seat's /spec says nothing of it."""
+    level 3 is the official level 3 (tennis_g1-11: level 4 before), never the practice player; a seat's /spec says
+    nothing of it."""
     import tomllib
     import platform_side as PS
     d = tomllib.loads(open(os.path.join(SPORT_DIR, "sport.toml"), "rb").read().decode())
@@ -541,8 +549,13 @@ def test_retest_level_is_never_offered():
         raise AssertionError("the duel took level 21")
     except ValueError:
         pass
-    m = sp.build(_cfg(level=4))
-    assert not m.platform.cfg.get("practice_player") and m.platform.cfg["name"] == "BOSS"
+    m = sp.build(_cfg(level=3))
+    assert not m.platform.cfg.get("practice_player") and m.platform.cfg["name"] == "L3"
+    try:
+        sp.build(_cfg(level=4))                                  # tennis_g1-11: three official levels
+        raise AssertionError("the match took level 4")
+    except ValueError:
+        pass
     spec = json.dumps(_spec(m, m.cfg, "A"))
     assert "platform_levels" not in spec and "practice_truth" not in spec and "StrongPartner" not in spec
 

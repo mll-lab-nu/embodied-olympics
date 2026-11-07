@@ -29,7 +29,7 @@ import numpy as np
 FORMAT = "eightball"
 ACTION_LEVEL = "low"
 DELAY = 0
-LEVELS = [1, 2, 3, 4]                         # 4: the BOSS (eightball.LEVELS)
+LEVELS = [1, 2, 3]                            # 3: privileged (eightball_opponent.LEVELS)
 REFERENCE = "reference_truth"
 REPLICAS = ["replica"]
 BASELINES = ["greedy_truth", "random", "fixed"]
@@ -42,7 +42,7 @@ SENSITIVITY = {"b2_safety": ["nosafety_weak", "nosafety"],
 REPLICA_MM = 0.1
 NOISE_MM = {"replica": REPLICA_MM, "noisy_weak": 1.0, "noisy": 5.0}   # weak: about the head camera detector's p95
 # error (0.96 mm; the internal screening notes: median 0.39 mm); strong: 5 mm, about a sixth of the ball radius
-AIM_ERR_DEG = {"aimerr_weak": 0.15, "aimerr": 0.6}   # the decision aim errors of L3 and L1 (eightball.LEVELS)
+AIM_ERR_DEG = {"aimerr_weak": 0.15, "aimerr": 0.6}   # the decision aim errors of L3 and L1 (eightball_opponent.LEVELS)
 LIFT_RAD = {"lifted05": 0.05, "lifted10": 0.1}       # test_exploit_two_hands: 0.05 almost off the table, 0.1 off
 P4 = ["lifted05", "lifted10", "holdall", "allsafe"]
 

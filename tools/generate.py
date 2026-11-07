@@ -881,6 +881,10 @@ def format_size(d, t) -> dict | None:
     lo, hi = int(task_defaults.get(f"seat.min_cpus.{tr}")), int(task_defaults.get(f"seat.cpus.{tr}"))
     multi = len(d["formats"][t["format"]]["seats"]) > int(task_defaults.get("machine.multi")["seats_over"])
     w_lo = int(cm.WORLD_VCPU)
+    if len(d["formats"][t["format"]]["seats"]) == 1:   # SOLOCARD 11-06: a single-seat format may run its
+        mw = min_world(d, t)["vcpu"]                    # world below the cap, never below its measured minimum stable
+        if mw:                                          # world (sport.toml [machine] min_world_vcpu), so that it fits
+            w_lo = mw + mw % 2                          # one MIG half's slot (half_slot_vcpu)
     w_hi = int(cm.VCPU_PER_L3_DOMAIN) if multi else int(cm.MACHINE_VCPU) - int(cm.SYSTEM_VCPU)
     s, w, why = fs.get("seat_vcpu"), fs.get("world_vcpu"), fs.get("decided")
 
@@ -1646,10 +1650,25 @@ def sandbox_opponents(d, t, dw) -> list[str]:
     return opp
 
 
+def sandbox_python(d) -> str | None:
+    """The interpreter of the seat's practice sandbox (sport.toml [devworld] sandbox_python): an interpreter the seat's
+    own layers build ([seat] run) with the simulator's stack, for a sport whose simulator stack the seat's Python cannot
+    hold under the client pins (billiards_g1: pooltool needs an older numpy). None: the seat's Python (`python`), with
+    MuJoCo and its closure installed (SANDBOX_PIP)."""
+    py = (d.get("devworld") or {}).get("sandbox_python")
+    if py is None:
+        return None
+    if not isinstance(py, str) or not re.fullmatch(r"/[A-Za-z0-9_./-]+", py) or ".." in py:
+        raise ValueError(f"{d['sport']['name']}: [devworld] sandbox_python must be an absolute path, not {py!r}")
+    return py
+
+
 def sandbox_layers(d, t) -> str:
     """The player image's package-1 layers: the rendering libraries and MuJoCo of the sim image, the sandbox tree at
     /opt/practice, `ro_practice`, its environment (the match's configuration without any seed, salt or credential) and
-    a smoke test (a practice world is built and stepped at build time)."""
+    a smoke test (a practice world is built and stepped at build time). With [devworld] sandbox_python
+    (sandbox_python): `ro_practice` goes into that interpreter's site-packages (its own stack has MuJoCo; nothing is
+    installed into the seat's Python)."""
     env = {k: v for k, v in sim_env(d, t).items() if k in PRACTICE_ENV and k not in ("RO_PLUGIN", "OMP_NUM_THREADS",
                                                                               "OPENBLAS_NUM_THREADS")}
     dw = devworld(d, t)
@@ -1658,12 +1677,21 @@ def sandbox_layers(d, t) -> str:
         **env, "RO_PRACTICE_HOME": "/opt/practice", "RO_PLUGIN_REL": "sport/plugin.py", "RO_SANDBOX_OPPONENTS": opp,
         "RO_SERVICE_OPPONENTS": ",".join(sidecar_opponents(d, t)),
         "RO_PRACTICE_LOG": "/var/log/ro_practice/usage.jsonl"}.items())
+    py = sandbox_python(d)
+    if py is None:
+        lib = ("COPY ro_practice.py /usr/local/lib/python3.12/site-packages/ro_practice.py\n")
+        pip = f"RUN pip install --no-cache-dir -c /opt/client-requirements.txt {' '.join(SANDBOX_PIP)} && pip check\n"
+    else:                                          # the sport's own interpreter (its stack built by [seat] run)
+        lib = ("COPY ro_practice.py /opt/ro_practice/ro_practice.py\n"
+               f"RUN cp /opt/ro_practice/ro_practice.py \"$({py} -c 'import sysconfig; "
+               "print(sysconfig.get_path(\"purelib\"))')/\"\n")
+        pip = ""
     return ("# package 1 (fully open practice): the practice sandbox (core/sandbox.py; tools/gen_package.py build_sandbox)\n"
             "RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libosmesa6 libgl1 "
             "&& rm -rf /var/lib/apt/lists/*\n"
-            f"RUN pip install --no-cache-dir -c /opt/client-requirements.txt {' '.join(SANDBOX_PIP)} && pip check\n"
+            + pip +
             "COPY practice_sandbox /opt/practice\n"
-            "COPY ro_practice.py /usr/local/lib/python3.12/site-packages/ro_practice.py\n"
+            + lib +
             "RUN mkdir -p /var/log/ro_practice && chmod 1777 /var/log/ro_practice\n"
             f"ENV {envl}\n")
 
@@ -1674,7 +1702,8 @@ def sandbox_smoke(d, t) -> str:
     opps = sandbox_opponents(d, t, devworld(d, t))
     new_call = "rp.new(0)" if opps[0] == "none" else f"rp.new(0, '{opps[0]}')"   # the build-time smoke world
     step = "w.step([], n=5, truth=True)" if d["sport"]["protocol"] == "realtime" else "w.truth()"
-    return (f"RUN python -c \"import ro_practice as rp; w = {new_call}; {step}; w.close()\" "
+    py = sandbox_python(d) or "python"
+    return (f"RUN {py} -c \"import ro_practice as rp; w = {new_call}; {step}; w.close()\" "
             "&& rm -f /var/log/ro_practice/usage.jsonl\n")
 
 
@@ -1710,7 +1739,11 @@ def practice_readme(d, t, tree: Path) -> None:
              "reset them, read their ground truth, change anything in them. Practice seed S plays the world seed "
              "1 000 000 + S, so a practice world never coincides with a match.", ""]
     if sb:
-        lines += ["## In your seat: `/opt/practice`", "", "```python", "import ro_practice as rp",
+        py = sandbox_python(d)
+        lines += ["## In your seat: `/opt/practice`", "",
+                  *([f"Run it with `{py}`, the simulator's own Python (the seat's `python` cannot import this "
+                     f"world): `{py} your_script.py`.", ""] if py else []),
+                  "```python", "import ro_practice as rp",
                   "w = rp.new(seed=0)                    # rp.info() lists what this task offers",
                   ("r = w.step([act, ...], n=10, truth=True)   # the match's act replies, then ground truth" if realtime
                    else "r = w.step([act], truth=True)         # your action; the world plays to your next turn"),
@@ -2215,6 +2248,9 @@ def machine(d, t) -> dict:
                         m["practice_players"]["count"] * m["practice_players"]["vcpu_each"])
     if format_size(d, t):                          # X1 11-05: a format's own world size: the parts as they are
         m["fits"] = m["total_vcpu"] <= m["machine_vcpu"]
+    if format_size(d, t) and len(seats) == 1 and int(resource(d, t).get("gpus") or 0):   # SOLOCARD 11-06
+        half = half_slot_vcpu()
+        m["mig_half_slot"] = {"vcpu": half, "fits": m["total_vcpu"] <= half, "rule": MACHINE_HALF_RULE}
     multi = task_defaults.get("machine.multi")
     if len(seats) > int(multi["seats_over"]):      # more than 2 player seats -> one 96-vCPU machine
         gpu = int(resource(d, t).get("gpus") or 0)
@@ -2236,6 +2272,20 @@ MACHINE_MULTI_RULE = ("formats with more than 2 player seats use one 96-vCPU mac
                       "halves; more than 4 GPU seats the g4-standard-192 class, 4 cards = 8 halves); "
                       "every seat keeps its 16 vCPU, the world its 12; duels and single-seat "
                       "formats use the 48-vCPU machine")
+
+
+def half_slot_vcpu() -> int:
+    """SOLOCARD 11-06: one MIG half's slot on the official machine (24 vCPU): the seat one whole L3 domain, the world
+    and the system half of the card's third domain (its cores split in two), so two single-seat matches share a card
+    (core/machine.py: MACHINE_VCPU = 2 slots). Kept here, not in core/machine.py: the core's files are in every Task's
+    runtime, the slot is the scheduler's (the evalops xcell half:K.J slot)."""
+    cm = core_machine()
+    return int(cm.VCPU_PER_L3_DOMAIN) + int(cm.VCPU_PER_L3_DOMAIN) // 2
+
+
+MACHINE_HALF_RULE = ("a single-seat GPU format whose own size fits 24 vCPU runs on one MIG half's slot: its seat one "
+                     "whole L3 domain of the card and that half, its world and the system half of the card's third "
+                     "domain; two such matches share one card (g4-standard-48: 2, -96: 4, -192: 8)")
 
 
 MACHINE_NOT_SET = ("not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, "
@@ -2310,7 +2360,10 @@ def machine_line(m: dict) -> str:
            if mw["vcpu"] else "min world not measured")
     return (" + ".join(parts) + f" = {m['total_vcpu']} vCPU of {m['machine_vcpu']}"
             + (f" ({m['machine_class']}, more than 2 player seats)" if m.get("machine_class") else "")
-            + ("" if m["fits"] else " (DOES NOT FIT)") + f"; {low}; min seat {m['min_seat']['vcpu']}")
+            + ("" if m["fits"] else " (DOES NOT FIT)")
+            + (f"; one MIG half's slot {m['mig_half_slot']['vcpu']}: "
+               + ("fits" if m["mig_half_slot"]["fits"] else "DOES NOT FIT") if m.get("mig_half_slot") else "")
+            + f"; {low}; min seat {m['min_seat']['vcpu']}")
 
 
 def _task_obs(d, t, key):

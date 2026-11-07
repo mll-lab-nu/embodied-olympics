@@ -15,8 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - name: MuJoCo for the robot library's self-collision check (check-robot-limits.py L5); Pillow for the broadcast tests
-        run: python3 -m pip install --quiet mujoco==3.3.7 numpy pillow==12.3.0
+      - name: The self-hosted runners' CI venv (MuJoCo for check-robot-limits.py L5, Pillow for the broadcast tests, PyYAML for the compose files)
+        run: python3 -m pip install --quiet -r tools/ci/runner/requirements.txt
       - name: Static checks on all tasks (includes tools/generate.py check)
         run: bash tools/ci/run_all.sh
       - name: Task conventions (README, task.toml, test.sh are what tools/task_conventions.py writes)
@@ -39,6 +39,7 @@ jobs:
           python3 tools/olympiad/test_live_queue_resume.py     # run_round --missing over two hosts' results
           python3 players/metering/test_think_proxy.py
           python3 players/metering/test_vendor_routes.py         # the native-harness vendor routes (fake upstream)
+          python3 players/metering/test_context_guard.py         # the ~1M routes' context guard (fake upstream)
           python3 players/harnesses/test_model_guard.py           # the harnesses' guard against a hung model request
           python3 bodies/tests/test_limits.py                   # the arm's setpoint generator: no overshoot, no ringing, within the limits
           python3 bodies/tests/test_servo_batch.py              # PlanarBase.step_many / Group = the robots' own steps, bit for bit

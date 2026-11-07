@@ -278,6 +278,28 @@ def test_selfhost_glm_claude_code():
     with_proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", run)
 
 
+def test_selfhost_glm_zcode():
+    """ZCode 3.17.2 on the self-hosted GLM front: its thinking {"type": "enabled"} without budget_tokens (SGLang: 400)
+    goes as adaptive, its effort kept (capped); a budgeted one is left alone; x-api-key + Bearer become our Bearer."""
+    def run(px):
+        h = {"anthropic-version": "2023-06-01", "x-api-key": "placeholder", "authorization": "Bearer placeholder"}
+        st, _ = px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "stream": True, "max_tokens": 128000,
+                                                "thinking": {"type": "enabled"}, "output_config": {"effort": "max"}},
+                        headers=h)
+        assert st == 200
+        sent = SEEN[-1]
+        assert sent["body"]["thinking"] == {"type": "adaptive"}, sent["body"]
+        assert sent["body"]["output_config"] == {"effort": "high"}, sent["body"]                 # capped
+        assert sent["headers"]["authorization"] == f"Bearer {KEY}", sent["headers"]
+        assert "placeholder" not in str(sent["headers"].get("x-api-key", "")), sent["headers"]
+        rec = [c for c in px.calls() if c.get("thinking_repair")][-1]
+        assert rec["thinking_repair"] == "enabled_no_budget->adaptive" and rec["route"] == "selfhost_glm", rec
+        px.call("POST", "/v1/messages", {"model": "glm-5.3-flash", "thinking": {"type": "enabled",
+                                                                              "budget_tokens": 4096}}, headers=h)
+        assert SEEN[-1]["body"]["thinking"] == {"type": "enabled", "budget_tokens": 4096}, SEEN[-1]["body"]
+    with_proxy("selfhost_glm;effort=high", "glm-5.3-flash", "SELFHOST_API_KEY", run)
+
+
 def test_selfhost_plain_http_through_connect_egress():
     """A plain-HTTP upstream behind an allow-listed CONNECT egress (HTTPS_PROXY, the apptainer backend): the gateway
     tunnels to the upstream's host:port (CONNECT), never sends it direct or as an absolute-URI request."""
@@ -376,6 +398,36 @@ def test_gemini_antigravity():
         assert px.call("POST", "/v1beta/files", {})[0] == 403
         assert px.call("POST", "/v1/chat/completions", {"model": "gemini-4-argon"})[0] == 403
     with_proxy("gemini;effort=medium;side=gemini-3.1-flash-lite-preview", "gemini-4-argon", "GEMINI_API_KEY", run)
+
+
+def test_antigravity_monitor_side_model():
+    """Antigravity 1.4.12's safety monitor (requestType agent_monitoring) also calls gemini-3.8-flash-tiered on a plan
+    (gemini-3.8-flash with an API key); with players.toml's side_models it is played as the seat's model (11-06
+    rehearsal: refused 403 before), metered like every call; a model outside the list stays refused."""
+    side = "side=gemini-3.1-flash-lite-preview|gemini-3.5-flash-lite|gemini-3.8-flash|gemini-3.8-flash-tiered"
+
+    def plan(px):
+        auth = {"Authorization": "Bearer seat-own"}
+        mon = {"model": "gemini-3.8-flash-tiered", "project": "p", "requestType": "agent_monitoring", "request": {
+            "contents": [{"role": "user", "parts": [{"text": "You are a safety and security rater"}]}],
+            "generationConfig": {"thinkingConfig": {"includeThoughts": True, "thinkingLevel": "LOW"}}}}
+        st, _ = px.call("POST", "/v1internal:streamGenerateContent?alt=sse", mon, headers=auth)
+        assert st == 200, st
+        sent = SEEN[-1]["body"]
+        assert sent["model"] == "gemini-4-argon-high", sent                 # the seat's model at the pin
+        assert sent["request"]["generationConfig"]["thinkingConfig"]["thinkingLevel"] == "LOW", sent
+        rec = px.calls()[-1]
+        assert rec["model_alias"] == "gemini-3.8-flash-tiered" and rec["model"] == "gemini-4-argon-high", rec
+        assert px.usage()["model_calls_completed"] == 1
+        assert px.call("POST", "/v1internal:streamGenerateContent", {**mon, "model": "gemini-3.9-flash"})[0] == 403
+    with_proxy(f"cloudcode;effort=high;{side};auth=seat", "gemini-4-argon", "UNUSED_VAR", plan)
+
+    def api_key(px):
+        st, _ = px.call("POST", "/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse",
+                        {"contents": [], "generationConfig": {"thinkingConfig": {"thinkingLevel": "LOW"}}})
+        assert st == 200 and SEEN[-1]["path"].startswith("/v1beta/models/gemini-4-argon:"), SEEN[-1]["path"]
+        assert px.calls()[-1]["model_alias"] == "gemini-3.8-flash"
+    with_proxy(f"gemini;effort=high;{side}", "gemini-4-argon", "GEMINI_API_KEY", api_key)
 
 
 def test_cloudcode_subscription_seat_auth():

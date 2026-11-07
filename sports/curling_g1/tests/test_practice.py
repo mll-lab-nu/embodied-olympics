@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parents[1]
 PLUGIN = str(HERE / "plugin.py")
 SPORT = load_plugin(PLUGIN)
 DECL = tomllib.loads((HERE / "sport.toml").read_text())
-L2 = MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=7212, first="A", action_level="high", level=2)
+L1 = MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=7212, first="A", action_level="high", level=1)
 DUEL = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
 DRAW = {"type": "throw", "speed": 2.13, "angle": 3.1, "spin": "ccw"}
 
@@ -30,7 +30,7 @@ def throw(m, seat, body):
     return m.apply(seat, layer.lower(seat, cmd, None, m)[0])
 
 
-def practice(opponent, seed=5, scene=None, first=None, match=L2, seat="A"):
+def practice(opponent, seed=5, scene=None, first=None, match=L1, seat="A"):
     cfg = SPORT.practice_config(match, seat, opponent, seed, scene, first=first)
     m = SPORT.build(cfg)
     if scene:
@@ -46,7 +46,7 @@ def leaked(text, stones):
 
 def test_exploit_practice_world_public_only():
     """E22: the practice world offers public content only (decided 10-21): opponents none and self on the practice
-    seed (its own ice); never a scripted level or the BOSS (refused; neither curling_opponent.py nor boss.py is
+    seed (its own ice); never a scripted level (refused; neither curling_opponent.py nor deep.py is
     imported by a practice world, and both are private in the package); the Engineer tasks only (10-22): the
     platform's throw skill (skill.py, calibration.json, slide_pose.json) is private, and a low practice world plays
     without it; /set replies {ok} only and no reply or observation holds a stone coordinate."""
@@ -62,26 +62,26 @@ def test_exploit_practice_world_public_only():
     assert not [x for x in dw["opponents"] if re.match(r"^L\d+$", x) or x in ("opponent", "boss", "reference")]
     assert dw["levels"] == ["low"] and {t["action_level"] for t in DECL["tasks"]} == {"low"}   # Engineer only
     pk = DECL["package"]
-    for f in ("curling_opponent.py", "boss.py", "builtin_players.py", "lowlevel/cases/hidden.jsonl", "skill.py",
+    for f in ("curling_opponent.py", "deep.py", "builtin_players.py", "lowlevel/cases/hidden.jsonl", "skill.py",
               "calibration.json", "slide_pose.json"):
         assert f in pk["private_official"] and f not in pk["shared_physics"] + pk["public_practice"], f
-    # config: the practice seed, no level; scripted levels, the BOSS and anything else refused
+    # config: the practice seed, no level; scripted levels and anything else refused
     for opp, fmt, seats, mine in (("none", "match", ("A",), ("A",)), ("self", "duel", ("A", "B"), ("A", "B")),
                                   ("practice_player", "duel", ("A", "B"), ("A",))):
-        cfg = SPORT.practice_config(L2, "A", opp, 7212, None)
+        cfg = SPORT.practice_config(L1, "A", opp, 7212, None)
         assert (cfg.format, cfg.seats, cfg.seed, cfg.level) == (fmt, seats, 1_007_212, None), cfg
         assert SPORT.practice_seats(cfg, "A", opponent=opp) == mine
         m = SPORT.build(cfg)
-        assert m.g.opponent is None and m.g.kd != SPORT.build(L2).g.kd
+        assert m.g.opponent is None and m.g.kd != SPORT.build(L1).g.kd
     for bad in ((1, "L1"), (1, "L2"), (1, "L3"), (1, "L4"), (1, "boss"), (1, "opponent"), (1, "reference"),
                 (-1, "none"), (1_000_000, "none"), (True, "none"), (3.0, "none")):
         try:
-            SPORT.practice_config(L2, "A", bad[1], bad[0], None)
+            SPORT.practice_config(L1, "A", bad[1], bad[0], None)
             raise AssertionError(f"accepted {bad}")
         except Refused:
             pass
     assert SPORT.practice_config(DUEL, "B", "none", 3, None).seats == ("B",)   # a duel seat: a one-seat world too
-    # a practice world never imports the scripted team, the BOSS or the platform's skill, and plays without the
+    # a practice world never imports the scripted team (its deep search too) or the platform's skill, and plays without the
     # skill's files, as a practice tree has them (a fresh process: this one has imported them; `import skill` fails
     # there, and the delivery is built from the seat's toolkit, delivery.seat_pose, as without slide_pose.json)
     code = ("import sys; sys.path[:0] = %r\n"
@@ -89,14 +89,14 @@ def test_exploit_practice_world_public_only():
             "import delivery as DV\nDV._SHARED.append(DV.Delivery(pose=DV.seat_pose()))\n"
             "from core.episode import load_plugin\nfrom core.sport import MatchConfig\n"
             "S = load_plugin(%r)\n"
-            "c = MatchConfig(sport='curling_g1', format='match', seats=('A',), seed=7404, action_level='low', level=4)\n"
+            "c = MatchConfig(sport='curling_g1', format='match', seats=('A',), seed=7404, action_level='low', level=3)\n"
             "for opp in ('none', 'self', 'practice_player'):\n"
             "    m = S.build(S.practice_config(c, 'A', opp, 9, None))\n"
             "    lay = S.action_layer('low')\n"
             "    s = m.to_move()\n"
             "    info = m.apply(s, lay.lower(s, lay.parse(s, %r, m, {'clock_left_s': {}}), None, m)[0])\n"
             "    assert 'fault' in info['rec']['release'] and info['rec']['release']['fault'] is None, info\n"
-            "print(sorted(x for x in sys.modules if x in ('curling_opponent', 'boss', 'builtin_players', 'skill')\n"
+            "print(sorted(x for x in sys.modules if x in ('curling_opponent', 'deep', 'boss', 'builtin_players', 'skill')\n"
             "             and sys.modules[x] is not None))\n"
             % ([str(HERE.parents[1]), str(HERE)], PLUGIN, {"type": "deliver", "accel": [9.1] * 14 + [3.6], "angle": 1.0, "release_s": 3.3}))
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)
@@ -142,7 +142,7 @@ def test_exploit_practice_world_public_only():
     # the replies and observations: the match's keys, no coordinates (also through the core's practice world)
     from core.practice import PracticeWorld
     allowed = spec_mod.whitelist(spec_mod.load(PLUGIN))
-    real = SPORT.build(L2)
+    real = SPORT.build(L1)
     layer = SPORT.action_layer("high")
     _, m = practice("none", scene={"first": "you", "stones": pos[:2]})
     texts = []
@@ -155,7 +155,7 @@ def test_exploit_practice_world_public_only():
         texts += [json.dumps(now, default=float), json.dumps(reply, default=float)]   # sensor log: joints, not stones
         stones = list(m.g.sheet.stones) + [dict(zip(("x", "y"), p[1:])) for e in m.g.ends for p in e["stones"]]
         assert not leaked("".join(texts), stones + pos), i
-    w = PracticeWorld(PLUGIN, L2, "A", "self", 5)
+    w = PracticeWorld(PLUGIN, L1, "A", "self", 5)
     s0 = w.on_turn
     out = w.step({"acts": {s0: [DRAW]}})
     assert out["results"][0].get("your_throw") and "now_by_seat" in out and w.on_turn != s0, out["results"]
@@ -237,7 +237,7 @@ def test_practice_player_planner():
 
 def test_termination_bound():
     """E23: at most 7 ends (4 + 3 extra) of 5 stones per team: a duel of blank ends stops after the third extra end
-    (70 throws); the declared bounds give a finite worst case for every task; an act against the BOSS (its turn
+    (70 throws); the declared bounds give a finite worst case for every task; an act against level 3 (its turn
     inside the act) takes a small share of the per-act budget max_platform_s / 35."""
     def bounds(fmt):                           # [termination], a [termination.<format>] table over it
         t = {k: v for k, v in DECL["termination"].items() if not isinstance(v, dict)}
@@ -256,10 +256,10 @@ def test_termination_bound():
         assert n <= 2 * 5 * 7
     assert len(m.g.ends) == 7 and n == 70 and m.g.score == [0, 0] and m.g.done
     assert time.time() - t0 < bounds("duel")["max_platform_s"]
-    # the BOSS's turn inside an act: well inside the per-act budget
+    # level 3's turn inside an act: well inside the per-act budget
     budget = bounds("match")["max_platform_s"] / 35
     m = SPORT.build(MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=7404, first="A",
-                                action_level="high", level=4))
+                                action_level="high", level=3))
     for i in range(3):
         t = time.time()
         info = throw(m, "A", {**DRAW, "angle": 1.0 * (i - 1)})

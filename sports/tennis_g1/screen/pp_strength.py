@@ -6,14 +6,14 @@ service gives it, /act on its seat's view; its act parsed by the joint layer, on
 it; its robot keeps its walker and, when it declares truth_state, its seat reads the true ball, as practice_config
 sets a practice world up) against
 
-  L1 .. L4   an official format-match world at that level (sim/platform_side.py on robot B as in a match: its own
+  L1 .. L3   an official format-match world at that level (sim/platform_side.py on robot B as in a match: its own
              process, wait=True; its commands 2 steps after its decision), the practice player serving first (the
              match's rule);
   ref        our camera reference program on seat B of the duel's world (builtin_players.TrainedReference, the L3
              program on a seat's interface: its observe's frames camera_latency_steps old, screen/hooks.py
              delivered; every 2 control steps), the first server alternating with the seed.
 
-    MUJOCO_GL=osmesa python3 -B sports/tennis_g1/screen/pp_strength.py --pp practice_player --opp L4 --seed 1 \\
+    MUJOCO_GL=osmesa python3 -B sports/tennis_g1/screen/pp_strength.py --pp practice_player --opp L3 --seed 1 \\
         --games 2 --out G.json             then: python3 sports/tennis_g1/screen/pp_strength.py table G.json ...
     (the scripted partner reads the images: --pp scripted draws its frames, as the practice world does)
 """
@@ -209,7 +209,7 @@ if __name__ == "__main__":
         sys.exit(0)
     ap = argparse.ArgumentParser()
     ap.add_argument("--pp", default="practice_player")
-    ap.add_argument("--opp", required=True, help="L1 .. L4 or ref")
+    ap.add_argument("--opp", required=True, help="L1 .. L3 or ref")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--games", type=int, default=1)
     ap.add_argument("--out", required=True, help="JSON lines, one per game (appended)")

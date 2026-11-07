@@ -1,10 +1,10 @@
 """baseball's official opponent as a platform seat (core 0.5.6, core/platform_seat.py; sport.toml [platform_seat];
 scripted.py Feed, Mirror, Program; match.py platform_seats, platform_observe, platform_apply):
 
-  - format match: the opponent side (every level, the BOSS too) plays as a player seat: its program runs in a process
+  - format match: the opponent side (every level, the top level too) plays as a player seat: its program runs in a process
     of its own, its commands are recorded as command rows of the side and replayed without it (same digest);
   - its observation is as old as a seat's: the referee's state at the state latency (0), the ball and your robots at
-    the camera latency (2 steps); the BOSS reads your commands at the camera latency too;
+    the camera latency (2 steps); the top level reads your commands at the camera latency too;
   - at camera latency 0 (RO_BASEBALL_PSEAT_LAT=0) the match is the one the team played inside the world (same
     digest), so the seat changes what the team sees, never how it decides;
   - format duel: no platform seat.
@@ -29,7 +29,7 @@ STEPS = 1500                                  # about three pitches
 
 
 class Swinger:
-    """A check player: when it bats and a pitch is ready, a waist turn for the batter (the BOSS reads it)."""
+    """A check player: when it bats and a pitch is ready, a waist turn for the batter (the top level reads it)."""
 
     def __init__(self):
         self.last = None
@@ -63,10 +63,10 @@ def play(level, data=None, **kw):
 
 
 def test_opponent_plays_as_a_platform_seat_and_replays():
-    """The BOSS's program in its own process: every observation answered, its commands recorded as the opponent
+    """The top level's program in its own process: every observation answered, its commands recorded as the opponent
     side's rows, your commands read; the replay without it is the same match."""
     data = Path(tempfile.mkdtemp(prefix="bb-pseat-"))
-    r = play(4, data)
+    r = play(scripted.TOP, data)
     rows = read_rows(data / "episode.jsonl")
     assert rows[0]["cfg"]["platform_seat"]["mode"] == "process", rows[0]["cfg"]
     import tomllib                    # the measured size (sport.toml [platform_seat] cpus: 2), not the track's 16
@@ -79,17 +79,17 @@ def test_opponent_plays_as_a_platform_seat_and_replays():
     assert rep["mode"] == "process" and rep["replies"] == rep["observations"] > 0 and not rep["failed"], rep
     assert rep["dropped_replies"] == 0 and rep["receipt_steps"]["max"] == 0, rep
     rec = r["final_fields"]["opponent"]
-    assert rec["seat"] == "platform" and rec["kind"] == "boss" and rec["reads"]["commands"] >= 1, rec
+    assert rec["seat"] == "platform" and rec["kind"] == "privileged" and rec["reads"]["commands"] >= 1, rec
     rp = replay(SPORT, rows)
     assert rp["state_sha"] == r["digest"] and rp["k"] == r["k"], (rp["state_sha"], r["digest"])
 
 
 def test_at_camera_latency_zero_the_seat_is_the_in_world_team():
     """With nothing late the platform seat's match is the in-world team's (platform_seat {}), for a peer and the
-    BOSS: the seat moves the team out of the world without changing its decisions."""
+    top level: the seat moves the team out of the world without changing its decisions."""
     os.environ[scripted.PSEAT_LAT_ENV] = "0"
     try:
-        for level in (2, 4):
+        for level in (2, scripted.TOP):
             seat, world = play(level), play(level, platform_seat={})
             assert "platform_seat" in seat and "platform_seat" not in world
             assert seat["digest"] == world["digest"], (level, seat["digest"], world["digest"])
@@ -99,8 +99,8 @@ def test_at_camera_latency_zero_the_seat_is_the_in_world_team():
 
 def test_observation_is_as_old_as_a_seats():
     """The referee's state now (state latency 0), the ball and your robots 2 steps old (camera latency), from the
-    unit's first step on; your commands reach the BOSS 2 steps after they take effect."""
-    m = SPORT.build(cfg(4, platform_seat={"cpus": 1, "mode": "process"}))
+    unit's first step on; your commands reach the top level 2 steps after they take effect."""
+    m = SPORT.build(cfg(scripted.TOP, platform_seat={"cpus": 1, "mode": "process"}))
     side = m.opponent_side()
     assert m.platform_seats() == [side] and scripted.seat_latencies(m.cfg) == {"state": 0, "camera": 2}
     ball, mine, start, k0, heard = {}, {}, {}, None, {}

@@ -975,17 +975,17 @@ class JointMixin:
         self.pb.lv["vmax"] = self.JOINT_VMAX
         if self.DEF_COVER is not None:            # the defence's coverage (the level's otherwise): man / zone / mix
             self.pb.lv["cover"] = str(self.DEF_COVER)
-        if self.PASS_RATE is not None:            # the share of pass plays (the level's otherwise); runs only also
-            self.pb.lv["pass_rate"] = float(self.PASS_RATE)   # without the box read / the adaptive call, which set
-            if float(self.PASS_RATE) <= 0.0:                  # the share themselves (the 5 v 5 playbook)
+        if self.PASS_RATE is not None:            # the share of pass plays (the level's otherwise: af_playbook reads
+            self.pb.lv["pass_share"] = float(self.PASS_RATE)  # lv["pass_share"]; up to amfootball-1 this wrote the
+            if float(self.PASS_RATE) <= 0.0:                  # 5 v 5 playbook's "pass_rate", which this playbook never
+                self.pb.lv["pass_base"] = 0.0                 # read: the reference passed at level 3's share)
                 self.pb.lv["box_read"] = False
-                self.pb.lv["adapt"] = False
         self.cmd = {n: {"type": "stand"} for n in self.robots}
         self.throw = {}                           # n -> dict(phase, t0, aim)
         self.fell = {n: False for n in self.robots}
         self.gu = {}
         self.reach_until = {}
-        self.pb.REACH_M = self.JOINT_REACH_M
+        self.pb.REACH_M = self.JOINT_REACH_M         # (af_playbook._read reads the instance's REACH_M since amfootball-2)
         self.step_k = -1
         self.sent = {n: {} for n in self.robots}      # n -> {step: the row sent for it}
         self.pst = {}                                 # n -> the state predicted for the step the rows act

@@ -31,7 +31,7 @@ except ModuleNotFoundError:          # python 3.10 (the run scripts' hosts): loa
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 HARNESSES = ("claude-code", "codex", "kimi-code", "grok-build", "deepseek-harness", "antigravity", "muse-code",
-             "minish", "testseat", "builtin")   # minish: the minimal shell agent (a test
+             "zcode", "minish", "testseat", "builtin")   # minish: the minimal shell agent (a test
 # harness); testseat: the re-wake's platform test seat (players/harnesses/stub_wake.py, no model)
 ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (core 0.3.0; the core names no harness)
 # The tools a seat must never have (resources and metering: no web search, no web fetch, and nothing that wakes
@@ -48,7 +48,9 @@ REQUIRED_DISABLED = {"claude-code": ("WebSearch", "WebFetch", "ScheduleWakeup", 
                                     "scheduler_list"),
                      "deepseek-harness": ("web_search", "web_fetch"),
                      "antigravity": ("read_url", "execute_url", "search_web"),
-                     "muse-code": ("web_search", "web_fetch")}
+                     "muse-code": ("web_search", "web_fetch"),
+                     "zcode": ("WebSearch", "WebFetch", "CronCreate", "CronDelete", "CronList", "CronUpdate",
+                               "CronPauseSelf", "OffPeakCreate", "OffPeakList", "ReplyToChannel")}
 PLAYS = ("program",)                   # direct (no-code) play: branch archive/direct-play
 REQUIRED = ("id", "model", "harness", "agent_import_path", "play", "config_version")
 BUILTIN_PATHS = ("oracle", "nop")

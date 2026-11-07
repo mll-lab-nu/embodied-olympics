@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:bf1a39bf58978fbd9e4228a4e6cd4f7d72aee9a0723cf445caabe6ae29b1189f",
+   "digest": "sha256:68e8716bc1b96c5ac33288b05721a682e1cc80ee2109c6b6cfa74a8e1cb846e6",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:f4046bd221fd04be749061bc4df1267f6b6b3ebbaac21cfa4392d8aff1b0502a",
-   "ref": "stuntcar-judge@stuntcar-23+core-0.4"
+   "digest": "sha256:79a5964c093e1bd662e32135e9af656e00f5df61437a008a282831ae89dee17b",
+   "ref": "stuntcar-judge@stuntcar-24+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2705e750239b64aec1bd4fad5746d5625440d570503b9c1b82feb4bbdae046bf",
+   "digest": "sha256:d86be1e658738b2353a6af6744da54a25f049fc953ad61cd3d01601f852563e4",
    "in": "seat_runtime",
-   "ref": "stuntcar-practice@stuntcar-23+core-0.4"
+   "ref": "stuntcar-practice@stuntcar-24+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:90104f86bfbcd401dc8d07415de7ff4283a81adb410cc0cc60e0f1b2416ebbdf",
+   "digest": "sha256:66626ad02ce98e61f5091e6838b93860a087fe8685cf215936706c6e97aa708d",
    "in": "official_runtime",
-   "ref": "stuntcar-practice-world@stuntcar-23+core-0.4"
+   "ref": "stuntcar-practice-world@stuntcar-24+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,28 +34,28 @@
    "ref": "stuntcar-robot"
   },
   "rules": {
-   "digest": "sha256:9b87cba383bf35a5c6d0ff0993bf6dcd09d48354d9eef4e81cf0e485141c6e02",
+   "digest": "sha256:09ef3e1ddccbad0bc41f2a735eb4d9309b75a100b711e497303ecc8f9f2aa11a",
    "in": "seat_runtime",
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:07d5bb1ed913f67e4df0d953761fabdc34124dbb5bf5d83e615c437c754d0797",
+   "digest": "sha256:36a0cf2ee842d7a8694bfd5831c3d25c64d22bddacd8be05d1e74d37abf172a2",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:2fcf6f03c78e9759444529732b10b5ee487895c1aad86f3ef2c432aeeae0f631",
    "in": "seat_runtime",
-   "ref": "stuntcar-toolkit@stuntcar-23+core-0.4"
+   "ref": "stuntcar-toolkit@stuntcar-24+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:a1bc19e84416ba5dc84de4011e733a1abec17b971353dd3d74a90b0da2c27db2",
+   "digest": "sha256:8e93514a1ba3ce49c8fd94d6a80828e1e342bcbabca9658353df60b70a2e775f",
    "in": "official_runtime",
-   "ref": "stuntcar-world-decl@stuntcar-23+core-0.4"
+   "ref": "stuntcar-world-decl@stuntcar-24+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:a4ce5cf71df6825f0a0f3c247b9f26c0f1f9febf28abfc98dd96b6d01d1c4cf1",
+   "digest": "sha256:3f8d2bd9ba2937900c652eb5c28e6716e513b957ee7fb9829985f5e08c234f6a",
    "in": "official_runtime",
-   "ref": "stuntcar-world@stuntcar-23+core-0.4"
+   "ref": "stuntcar-world@stuntcar-24+core-0.4"
   }
  },
  "compat": {
@@ -72,15 +72,15 @@
    "commitment": {
     "cell": "trickopen",
     "count": 60,
-    "published": "sha256:08f5dba0d8898b5319aa97aa3629e8e7f9cc17732e7382640874c3c266245e4e",
+    "published": "sha256:e28269149dd35530b0421881c53983977c56b10c37cc9f40353219629481ba43",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:4062c0c1ecdadd848d2c3ee741e34aafb17063ad1e27b258eea3418846bc19c1",
+   "digest": "sha256:967b1a45a798f157f8489f06226410c4e9f5551df0c1f3e166eeb607b47e3606",
    "ref": "private://stuntcar/hidden-seeds"
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
@@ -111,16 +111,16 @@
   },
   "legacy_task_id": "stuntcar-trickopen-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:137c4ca444353898fbac7598b808d1c16ea4b3e432d655965376aaf5f83a7dcb",
+   "source": "sha256:d85236bb2271392e7eec3d158c27223db5a3265940d92362d94b9a144b8e3194",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "stuntcar-23+core-0.4"
+  "sport_revision": "stuntcar-24+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "stuntcar-trickopen-engineer",
  "taskspec": {
-  "digest": "sha256:b8ee936e03d3fbd99e247ae9fb169f5adf3bba91a6704973173d73ad86f01087",
+  "digest": "sha256:60639037d47bbeb4a83aea89e83d9d0d5b2f70f103f664cb76ffa1f99b7f7342",
   "path": "taskspec.json"
  }
 }

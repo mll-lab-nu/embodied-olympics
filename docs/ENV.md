@@ -151,6 +151,7 @@ The Runner's binding of one match: seed, first side, opponent codes. Never a tas
 | `RCB_CODEX_STREAM_IDLE_S` | `150` | Codex stream idle timeout in seconds; `0` = Codex's own (300). | players/harnesses/model_guard.py |
 | `RCB_OR_PROXY` | unset | `1`/`0` forces the OpenRouter harness's local proxy on/off (unset: by model provider). | players/harnesses/codex_openrouter.py |
 | `RCB_DSH_TASK_<ID>` | generated | A one-off variable (random suffix) that carries the instruction into the DeepSeek harness command. | players/harnesses/dsh_think.py |
+| `RCB_ZCODE_TASK_<ID>` | generated | A one-off variable (random suffix) that carries the instruction into the ZCode command. | players/harnesses/zcode_think.py |
 | `EO_SEAT_LOG_LEVEL` | `INFO` | Log level of the seat driver. | framework/backends/seat_driver.py |
 | `EO_SEAT_SETUP_TIMEOUT_S` | `360` | Harbor's agent setup timeout for a model seat. | framework/backends/model_seats.py |
 | `EO_ADAPTER_PYTHON` | unset | Interpreter of the pinned Harbor fork (else the `#!` line of `$HARBOR` or `harbor`). | framework/backends/model_seats.py |
@@ -353,7 +354,9 @@ Read by tests only.
 
 | Variable | Default | Meaning | Read in |
 |---|---|---|---|
-| `RO_SCENE_VARIANT` | sport.toml [scene] variant, else `arena` | The scene variant (visual only). | sports/beachvolleyball/scenery.py |
+| `RO_SCENE_VARIANT` | sport.toml [scene] variant, else `outdoor` | The scene variant (visual only). | sports/beachvolleyball/scenery.py |
+| `RO_GL` | `osmesa` | Screening script: the MuJoCo GL backend (`MUJOCO_GL`, `PYOPENGL_PLATFORM`) of its match container. | sports/beachvolleyball/screen/pp_duel.py |
+| `RO_MAX_STEPS` | unset | Screening script: stop each match after this many control steps (`play.py --max-steps`). | sports/beachvolleyball/screen/pp_duel.py |
 
 ### billiards_g1
 

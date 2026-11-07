@@ -42,7 +42,17 @@
  },
  "machine": {
   "fits": true,
+  "format_size": {
+   "decided": "11-06 (SOLOCARD): two solos per card, one MIG half each; the two-solo full-load rows on one g4-standard-48 card: fullload.json",
+   "seat_vcpu": 16,
+   "world_vcpu": 6
+  },
   "machine_vcpu": 48,
+  "mig_half_slot": {
+   "fits": true,
+   "rule": "a single-seat GPU format whose own size fits 24 vCPU runs on one MIG half's slot: its seat one whole L3 domain of the card and that half, its world and the system half of the card's third domain; two such matches share one card (g4-standard-48: 2, -96: 4, -192: 8)",
+   "vcpu": 24
+  },
   "min_seat": {
    "source": "platform",
    "vcpu": 8
@@ -61,7 +71,7 @@
   },
   "practice_players": {
    "count": 1,
-   "vcpu_each": 1
+   "vcpu_each": 0
   },
   "seats": {
    "count": 1,
@@ -72,7 +82,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 31,
+  "total_vcpu": 24,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -80,8 +90,8 @@
    "plan": 0,
    "plan_vcpu_per_seat": 0,
    "plan_workers_per_seat": 0,
-   "render": 10,
-   "vcpu": 12
+   "render": 4,
+   "vcpu": 6
   }
  },
  "practice": {
@@ -230,7 +240,7 @@
   "max_unit_sim_s": 124.3,
   "max_units": 3,
   "rule": {
-   "ref": "athletics/100m@athletics-10",
+   "ref": "athletics/100m@athletics-12",
    "text": "You play alone; your objective is to score as high as possible: maximize your total score; there is no target to stop at."
   },
   "wall_bound_s": 8473.1

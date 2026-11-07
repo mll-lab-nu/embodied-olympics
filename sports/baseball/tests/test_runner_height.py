@@ -54,10 +54,10 @@ def test_the_runner_takes_the_legs_back_at_its_walking_height():
 def test_the_runner_swapped_back_from_falcon_at_its_walking_height():
     """A scoop's lower on the runner, FALCON squaring the stance (swap to "stand") and the crouch and stand on it, then
     the stand's release swapping the runner back (g1team.Players.swap): its height at its nominal, its first steps
-    calm (11-03, the BOSS's fielders: 2.3-3.0 kW at the runner's first step, the lower still in force)."""
+    calm (11-03, the top level's fielders: 2.3-3.0 kW at the runner's first step, the lower still in force)."""
     w = World(looks=False)
     i = scripted.R_OF["short"]
-    w.set_control(i, True, scripted.runner_legs(4), plain_hold=True)
+    w.set_control(i, True, scripted.runner_legs(scripted.TOP), plain_hold=True)
     for j in range(R.N):
         w.place(j, -6.0, 6.0 + 1.5 * j, 0.0)
     w.place(i, 12.0, 6.0, math.pi)

@@ -5,8 +5,8 @@ images, Division B 5 v 5, the team format, the onboard cameras) are archived on 
 Twenty-two SSL robots after TIGERs Mannheim's v2020 (bodies/ssl_robot: omnidirectional base, kicker, chip
 kicker, dribbler) and an orange golf ball on the 12 x 9 m field, two halves of 300 s of playing time, the
 automatic referee of sim/referee.py (Division A: the robots place the ball). The formats on one world (sim/world.py):
-  match    one seat (A, a coach) commands the blue team against the scripted yellow team (levels 1-3: L1 warm-up, L2
-           and L3 official); the scripted team uses the same skills through the same checks (skill_api.py)
+  match    one seat (A, a coach) commands the blue team against the scripted yellow team (official levels 1-3,
+           L1 < L2 < L3); the scripted team uses the same skills through the same checks (skill_api.py)
   duel     seat A commands blue, seat B yellow (one program per team, as in real SSL)
 
 The four groups of contract ②:

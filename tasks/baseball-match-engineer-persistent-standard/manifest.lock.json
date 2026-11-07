@@ -1,66 +1,66 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:47b17d9b3737d052ce7af72572b712433cd5b545fb7f3bfc6485a4b800e5f0ca",
+   "digest": "sha256:620351eedfca9629d93235cbcab9e854fdff3bd5e76bb69e662e5d1a06b12126",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.37"
+   "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:76ff3ce30a2d701a8f8fb399e2d6b8ea3d66a226ef3edf9c8e7e948f839c00b7",
-   "ref": "baseball-judge@baseball-g1-14+core-0.5"
+   "digest": "sha256:25ae8823b0b70fd92554261ea9ecaa2080df8203d4020cb649e055031402d556",
+   "ref": "baseball-judge@baseball-g1-15+core-0.5"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b103654c83d443afb9226b6be02ecebe03d3d953feba0d25797616cab94f1618",
+   "digest": "sha256:3d3e55d4359914b6b7f22596a7adf36ff2a3532f03bcada1846669adb5fddd8e",
    "in": "seat_runtime",
-   "ref": "baseball-practice@baseball-g1-14+core-0.5"
+   "ref": "baseball-practice@baseball-g1-15+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:c3dc9a4ab0d37f09eaae56e46e739b32ba9847b081765ae1e0dffb04c02518bd",
+   "digest": "sha256:183690eac1559717f362daa5d3f908e7704a5b1b62b6a1720c3733b35787c0bc",
    "in": "official_runtime",
-   "ref": "baseball-practice-player@baseball-g1-14+core-0.5"
+   "ref": "baseball-practice-player@baseball-g1-15+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:ba50d68ec6571b4eceb7f7c29d3b790bc785b54f23136a08fc0295f5c66641e6",
+   "digest": "sha256:1411778ef89c535d57ad10063064df7fc0bd579b8b29db86b125f7a05cc1c04d",
    "in": "official_runtime",
-   "ref": "baseball-practice-world@baseball-g1-14+core-0.5"
+   "ref": "baseball-practice-world@baseball-g1-15+core-0.5"
   },
   "renderer": {
-   "digest": "sha256:02d60224c6da1badb8882610fdb6ef71951ef7634c765ddf5e49a0bdeab93f37",
+   "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.37"
+   "ref": "renderers@0.5.40"
   },
   "robot_assets": {
-   "digest": "sha256:c55ac504c7b8dabac60d492d4b7184f70a698b5b82638ae1ad59ca498777c7f8",
+   "digest": "sha256:36ca12eb9c9afca10e64748cc2f544978fb95b5fa7ff91af9a3bfe82014e9446",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:31692c3de2dab545ed2780826d268f72d6efa9acde770bfbc8c59dee0dc0e648",
+   "digest": "sha256:680bdd2b4f47ed1f0908766ca42dc056fd0362d553d1cb4fb89a1ce8b4aece97",
    "in": "seat_runtime",
    "ref": "baseball-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a65f7f493ad824168235ca400e64390eb5efc30559d94004e1b715ccffbf08cb",
+   "digest": "sha256:0205edeb4ba615cb48d6c029778df36f4c8ec8ca9eaf2e16c8fe44b15f1f90ed",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:daa119a462745fe4f074007c420417a560914c85df0d1c1f93af12e89cb4e505",
+   "digest": "sha256:63834ece65c7e8978c523d1e92901ce36806ebd81d9a4345f3b61b27e9b54882",
    "in": "seat_runtime",
-   "ref": "baseball-toolkit@baseball-g1-14+core-0.5"
+   "ref": "baseball-toolkit@baseball-g1-15+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:00a74aea931285802dc022b5a82fcfb0f99e7d8bc70d116db2fd7a6ec48f4d8a",
+   "digest": "sha256:86e054910a86f0c29948c116a95fe428e3e65a2697f0342b3b016b856938211a",
    "in": "official_runtime",
-   "ref": "baseball-world-decl@baseball-g1-14+core-0.5"
+   "ref": "baseball-world-decl@baseball-g1-15+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:0996c73427189d717840cee8a2791486ede933a839b7c7d6a33bb1c2ac9b68d9",
+   "digest": "sha256:500844eff01bb3386b1dd2a97a54c585cc7eee341da57b94b4e111fbe7c46d9d",
    "in": "official_runtime",
-   "ref": "baseball-world@baseball-g1-14+core-0.5"
+   "ref": "baseball-world@baseball-g1-15+core-0.5"
   }
  },
  "compat": {
@@ -69,17 +69,27 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d21a33a555684f9d6ff4dedd48407cd4649640c32d26728523ba82eec7936a22",
+  "digest": "sha256:c013c9c89683066051e047cb43622f3e179b9878d4ad73313843a90dd01fbc35",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:d01d99af79b11fb892d42e379e5e5dfcf9b4be52f7334266e9dc831e6d2a58df",
+   "digest": "sha256:47d335c56de1340aa10936932fd31bcdefe9777588a3d75cd7f21af23b8165ba",
    "ref": "private://baseball/opponent"
+  },
+  "seed_pool": {
+   "commitment": {
+    "cell": "match",
+    "count": 80,
+    "published": "sha256:f1c523b924867d2a261a9a0fa92cd738a806823936729940ad0db744ae7a2bb7",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:71bec810a9ec1ec4f919194f5269851faaa31385d84934ea2d0c30c950b71f41",
+   "ref": "private://baseball/hidden-seeds"
   }
  },
  "provenance": {
-  "core": "0.5.37",
+  "core": "0.5.40",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
@@ -100,11 +110,7 @@
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
-    "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
-   },
-   {
-    "path": "private.seed_pool",
-    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
+    "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
    }
   ],
   "generator": "gen-2",
@@ -119,16 +125,16 @@
   },
   "legacy_task_id": "baseball-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:118dd633212e0dbaeb182c1e3d0b8de54c09ee39c4497c23db585d12062eb761",
+   "source": "sha256:caf31cc0b2a33f4b3a45ec2e5107e61cbb5cd9fad6aaf6c7502bb34d3a7de649",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "baseball-g1-14+core-0.5"
+  "sport_revision": "baseball-g1-15+core-0.5"
  },
  "schema": "eo-task-lock/1",
  "task_key": "baseball-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:a218b20b8ff3130bf8c3fec14b6a16f2c1fa00d3bf423af7bc228db6e379086b",
+  "digest": "sha256:93451eeb318230a6172ccb6308cab227ccf533fa2897022c9b78592fc57a205d",
   "path": "taskspec.json"
  }
 }

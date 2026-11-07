@@ -13,18 +13,23 @@
 #                robot per control step; "batch": one batch per step with every robot), seconds (per mode)
 #   idempotency  the idempotency check's act (sent twice with one request_id, then twice at once with another)
 #   barrier_gap  the barrier check: seconds between the seats' sessions (default 20)
+#   set_reply_keys  the obs check: the bookkeeping keys a practice /set reply may carry besides ok / now (default
+#                queued, placed, launched; badminton (G1)'s shuttle machine also says how many scenes are `waiting`)
+#   after_swap_max  the deploy check: seconds from the swap to wait for the new program's first act (default 300)
 # (P0, P1 and P5 name no drill: badminton_g1 and curling_g1 declare no training-ground drill, offline_eval --drill.)
 
 [case.P0]                     # badminton (G1), skill level (Athlete), one seat against the platform's reference G1
 task = "badminton_g1-match-athlete-standard"
 sport = "badminton_g1"
 checks = ["ready", "obs", "deploy", "manifest", "numeric", "golden"]
+set_reply_keys = ["queued", "waiting"]
 set = { serve = "high", land = [0.4123, -2.4517], stance = [0.3, -1.6], repeat = 3 }   # the shuttle machine's scenes
 
 [case.P1]                     # badminton (G1), joint level (Engineer), the duel: lifecycle, barrier, pool, deploy, obs
 task = "badminton_g1-duel-engineer-standard"
 sport = "badminton_g1"
 checks = ["ready", "barrier", "obs", "deploy", "pool", "manifest", "golden"]
+set_reply_keys = ["queued", "waiting"]
 set = { serve = "flick", land = [-0.3517, -2.3061], stance = [-0.2, -1.6], repeat = 3 }
 barrier_gap = 20
 

@@ -215,7 +215,9 @@ every = 5                             # it observes every 5 control steps (50 ms
 realtime_images = false               # C3-rt (#644): mode strong reads its state only (its own side's truth): in a realtime
                                       # practice world its seat is not drawn for (core/practice.py pp_realtime_images)
 realtime_images_scene = { practice_player = ["l1"] }   # mode l1 reads the windsocks in its head camera: drawn for
-resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player)
+resources = { cpus = 1, memory = "1g", pids = 64, cpuset = "seat" }   # its container (compose practice_player); pinned
+                                      # inside its seat's vCPUs (SOLOCARD 11-06: 0.6 s of CPU per practice
+                                      # final), so the solo adds nothing to the machine and fits one MIG half's slot
 strength = "the pairwise strength (mode strong 2026-11-03, the rest 2026-11-02; seeds 2000-2099, 100 finals each, an HPC cluster): the share of finals in which the reference player's best mark beats the practice player's, on the same seeds. Mode strong (the default): 0.000 in practice finals of two (its best mark 25.34 m on average, valid trials 600/600). Mode l1: 1.000 in practice finals of two (12.81 m, valid 579/600); the reference player's best 14.52 m. Mode strong sees its own side's truth (truth_state: the round's true wind and its own gripper timing error of the trial); mode l1 reads the wind off the windsocks in its head camera. How each decides, its techniques and how they were found: README.md (the practice player; not shipped to seats). A whole practice final (main C3 rule 7; 2026-11-02 on the GCP g4-standard-48, AMD EPYC 9B45, as the task's compose: the practice service in its container, 16 CPUs, the practice player's server in its own, 1 CPU, the reference program as the seat program over HTTP every 0.05 s; seeds 2000, 2001): mode strong 52.8 s of match (12 trials) in 43.7 s of wall clock, the seat's side 48.6 s of CPU (the practice service 46.1, the seat program 2.5), the practice player 0.6 s, 24 commands, 0 faults; mode l1 51.4 s in 43.5 s, the practice player 0.6 s, 30 commands, 0 faults: about 80 practice finals in an hour of preparation, the seat's own thinking aside"
 
 [actions.cli]                         # game stance 0 0 -90 (the plans go through game act)
@@ -381,6 +383,10 @@ seeds = [1, 2, 3]
 # no [official.hidden_seeds] yet: the set registered up to javelin-23 had the cells L1-L3 (one per level), which no longer exist;
 # the coordinator registers the new one (11-05, the review of #382); then the tasks are generated again
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "a123e32171a597e82c84b7e4d6f7f4d33882502045ff22da6b79927fa622dbab"
+counts = { "solo" = 20 }
+
 [check]
 stage_timeout_s = 21600               # set when stage 4 played 800 fairness matches (none now: one side); kept for the slow stages
 
@@ -463,3 +469,7 @@ min_world_vcpu = 6                    # measured 11-01: x1 single finals at leve
                                       # rest is the frames drawn past 20 ms (p99) and each final's first frames (the camera
                                       # workers warm up at the player's first trial: core init_streams)
 min_render = { workers = 3, procs = 1, threads = 2 }
+[machine.format_size.solo]            # SOLOCARD 11-06 two solos on one card, one
+seat_vcpu = 16                        # MIG half each (the half's slot: 24 = seat 16 + world 6 + system 2);
+world_vcpu = 6                        # the seat keeps its 16 vCPU and its GPU half; the world its measured minimum
+decided = "11-06 (SOLOCARD): two solos per card, one MIG half each; the two-solo full-load rows on one g4-standard-48 card: fullload.json"

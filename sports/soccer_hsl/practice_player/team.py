@@ -2,7 +2,7 @@
 against in a practice world (opponent "practice_player"), a program of the platform's in its own container
 (core/practice_player.py, core/practice_player_server.py), at the high action level (walk / stand / kick per robot; one
 act per call, every [devworld.practice_player] every control steps). Declared non-official: it is none of the scripted
-levels L1-L4 (coach.py) and imports none of the sport's files.
+levels L1-L3 (coach.py) and imports none of the sport's files.
 
     Practice(spec, seat, seed).act(view) -> {"type": ..., "entity": "N", ...} | None
 

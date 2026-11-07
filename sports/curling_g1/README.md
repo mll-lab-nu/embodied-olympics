@@ -1,6 +1,6 @@
 # curling_g1
 
-Curling with a Unitree G1 delivering every stone (revision curling_g1-14; design:
+Curling with a Unitree G1 delivering every stone (revision curling_g1-16; design:
 `progress/reports/14-curling-g1-impl/design.md`; the v0.1 release card: `cards/curling_g1/card.md` in the release site's repository). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
 is the delivery. Not published (`publish = false`); no hidden seeds yet.
@@ -39,14 +39,14 @@ The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and c
 | `skill.py`, `calibration.json` | the platform's skill: `command(speed, angle, spin)` -> deliver command; `python3 skill.py calibrate` (side gains, tables, off-grid check); private (`[package] private_official`): never in a seat or a practice tree |
 | `slide_pose.json` | the slide pose and its settled state, turn, lift and side tables; private (the side table is the skill's): a practice tree builds the same delivery from `seat/` (`delivery.seat_pose`, bit for bit) |
 | `curling.py` | FCV1 ice times kd, collisions, rules, `Match` (`deliver(team, command, noise)`, the ideal stub for curling.py alone; `Match(level, kd)` builds the scripted team, `Match(None, kd)` has none) |
-| `curling_opponent.py`, `boss.py` | the official scripted team, levels 1-4 (its throws through the skill, every level at the player's execution error, DigitalCurling3's 0.0076 m/s, 0.1031 deg; levels 1-3 differ only in their decisions, curling_g1-12: level 1 a one-step greedy plan, level 2 the situation planner one ply deep, level 3, curling_g1-13, the BOSS's search without its privileges (it neither cancels the noise nor reads the player's commands); level 4 the BOSS, D11: it also reads the player's issued commands, replayed without the scatter, for the spins the player uses); private (`[package] private_official`): never in the practice sandbox or a practice world |
+| `curling_opponent.py`, `deep.py` | the official scripted team, levels 1-3 (curling_g1-16: three official levels, no warm-up; its throws through the skill, every level at the player's execution error, DigitalCurling3's 0.0076 m/s, 0.1031 deg): level 1 the situation planner one ply deep, level 2 the deep search (`deep.py`) without level 3's privileges (it neither cancels the noise nor reads the player's commands), level 3 the deep search with them, D11: it cancels its own scatter's draw and reads the player's issued commands, replayed without the scatter, for the spins the player uses; private (`[package] private_official`): never in the practice sandbox or a practice world |
 | `duel_core.py` | `Duel(curling.Match)`: two seats, each its own noise stream |
 | `render.py` | the MJCF sheet and stones, the two arena cameras' poses, the G1 and its head camera (drawn only: it waits standing in the hack, below the hack camera's view, its head camera the real G1's D435i where Unitree's URDF mounts it, curling_g1-11; the hack camera only in the replay videos; the replay videos show each delivery in a chase view, `Recorder`, from `delivery.py`'s `frames_every`, and the stone's travel in a travel view); two scenes: the match's (the players' images, the core's replay video) and `Renderer`'s (its replay videos: the same, the ice reflecting the hall) |
 | `scenery.py`, `scenery_tex.py`, `scene/` | the venue round the sheet (drawing only), laid out as a televised championship: five sheets A-E (dividers, lettered end boards), the rink's dasher boards, a scoreboard over each end of every sheet (a static layout), end video boards and a centre-hung scoreboard, broadcast camera positions, the officials' table, stands with spectators, a truss ceiling with LED lamp rows; "CURLING" its only word, no emblem or sponsor; `python3 scenery_tex.py` writes the textures `scene/*.png` |
 | `builtin_players.py` | `Reference` (camera-only, learns kd; since 2026-10-21 it searches its shots on its own model of the sheet, valued by the match's win chance, in place of the original's `tactics()` below; ideal release: wins L1 100 % (seeds 1-100), L2 84.8 %, L3 65.5 % (seeds 1-400); the G1's deliveries (stage 5's path): L2 78.0 %, L3 66.0 % (seeds 1-400)), `Random`; at the low level they send the throw's deliver command without a plan (no spin); `OpenReference` (the low tasks' oracle) |
 | `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
 | `screen/` | screening hooks (high level) and the C stepping loop; `platform_time.py`, the platform's wall time per act (`[termination] max_platform_s`) |
-| `golden/` | golden replays (stage 3; `tools/golden.py record`, a lab workstation, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
+| `golden/` | golden replays (stage 3; `tools/golden.py record`, a lab workstation, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s7212`, `match-L2-s7303`, `match-L3-s7424`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L2-s7313` (curling_g1-16: the match cases renamed with their levels' new numbers, the same recordings; `match-L1-s1`, the warm-up level's, removed) |
 | `tests/test_curling_g1.py`, `tests/test_delivery.py`, `tests/test_feasibility.py`, `tests/test_lowlevel.py`, `tests/test_practice.py` | one test per exploit; the delivery and the skill; the B9 feasibility rate ([modes] b9_test); the low level (toolkit, cases, open robot control); the practice world and its practice player, the bounds and the failure rule (E22-E24) |
 
 Run: `PYTHON=python3.12 tools/check curling_g1`; alone: `python3 -m core.testkit tests sports/curling_g1/plugin.py`
@@ -113,8 +113,20 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   seat has no GPU; the training kit stays and runs on the CPU, lib/curling_gpu.py, toolkit 1.4.1); the duel,
   persistent, added for the Championship (`curling_g1-duel-engineer-persistent-standard`, the duel's seed
   set); D13 states the game clock and core's wall-clock watchdog; CP2 names the two cameras.
+- curling_g1-16 (2026-11-06, the unified level rule of the user's 11-06 decision; follows #772's curling_g1-15, the
+  per-turn cameras): three official levels L1 < L2 < L3 and no warm-up level. The warm-up level 1 (a one-step greedy
+  plan) is gone; levels 2, 3 and 4 are renumbered 1, 2 and 3, each the same program as before (its default seed too:
+  7202, 7303, 7404); the strongest, privileged level (D11, deep.py, was boss.py) is level 3 and is never the practice
+  player. `[formats.match]` and `[official]` levels = [1, 2, 3]; the public match seeds keep their values (72xx now
+  level 1, 73xx level 2, 74xx level 3). The match cells of the hidden seed set map old -> new as match/L2 -> L1,
+  match/L3 -> L2, match/L4 -> L3 (registered by the release batch). The golden match cases replay unchanged under
+  their levels' new numbers; `match-L1-s1` (the warm-up level) is removed. The offline ladder: "Level ladder" below.
 - 2026-10-26 (the user, via the coordinator): both formats keep [timing] clock_s = 3600 s, as main's turn sports do
   (no per-format clock).
+- curling_g1-15 (2026-11-06, after curling_g1-14): the cameras declared per turn (`[observation] camera_rate =
+  "per_turn"`): the TaskSpec's house and head cameras carry `rate = "per_turn"` (`rate_hz` null, latency 0) and
+  the lock lists them as declared, not as gaps, so the Tasks freeze. The match, the instruction and the golden
+  cases are unchanged.
 - 2026-10-22 (the user, via the coordinator): the duel's chess clock is 2400 s (D13); an Engineer-only release (no
   Athlete task; the platform's throw skill, skill.py with its tables, is private: never in a seat or a practice tree).
 - Design: progress/reports/14-curling-g1-impl/design.md.
@@ -126,8 +138,38 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   program beat the old level 2), level 1 is a warm-up level (not official), the reference never takes out through a
   protected guard.
 
+## Level ladder (curling_g1-16, 2026-11-06)
+
+The offline calibration record of the unified level rule (three official levels, L2 beats L1 and L3 beats L2 with
+confidence intervals, the reference's wins fall with the level, the practice player measured against each). Code
+curling_g1-16 (levels 1-3 = curling_g1-15's levels 2-4, the same programs: the golden cases replay identically);
+HPC cluster CPU cores (one cluster for every row, one core a match, portable float mode);
+fresh seeds outside the public official ones. Wilson 95 % intervals.
+
+Head to head (`screen/levels_h2h.py`: both teams scripted, each level as it plays as the red team, privileges
+included; the G1's deliveries; seeds 9001-9040 (L3 v L1: 9001-9020), colour x hammer of end 1 balanced in blocks of 4):
+
+| pair | games | the higher level wins | Wilson 95 % | points (higher : lower) | ties |
+|---|---|---|---|---|---|
+| L2 v L1 | 40 | 29 (72.5 %) | [0.572, 0.839] | 139 : 95 | 0 |
+| L3 v L2 | 40 | 38 (95.0 %) | [0.835, 0.986] | 236 : 49 | 0 |
+| L3 v L1 | 20 | 19 (95.0 %) | [0.764, 0.991] | 97 : 22 | 0 |
+
+Against each level (seat A; one match per seed):
+
+| player | L1 | L2 | L3 |
+|---|---|---|---|
+| the reference, true state, high level (tools/check stage 5's path, `refcheck.reference_match`; seeds 9101-9220) | 92/120 [0.683, 0.833], points 441 : 265 | 73/120 [0.519, 0.691], 435 : 325 | 14/120 [0.071, 0.186], 254 : 485 |
+| the low tasks' oracle, cameras (`screen/practice_player_strength.py l1-l3`; seeds 9001-9040) | 28/40 [0.546, 0.819] | 24/40 [0.446, 0.737] | 5/40 [0.055, 0.261] |
+| the practice player, mode strong (`vs1-vs3`, its own truth; seeds 9001-9040) | 39/40 [0.871, 0.996] | 38/40 [0.835, 0.986] | 22/40 [0.398, 0.693] |
+
+The reference's wins fall with the level; paired on the same 120 seeds, L1 minus L2 is +0.158 wins a match
+[+0.050, +0.267] (point share +0.050 [+0.003, +0.096]) and L2 minus L3 +0.492 [+0.383, +0.600] (point share +0.236
+[+0.191, +0.282]); bootstrap 95 %. The practice player is no level: it beats L3 in 22 of 40. Data and scripts:
+the release review's handoff `levels_b_1106/curling_g1/` (ladder.json, raw/).
+
 The growth re-test (no revision change, the official levels and tasks play as before):
-`retest.toml` (the capability tree, the opponents L3, the BOSS and the practice player) and `retest_metrics.py`;
+`retest.toml` (the capability tree, the opponents L2 and L3 (curling_g1-15's L3 and BOSS) and the practice player) and `retest_metrics.py`;
 `[devworld.practice_player] platform_levels = [21]`, a retest-only level of format match at which the red team is the
 practice player in mode strong (`plugin.RetestMatch`), so `practice_player/` is also in the official world's
 simulator directory (`[package] private_official`). The drills draw and takeout are not available yet.
@@ -138,9 +180,10 @@ its Engineer reference: a search valued by the match's win chance, the other tea
 scatter) on its own true state, its own scatter's draw cancelled; l1 player.py L1, see.py the stones from the house
 camera and a one-step greedy choice of draws and takeouts (the shot that would score best if the end ended now) on
 curling.py's public ice and rules; both deliver by lower.py from the seat's toolkit with its release model data.json
-(make_data.py, the toolkit's rehearsal). Never the official scripted team (curling_opponent.py, boss.py).
+(make_data.py, the toolkit's rehearsal). Never the official scripted team (curling_opponent.py, deep.py). Mode l1 is
+named after curling_g1-15's warm-up level 1, which it is about as strong as; it is weaker than today's level 1.
 
-The scripted team's levels as the seat saw them before 11-04 (`[spec] match_format`): level 1 draws to the button and
+The scripted team's levels as the seat saw them before 11-04 (`[spec] match_format`; numbered as until curling_g1-15): level 1 draws to the button and
 takes out your stones, choosing the shot that would score best if the end ended now; levels 2 and 3 choose among
 draws, takeouts (also off-centre and firm), centre and corner guards, peels of your guards once the free guard zone
 allows and, with the last stone, throw-aways, by a positional value and look one reply of yours ahead; level 3 also
