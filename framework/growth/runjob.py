@@ -556,6 +556,10 @@ def main(argv=None) -> int:
             rec["fixture"] = fixture.get("fixture_id") if isinstance(fixture, dict) else None
         else:
             b = replay._backend("apptainer", a.site, a.scheduler)
+            cf = Path(a.entries_dir).parents[1] / "constraints.json"   # the operator's file: a sport's node constraint overrides the site's
+            if cf.is_file() and (json.loads(cf.read_text()).get(str(job.get("sport"))) is not None):
+                b.site.slurm["sbatch_extra"] = [x for x in (b.site.slurm.get("sbatch_extra") or []) if not x.startswith("--constraint")] + \
+                    [f"--constraint={json.loads(cf.read_text())[str(job.get('sport'))]}"]
             r = runner.Runner(b, options={"grace_s": a.grace, "series_feed": "off",   # a re-test: no series
                                           **({"seat_env": cut} if cut else {})})
             last = r.run(fixture, hooks={})[-1]
