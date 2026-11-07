@@ -80,7 +80,8 @@ def rows_of(jobs: list, work: Path, cfg: dict, events: bool = True) -> tuple[lis
             continue
         r = json.loads(f.read_text())
         row = {k: j.get(k) for k in ("id", "kind", "line", "label", "cp", "match", "opponent", "tier", "seed", "unit",
-                                     "drill", "case", "which")}
+                                     "drill", "case", "which", "state", "state_flag", "world_image")}
+        row["slowdown"] = (j.get("env") or {}).get("RCB_SLOWDOWN")
         wv = waived(r)
         row.update(valid=bool(r.get("valid") or wv), waived=bool(wv and not r.get("valid")), faults=r.get("faults"), error=(r.get("error") or "")[:300] or None,
                    gpu_needed=bool(r.get("gpu_needed")), gateway_cut_ok=r.get("gateway_cut_ok"),
