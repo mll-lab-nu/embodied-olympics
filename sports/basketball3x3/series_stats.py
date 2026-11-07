@@ -24,7 +24,7 @@ BOX = ("points", "fga", "fgm", "two_pa", "two_pm", "passes", "catches", "steals"
 # height and hand) or `refused` (a robot's refused command)
 PUBLIC_EVENTS = {"tipoff", "check_ball", "catch", "steal", "possession", "cleared", "dribble", "dribble_end", "slip",
                  "rim", "blocked", "basket", "basket_not_counted", "from_below", "fall", "get_up", "got_up",
-                 "foul_point", "stoppage", "restart", "end"}
+                 "foul_point", "contact_down", "stoppage", "restart", "end"}
 PRIVATE_EVENTS = {"release", "refused"}
 TOP_PUBLIC = ("format", "level", "first", "check_balls", "score", "end_reason", "level_score", "level_end",
               "team_fouls", "penalty_points", "getting_up")

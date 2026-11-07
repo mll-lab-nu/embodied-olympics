@@ -10,6 +10,53 @@ an IK library, a practice simulator), the GPU training kit and the twin, on half
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## low-19 (a down defender's contact with the holder is a foul, D25; decided 11-06)
+
+Revision `basketball3x3-low-19+core-0.5.40` (main 6386cbf8cb merged: core 0.5.40, whose changes since 0.5.37 are the
+practice worlds' and an optional renderer marker hook this sport does not use; the official hidden seeds of the
+match and the duel; the full-load record): one referee rule (D25, below); no physics change (the throw data's world
+marker moved to low-19: the low-12 table, walk-in data and B9 throws carry over), the levels and the reference as in
+low-18.
+
+* **Why** (measured 11-06): a seat that sends nothing beat the official levels. With the referee's plain hold alone a
+  placed G1 sinks and falls in about 1.1-1.3 s (D24); the holder's defender, placed 1.1 m in front of the check spot,
+  fell forward onto the held ball about 1.1 s after the placement, before the holder's play had started (the reference's
+  and the levels' check-ball programs start 1.0 s after it), and knocked it loose; when its falling body hit the holder
+  first, D6's holder contact replayed the check ball and the same happened again. Under D6 a falling or lying body
+  comes towards nobody. The levels and the reference made 0 baskets in 10 games each against an idle seat (format
+  match against L1, L2 and L3; the reference in the duel), 8 of 10 games ended 0 : 0, and the idle seat won the coin
+  toss in 7 of 8.
+* **D25** (world.World._down_first, _contact_down): a robot of the team without the ball that is down (fallen, D20) or
+  not upright (rule D's test: the pelvis below 0.60 m, the trunk more than 34 degrees from vertical, or a body link on
+  the floor) and whose body moves into the ball's holder or the ball it holds faster than 0.10 m/s at the impact (D6's
+  floor; its contacting link's velocity (the feet's strike boxes count as the body) towards the holder or the ball's centre at the first contact, the holder and
+  its ball one target, measured anew only after 0.5 s without a contact, as D6's chains), in a world step that starts
+  with the ball held, fouls the holder: the referee's event `contact_down` (robot, fouled, on: ball or holder, the
+  speed), then D6's holder-contact path with rule `contact_down` (the holder's team's check ball replayed; team fouls,
+  from the 7th a point). It is judged after the rest of the step's referee, only while play is still live. A holder
+  that walks into a still lying robot draws no foul (left alone, a lying robot's links move below 0.02 m/s; measured
+  at the impact, as D6 judges an approach before it, never what the contact sets moving: 24 holder-into-lying impacts
+  at 0.3-1.0 m/s, the lying body below 0.001 m/s into the holder; a falling defender's body hits the held ball at 1.0-1.8 m/s), nor a loose or flying ball that hits a lying robot,
+  a lying robot that touches nobody or the holder's own lying mate. Tests: E45, E46 (`test_exploit_down_defender_*`),
+  E42 (a lying defender shoved into the holder at 0.6 m/s is called).
+* **Verification** (the dev host, in process, 11-06; stage 5's matches with an event recorder):
+  - Stage 5 unchanged: the reference against L1, L2 and L3, truth perception, seeds 1-20. On the first version of D25
+    (any touch by a down defender) all 60 games were bit-identical to low-18's run (state digest, scores, steps) and
+    D25 never fired; on the final D25 (the impact speed) L3 seeds 1-20 again: 20 of 20 identical. The final rule calls a
+    subset of what the first could, so L1 and L2 hold too. No recalibration: low-18's tables stand.
+  - Goldens: `tools/golden.py replay basketball3x3` 3/3 identical (none re-recorded; D25 never fires in them).
+  - A team that sends nothing, seeds 1-10 each: on the final D25, L3 against it (format match) won 10 of 10, 305 : 0,
+    and the reference against it (format duel) 10 of 10, 367 : 0; on the first version L1 won 10 of 10, 380 : 0, and L2
+    10 of 10, 374 : 0. Every point is a penalty point: the idle defender falls onto the held ball every time, the
+    check ball is replayed and the team fouls give the points from the 7th (D6), so nobody plays basketball against a
+    collapsing team, but it can no longer win (low-18: the levels and the reference made 0 baskets and the idle seat
+    won 7 of 10 matches on the coin toss).
+  - Naive baselines against the reference (format duel, seeds 1-10): shoot on sight 10 / 0 / 0, 134 : 2, identical
+    game by game to low-18; the standing shooter 10 / 0 / 0, 140 : 62 (low-18: 9 / 0 / 1, 140 : 60; the shooter's
+    program is timing-dependent and does not repeat a game even on the same code); no foul of any kind in these games.
+* **Not in the GPU twin** (`seat/lib/basketball_twin_gpu.py`): its referee calls D6 only; a seat that trains on the twin
+  does not see D25 (a falling or lying defender on the holder) called.
+
 ## low-18 (the owner 11-05 / 11-06: the levels' robots play off the ball)
 
 Revision `basketball3x3-low-18+core-0.5.37`: no physics change (the throw data's world marker moved to low-18: the
