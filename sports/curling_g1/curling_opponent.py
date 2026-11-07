@@ -6,43 +6,42 @@ practice sandbox and the practice service never hold it.
     ScriptedTeam(level)     the red team of a match (curling.Match(level, kd) builds it): params = LEVELS[level] (its
                             default instance's seed and its planner's settings), plan(...) = opponent_plan
 
-Levels 1-4 (curling_g1-12, UPDATE_v0.1 section 2: levels 1-3 differ only in their decisions; every level throws with
-the player's execution error, curling.PLAYER_NOISE, through the same skill and robot): level 1 a one-step greedy plan
-on a few draws and plain takeouts (the warm-up level); level 2 the situation planner (plan_l3: the hammer, guards, the
-match's win chance, hit-and-roll lines) one ply deep; level 3 the BOSS's search (boss.plan: more shot kinds, the
-player's best reply under the player's execution error) without the BOSS's two privileges (curling_g1-13); level 4,
-the BOSS (boss.py, deviation D11). The planners aim and simulate on the true ice (sheet.kd;
-deviation D8) with the world's own physics (curling.Sheet, plan_to_throw)."""
+Levels 1-3 (curling_g1-16, the unified level rule of 11-06: three official levels, no warm-up level; until
+curling_g1-15 these were levels 2-4 and a level 1 warm-up, a one-step greedy plan, which is gone). Every level throws
+with the player's execution error, curling.PLAYER_NOISE, through the same skill and robot (curling_g1-12, UPDATE_v0.1
+section 2): level 1 the situation planner (plan_l3: the hammer, guards, the match's win chance, hit-and-roll lines)
+one ply deep; level 2 the deep search (deep.plan: more shot kinds, the player's best reply under the player's
+execution error) without level 3's two privileges (curling_g1-13); level 3, the strongest, the deep search with its
+privileges (deep.py, deviation D11). The planners aim and simulate on the true ice (sheet.kd; deviation D8) with the
+world's own physics (curling.Sheet, plan_to_throw)."""
 from __future__ import annotations
 
 from curling import (BACK_Y, FGZ_STONES, HOG_Y, HOUSE_R, MAX_EXTRA_ENDS, N_ENDS, N_STONES, TEE_Y, R, Sheet, dist_tee,
                      in_house, plan_to_throw, score_end)
 
 LEVELS = {   # seed: the level's default; a match replaces it with its own seed (plugin.py, cfg.seed)
-    # curling_g1-12 (2026-11-01): no level has its own execution error any more (levels 1 / 2 / 3 were 0.020 m/s,
-    # 0.08 deg / 0.010, 0.05 / the player's); level 2 is level 3's planner one ply deep (was level 3's planner with a
-    # larger error)
-    1: {"seed": 7101, "guards": False},
-    # curling-4 (2026-10-12): level 2 is level 3's planner with a larger execution error (until curling-3 it was
-    # level 1's one-step greedy plan with more candidates, which a takeout-only program beat 16 times in 20).
-    # 2026-10-21 (opponents rework): w_guard 0.3 -> 0.8 at levels 2 and 3, so without the hammer they play centre
+    # curling_g1-16 (2026-11-06, the unified level rule): levels 1, 2, 3 are curling_g1-15's levels 2, 3, 4 unchanged
+    # (their default seeds 7202, 7303, 7404 kept); the warm-up level 1 (a one-step greedy plan) is gone.
+    # curling_g1-12 (2026-11-01): no level has its own execution error any more; level 1 is level 2's planner (the
+    # situation planner) one ply deep.
+    # 2026-10-21 (opponents rework): w_guard 0.3 -> 0.8 at levels 1 and 2, so without the hammer they play centre
     # guards (at 0.3 a draw into the house always ranked above a guard, so no guard reached the lookahead, and the
-    # takeout-only program won 46 % / 42 % of levels 2 / 3: ideal release, true stones, seeds 1-400)
-    2: {"seed": 7202, "guards": True, "lookahead": True,
+    # takeout-only program won 46 % / 42 % of them: ideal release, true stones, seeds 1-400)
+    1: {"seed": 7202, "guards": True, "lookahead": True,
         "plies": 1, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
-    # curling_g1-13 (2026-11-01): level 3 is the BOSS's search without its privileges (its throws keep their
-    # scatter, it reads none of the player's commands). Was level 2's planner two plies deep (the player's greedy
-    # reply to its best 3), which the reference beat as often as level 2 (seeds 1-600: 69 % / 68 %, the paired point
-    # share difference +0.006, 95 % CI -0.014 to +0.026); this one 60 % (seeds 1-200; paired with level 2 the win
-    # difference +0.115, CI +0.033 to +0.197), the BOSS 9 %
-    3: {"seed": 7303, "guards": True, "boss": True, "cancels_noise": False, "reads_commands": False, "min_reads": 5,
+    # curling_g1-13 (2026-11-01): level 2 is level 3's search without its privileges (its throws keep their
+    # scatter, it reads none of the player's commands). Was the situation planner two plies deep, which the reference
+    # beat as often as level 1 (seeds 1-600: 69 % / 68 %, the paired point share difference +0.006, 95 % CI -0.014 to
+    # +0.026); this one 60 % (seeds 1-200; paired with level 1 the win difference +0.115, CI +0.033 to +0.197),
+    # level 3 9 %
+    2: {"seed": 7303, "guards": True, "deep": True, "cancels_noise": False, "reads_commands": False, "min_reads": 5,
         "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
-    # the BOSS (2026-10-21, boss.py): privileged, the strongest; its scatter is drawn at the player's size and
+    # level 3 (2026-10-21, deep.py): privileged, the strongest; its scatter is drawn at the player's size and
     # cancelled (it reads the draw before it throws: Match._throw); curling_g1-9 (10-23): it reads the player's issued
     # commands (Match.player_spins) and, after 5 of the player's stones, answers only in the spins the player uses
     # (HPC cluster, ideal release, seeds 1-120: the reference 24 wins as before, 117 of 120 the same score; a ccw-only
     # takeout program 5 -> 1 win; a speed range as well cost 4-6 of the reference's wins, so it reads the spin only)
-    4: {"seed": 7404, "guards": True, "boss": True, "cancels_noise": True,
+    3: {"seed": 7404, "guards": True, "deep": True, "cancels_noise": True,
         "reads_commands": True, "min_reads": 5, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
 }
 
@@ -68,63 +67,25 @@ def _value(sheet: Sheet, team: int) -> float:
     return v + (0.2 * (1.0 - min(own) / (HOUSE_R + R)) if own else 0.0)
 
 
-def opponent_candidates(sheet: Sheet, level: int, is_last: bool) -> list[dict]:
-    c = []
-    for (x, dy) in ((0.0, 0.0), (-0.45, 0.0), (0.45, 0.0), (0.0, -0.5), (0.0, 0.45), (-0.9, 0.3), (0.9, 0.3)):
-        for sp in ("ccw", "cw"):
-            c.append({"kind": "draw", "target": (x, TEE_Y + dy), "v_at": 0.0, "spin": sp})
-    for s in sheet.stones:
-        if s["team"] == 0 and dist_tee(s["x"], s["y"]) < HOUSE_R + R + 0.6:
-            for sp in ("ccw", "cw"):
-                if LEVELS[level]["guards"]:      # level 2: also hit-and-roll / double-takeout lines (off-centre hits)
-                    for off in (-0.08, 0.0, 0.08):
-                        for va in (1.6, 2.4):    # firm 2.4 m/s (curling: 2.6, which needs ~3.3 m/s at the release,
-                                                 # above the robot's 3.2 m/s top: V_MAX)
-                            c.append({"kind": "takeout", "target": (s["x"] + off, s["y"]), "v_at": va, "spin": sp})
-                else:
-                    c.append({"kind": "takeout", "target": (s["x"], s["y"]), "v_at": 1.6, "spin": sp})
-    if LEVELS[level]["guards"] and not is_last:
-        house = sorted((dist_tee(s["x"], s["y"]), s["team"], s) for s in sheet.stones if in_house(s["x"], s["y"]))
-        if house and house[0][1] == 1:
-            sh = house[0][2]
-            for sp in ("ccw", "cw"):
-                c.append({"kind": "guard", "target": (sh["x"] * 0.9, TEE_Y - HOUSE_R - 2.2), "v_at": 0.0, "spin": sp})
-    return c
-
-
 def opponent_plan(sheet: Sheet, level: int, is_last: bool, sid: int = 2 * N_STONES - 1, fgz: bool = False,
                   ctx: dict | None = None) -> dict:
-    """The opponent's shot (deterministic). Level 1: it tries each candidate (draws around the button, takeouts of
-    the player's stones near the house) on a copy of the sheet with its nominal release, and picks the one that
-    leaves it the best end score if the end ended now (ties: the first candidate). It does not know its own execution
-    noise, and it does not look ahead. It aims and simulates on the true ice (sheet.kd; deviation D8). Level 2
-    (LEVELS[level]["lookahead"], with the match context `ctx`, Match.context()): plan_l3 one ply deep (curling_g1-12;
-    until curling-3 level 2 was level 1's greedy choice among more candidates, the `guards` branch of
-    opponent_candidates, kept for a level without lookahead). Levels 3 and 4 (LEVELS[level]["boss"]): boss.plan, whose
-    plan carries its throw ("throw": speed, angle, spin); level 4, the BOSS, with its privileges (cancels_noise,
-    reads_commands), level 3 without (curling_g1-13)."""
-    if LEVELS[level].get("boss") and ctx is not None:
-        import boss                                    # level 4 only (it imports the reference's model of the laws)
-        return boss.plan(sheet, ctx, fgz, LEVELS[level])
-    if LEVELS[level].get("lookahead") and ctx is not None:
-        return plan_l3(sheet, ctx, sid, fgz, LEVELS[level])
-    best, bv = None, -1e9
-    for cand in opponent_candidates(sheet, level, is_last):
-        a = plan_to_throw(cand, sheet.kd)
-        if a is None:                                  # needs more than V_MAX: dropped
-            continue
-        v, ang, sp = a
-        t = sheet.copy()
-        t.throw_rules(sid, 1, v, ang, sp, fgz)
-        val = _value(t, 1) + (0.05 if cand["kind"] == "guard" else 0.0)
-        if val > bv + 1e-9:
-            best, bv = cand, val
-    return best
+    """The opponent's shot (deterministic), from the match context `ctx` (Match.context()). It aims and simulates on
+    the true ice (sheet.kd; deviation D8). Level 1 (LEVELS[level]["lookahead"]): plan_l3 one ply deep
+    (curling_g1-12). Levels 2 and 3 (LEVELS[level]["deep"]): deep.plan, whose plan carries its throw ("throw": speed,
+    angle, spin); level 3 with its privileges (cancels_noise, reads_commands), level 2 without (curling_g1-13).
+    curling_g1-16: the warm-up level's one-step greedy plan (is_last, sid: its arguments) is gone."""
+    if ctx is None:
+        raise ValueError("the scripted team plans from the match context (curling.Match.context())")
+    if LEVELS[level].get("deep"):
+        import deep                                    # levels 2 and 3 (it imports the reference's model of the laws)
+        return deep.plan(sheet, ctx, fgz, LEVELS[level])
+    return plan_l3(sheet, ctx, sid, fgz, LEVELS[level])
 
 
-# ------------------------------------------------------------------- level 3: two plies, the hammer, guards
+# ------------------------------------------------------------------- the situation planner (level 1; once level 3)
 # The points of the end for the team with the hammer (>= 3 pooled; 5 stones a team), a rough model from the validity
-# pilot's games (the reference against level 2, both hammer sides pooled): the level-3 team's match value.
+# pilot's games (the reference against curling-4's level 2, both hammer sides pooled): the planning team's match value
+# (value_l3, plan_l3: named after curling-4's level 3).
 HAMMER_END = {3: 0.20, 2: 0.17, 1: 0.43, 0: 0.05, -1: 0.12, -2: 0.02, -3: 0.01}
 _WP: dict = {}
 
@@ -155,7 +116,7 @@ def _centre_guard(s: dict) -> bool:
 
 
 def value_l3(stones: list[dict], ctx: dict, k_last: int, cfg: dict | None = None) -> float:
-    """The level-3 team's value of the stones after the throw k_last (0-based) of the end. The end is over: its
+    """The planning team's value (levels 1-3) of the stones after the throw k_last (0-based) of the end. The end is over: its
     chance to win the match (wp_scripted). Mid-end, in points: the end's score if it ended now and the closest stones
     (weighted by phi, from phi0 after the first stone to 1 at the last: early stones in the house get hit), and the
     hammer's tactics: without the hammer centre guards of its own are worth something (they protect stones it
@@ -223,7 +184,7 @@ def l3_candidates(sheet: Sheet, ctx: dict, is_last: bool, fgz: bool) -> list[dic
 
 
 def l3_replies(sheet: Sheet) -> list[dict]:
-    """The player's replies as the level-3 team models them: draws around the button, takeouts of its stones in or
+    """The player's replies as the situation planner models them: draws around the button, takeouts of its stones in or
     near the house, peels of its centre guards."""
     c = []
     for (x, dy) in ((0.0, 0.0), (-0.45, 0.0), (0.45, 0.0), (0.0, -0.5), (0.0, 0.45)):
@@ -239,10 +200,10 @@ def l3_replies(sheet: Sheet) -> list[dict]:
 
 
 def plan_l3(sheet: Sheet, ctx: dict, sid: int, fgz: bool, cfg: dict) -> dict:
-    """Level 3: every candidate (l3_candidates) on a planning copy of the sheet (the fast free flight of Sheet.throw,
+    """The situation planner (level 1, one ply deep): every candidate (l3_candidates) on a planning copy of the sheet (the fast free flight of Sheet.throw,
     true ice, no noise) valued by value_l3; with cfg["plies"] = 2, unless its stone ends the end, the best cfg["top"]
     distinct ones are looked at one ply deeper, against the player's reply among l3_replies: the one worst for the
-    level-3 team (cfg["reply"] = "min", minimax) or the player's greedy one (the best end score for the player if the
+    planning team (cfg["reply"] = "min", minimax) or the player's greedy one (the best end score for the player if the
     end ended then, "greedy"). Ties: the first candidate."""
     k = ctx["k"]
     is_last = k == 2 * N_STONES - 1

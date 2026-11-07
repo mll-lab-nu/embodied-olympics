@@ -114,10 +114,10 @@
    "sports/curling_g1/sport.toml"
   ],
   "deny": [
-   "sports/curling_g1/boss.py",
    "sports/curling_g1/builtin_players.py",
    "sports/curling_g1/calibration.json",
    "sports/curling_g1/curling_opponent.py",
+   "sports/curling_g1/deep.py",
    "sports/curling_g1/grade.py",
    "sports/curling_g1/lowlevel/boundary/throw.py",
    "sports/curling_g1/lowlevel/cases/hidden.jsonl",

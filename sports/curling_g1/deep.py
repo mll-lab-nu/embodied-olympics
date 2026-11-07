@@ -1,7 +1,9 @@
-"""Scripted level 4, the BOSS: the strongest scripted team, a simulator plugin with privileged information.
+"""The deep search of the scripted team: level 3 (the strongest, with privileged information) and level 2 (the same
+search without level 3's privileges, curling_g1-13).
+Until curling_g1-15 this module was boss.py and level 3 was level 4.
 
-Its privileges (sport.toml deviation D11):
-  the true ice    it plans on the match's kd (as levels 2 and 3, deviation D8)
+Level 3's privileges (sport.toml deviation D11):
+  the true ice    it plans on the match's kd (as every level, deviation D8)
   its execution   it reads its own execution scatter's draw before it throws and cancels it (curling.Match._throw: the
                   delivery gets no scatter), so its stones leave as planned, up to the platform skill's accuracy
   the player      it models the player's replies with the player's documented execution scatter, in the spins the
@@ -14,11 +16,11 @@ Its privileges (sport.toml deviation D11):
 The search (plan): builtin_players' model of the laws (model_throw: the FCV1 ice times kd, the collision law, the hog
 line and free guard zone rules; event-driven, about 1 ms a throw, within a few mm of curling.Sheet) and its candidate
 shots (shots: draws, guards, freezes, come-arounds, taps, hits from a tap to a firm takeout, a throw-away; both
-spins), valued as levels 2 and 3 value a position (curling_opponent.value_l3 with the level's weights: a finished end
+spins), valued as level 1 values a position (curling_opponent.value_l3 with the level's weights: a finished end
 by the chance to win the match, mid-end the score if it ended now, the closest stones, guards and the hammer's tactics).
 Every candidate is thrown once; the best of each kind and then the best cfg["top"] are answered by the player's
-reply: the one worst for the BOSS among the player's candidates (builtin_players.shots "reply": draws, guards, hits of
-the BOSS's stones nearest the tee and of its centre guards), then under the player's scatter, within cfg["budget"]
+reply: the one worst for the searching team among the player's candidates (builtin_players.shots "reply": draws, guards, hits of
+the searching team's stones nearest the tee and of its centre guards), then under the player's scatter, within cfg["budget"]
 model throws a plan (about 1 ms each on an unloaded core). Deterministic (no clock, no random draw; ties: the first
 candidate). It reads the sheet, the score, the end, the hammer, its own draw and the player's issued commands
 (curling.Match), never the player's noise stream or program.
@@ -31,13 +33,13 @@ import builtin_players as B
 
 
 def _value(st, ctx, n, cfg):
-    """curling_opponent.value_l3 of a model position st [(x, y, t)] (t 0 = the BOSS) after n stones of the end."""
+    """curling_opponent.value_l3 of a model position st [(x, y, t)] (t 0 = the searching team) after n stones of the end."""
     return O.value_l3([{"team": 1 if t == 0 else 0, "x": x, "y": y} for x, y, t in st], ctx, n - 1, cfg)
 
 
 def _reply(st, shots, ctx, n, fgz, kd, cfg, sig):
-    """The player's reply to st among `shots` as the BOSS models it: the shot worst for the BOSS thrown without
-    error, then its scatter (sigma points along the speed); the BOSS's expected value."""
+    """The player's reply to st among `shots` as the search models it: the shot worst for the searching team thrown without
+    error, then its scatter (sigma points along the speed); the searching team's expected value."""
     outs = [(_value(B.model_throw(st, 1, s, fgz, kd), ctx, n + 1, cfg), i, s) for i, (_kind, s) in enumerate(shots)]
     if not outs:
         return _value(st, ctx, n, cfg)
@@ -56,7 +58,7 @@ def thrown(shots, spins, least=1):
 
 
 def plan(sheet: C.Sheet, ctx: dict, fgz: bool, cfg: dict) -> dict:
-    """The BOSS's shot: {"kind", "throw": (speed, angle, spin)} (curling.Match.opponent_throw)."""
+    """The searching team's shot (levels 2 and 3): {"kind", "throw": (speed, angle, spin)} (curling.Match.opponent_throw)."""
     kd = sheet.kd
     stones = [(s["x"], s["y"], 0 if s["team"] == 1 else 1) for s in sheet.stones]     # builtin_players: 0 = mine
     k, left_me, left_opp = int(ctx["k"]), int(ctx["left_me"]), int(ctx["left_opp"])
