@@ -782,7 +782,9 @@ class Football:
                               "%g s to snap (else delay of game: %g m back; a third delay in one down also costs the "
                               "down; %d delays of game in a row by your offence without a snap are a refusal to play: "
                               "the match ends and your team loses by %d points, a forfeit); at the snap every trunk centre at least %g m behind (offence) or beyond (defence) "
-                              "the scrimmage line, at least %d offensive robots within %g m behind it, every offensive "
+                              "the scrimmage line (a robot down or getting up is never offside: one in the neutral zone or "
+                              "beyond its side of it is taken to its team area for the down the snap starts), "
+                              "at least %d offensive robots within %g m behind it, every offensive "
                               "robot set (its trunk under %g m/s over the last %g s; one robot moving sideways or "
                               "backwards excepted), no contact with an opponent in the last second before the snap from the neutral zone or beyond; each a %g m foul"
                               % (FC.PLAY_CLOCK_S, FC.PEN5, FC.REFUSAL_DELAYS, FC.FORFEIT_MARGIN, round(FC.NEUTRAL / 2 + AR.LINE_MARGIN - 0.12, 3),

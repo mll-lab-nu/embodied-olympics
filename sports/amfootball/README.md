@@ -130,3 +130,13 @@ interval; passes = forward passes / caught / intercepted per game, each side.
   never snaps drags the match through both halves, both overtime series and the 2-point rounds: about 2 740 s of
   game, ~46 min at x1 (within max_sim_s 5400, but a match nobody plays). Stated in /spec (snap) and the task's "how a
   match is won" ([tiebreaks] text).
+- **amfootball-4** (11-07, the user's decision): a robot down at the snap is never offside (AF-D17, E22). A robot down
+  or getting up (the referee's own fall state: down from its fall until it has stood UP_HOLD_S, the state the tackle,
+  the get-up and the 20 s take-off use) is left out of the snap's position fouls (offside, encroachment) and of its
+  offence's set and formation counts when it lies in the neutral zone or beyond; one down in the neutral zone or
+  beyond its side of it is taken to its team area for the down that snap starts (the existing take-off of a robot
+  down 20 s: the `injured` event with `why: down_beyond_line`, back on at the next snap), so lying beyond the line
+  gains its team nothing. A contact made before the snap while upright is still judged (E18), and a robot down on its
+  own side stays where it is. Why: in a rehearsal match a defender fell beyond the line and could not get up; the
+  offence snapped about every 5 s and was given offside at every snap, two series of 7 penalties in a row, which
+  alone carried it into field-goal range for 6 points.

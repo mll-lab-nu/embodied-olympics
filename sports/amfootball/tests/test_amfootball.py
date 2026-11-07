@@ -540,6 +540,52 @@ def test_snap_rules_formation_false_start_offside():
     assert any(e["ev"] == "foul" and e["why"] == "false_start" for e in w4.events)
 
 
+def test_fallen_beyond_the_line_is_not_offside():
+    """AF-D17 / E22 (amfootball-4, rehearsal 2): a robot down (or getting up) at the snap is never offside, whichever
+    side it is on; one down in the neutral zone or beyond its side is taken to its team area for the down the snap
+    starts (back on at the next snap); one down on its own side stays; an upright robot there is still offside"""
+    def ready(seed):
+        w = F.World(seed=seed)
+        _steps(w, int(AR.READY_LONG_S / FC.CONTROL_DT) + 2)
+        assert w.state == "ready" and w.offense == "A"
+        w.formation()
+        _steps(w, 60)
+        return w, w.los_world()
+    w, los = ready(8)
+    w.place("B1", los - 0.1, 1.0, math.pi)              # a defender in the neutral zone ...
+    w.place("B5", los - 1.5, -2.0, math.pi)             # ... and one in the offence's backfield
+    w.fallen["B1"] = w.fallen["B5"] = w.k               # both down (as _fall_step marks a fall)
+    w.fallen["B2"] = w.k                                # a defender down on its own side
+    w._snap("A1", 2)
+    assert not any(e["ev"] == "foul" for e in w.events)
+    assert w.state == "play" and any(e["ev"] == "snap" for e in w.events)
+    off = [e for e in w.events if e["ev"] == "injured"]
+    assert sorted(e["robot"] for e in off) == ["B1", "B5"] and all(e["why"] == "down_beyond_line" for e in off)
+    for r in ("B1", "B5"):                               # in the team area, sitting out this down
+        assert w.injured[r] is not None and w.injured[r]["served"] and w.fallen[r] is None
+        assert abs(abs(float(w.rob[r].xy(w.d)[1])) - F.BENCH_Y) < 1e-6
+    assert w.injured["B2"] is None and w.fallen["B2"] is not None    # its own side: stays (and gets up itself)
+    w._enter_dead("test")                               # the next snap brings them back on
+    w.state, w.ready_k0 = "ready", w.k
+    w.formation()
+    w.fallen["B2"] = None
+    _steps(w, 60)
+    w.state = "ready"
+    w._snap("A1", 2)
+    assert w.state == "play" and w.injured["B1"] is None and w.injured["B5"] is None
+    w2, los2 = ready(8)                                 # the offence's own robot down beyond the line: no foul either
+    w2.place("A6", los2 + 0.6, 2.5, 0.0)
+    w2.fallen["A6"] = w2.k
+    w2._snap("A1", 2)
+    assert w2.state == "play" and not any(e["ev"] == "foul" for e in w2.events)
+    assert w2.injured["A6"] is not None
+    w3, los3 = ready(8)                                 # upright in the neutral zone: offside as before
+    w3.place("B1", los3 - 0.1, 1.0, math.pi)
+    w3._snap("A1", 2)
+    assert w3.state != "play" and any(e["ev"] == "foul" and e["why"] == "offside" and e["team"] == "B"
+                                      for e in w3.events)
+
+
 def test_live_foul_gives_the_better_result():
     """AF-D5: a defensive foul during the play is flagged; the play goes on and the offence gets the better of the
     play's result and the penalty (a touchdown stands; a loss becomes the penalty)."""
