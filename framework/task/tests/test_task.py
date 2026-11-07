@@ -286,7 +286,8 @@ class TaskSpec(unittest.TestCase):
         _, _, _, ts, _ = built(BED_HIGH)
         sides = ts["slots"]["sides"]
         self.assertEqual([(s["id"], s["kind"]) for s in sides], [("A", "entrant"), ("B", "platform")])
-        self.assertEqual(sides[1]["controller"], {"ref": "opponent", "kind": "scripted", "level": "L1"})  # one level
+        self.assertEqual(sides[1]["controller"], {"ref": "opponent", "kind": "scripted",       # badminton-g1-13:
+                                                  "params": {"levels": ["L1", "L2", "L3"]}})  # three levels
         self.assertEqual((ts["format"], ts["scoring"]["result"]), ("match", "winner"))
         _, _, _, ts, _ = built("curling_g1-match-engineer-standard", "curling_g1")         # a level ladder
         self.assertEqual(ts["slots"]["sides"][1]["controller"]["params"]["levels"], ["L1", "L2", "L3"])
