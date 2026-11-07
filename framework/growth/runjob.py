@@ -133,6 +133,9 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
             for sv in (comp.get("services") or {}).values():   # the seat services are the ones the Task builds
                 if sv.get("build") and sv.get("mem_limit"):
                     sv["mem_limit"] = f"{int(a.seat_mem_gb)}g"
+            wm = (job or {}).get("world_mem_gb")
+            if wm and ((comp.get("services") or {}).get("sim") or {}).get("mem_limit"):
+                comp["services"]["sim"]["mem_limit"] = f"{int(wm)}g"
             return comp
         aplan.load_compose = load_compose_seat_mem
     # the job's own world variables (a drill: RCB_DRILL / RCB_DRILL_CASE) reach the world even where the task's compose
