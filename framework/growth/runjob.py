@@ -265,6 +265,16 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
         dk.ensure_image = lambda ref, log=print: _ident(ref) and None
         dk.build_image = lambda ctx, tag, dockerfile="Dockerfile", log=print: (_ident(tag), tag)[1]
         rec["docker_map"] = sorted(dmap)
+        from framework.run import fingerprint as fpm  # noqa: PLC0415
+        from framework.task import images as timg  # noqa: PLC0415
+        byid = {v["id"]: v for v in dmap.values()}
+
+        def inspect_map(ref):                       # the Runner's start check of the Task's pinned images
+            v = dmap.get(ref) or byid.get(ref)
+            return {"Id": v["id"], "RepoDigests": v.get("repo_digests") or []} if v else None
+        timg.docker_inspect = inspect_map
+        timg.verify_local.__defaults__ = (inspect_map,)
+        fpm.container_runtime = lambda: "none (images from a docker map)"
 
     if a.keep_root:
         import shlex  # noqa: PLC0415
