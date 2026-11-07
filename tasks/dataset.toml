@@ -251,15 +251,15 @@ digest = "sha256:7aec48c792fadd09719c3e2fa79c68bd4a604a6b285da59d3af763a41715584
 
 [[tasks]]
 name = "robot-coding-bench/tennis_g1-duel-engineer-persistent-standard"
-digest = "sha256:5714f3f7663e7e6f847277fa43b0bdfad9225c079f94cf99c1656981a143e8c4"
+digest = "sha256:cb5ed0d53d14e1c9835df42c87b0ff17106ae5f03ed5e8967f9c535c7935ce13"
 
 [[tasks]]
 name = "robot-coding-bench/tennis_g1-duel-engineer-standard"
-digest = "sha256:32cabb2b14a7e93d12a8f3aef1ebf8b57d21cfea860cae05afe58cc97dd4f35c"
+digest = "sha256:62729f1683cf9b94eb4d00900a890822d819a2dc57da1eaf6c2a410187f34ed5"
 
 [[tasks]]
 name = "robot-coding-bench/tennis_g1-match-engineer-standard"
-digest = "sha256:7c1edb0c05963c376ddb832f63f82edb4d9605ab721edb2c724a787d7f21444d"
+digest = "sha256:cbbe1406aa030cd0be760abe37ef28c3368ff2f159be0d9844fcb28ffead0b33"
 
 [[tasks]]
 name = "robot-coding-bench/amfootball-duel-engineer-persistent-standard"
@@ -275,19 +275,19 @@ digest = "sha256:5872e5db61f5869f7f079dd8e2ce6dc24282bd429bfbc0d8f8bbf188124ce56
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-duel-engineer-persistent-standard"
-digest = "sha256:54790b5c4e96a3e5a66b94fb3f63a209dccc4fc0502a2e00708cdbca2f42500d"
+digest = "sha256:1f27a4711920c20c62757d3e8906a124bf4aa046ae7c21799d4cfe89fb5be52c"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-duel-engineer-standard"
-digest = "sha256:71d02df9b6e1e62cf94f13cb9937ca3ffa391efae9bf23f29be242bf7564eb22"
+digest = "sha256:e531f6e0467d03dbc43295763198e56661e54066376ec7c7622dbbf6b2e035a4"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-engineer-persistent-standard"
-digest = "sha256:e1d9c887c4f8b4b3f48e5a1c91b5cd597773399bb2761bb57ad8fc35690dbc0c"
+digest = "sha256:60c086430050328dedace06f61a279ded3c88938e10041327ad81cf46c2b7f22"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-engineer-standard"
-digest = "sha256:71d73c19a26c5d366481d683851eb09eb0335477d23c11ad94476ef02c3c9c29"
+digest = "sha256:8d236ce82f0c84c01b0586e7d2bfb39f3944a966a67b9663c7a7cde38867dde7"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-duel-engineer-standard"
