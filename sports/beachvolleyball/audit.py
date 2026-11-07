@@ -11,8 +11,8 @@
 and over new low-level matches (the Engineer release's audit, docs/screening/beachvolleyball.md):
 
     python3 audit.py matches LEVEL SEED...   the low level's oracle (builtin_players.OpenReference seeing the true
-                                       ball and wind, nothing rendered) against the scripted pair at LEVEL (1-3; 4 the
-                                       BOSS) in this process, every robot audited (Probe): one JSON line a match
+                                       ball and wind, nothing rendered) against the scripted pair at LEVEL (1-3; 3 the
+                                       privileged level) in this process, every robot audited (Probe): one JSON line a match
     python3 audit.py serves LEVEL SEED...    the same, the scripted pair serving every rally (its service strokes)
     python3 audit.py summary FILE...   those lines per role (the oracle, the level) against the limits (LIMITS): a
                                        Markdown table, a flag (!) on every number over its limit
@@ -415,7 +415,7 @@ def match_audit(level: int, seed: int, scripted_serves: bool = False) -> dict:
 
 
 def summary(paths) -> str:
-    """The match lines per role (the oracle; L1-L3, BOSS) as a Markdown table: the worst match's peaks, the counts
+    """The match lines per role (the oracle; L1-L3) as a Markdown table: the worst match's peaks, the counts
     summed, the shares over all steps; ! on a number over LIMITS."""
     rows, serves = {}, {}
     for p in paths:
@@ -423,7 +423,7 @@ def summary(paths) -> str:
             if not line.startswith("{"):
                 continue
             r = json.loads(line)
-            name = "BOSS" if r["level"] == 4 else f"L{r['level']}"
+            name = f"L{r['level']}"
             for sv in r.get("serves", []):
                 if sv["served"]:
                     serves.setdefault("oracle" if sv["side"] == "A" else name, []).append(sv["peak_w"])

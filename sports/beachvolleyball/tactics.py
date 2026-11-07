@@ -15,10 +15,10 @@ from strokes import COLS
 G = np.array([0.0, 0.0, -9.81])
 M_EFF = 0.43                  # kg: a palm's effective mass in a stroke (/spec impact; measured 0.34-0.66, median 0.43)
 BLOCK_MEFF = 6.0              # kg: a palm's in a block (the wrist's yaw on its stop; /spec impact: 5.1-11.9)
-PUSH_MEFF = 1.1               # kg: a palm's in an active block (the arm bent, pushing; the BOSS's receives: 0.8-1.9,
+PUSH_MEFF = 1.1               # kg: a palm's in an active block (the arm bent, pushing; L3's receives: 0.8-1.9,
                               # median 1.1)
 PUSH_SPEED = 1.15             # an active block's palm speed along the normal at the contact per m/s of its swing (the
-                              # BOSS's receives: 0.8-1.4, median 1.18)
+                              # L3's receives: 0.8-1.4, median 1.18)
 RETURN_CLEAR = 0.4            # m: an active block's return clears the net by this much at best (its score)
 BLOCK_ELEV = np.radians(np.arange(0.0, 90.1, 5.0))    # a block's normals tried: every 5 deg of elevation, azimuth
 BLOCK_AZ = np.radians(np.arange(0.0, 360.0, 5.0))

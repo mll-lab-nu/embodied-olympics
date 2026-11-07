@@ -1,4 +1,4 @@
-"""Regenerates the two-hand services of the scripted pair and the BOSS (serves.json) and of the camera reference and
+"""Regenerates the two-hand services of the scripted pair (serves.json) and of the camera reference and
 the oracle (lowlevel/reference/serves.json) in the match's own physics: one G1 alone (world.World, n = 1: the match's
 robot under open robot control at the platform's gains, FALCON on its legs, Unitree's motor curves, the ball by the
 impulse law of impact.py) standing where a server stands, the ball resting on its left palm (plugin.SERVER_ARMS). While
@@ -19,13 +19,13 @@ reference serves).
              (any way), its toss made up for the wind's drift in a reading of it WIND_READ off, the released ball
              scattered by TOSS_NOISE. Its score: the share of legal services, a fifth of their mean margin, less
              DIST_W per m of their landing from the spot (a joint past its speed, an arm in the body or a fall scores
-             below 0). -> serves_opt.json (CASE, CASE#2, ...: the KEEP best). --fast: the objective FAST (L3's and the
-             BOSS's flat, fast services) -> serves_fast_opt.json
+             below 0). -> serves_opt.json (CASE, CASE#2, ...: the KEEP best). --fast: the objective FAST (L2's and L3's
+             flat, fast services) -> serves_fast_opt.json
   table [JOBS]  every recipe of serves_opt.json, unchanged and slowed (ALPHA): its stroke, contact and toss found
              again, its nominal ball (the server standing SETTLES[0], no wind) and 4 NOISE served as above (robust:
              their share of legal services) -> serves.json (the platform's: the rows robust at least FLOOR; its rows
              of the high level's arbiter kept) and lowlevel/reference/serves.json (the players': the rows legal in at least ROBUST of them).
-             --fast: every recipe of serves_fast_opt.json -> serves_fast.json (L3's and the BOSS's: scripted.FAST)
+             --fast: every recipe of serves_fast_opt.json -> serves_fast.json (L2's and L3's: scripted.FAST)
   eval [JOBS] TABLE...  every open-control row of each table served 4 NOISE times as above (the same draws for
              every row): the share of legal services, the legal ones' flight time (contact to landing), apex and
              height above the net, per family
@@ -87,7 +87,7 @@ NOISE = 12
 TOSS_NOISE = (0.005, 0.04)                    # m, m/s: the released ball's scatter (sd per axis)
 DIST_W = 0.15                                 # the score's loss per m of a service's landing from the case's spot
 OBJECTIVES = {"plain": (0.0, 0.0), "fast": (0.4, 10.0)}
-                                              # (FAST_W per s, FLOOR_W): fast, L3's and the BOSS's (the net 1.56 m:
+                                              # (FAST_W per s, FLOOR_W): fast, L2's and L3's (the net 1.56 m:
                                               # flatter, faster services): the plain score, plus FAST_W per s each
                                               # legal service's flight (contact to landing) is shorter than T_REF (an
                                               # illegal one: nothing), less FLOOR_W per unit of the share of legal
@@ -133,7 +133,7 @@ def frame(control: str):
 
 def command(w, control: str, Q, QD) -> None:
     """The service's arm rows: under open control an arm plan at the platform's gains (world.OPEN_ARM_GAINS: what the
-    levels, the BOSS and the reference send); on the high level's arbiter its plan (plan.serve_gains)."""
+    levels and the reference send); on the high level's arbiter its plan (plan.serve_gains)."""
     if control == "open":
         cmd = {"type": "plan", "groups": ["arms"], "q": Q, "qd": QD, **W.OPEN_ARM_GAINS}
     else:
@@ -510,7 +510,7 @@ def entry(args):
 def table(jobs=8, src=OPT, fast=False):
     """serves.json (the platform's: the rows of src's recipes under open control, each unchanged and slowed: ALPHA,
     robust at least FLOOR; its rows of the high level's arbiter kept) and lowlevel/reference/serves.json (the players': those ROBUST); fast:
-    serves_fast.json alone (every row: L3's and the BOSS's)."""
+    serves_fast.json alone (every row: L2's and L3's)."""
     have = json.loads(Path(src).read_text())
     todo = [(c, v["x"], CONTROL, a) for c, v in have.items() for a in ALPHA]
     with Pool(jobs) as pool:
