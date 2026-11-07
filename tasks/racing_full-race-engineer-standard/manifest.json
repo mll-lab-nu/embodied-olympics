@@ -72,6 +72,7 @@
    "sports/racing_full/driver.py",
    "sports/racing_full/grandprix.py",
    "sports/racing_full/plugin.py",
+   "sports/racing_full/spectator_view.py",
    "sports/racing_full/sport.toml",
    "sports/racing_full/track.py",
    "sports/racing_full/world.py"

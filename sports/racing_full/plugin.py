@@ -21,6 +21,7 @@ import numpy as np
 
 import car as C
 import grandprix as GP
+import spectator_view as SV
 import world as WD
 from core import parity  # core 0.4.7: the platform opponent under the seat's timing
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command
@@ -139,6 +140,18 @@ def mount_of(name) -> dict:
     return {"body": "your car", "position_m": [float(v) for v in pos], "image_right": [float(v) for v in right],
             "image_up": [float(v) for v in up],
             "frame": "the car's body frame: origin at the centre of gravity, x forward, y left, z up"}
+
+
+RACE_MARKS = {"finished": "fin", "retired": "out", "dsq": "out"}   # the broadcast tower's marks (spectator_view.py)
+UNIT_LAPS = WD.DEF_LAPS              # the broadcast lap counter's total in time_trial (a run: two timed laps) and passing
+#                                      (the defender's two laps)
+
+
+def car_pose(w, s):
+    """(x, y, yaw) of car s of a world.World (the broadcast view)."""
+    c = w.cars[s]
+    R = w.data.xmat[c.bid].reshape(3, 3)
+    return float(w.data.xpos[c.bid, 0]), float(w.data.xpos[c.bid, 1]), math.atan2(R[1, 0], R[0, 0])
 
 
 def public_result(r):
@@ -347,6 +360,17 @@ class RacingFullMatch(MatchBase):
     def render_state(self):
         return self.w.render_state()
 
+    def spectator_state(self):
+        """The broadcast view (spectator_view.py; spectators only): the cars on the course, ordered by progress."""
+        w = self.w
+        if getattr(self, "_view", None) is None:
+            self._view = SV.View(w.tr)
+        cars = {s: car_pose(w, s) for s in w.seats if not w.st[s]["dnf"]}
+        rows = [(s, "out" if w.st[s]["dnf"] else None) for s in sorted(w.seats, key=lambda s: -w.st[s]["prog"])]
+        lead = w.st["B"] if w.passing and "B" in w.seats else w.st["A"]
+        return SV.state(self._view, w.seats, cars, rows, min(UNIT_LAPS, lead["laps"] + 1), UNIT_LAPS,
+                        w.flag == "chequered")
+
     def final_fields(self):
         w = self.w
         return dict(config=self.config, level=w.level, results=w.results, t_plan_s=round(w.t_plan, 3),
@@ -517,6 +541,19 @@ class RaceMatch(MatchBase):
     def render_state(self):
         return self.w.render_state()
 
+    def spectator_state(self):
+        """The broadcast view (spectator_view.py; spectators only): the cars on the course and the tower in the
+        race's classification order (laps, then distance; finished cars by time with penalties), the marks of the
+        cars that finished or are out, the leader's lap."""
+        w = self.w
+        if getattr(self, "_view", None) is None:
+            self._view = SV.View(w.tr)
+        cars = {s: w.pose(s) for s in w.field if w.st[s]["status"] == "running"}
+        rows = [(s, RACE_MARKS.get(w.st[s]["status"])) for s in w.classification()]
+        lead = max((len(w.st[s]["lap_times"]) for s in w.field), default=0)
+        return SV.state(self._view, GP.SEATS, cars, rows, min(w.laps_total, lead + 1), w.laps_total,
+                        w.t_cheq is not None)
+
     def final_fields(self):
         w = self.w
         return dict(config=dict(self.config, grid=list(self.config["grid"])), level=0, results=w.results,
@@ -564,6 +601,18 @@ class RacingFull:
 
     def action_layer(self, level):
         return DriveLayer()
+
+    def spectator_scene(self, cfg):
+        """The broadcast view's scene (spectator_view.py; core/spectator.py: spectators and the series feed only): the
+        circuit as a map with the cars as numbered discs and a timing tower. The players' images never use it."""
+        from renderers.base import Scene
+
+        c = config_of(cfg)
+        if c["fmt"] == "race":
+            seats, laps = GP.SEATS, c["laps"]
+        else:
+            seats, laps = c.get("field") or (WD.SEATS if c["fmt"] == "passing" else ("A",)), UNIT_LAPS
+        return Scene(xml=SV.scene_xml(WD.T.circuit(c["seed"]), seats, WD.COLORS, C.SEAT_NUMBERS, laps))
 
     def scene(self, cfg):
         from renderers.base import Scene

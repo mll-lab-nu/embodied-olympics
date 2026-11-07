@@ -16,6 +16,7 @@ Design, research and prototype: the review repository's internal design notes (r
 | `series_stats.py` | the persistent series' previous-race feed (your result, lap times, the calls on your car, the classification) |
 | `practice_player/racer.py` | the practice racer of every format's practice world (the reference driver with racecraft, fed the other cars' true positions; declared). Where it is strongest: as the passing defender it is harder to pass than the official level 4; in the time trial it drives the reference pace (0.940), below the best model run (Opus 5.5, 0.968); in the race it drives conservatively (follows, passes only on a straight in a free lane, gives way on blue flags, never moves towards a car beside it) |
 | `track.py` | seeded circuits (pieces + clothoid ramps, closure, spacing check) and the minimum-curvature line (numpy) |
+| `spectator_view.py` | the broadcast view (spectators and the persistent series' previous-race video): the whole circuit as a map with every car a numbered disc, the timing tower, a close view that follows the leader; `Sport.spectator_scene` + `Match.spectator_state`, spectators only |
 | `driver.py` | the scripted driver (speed planner + pure pursuit) of the defender and the tests |
 | `builtin_players.py` | the reference (camera + INS + /spec only; in `race` it finds the other cars in its camera and races them) and a random policy |
 | `screen/` | the step-4 screening hooks and the stage-5 reference hook |
