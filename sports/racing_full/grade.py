@@ -10,6 +10,7 @@ OFFICIAL_LEVELS = {1, 2, 3}
 def evaluate(d):
     f = d.get("sport_fields") or {}
     seat = d["cfg"]["seats"][0]
+    cont = f.get("continuous")         # a number (time trial, passing) or per seat (race: this hook reads the first seat)
     st = (d.get("seats") or {}).get(seat, {})
     res = f.get("results") or []
     laps = [x for r in res for x in (r.get("laps") or [])]
@@ -18,7 +19,7 @@ def evaluate(d):
            "meter_error": int(bool((d.get("meter_error") or {}).get(seat))),
            "proxy_error": int(bool((d.get("proxy_error") or {}).get(seat))), "finalized": int(bool(d.get("finalized"))),
            "started": int(bool((d.get("started") or {}).get(seat))), "level": int(f.get("level") or 0),
-           "units": len(res), "continuous": float(f.get("continuous") or 0.0),
+           "units": len(res), "continuous": float((cont.get(seat) if isinstance(cont, dict) else cont) or 0.0),
            "reference_lap_s": float(f.get("t_plan_s") or 0.0), "laps": len(laps), "valid_laps": len(valid),
            "best_valid_lap_s": float(min(valid)) if valid else 0.0,
            "dnf": sum(1 for r in res if r.get("dnf") or r.get("why") == "barrier"),
