@@ -133,6 +133,11 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
             for sv in (comp.get("services") or {}).values():   # the seat services are the ones the Task builds
                 if sv.get("build") and sv.get("mem_limit"):
                     sv["mem_limit"] = f"{int(a.seat_mem_gb)}g"
+            svs = comp.get("services") or {}        # the practice service idles in a re-test (a frozen program never practises)
+            for nm, sv in svs.items():
+                if nm == "practice" or nm.startswith("practice_") and not nm.startswith("practice_player"):
+                    if sv.get("mem_limit"):
+                        sv["mem_limit"] = "3g"
             wm = (job or {}).get("world_mem_gb")
             if wm and ((comp.get("services") or {}).get("sim") or {}).get("mem_limit"):
                 comp["services"]["sim"]["mem_limit"] = f"{int(wm)}g"
