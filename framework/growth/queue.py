@@ -178,6 +178,7 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
         if not pending and not running:
             log(f"all jobs done: {summary(work, files)}")
             return 0
+        started = False
         if not (work / "STOP").exists():
             while pending:
                 name = next((n for n, c in sites.items()
@@ -197,7 +198,10 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
                 running[j["id"]] = (p, name)
                 log(f"start {j['id']} on {name} pid {p.pid}")
                 time.sleep(start_gap_s)
+                started = True
+                break                               # one start per loop: the next job is read fresh from its file
         elif not running:
             log("STOP and nothing running")
             return 0
-        time.sleep(poll_s)
+        if not started:
+            time.sleep(poll_s)
