@@ -191,6 +191,13 @@ def for_tree(name: str, tree, explicit=None, fixes=None) -> tuple[dict, list[str
         if not errs:
             if notes:
                 notes.append(f"using {p}")
+            nf = Path(fixes) / "node_fixes.json" if fixes else None   # the operator's list: {sport: {node id: {"metric_error": why}}}
+            if nf and nf.is_file():
+                fx = json.loads(nf.read_text()).get(c.get("sport")) or {}
+                for n in c.get("node") or []:
+                    if n.get("id") in fx:
+                        n.update(fx[n["id"]])
+                        notes.append(f"node {n['id']}: {fx[n['id']]}")
             return c, notes
         notes.append(f"{p} does not fit {tree}: " + "; ".join(errs))
     raise ValueError(f"{name}: no retest configuration fits {tree}" + ("; " + " | ".join(notes) if notes else ""))
