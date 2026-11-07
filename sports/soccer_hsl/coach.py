@@ -1,4 +1,5 @@
-"""The scripted coach of soccer_hsl: the official fixed opponent's levels L1-L3 (COACH_LEVELS), their decision layer
+"""The scripted coach of soccer_hsl: the official fixed opponent's levels L1-L3 (COACH_LEVELS; soccer-rc-30: L1, L2, L3 =
+the levels 2, 3 and 4 of soccer-rc-29, the end of the level definitions below), their decision layer
 (Coach, plan_robot, the ready-state formations, the pass / shot helpers) and the truth reference (level "reference").
 Split from soccer.py (the world) on 2026-10-21 so that the world can be built without the official opponent: soccer.py is
 shared physics (the simulator, the practice sandbox), this file is private_official (sport.toml [package]): it is never
@@ -188,7 +189,7 @@ COACH_LEVELS["2ckw"] = dict(COACH_LEVELS["2kw"], style="chase")
 COACH_LEVELS["ref_mix"] = dict(COACH_LEVELS["reference"], mix=True)
 COACH_LEVELS["ref_pass"] = dict(COACH_LEVELS["reference"], style="positional", **{"pass": "onetouch"})
 COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
-# ------------------------------------------------------------------------------------------------ level 4
+# --------------------------------------------- level 4 (the former numbering; the official L3 since soccer-rc-30)
 # L4: the strongest scripted team, above L3, for the Engineer prep-time ladder's long cells (an Opus 2 h program beat
 # L3 7:0). A fair, declared practice / evaluation opponent like L1-L3:
 # the same bodies, the same gait and kick (the scripted teams' nat gait under NatSwitch, the learned kick), the same
@@ -197,7 +198,8 @@ COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
 # gait's recalibration (NAT_DECISIONS: 2 s reaction delay, a decision every 0.5 s) and RoboCup-style team play
 # (TacticalCoach below): a time-to-ball striker, a goalkeeper on the ball-goal line, the goal-side "wait" tackle on a
 # carrier (_KW), a press that holds while the carrier moves and the keeper's rush on a carried ball near its goal.
-# Screening keys "4a".."4h" are the candidates of the L4 screen (screen/ladder.py); COACH_LEVELS[4] is the chosen one.
+# Screening keys "4a".."4h" are the candidates of the L4 screen (screen/ladder.py); COACH_LEVELS[4] is the chosen one
+# (official L3 since soccer-rc-30, below).
 L4_BASE = dict(COACH_LEVELS["ref"], style="chase", step=True, obs="camera", delay_s=0.15, l4=True)   # L3 before
                                                                                                     # NAT_DECISIONS
 L4_DEF = dict(_KW, press_moving=True, keeper_rush=True)                                    # the defending switches
@@ -212,7 +214,7 @@ L4_VARIANTS = {
     "4h": dict(L4_BASE, **L4_DEF, tactics=True, support="cover", mix=True),
 }
 COACH_LEVELS.update(L4_VARIANTS)
-L4_CHOICE = "4d"                                 # the official L4 (screened); SOCCER_L4 (screening only) overrides it
+L4_CHOICE = "4d"                                 # the former L4 = the official L3 (screened); SOCCER_L4 (screening only) overrides it
 COACH_LEVELS[4] = dict(COACH_LEVELS[__import__("os").environ.get("SOCCER_L4") or L4_CHOICE])
 # the joint-level RL opponent (rl_joint.py; refused on the full-body world since soccer-rc-9, 10-27) keeps a
 # screening key; it was level 4 up to soccer-rc-11's L4
@@ -221,6 +223,14 @@ if __import__("os").environ.get("RLJ_VERSION"):
     RL_LEVELS["rlj"] = ("joint", __import__("os").environ["RLJ_VERSION"])
 for _k, (_kind, _ver) in RL_LEVELS.items():
     COACH_LEVELS[_k] = dict(COACH_LEVELS["reference"], rl=_ver, rl_kind=_kind)
+# soccer-rc-30 (the unified level rule, 11-06: exactly three official levels L1 < L2 < L3, the hardest kept, no warm-up
+# level): L1, L2, L3 = the levels 2, 3 and 4 defined above (the same parameters and code, renumbered); the former
+# warm-up level 1 is dropped. Everything above uses the former numbers (NAT_DECISIONS, the screening keys "1t".."3t",
+# "2m", "3k", "4a".."4h", ...: variants of the former levels). Ladder (LEVELS-A 11-06, world level, 2 x 10 min, fresh
+# seeds, sides and kick-off alternated): README "Opponent levels".
+_FORMER = {_k: COACH_LEVELS.pop(_k) for _k in (1, 2, 3, 4)}
+COACH_LEVELS[1], COACH_LEVELS[2], COACH_LEVELS[3] = _FORMER[2], _FORMER[3], _FORMER[4]
+del _FORMER
 
 
 def make_coach(team, level):
@@ -1499,8 +1509,8 @@ class Coach:
 
 
 class TacticalCoach(Coach):
-    """L4 (module text "level 4"): Coach with RoboCup-style team play, on the same observation (CamView)
-    and the same commands. Every L4 key: the press that holds while the carrier moves the ball (press_moving) measures
+    """L3 (soccer-rc-30; the level 4 "L4" of soccer-rc-11 to soccer-rc-29): Coach with RoboCup-style team play, on the same
+    observation (CamView) and the same commands. Every L4 key ("4a".."4h", the screen's candidates): the press that holds while the carrier moves the ball (press_moving) measures
     the ball the team's cameras give (Coach._plan reads the true ball there, a screening prototype's shortcut). With
     `tactics`: the striker is the field robot that reaches the ball first (distance at the walking cap, the turn to face
     it at the turning cap, going round a ball it is in front of), switched only when another is 0.5 s quicker; the

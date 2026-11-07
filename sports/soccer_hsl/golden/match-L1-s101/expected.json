@@ -1,25 +1,25 @@
 {
  "expect": {
-  "state_sha": "5d4c4d83fa87551efa5edf45d6bcb8f21515dc6453bed5b08c4ba38f1c103261",
+  "state_sha": "e3ec554db709881f17ebd9888c9ea6b0edf47a54db5131877fcf5e5d5a0c465f",
   "scores": {
-   "A": 1,
-   "opponent": 2
+   "A": 2,
+   "opponent": 1
   },
-  "winner": "opponent",
-  "k": 64850
+  "winner": "A",
+  "k": 64789
  },
  "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}",
  "re_recorded": {
-  "why": "soccer-rc-25 (HSLSTALL 11-04): no game stuck during a set play, an untaken free kick expires (HSL Law 13.4), a robot back from a penalty gets 5 s to leave a free kick's region, the handler stands up a robot lying 20 s past its penalty; the old record diverges (5:0, k 70745 -> 1:2, k 64850); recorded on a lab workstation (Ryzen 9 7950X, AVX-512, native float; the same CPU as the workstation where main's records replay 2/2) with tools/golden.py record",
+  "why": "soccer-rc-30 (the unified level rule, 11-06): the official levels are L1-L3 = the former levels 2-4 and the former warm-up level 1, this case's recorded opponent, is dropped, so the case is recorded again at the new level 1 (the former level 2), same seed and players; recorded on a lab workstation (Ryzen 9 7950X, AVX-512, native float) with tools/golden.py record. The old record still replayed identically (its opponent's commands are recorded).",
   "previous": {
    "expect": {
-    "state_sha": "452b8559f3136048d712dc019fd9b228f3dbe702f81370f3c458a5e16b3ddc96",
+    "state_sha": "5d4c4d83fa87551efa5edf45d6bcb8f21515dc6453bed5b08c4ba38f1c103261",
     "scores": {
-     "A": 5,
-     "opponent": 0
+     "A": 1,
+     "opponent": 2
     },
-    "winner": "A",
-    "k": 70745
+    "winner": "opponent",
+    "k": 64850
    },
    "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}"
   }

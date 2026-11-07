@@ -1,7 +1,7 @@
 # Robot soccer 3 v 3 (RoboCup HSL) · Fixed opponent · Athlete track
 
 ## 1. Goal
-You control a team of three Booster T1 robots (23 DoF each) in a Robot soccer 3 v 3 (RoboCup HSL) match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
+You control a team of three Booster T1 robots (23 DoF each) in a Robot soccer 3 v 3 (RoboCup HSL) match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 

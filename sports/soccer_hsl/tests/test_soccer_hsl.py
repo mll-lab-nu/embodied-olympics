@@ -1120,17 +1120,17 @@ def test_scripted_keeper_holds_its_line_at_a_penalty_kick():
             assert "pk_over" in o["evs"] or o["held_s"] >= 25.0, (body, o)   # the kick's 60 s (or a stoppage after 25 s)
 
 
-def test_l4_is_a_fair_tactical_level():
-    """Level 4 is a scripted level like L1-L3: the same observation (CamView at the players' camera
-    latency), the same walking caps as L3, the same commands and skills (walk / stand / kick), the scripted teams' gait;
-    only decisions and tactics differ (coach.TacticalCoach). It plays through the plugin (RCB_LEVEL 4) and never reads
+def test_l3_is_a_fair_tactical_level():
+    """Level 3 (soccer-rc-30; the level 4 of soccer-rc-11 to -29) is a scripted level like L1-L2: the same observation
+    (CamView at the players' camera latency), the same walking caps as L2 (the former L3), the same commands and skills
+    (walk / stand / kick), the scripted teams' gait; only decisions and tactics differ (coach.TacticalCoach). It plays through the plugin (RCB_LEVEL 3) and never reads
     the true ball."""
     import coach as C
-    lv = C.COACH_LEVELS[4]
-    assert 4 in S.SCRIPTED_LEVELS and lv.get("obs") == "camera" and lv.get("l4")
-    for k in ("vmax", "vlat", "wmax"):                                  # L3's caps (no physics advantage)
-        assert lv[k] == C.COACH_LEVELS[3][k], k
-    w = world(4, seed=3)
+    lv = C.COACH_LEVELS[3]
+    assert S.SCRIPTED_LEVELS == (1, 2, 3) and lv.get("obs") == "camera" and lv.get("l4")
+    for k in ("vmax", "vlat", "wmax"):                                  # L2's caps (no physics advantage)
+        assert lv[k] == C.COACH_LEVELS[2][k], k
+    w = world(3, seed=3)
     assert isinstance(w.coaches["B"], C.TacticalCoach)
     import nat_gait as NG
     if os.path.isfile(NG.nat_path(S.BODY_NAME)):
@@ -1153,8 +1153,13 @@ def test_l4_is_a_fair_tactical_level():
         kinds |= {w.prog[r]["type"] for r in S.ROBOTS if r[0] == "B"}
     assert kinds <= {"walk", "stand", "kick"}, kinds
     assert set(seen) <= {"B"}                          # its own frame only; CamView turns it into the cameras' view
-    m = P.SPORT.build(MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=5, level=4))
-    assert m.w.scripted == {"B": 4}
+    m = P.SPORT.build(MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=5, level=3))
+    assert m.w.scripted == {"B": 3}
+    try:                                               # the former level 4 is no level any more (soccer-rc-30)
+        P.SPORT.build(MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=5, level=4))
+        raise AssertionError("level 4 accepted")
+    except ValueError:
+        pass
 
 
 def test_scripted_levels_walk_on_the_nat_gait():

@@ -18,17 +18,17 @@ world_cpus = 12
 platform_cpus = 4
 wall_min = 40                       # pilot re-test: median 41.6 min per job incl. setup (27.6 min simulated at x1)
 
-[[retest.opponent]]
-tier = "middle"
-id = "L2"
+[[retest.opponent]]                 # soccer-rc-30: the official levels are L1-L3 (the former L2-L4); the middle tier is L2
+tier = "middle"                     # (the former L3; up to soccer-rc-29 the former L2, now L1), the strong tier L3 (the
+id = "L2"                           # former L4, the same program)
 level = 2
 en = "scripted team L2 (official)"
 
 [[retest.opponent]]
 tier = "strong"
-id = "L4"
-level = 4
-en = "scripted team L4 (the strongest scripted team, tactical)"
+id = "L3"
+level = 3
+en = "scripted team L3 (official, the strongest scripted team, tactical)"
 
 [[retest.opponent]]
 tier = "strongest"
