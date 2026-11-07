@@ -125,6 +125,16 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
     asite.Scheduler.state = state_held
     if not a.seat_gpus:                         # a CPU re-test (the default); seat_gpus > 0: the task's GPU seats stay
         aplan.gpus_of = lambda svc: (0, "")
+    if a.seat_mem_gb:                           # the seat's memory: the plan takes it from the compose file's mem_limit
+        _lc = aplan.load_compose
+
+        def load_compose_seat_mem(path):
+            comp = _lc(path)
+            for sv in (comp.get("services") or {}).values():   # the seat services are the ones the Task builds
+                if sv.get("build") and sv.get("mem_limit"):
+                    sv["mem_limit"] = f"{int(a.seat_mem_gb)}g"
+            return comp
+        aplan.load_compose = load_compose_seat_mem
     # the job's own world variables (a drill: RCB_DRILL / RCB_DRILL_CASE) reach the world even where the task's compose
     # file does not declare them (the apptainer plan passes the world only its compose environment, substituted)
     extra = sorted(k for k in ((job or {}).get("env") or {}) if k not in ("RCB_LEVEL",))
