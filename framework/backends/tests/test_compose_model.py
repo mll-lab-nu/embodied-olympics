@@ -439,6 +439,7 @@ class Adapters(unittest.TestCase):
 
 class PreStart(unittest.TestCase):
     def setUp(self):
+        shapes.images_on_host(self)          # a CI host without the sport images (GitHub-hosted)
         os.environ["EO_POOL"] = "off"
         self.tmp = tempfile.TemporaryDirectory()
         self.f = Path(self.tmp.name) / "creds.env"
