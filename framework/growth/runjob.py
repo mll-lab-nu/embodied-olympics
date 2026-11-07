@@ -276,10 +276,11 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
         timg.verify_local.__defaults__ = (inspect_map,)
         fpm.container_runtime = lambda: "none (images from a docker map)"
 
-    if os.environ.get("EO_GROWTH_TIME_LIMITS") and job:
-        # the scheduler's time limit of this re-test (minutes per sport, the operator's file): a short limit starts sooner
+    tl = os.environ.get("EO_GROWTH_TIME_LIMITS") or str(Path(a.entries_dir).parents[1] / "time_limits.json")
+    if job and os.path.isfile(tl):
+        # the scheduler's time limit of this re-test (minutes per sport, the operator's file: $EO_GROWTH_TIME_LIMITS or <work>/time_limits.json): a short limit starts sooner
         # on a busy cluster (backfill) and bounds the job; a sport not listed keeps the site's
-        lims = json.loads(Path(os.environ["EO_GROWTH_TIME_LIMITS"]).read_text())
+        lims = json.loads(Path(tl).read_text())
         lim = lims.get(str(job.get("sport")))
         if lim:
             abk.ApptainerBackend._job_time = lambda self, task, wall_cap_s: float(lim) * 60
