@@ -14,9 +14,10 @@ every second call (20 ms) and repeats nothing in between. `field` (sim/field.py 
 points builtin_players at the division's field (configure_field): every position below is scaled from the 9 x 6 m
 numbers it was tuned on (SX, SY, SG = 1 in B, so B plays exactly as before Division A existed).
 
-Levels (internal design notes has the B calibration):
+Levels (internal design notes has the B calibration; all three official since soccer_ssl-14, the measured ladder
+L1 < L2 < L3 in the sport README's "Levels"):
 
-  L1  warm-up    sees the world 0.4 s late, robots at most 1.5 m/s; keeper + field robots that chase the ball (B: all
+  L1  official   sees the world 0.4 s late, robots at most 1.5 m/s; keeper + field robots that chase the ball (B: all
                  four; A: the two nearest the ball, the other eight hold the team's zones, builtin_players.HOME_A,
                  shifted with the ball); with the ball: shoots from the attacking half, else kicks it towards the
                  goal. No passes.
@@ -26,7 +27,7 @@ Levels (internal design notes has the B calibration):
                  one stays forward as the outlet. With the ball: the reference's decisions (no chips), including its
                  shooting rule; in A the seven robots without a job in possession hold the team's zones (with the
                  reference's supports, as L3, it drew level with L3: 9-5-10 in 24 matches). Shot defence:
-                 the planning keeper (see "Both official levels" below); when the ball is within 5 m of the goal the
+                 the planning keeper (see "L2 and L3" below); when the ball is within 5 m of the goal the
                  second presser becomes a shot screen 0.9 m from the ball on the bisector of the goal's angle, the
                  first job filled after the presser, and holds it. Without it, programs that shoot on sight from 2-3.5 m
                  beat the 0.2 s keeper (screening at the former reaction delay D = 2 steps:
@@ -39,13 +40,13 @@ Levels (internal design notes has the B calibration):
                  clearances), including its shooting rule (shoots from within 6.5 m when the goal point's margin is
                  above -0.4 s; user 10-12); in A its supports are the reference's (at most five receivers, a
                  safety, the rest goal-side of the most dangerous counter-attackers).
-  Both official levels' shot defence (soccer_ssl-8, 10-26; RoboCup 2025 logs: about 9 shots per team per 10 min, half
+  L2 and L3's shot defence (soccer_ssl-8, 10-26; RoboCup 2025 logs: about 9 shots per team per 10 min, half
   of them blocked by a defender): when the ball is within 8 m of the own goal two robots form a wall 0.9 m from the
   ball, each on the bisector of one half of the goal's angle (wall, screen_r); the attackers within 7 m of the own
   goal are marked goal side, on their line to the goal (mark_goal_r); the receiver of a pass in flight is marked
   first, at its receiving point, goal side (press_recv). L2 marks at 0.3 m (was 0.6). Tuned on seeds 8001-8010
   (World level), validated on 9401-9420 and on the served path (internal design notes).
-  Both official levels' keeper plans its save (10-26; RoboCup 2025's keepers save about half of the shots that reach
+  L2 and L3's keeper plans its save (10-26; RoboCup 2025's keepers save about half of the shots that reach
   them and nearly all from beyond 5 m, internal design notes): it waits on the bisector
   of the angle the goal mouth subtends from the ball, at the depth inside the own defense area where a 6.5 m/s shot at
   either post leaves it the most time; a ball heading for the mouth: it goes to the point of the ball's predicted path
@@ -53,7 +54,7 @@ Levels (internal design notes has the B calibration):
   and D), else runs through the first point reachable at speed, else the nearest miss. Before 10-26 the keeper stepped
   back onto the goal line at the ball's crossing point (L2: angle keeping, reading the shooter's heading) and let in
   most shots from 3-5 m.
-  Both official levels: when three or more of the other team's field robots are at the ball (a swarm), nobody marks;
+  L2 and L3: when three or more of the other team's field robots are at the ball (a swarm), nobody marks;
   outlets wait deep on the wings (L2: two; L3: one, plus a second screen between the ball and the goal), and whoever
   wins the ball passes to them at once (the counter-attack habit that punishes an attack committing everybody to the
   ball). The ball is seen `delay` late but carried forward over that latency with the rolling model (a kick or
@@ -102,8 +103,7 @@ LEVELS = {
 }
 # (scheme "zone_press": presser + second presser + one zone player + outlet; the L2 of 10-11 afternoon, kept for
 # comparison: it lost the L2-L3 ordering, internal design notes 2.3)
-OFFICIAL = (2, 3)
-WARMUP = (1,)
+OFFICIAL = (1, 2, 3)      # all three are official (soccer_ssl-14, 11-06: no warm-up level; L1 < L2 < L3)
 
 
 KEEPER_LAT = 0.03      # the planning keeper: its decision period (20 ms) + D (10 ms)
