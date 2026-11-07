@@ -36,11 +36,15 @@ def _scores(r: dict) -> dict:
     return r.get("wscores") or r.get("scores") or {}
 
 
-def job_value(job: dict, r: dict) -> float | None:
+def job_value(job: dict, r: dict, final: dict | None = None) -> float | None:
     sc = _scores(r)
     side = _side(r, job.get("plays_as") or "A")
     own = sc.get(side)
     if job["kind"] == "replay" and job.get("opponent") is not None:
+        if len(sc) == 1 and final:              # a World whose scores name only the seat (beach volleyball vs its scripted
+            cont = (((((final.get("result") or {}).get("sides") or {}).get(side) or {}).get("metrics") or {}).get("continuous"))
+            if isinstance(cont, (int, float)):  # pair): the result's own share, never own / (own + 0)
+                return float(cont)
         other = sum(v for k, v in sc.items() if k != side and isinstance(v, (int, float)))
         return S.share(own, other)
     return float(own) if isinstance(own, (int, float)) else None
@@ -113,6 +117,7 @@ def rows_of(jobs: list, work: Path, cfg: dict, events: bool = True) -> tuple[lis
         row["value"] = job_value(j, r)
         if r.get("run_dir") and Path(r["run_dir"]).is_dir():
             final, evs = record.load(r["run_dir"], events=ev_needed and j["kind"] != "drill")
+            row["value"] = job_value(j, r, final)
             row["features"] = record.features(sport, final, evs, _side(r, me))
             if j["kind"] == "drill":
                 mod = record.metrics_module(sport)
