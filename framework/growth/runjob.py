@@ -209,10 +209,48 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
     replay.controller_entry = lock(entry_checked)
 
     _sd = replay.solution_dir
+    SEAT_ALIAS = """# the growth re-test's seat alias: a frozen program that names the seat it had in its match (B) plays in the
+# re-test task's one seat (A): ro_client.Seat gets the re-test's seat name. Nothing else changes; the program's files are as stored.
+import builtins, os
+_map = dict(x.split("=", 1) for x in os.environ.get("RO_RETEST_SEAT_MAP", "").split(",") if "=" in x)
+_imp = builtins.__import__
+_done = set()
+def _patch(m):
+    cls = getattr(m, "Seat", None)
+    if cls is None or id(m) in _done:
+        return
+    _done.add(id(m))
+    init = cls.__init__
+    def __init__(self, base, seat=None, *a, **k):
+        return init(self, base, _map.get(seat, seat), *a, **k)
+    cls.__init__ = __init__
+def __import__(name, *a, **k):
+    m = _imp(name, *a, **k)
+    if name.split(".")[0] == "ro_client":
+        import sys
+        if "ro_client" in sys.modules:
+            _patch(sys.modules["ro_client"])
+    return m
+builtins.__import__ = __import__
+"""
 
     def solution_with_dirs(entry, task):
         sol = _sd(entry, task)
         launch = canon.read_json(sol / "launch.json") or {}
+        me = (job or {}).get("plays_as") or "A"
+        was = (((entry.record.get("harness") or {}).get("args") or {}).get("controller") or {}).get("seat")
+        if job and job.get("kind") != "team" and was and was != me and not launch.get("seat_alias"):
+            (sol / "seat_alias").mkdir(exist_ok=True)
+            (sol / "seat_alias" / "sitecustomize.py").write_text(SEAT_ALIAS)
+            for pr in launch.get("procs") or []:
+                ev = dict(pr.get("env") or {})
+                ev["PYTHONPATH"] = "/solution/seat_alias" + (":" + ev["PYTHONPATH"] if ev.get("PYTHONPATH") else "")
+                ev["RO_RETEST_SEAT_MAP"] = f"{was}={me}"
+                ev["SEAT"] = me
+                pr["env"] = ev
+            launch["seat_alias"] = {was: me}
+            canon.write_json(sol / "launch.json", launch)
+            rec["seat_alias"] = {was: me}
         want = set()
         for pth in launch.get("state_dropped") or {}:
             par = Path(pth).parent
@@ -541,6 +579,7 @@ def main(argv=None) -> int:
             rec["episode_zst"] = ep_zst
             rec["valid_waived"] = bool(fin.get("scores")) and last["state"] == "judged" and all(
                 c == "under_resourced" or (c == "evidence_missing" and ep_zst and "missing episode" in n)
+                or (c == "image_mismatch" and job.get("world_image"))
                 or (c == "render_deadline_miss" and float((fin.get("integrity") or {}).get(
                     "render_miss_fraction") or 1) <= float(job.get("render_miss_ok", 0.05)))
                 for c, n in notes)
