@@ -35,7 +35,27 @@ def jobs_of(files) -> list[dict]:
     out = []
     for f in files:
         out += [json.loads(x) for x in Path(f).read_text().splitlines() if x.strip()]
-    return out
+    ov = {}
+    for f in files:                                 # the operator's overrides (<jobs dir>/../job_overrides.json, as the status tool applies them
+        p = Path(f).parent.parent / "job_overrides.json"   # to the job files each pass): applied here too, so a row is never started before them
+        if p.is_file():
+            ov = json.loads(p.read_text()); break
+    return [override(j, ov) for j in out] if ov else out
+
+
+def override(j: dict, o: dict) -> dict:
+    j = dict(j)
+    for k, v in (o.get("cap") or {}).items():
+        if j.get(k) is not None and j[k] > v:
+            j[k] = v
+    for k, v in ((o.get("sport") or {}).get(j.get("sport")) or {}).items():
+        j[k] = v
+    for rw in o.get("rewrite") or []:
+        if all(j.get(k) == v for k, v in rw["match"].items()):
+            j.update(rw.get("set") or {})
+            if rw.get("env"):
+                j["env"] = dict(j.get("env") or {}, **rw["env"])
+    return j
 
 
 def waived(r: dict) -> bool:
