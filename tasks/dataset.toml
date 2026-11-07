@@ -263,15 +263,15 @@ digest = "sha256:cbbe1406aa030cd0be760abe37ef28c3368ff2f159be0d9844fcb28ffead0b3
 
 [[tasks]]
 name = "robot-coding-bench/amfootball-duel-engineer-persistent-standard"
-digest = "sha256:8207ecd0d122bccf1f6e100c369576edcb232988595151d2c16e43b7377be959"
+digest = "sha256:ffdb85b88a01f4460c8a4a62cef77a0af31b14b8d9889f587fc110031157feee"
 
 [[tasks]]
 name = "robot-coding-bench/amfootball-duel-engineer-standard"
-digest = "sha256:abc3e623495766e4b3cddb3070f93f279946baf4436b45b07462009d38a9efbc"
+digest = "sha256:9e82c3358a1b00809d51ba1f94bd07975334862f7d437db6da93be1a33b856b0"
 
 [[tasks]]
 name = "robot-coding-bench/amfootball-match-engineer-standard"
-digest = "sha256:5872e5db61f5869f7f079dd8e2ce6dc24282bd429bfbc0d8f8bbf188124ce56d"
+digest = "sha256:dcdbaef7ac6178482192b59a6c3eecc509e9b7a5716c95800651e084089ec77d"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-duel-engineer-persistent-standard"

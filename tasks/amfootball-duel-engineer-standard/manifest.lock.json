@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:711485f54961cabe104ae34e299238ad24a340f94ee007b7cd85e19f5fcf002d",
+   "digest": "sha256:598de2734d39f7091b2a04a25e6d585c514a7ca518b04d0d41bb6ad4bf3ecf27",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:857b3d0d397d6d70f0bc7569418b4ddaae89282c634275c8a2412b72ff393041",
-   "ref": "amfootball-judge@amfootball-3+core-0.2"
+   "digest": "sha256:dc071a3b48286f6361528a00ba842fcfaf6f85bcef2646de1d4be83a4e341bab",
+   "ref": "amfootball-judge@amfootball-4+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:4d0121956e6b85c43481e39b1fd5f0cf0d53495162d47e892d8a2b0a3f4f82d2",
+   "digest": "sha256:9da926e9c7d8e8c89456a191ae13dfe2414a0e189cf7d2ebfd93c2d768670441",
    "in": "seat_runtime",
-   "ref": "amfootball-practice@amfootball-3+core-0.2"
+   "ref": "amfootball-practice@amfootball-4+core-0.2"
   },
   "practice_player": {
    "digest": "sha256:229a44e47e8e9da3729487ee9deee0aa27ab6d4f6c21a6e42b5b4bd859be6f5f",
    "in": "official_runtime",
-   "ref": "amfootball-practice-player@amfootball-3+core-0.2"
+   "ref": "amfootball-practice-player@amfootball-4+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:e0e7ec631332751679e5dbca700a6394ca6618d297faa84130fe7043cca6dd90",
+   "digest": "sha256:34214f17a55c954b086b93f5310103e8510fe1ff21a2ef585a1e6141d831daa0",
    "in": "official_runtime",
-   "ref": "amfootball-practice-world@amfootball-3+core-0.2"
+   "ref": "amfootball-practice-world@amfootball-4+core-0.2"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
@@ -39,28 +39,28 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:fd6bba293a1b1abbdc21c08adf62fd01d72b4c20481c8c3302baa81bc73c6914",
+   "digest": "sha256:01194e02c138a8531885d7f25cb5ff6ba12d7ec89c10f8b3220af3399266c988",
    "in": "seat_runtime",
    "ref": "amfootball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e6f58d91f9d507528150c1a4c96c48bb7c9bc3dfc644324058d6e496701c3922",
+   "digest": "sha256:23732fd7a010e62c5934a9c21ab7c086d1fb245f13c691bf3ce2ace3e0505835",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:b62ee17f7c7f606b30ca98f50f9f456e4e47e97f299f14830a6656cf81b4d9fa",
    "in": "seat_runtime",
-   "ref": "amfootball-toolkit@amfootball-3+core-0.2"
+   "ref": "amfootball-toolkit@amfootball-4+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:25b68aa76def5fa83fc2888608ed36da19004ca14edd595eae096ff20408969a",
+   "digest": "sha256:a6984b8937013b964a676d6bda4d2c19832ebbfe68cc4192cd12db1cf535bd28",
    "in": "official_runtime",
-   "ref": "amfootball-world-decl@amfootball-3+core-0.2"
+   "ref": "amfootball-world-decl@amfootball-4+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d1e2348cd6a0fccb603e774f57fef01c5630643c714e4dcccc1755a692fe49db",
+   "digest": "sha256:cf4a9744cc4b2d4bec52598ea76bd29986b48829039355c6c4db155d56f0e901",
    "in": "official_runtime",
-   "ref": "amfootball-world@amfootball-3+core-0.2"
+   "ref": "amfootball-world@amfootball-4+core-0.2"
   }
  },
  "compat": {
@@ -115,16 +115,16 @@
   },
   "legacy_task_id": "amfootball-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:dab576008241e154ef55fcbc3ce51654f7feee76bacd93f769cd59c84a539cc8",
+   "source": "sha256:2ce19affef18baeee3a71aceded9aaf4549fdf15324bf00861b00c7a5f8df08f",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "amfootball-3+core-0.2"
+  "sport_revision": "amfootball-4+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "amfootball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:0def816d4966a2a4b41b720a4f4f305a719cd28ab765d8ee8cf85dbbbc2fbaf0",
+  "digest": "sha256:df380c319358a41c1f218c76fb5d1cb29c1c867018ffb26489639e834ba5e90b",
   "path": "taskspec.json"
  }
 }

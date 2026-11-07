@@ -28,6 +28,9 @@ a mixin of af_world.World. Every decision is a deterministic function of the sim
   piles        AF-D8: UNPILE_S after the ball is dead, robots still down and touching another robot are lifted by the
                referee and placed upright UNPILE_GAP apart (no injury); a robot down INJURED_S is taken to its team
                area for a down (as flagfootball)
+  down at the  AF-D17 (amfootball-4): a robot down (or getting up) at the snap is never offside, encroaching or a false
+  snap         start by its position; one down in the neutral zone or beyond its side of it is taken to its team area
+               for the down the snap starts (a robot lying beyond the line gains nothing)
   clock        two halves of HALF_S (AF-D6), as flagfootball (stops from a score to the snap; in each half's last 2 min
                also after an incomplete pass, out of bounds, a first down, a change of possession, a penalty)
   overtime     one series each from the opponent's 25, then at most OT_TRY_ROUNDS rounds of 2-point tries, then a coin
@@ -339,13 +342,15 @@ class Referee:
     def _do_snap(self, snapper, qb):
         off, dfn = self.offense, W.OTHER[self.offense]
         lim = FC.NEUTRAL / 2 + LINE_MARGIN - 0.12             # the trunk's front is ~0.12 m ahead of its centre
-        on = [r for r in W.TEAM_ROBOTS[off] if not self.injured[r]]
-        for r in on:
+        down = [r for r in W.ROBOTS if r not in self.absent and not self.injured[r] and self.fallen[r] is not None
+                and self._in_neutral_zone(r)]                # AF-D17: a robot down (or getting up) at the snap is never
+        on = [r for r in W.TEAM_ROBOTS[off] if not self.injured[r] and r not in down]   # offside: one in the neutral
+        for r in on:                                          # zone or beyond sits the down out (below)
             if self._tx(r) > self.los - lim:
                 return self._foul_dead(off, "encroachment" if r != snapper else "false_start", r) \
                     if self._tx(r) > self.los + 0.05 else self._foul_dead(off, "offside", r)
         for r in W.TEAM_ROBOTS[dfn]:
-            if not self.injured[r] and self._tx(r) < self.los + lim:
+            if not self.injured[r] and r not in down and self._tx(r) < self.los + lim:
                 return self._foul_dead(dfn, "offside", r)
         late = [who for k, who in self.encroach if self.k - k <= _n(FC.SET_S)]
         if late:                                              # contact in the last SET_S before the snap: the lines
@@ -373,6 +378,8 @@ class Referee:
         n_line = sum(1 for r in on if self.los - lim - FC.LINE_DEPTH <= self._tx(r) <= self.los)
         if n_line < min(FC.LINE_MIN, len(on)):
             return self._foul_dead(off, "illegal_formation", None)
+        for r in down:                                     # AF-D17: taken to its team area for this down (it gains
+            self._take_off(r, why="down_beyond_line")      # nothing by lying beyond the line)
         self.state = "play"
         self.refusing[off] = 0                             # AF-D16: a snap ends the refusal count
         self.play = dict(k0=self.k, qb=qb, snapper=snapper, handed=False, passed=False, forward=False, turnover=False,
@@ -1135,16 +1142,18 @@ class Referee:
         if (self.k - self.fallen[r]) * CONTROL_DT >= INJURED_S:
             self._take_off(r)
 
-    def _take_off(self, r):
+    def _take_off(self, r, why=None):
+        """robot r to its team area: down INJURED_S (why None), or down beyond its side of the line at the snap (AF-D17,
+        why "down_beyond_line": it sits out the down that snap starts)"""
         if self.holder == r:
             return
         self.stats[r]["injured"] += 1
-        self.event("injured", robot=r)
+        self.event("injured", robot=r, **({} if why is None else dict(why=why)))
         t = r[0]
         x_t = -0.5 * FC.TEAM_SIZE + 1.0 * (int(r[1:]) - 1)
         xw, yw = W.from_team(t, (x_t, -W.BENCH_Y))
         self.place(r, float(xw), float(yw), W.yaw_to_team(t, math.pi / 2))
-        self.injured[r] = dict(k=self.k, served=self.state != "play")
+        self.injured[r] = dict(k=self.k, served=self.state != "play" and why is None)
 
     def _unpile(self):
         """AF-D8: robots still down and touching another robot are lifted and placed upright UNPILE_GAP apart."""
