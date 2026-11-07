@@ -106,7 +106,7 @@
   },
   "legacy_task_id": "drone-race-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:0326df8455e0d22b965aee045395748a44e650653bee0d51e69001d1d8c16a58",
+   "source": "sha256:e42b46d4634c0182fc2f5d2fc5d10627b83592456fd3af31c4377341e7661065",
    "stale": null
   },
   "resolver": "framework.task.lock",

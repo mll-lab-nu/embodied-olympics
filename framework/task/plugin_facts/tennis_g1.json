@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:83adf0fb9bd2045a07e2eac87b1560dd8a8ca693d412b48f2488c24564353c51",
+ "source": "sha256:dfa61b06be5d69f0edc48632ebf5178fedff6687291d0b5f5784ae429fe3c367",
  "sport": "tennis_g1",
  "tasks": {
   "tennis_g1-duel-engineer-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "tennis_g1-10+core-0.5",
+   "revision": "tennis_g1-11+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -146,7 +146,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "tennis_g1-10+core-0.5",
+   "revision": "tennis_g1-11+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -281,7 +281,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "tennis_g1-10+core-0.5",
+   "revision": "tennis_g1-11+core-0.5",
    "seats": {
     "A": {
      "actions": [
