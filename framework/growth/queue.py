@@ -188,7 +188,16 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
                 if name is None:
                     break
                 sc = sites[name]
-                j = pending.pop(-1 if sc.get("rev") else 0)
+                caps = json.loads((work / "caps.json").read_text()) if (work / "caps.json").is_file() else {}
+                inflight = {}                       # WORK/caps.json {sport: N}: at most N of a sport in flight (pending in Slurm counts), so
+                for jid in running:                 # large jobs the scheduler cannot place do not hold every slot
+                    sp = jid.split(".")[0]
+                    inflight[sp] = inflight.get(sp, 0) + 1
+                order = range(len(pending) - 1, -1, -1) if sc.get("rev") else range(len(pending))
+                i = next((k for k in order if inflight.get(pending[k].get("sport"), 0) < int(caps.get(pending[k].get("sport"), 10 ** 6))), None)
+                if i is None:
+                    break
+                j = pending.pop(i)
                 f = work / "res" / f"{j['id']}.json"
                 if f.is_file():
                     f.replace(work / "res" / f"{j['id']}.prev.json")
