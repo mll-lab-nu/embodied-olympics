@@ -25,6 +25,7 @@ from pathlib import Path
 
 MAX_TRIES = 3
 INFRA_TRIES = 6
+NOACT_TRIES = 2
 INFRA = ("aborted_backend", "no_end", "world_stall", "render_deadline_miss", "world_lag", "late_step",
          "plan_deadline_miss")
 RUNJOB = Path(__file__).resolve().parent / "runjob.py"
@@ -87,7 +88,10 @@ def status(work: Path, j: dict) -> tuple[str, int]:
     if ok(r):
         return "done", tries
     infra = any(str(x).startswith(INFRA) for x in r.get("faults") or [])
-    return ("failed" if tries >= (INFRA_TRIES if infra else MAX_TRIES) else "retry"), tries
+    limit = INFRA_TRIES if infra else MAX_TRIES
+    if r.get("state") == "judged" and not r.get("program_acted") and not r.get("error"):
+        limit = NOACT_TRIES                         # a judged match whose frozen program never acted: a crash repeats, one retry is enough
+    return ("failed" if tries >= limit else "retry"), tries
 
 
 def order_key(j: dict) -> tuple:
