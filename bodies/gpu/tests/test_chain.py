@@ -177,7 +177,8 @@ def test_generate_train_kit_declaration():
     k = G.train_kit(d, {"action_level": "low"})
     assert k["twins"][0]["chain"].endswith("_chain.json") and k["notes"] == ["extra"]
     assert G.train_kit(d, {"action_level": "high"}) is None
-    assert G.train_kit({"seat": {"low": {"train_kit": True}}}, {"action_level": "low"}) == {"twins": [], "notes": []}
+    bare = G.train_kit({"seat": {"low": {"train_kit": True}}}, {"action_level": "low"})
+    assert bare == {"twins": [], "world": [], "notes": []}                    # world: the match-world twin (11-03)
     old = {"seat": {"low": {"train_kit": {"read_first": ["old"]}}}}          # the old name of `notes`
     assert G.train_kit(old, {"action_level": "low"})["notes"] == ["old"]
     kf = G.kit_facts(d, {"action_level": "low"})

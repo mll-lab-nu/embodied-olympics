@@ -40,6 +40,14 @@ class Lists(unittest.TestCase):
         for t in ts:                                                         # every listed file exists
             self.assertTrue((testmap.ROOT / t.split()[0]).is_file(), t)
 
+    def test_public_static_checks_covered(self):
+        """every test the public repo's GitHub-hosted static-checks.yml runs is in fw-ci's unit list too (a test only
+        that workflow ran went stale here and failed only on the public repo: test_chain.py, v1.0.0-rc2/rc3)"""
+        import re
+        wf = (testmap.ROOT / ".github/workflows/static-checks.yml").read_text()
+        ts = {t.split()[0] for t in testmap.unit_tests()}
+        self.assertEqual([p for p in re.findall(r"python3 (\S+/test_\w+\.py)", wf) if p not in ts], [])
+
     def test_core_list(self):
         self.assertEqual(testmap.core_tests(),
                          sorted(p.relative_to(testmap.ROOT).as_posix()
