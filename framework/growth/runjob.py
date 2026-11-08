@@ -44,6 +44,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import threading
 import os
 import re
 import shutil
@@ -474,6 +475,88 @@ def seat_entries(job: dict, tv, entries_dir: str, rec: dict) -> dict:
     return ents
 
 
+IDLE_PROBE = r"""
+import os, json, socket, http.client, sys
+me, mode, reason = sys.argv[1], sys.argv[2], sys.argv[3]
+raw = next((v for k, v in os.environ.items() if k.endswith("SEAT_HOSTS")), "")
+pairs = dict(x.replace(":", "=", 1).split("=", 1) for x in raw.replace(";", ",").split(",") if x.strip() and ("=" in x or ":" in x))
+host = pairs.get(me)
+addr = socket.gethostbyname(host) if host else "127.0.0.1"
+port = int(os.environ.get("RCB_PORT") or 8000)
+c = http.client.HTTPConnection("127.0.0.1", port, timeout=20, source_address=(addr, 0))
+if mode == "status":
+    c.request("GET", f"/{me}/status")
+else:
+    c.request("POST", f"/{me}/resign", body=json.dumps({"confirm": True, "reason": reason}), headers={"Content-Type": "application/json"})
+r = c.getresponse(); b = r.read().decode()
+try:
+    d = json.loads(b)
+except ValueError:
+    d = {"raw": b[:300]}
+st = d.get("state") or d.get("now") or {}
+print(json.dumps({"code": r.status, "addr": addr, "your_turn": st.get("your_turn"), "phase": st.get("phase"), "done": st.get("done"), "accepted": d.get("accepted"), "error": d.get("error")}))
+"""
+
+
+def idle_cap_watch(runs_dir: str, fid: str, me: str, cap_s: float, stop, rec: dict, poll_s: float = 30.0) -> None:
+    """Re-test rule (Chi 11-07): a seat on its turn with no action for cap_s loses (it resigns through the world's own seat
+    endpoint, called from inside the world over the management channel's exec); the official matches are untouched. Only
+    for the turn sports named in EO_RETEST_IDLE_SPORTS. Writes rec["idle_cap"]."""
+    import glob, shlex, time as _t                               # noqa: E401
+    n = 0
+    while not stop.wait(poll_s):
+        runs = sorted(glob.glob(f"{runs_dir}/{fid}_run-*"), key=os.path.getmtime)
+        if not runs:
+            continue
+        R = Path(runs[-1]); ep = R / "world_data" / "episode.jsonl"
+        if not ep.is_file():
+            continue
+        last = None; start = None; over = False
+        try:
+            for ln in ep.read_text(errors="replace").splitlines():
+                try:
+                    e = json.loads(ln)
+                except ValueError:
+                    continue
+                ev = e.get("ev")
+                if ev == "match_start":
+                    start = float(e.get("ts") or 0)
+                elif ev == "act_received" and e.get("seat") == me:
+                    last = float(e.get("ts") or 0)
+                elif ev in ("match_end", "over", "final", "resign", "forfeit"):
+                    over = True
+        except OSError:
+            continue
+        ref = last or start
+        if over or not ref or _t.time() - ref < cap_s:
+            continue
+
+        def exec_world(mode):
+            nonlocal n
+            n += 1
+            cid = f"idle-{int(_t.time() * 1000)}-{n}"
+            cmd = "python3 -c " + shlex.quote(IDLE_PROBE) + " " + " ".join(shlex.quote(x) for x in (me, mode, f"re-test idle cap: no action for {int(cap_s)} s on its turn (rule 11-07)"))
+            (R / "mgmt").mkdir(exist_ok=True)
+            tmp = R / "mgmt" / f".{cid}.tmp"; tmp.write_text(json.dumps({"op": "exec", "cmd": cmd, "id": cid}))
+            tmp.replace(R / "mgmt" / f"cmd-{int(_t.time() * 1000)}-{n:04d}.json")
+            for _ in range(60):
+                o = R / "mgmt" / f"out-{cid}.json"
+                if o.is_file():
+                    try:
+                        out = json.loads(o.read_text())
+                        return json.loads((out.get("stdout") or "").strip().splitlines()[-1])
+                    except (ValueError, IndexError):
+                        return {"error": (o.read_text())[:300]}
+                _t.sleep(2)
+            return {"error": "no reply from the management channel"}
+        stt = exec_world("status")
+        rec.setdefault("idle_cap_checks", []).append({"at": _t.time(), "idle_s": round(_t.time() - ref), **{k: stt.get(k) for k in ("code", "your_turn", "phase", "done", "error")}})
+        if stt.get("your_turn") and not stt.get("done") and stt.get("phase") == "play":
+            rs = exec_world("resign")
+            rec["idle_cap"] = {"cap_s": cap_s, "idle_s": round(_t.time() - ref), "last_act_ts": last, "resign": rs, "at": _t.time()}
+            return
+
+
 def fixture_of(job: dict, tv, ents: dict, rec: dict, platform_cpus=None) -> dict:
     """The re-test match's ad-hoc fixture: the job's seed (a public dev seed as is, any other as the recorded seed
     override), its level and world variables, one execution (no automatic rerun)."""
@@ -562,7 +645,17 @@ def main(argv=None) -> int:
                     [f"--constraint={json.loads(cf.read_text())[str(job.get('sport'))]}"]
             r = runner.Runner(b, options={"grace_s": a.grace, "series_feed": "off",   # a re-test: no series
                                           **({"seat_env": cut} if cut else {})})
-            last = r.run(fixture, hooks={})[-1]
+            idle_sports = {x for x in os.environ.get("EO_RETEST_IDLE_SPORTS", "curling_g1,billiards_g1").split(",") if x}
+            stop_idle = threading.Event()
+            if job.get("sport") in idle_sports and getattr(b, "site", None) is not None and not b.site.ssh:
+                fid = fixture.get("fixture_id") if isinstance(fixture, dict) else None
+                if fid:
+                    threading.Thread(target=idle_cap_watch, daemon=True, args=(b.site.runs_dir(), fid, me,
+                                     float(os.environ.get("EO_RETEST_IDLE_CAP_S", "600")), stop_idle, rec)).start()
+            try:
+                last = r.run(fixture, hooks={})[-1]
+            finally:
+                stop_idle.set()
             rd = runner.runs_root() / last["fixture"]["id"] / f"run-{last['attempt']}"
             fin = canon.read_json(rd / "world" / "final.json", {}) or {}
             v = canon.read_json(rd / "verdict.json", {}) or {}
@@ -583,6 +676,7 @@ def main(argv=None) -> int:
             rec["episode_zst"] = ep_zst
             rec["valid_waived"] = bool(fin.get("scores")) and last["state"] == "judged" and all(
                 c == "under_resourced" or (c == "evidence_missing" and ep_zst and "missing episode" in n)
+                or (c == "resigned" and rec.get("idle_cap"))       # the re-test idle cap (Chi 11-07): a loss, measured
                 or (c == "image_mismatch" and job.get("world_image"))
                 or (c == "render_deadline_miss" and float((fin.get("integrity") or {}).get(
                     "render_miss_fraction") or 1) <= float(job.get("render_miss_ok", 0.05)))

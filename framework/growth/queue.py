@@ -70,6 +70,7 @@ def waived(r: dict) -> bool:
         zst = (Path(r["run_dir"]) / "world" / "episode.jsonl.zst").is_file()
     notes = list(zip(r.get("faults") or [], r.get("fault_notes") or []))
     return all(c == "under_resourced" or (c == "evidence_missing" and zst and "missing episode" in n)
+               or (c == "resigned" and r.get("idle_cap"))
                or (c == "render_deadline_miss" and _render_miss(n) is not None
                    and _render_miss(n) <= float((r.get("job") or {}).get("render_miss_ok", RENDER_MISS_OK)))
                for c, n in notes)
