@@ -589,7 +589,7 @@ def main(argv=None) -> int:
                 for c, n in notes)
             for s in ents:
                 st = (fin.get("seats") or {}).get(s) or {}
-                rec["seats"][s].update(joined=(fin.get("joined") or {}).get(s), applied=st.get("applied"),
+                rec["seats"][s].update(joined=(fin.get("joined") or {}).get(s), applied=st.get("applied", st.get("n_act")),   # a turn sport counts n_act
                                        observations=st.get("observations"), refused=st.get("refused"),
                                        gateway_requests=replay.replay_gateway(rd, s))
             if job["kind"] == "team":
