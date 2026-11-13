@@ -105,7 +105,8 @@ def player(kind, m, seat, seed):
                             sense="truth" if kind == "Rt" else "camera")
     tm = parity.SeatTiming(plan=0, camera=OPP.CAMERA_LAT, state=0)
     if kind in ("L1", "L2", "L3", "L1b"):
-        o = OPP.PartnerOpponent(int(kind[1]), seed + 7919 * s, Shim(m, seat, False), side=s, timing=tm)
+        o = OPP.PartnerOpponent(int(kind[1]), seed + 7919 * s, Shim(m, seat, OPP.ENGINEER_LEVELS_READ == "truth"),
+                                side=s, timing=tm)   # BMFIX: the truth under OP3
         if kind == "L1b":                           # a candidate: level 1 fitting from a later frame
             o.fit_frames = int(os.environ.get("LADDER_L1B_FRAMES", "9"))
         return o

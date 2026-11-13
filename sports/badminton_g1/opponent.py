@@ -789,6 +789,11 @@ PARTNERS = {21: "truthpartner:TruthPartner",            # the Engineer reference
 PARTNER_TIMEOUT_S = float(os.environ.get("PRACTICE_PLAYER_TIMEOUT_S") or 10)   # a decision's wait (the practice
 #                                                         player service's per-call deadline, core/practice_player.py)
 FIT_FRAMES = int(os.environ.get("BMG1_PARTNER_FRAMES", "5"))   # camera frames since the shot before the first fit
+# BMFIX 11-13 (Chi): what the Engineer track's official levels read (sport.toml [platform_seat] engineer_levels_read):
+# "camera" = the camera model's fit (above), "truth" = the shuttle's true state at the decision step as levels 21 / 22
+# read it (declared asymmetry OP3): the same three programs and weights, no fit and so no fit latency at x1
+ENGINEER_LEVELS_READ = str((_TOML.get("platform_seat") or {}).get("engineer_levels_read") or "camera")
+assert ENGINEER_LEVELS_READ in ("camera", "truth"), ENGINEER_LEVELS_READ
 
 
 def _camera_class(cls):
@@ -926,9 +931,9 @@ class PartnerOpponent:
     def __init__(self, level: int, seed: int, match, side: int = 1, timing=None):
         from core import parity
         self.level, self.seed, self.side, self.m = int(level), int(seed), side, match
-        self.camera = self.level in CAMERA_LEVELS
-        self.ref, self.policy, self.attrs = CAMERA_LEVELS[self.level] if self.camera else \
-            (PARTNERS[self.level], None, {})
+        self.camera = self.level in CAMERA_LEVELS and ENGINEER_LEVELS_READ == "camera"
+        self.ref, self.policy, self.attrs = CAMERA_LEVELS[self.level] if self.level in CAMERA_LEVELS else \
+            (PARTNERS[self.level], None, {})       # an official level reading the truth: its own program (OP3)
         self.timing = timing or parity.SeatTiming(plan=0, camera=CAMERA_LAT, state=0)
         self.link = parity.PlatformLink(self.timing, side="opponent")
         self.link.model("state", "its own robot as Match.observe gives a seat (the practice player's view)")

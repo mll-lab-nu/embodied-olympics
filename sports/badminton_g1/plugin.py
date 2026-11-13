@@ -115,6 +115,16 @@ def retest_level(cfg) -> bool:
     return cfg.level is not None and len(cfg.seats) == 1 and int(cfg.level) in RETEST_LEVELS
 
 
+ENGINEER_LEVELS_READ = str((DECL.get("platform_seat") or {}).get("engineer_levels_read") or "camera")   # BMFIX
+
+
+def truth_level(cfg) -> bool:
+    """An official level at the Engineer track that reads the shuttle's true state (sport.toml [platform_seat]
+    engineer_levels_read = "truth", declared asymmetry OP3; BMFIX 11-13)."""
+    return ENGINEER_LEVELS_READ == "truth" and cfg.level is not None and len(cfg.seats) == 1 and \
+        int(cfg.level) in JOINT_LEVELS and cfg.action_level == "low"
+
+
 def joint_level(cfg) -> bool:
     """Format match against a joint-layer opponent on robot B: an official level at the Engineer track or a
     retest-only level."""
@@ -162,7 +172,8 @@ class BadmintonG1(MatchBase):
         if self.duel and cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
             raise ValueError(f"opponent level {cfg.level}: format match only")
         self.partner = joint_level(cfg)         # the opponent plays robot B at the joint layer (Engineer levels, 21 / 22)
-        self.partner_truth = retest_level(cfg)  # ... reading the shuttle's true state (the practice player: 21 / 22)
+        self.partner_truth = retest_level(cfg) or truth_level(cfg)   # ... reading the shuttle's true state (the
+        #                                         practice player: 21 / 22; the Engineer levels under OP3)
         self.court = court_of(cfg)
         self.practice = (cfg.params or {}).get("practice") or {}
         if self.duel:

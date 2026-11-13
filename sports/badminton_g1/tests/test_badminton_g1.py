@@ -1239,7 +1239,55 @@ def _stiff(m):
     return m
 
 
-def test_official_levels_play_at_the_camera():
+def _engineer_read(monkeypatch, how):
+    """BMFIX 11-13: set what the Engineer track's official levels read ([platform_seat] engineer_levels_read) for one
+    test, in the loaded plugin (core.episode.load_plugin's ro_plugin), the plugin module and opponent.py."""
+    import opponent as OP
+    monkeypatch.setitem(type(SPORT).build.__globals__, "ENGINEER_LEVELS_READ", how)
+    monkeypatch.setattr(P, "ENGINEER_LEVELS_READ", how)
+    monkeypatch.setattr(OP, "ENGINEER_LEVELS_READ", how)
+
+
+def test_official_levels_read_the_truth_under_op3():
+    """BMFIX 11-13 (Chi): sport.toml [platform_seat] engineer_levels_read = "truth": at the Engineer track every
+    official level is the same program with the same weights (opponent.CAMERA_LEVELS: the planner without / with its
+    receive library and hard serves, L3's own opp_l3_policy.npz) reading the shuttle's true state at its decision step,
+    as levels 21 / 22 read it (declared asymmetry OP3, the Engineer track only); its commands carry their decision step
+    and the truth step. The Athlete track's levels and the retest levels are unchanged."""
+    import opponent as OP
+    assert DECL["platform_seat"]["engineer_levels_read"] == "truth" == OP.ENGINEER_LEVELS_READ
+    op3 = next(a for a in DECL["asymmetry"] if a["id"] == "OP3")
+    assert op3["channel"] == "truth" and op3["levels"] == [1, 2, 3] and op3["tracks"] == ["engineer"]
+    assert "OP3" in DECL["spec"]["opponent"]
+    assert OP.PARTNERS == {21: "truthpartner:TruthPartner", 22: "twinstroke:TwinStrokePartner"}
+    serve = json.loads((DATA / "recv_serves.json").read_text())
+    f = next(s for s in serve if s["cls"] == "ref27_R_short")
+    p, v = RL.to_side(1, f["p0"]), RL.to_side(1, f["v0"])
+    for lv in (1, 2, 3):
+        m = _retest_match(lv, server=1)                 # the Athlete track: unchanged (the reference G1's style)
+        assert not m.partner and not m.partner_truth and isinstance(m.opp, OP.Opponent)
+        m = _retest_match(lv, server=1, action_level="low")
+        assert m.partner and m.partner_truth and isinstance(m.opp, OP.PartnerOpponent) and not m.opp.camera
+        assert (m.opp.ref, m.opp.policy) == OP.CAMERA_LEVELS[lv][:2] and m.opp.timed
+        assert "practice_truth" in m.partner_view()["state"]["robot"]
+        cmds = []
+        for _ in range(80):
+            for side, c in m.platform_commands(m.k, True):
+                assert c["decided_step"] == m.k and c["info_steps"].get("truth") == m.k
+                cmds.append(c)
+                m.apply(side, {k: x for k, x in c.items() if k not in ("decided_step", "info_steps")})
+            m.step()
+        assert cmds
+        m = _stiff(_retest_match(lv, server=0, action_level="low"))
+        pt = _retest_point(m, (p.tolist(), v.tolist()))
+        if lv > 1:
+            assert any(s["side"] == 1 and not s["serve"] for s in m.g.shots), (lv, pt, m.g.shots)
+        r = m.opp.report()
+        assert r["acts"] > 0 and r["refused"] == 0 and r["faults"] == 0 and "camera_fits" not in r
+
+
+def test_official_levels_play_at_the_camera(monkeypatch):
+    _engineer_read(monkeypatch, "camera")             # BMFIX: the camera reading ([platform_seat] engineer_levels_read)
     """Format match's three official levels (LEVELS-A 11-06). At the Engineer track (the joint layer, x1) each is a
     joint-layer program of the platform on robot B (opponent.CAMERA_LEVELS) that reads the camera model's fit where the
     practice player reads the truth: its view from the match holds no true shuttle state, it fits the shot coming to it
@@ -1284,12 +1332,13 @@ def test_official_levels_play_at_the_camera():
         assert r["acts"] > 0 and r["refused"] == 0 and r["faults"] == 0 and r["policy"] == OP.CAMERA_LEVELS[lv][1]
 
 
-def test_retest_levels_are_never_offered():
+def test_retest_levels_are_never_offered(monkeypatch):
     """The retest-only levels are declared for the platform only (sport.toml [devworld.practice_player]
     platform_levels: the simulator directory then holds practice_player/, a private_official directory): not in format
     match's levels, the official ladder, the hidden seed cells or a seat's /spec; the duel refuses them; level 1 at the
     Engineer track is a joint-layer program on the camera model."""
     import opponent as OP
+    _engineer_read(monkeypatch, "camera")             # BMFIX: level 1 at the camera ([platform_seat] engineer_levels_read)
     lv = DECL["devworld"]["practice_player"]["platform_levels"]
     assert sorted(lv) == sorted(OP.PARTNERS) == [21, 22] and tuple(lv) == P.RETEST_LEVELS
     assert not set(lv) & set(DECL["formats"]["match"]["levels"]) and not set(lv) & set(DECL["official"]["levels"])
@@ -1317,12 +1366,13 @@ def test_retest_opponent_in_real_time():
         _real_time_opponent(lv, _time)
 
 
-def test_official_level_fits_in_its_process():
+def test_official_level_fits_in_its_process(monkeypatch):
     """BMFIX 11-13: in a real-time world an official level's camera fit (about 0.1 s of CPU per fit) runs in the
     player's own process with each decision, never in the world thread: while A's serve comes to it the world's steps
     stay short, the fits are counted and timed in its report (fit_in_player_process, fit_ms), and the in-world fit
     path stays the one of the worlds without a clock (test_official_levels_play_at_the_camera)."""
     import time as _time
+    _engineer_read(monkeypatch, "camera")
     serve = json.loads((DATA / "recv_serves.json").read_text())
     f = next(s for s in serve if s["cls"] == "ref27_R_short")
     p, v = RL.to_side(1, f["p0"]), RL.to_side(1, f["v0"])
