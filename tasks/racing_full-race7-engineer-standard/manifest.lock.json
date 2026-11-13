@@ -83,6 +83,11 @@
   "core": "0.5.40",
   "declared": [
    {
+    "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/racing_full/fullload.json: ADHOC-20261113T143734-958e48/run-1 on c4d-standard-96 whole machine (6 L3 domains, 96 vCPU, AMD EPYC 9B45)"
+   },
+   {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
     "path": "seat_resources.disk",
     "source": "decisions 9 and 14 (10-21); release rule 11-02"
@@ -93,12 +98,7 @@
     "source": "sport.toml [pool] memory_mib; release rule 11-03"
    }
   ],
-  "gaps": [
-   {
-    "path": "integrity.tolerance",
-    "why": "the default tolerances (framework/task/defaults.toml [integrity]: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(300 s, 5 %) after the preparation give-back of at most 600 s), not calibrated by the sport's legal full-load test yet (sports/racing_full/fullload.json)"
-   }
-  ],
+  "gaps": [],
   "generator": "gen-2",
   "images": {
    "official_runtime": {
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "racing_full-race7-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:444fc89e2d82a05160ee627276df7b69a2fee45f979d138bf742495b404ec76e",
+   "source": "sha256:db3d80e2f8f27be1f6b6650a5089759bb1e069e8c844edf42e5b73b56ec270eb",
    "stale": null
   },
   "resolver": "framework.task.lock",

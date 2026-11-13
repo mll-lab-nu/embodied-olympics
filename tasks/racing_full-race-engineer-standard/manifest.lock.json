@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "racing_full-race-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:444fc89e2d82a05160ee627276df7b69a2fee45f979d138bf742495b404ec76e",
+   "source": "sha256:db3d80e2f8f27be1f6b6650a5089759bb1e069e8c844edf42e5b73b56ec270eb",
    "stale": null
   },
   "resolver": "framework.task.lock",
