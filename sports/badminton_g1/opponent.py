@@ -843,9 +843,33 @@ def _partner_make(ref, spec, seat, seed, policy=None, camera=False, attrs=None):
     return p
 
 
+def _camera_truth(job, k, last):
+    """An official level's camera fit, in its player's process (BMFIX 11-13): the shot's rays since it was heard
+    (job: shot_k, obs, frame_k, launch, as PartnerOpponent._see collected them in the world) -> the fit (fit(): the
+    seat's Tracker, about 0.1 s of CPU), rolled out to the decision step k as the practice_truth the player reads.
+    `last` holds the latest fit that held for this shot (a fit that does not hold keeps it, as the in-world fit
+    kept its estimate). Returns (practice_truth, last, fitted)."""
+    if not job:
+        return ({"shuttle_pos": [0.0, 0.0, -5.0], "shuttle_vel": [0.0, 0.0, 0.0], "live": False, "step": int(k)},
+                None, False)
+    if last is not None and last[0] != job["shot_k"]:
+        last = None
+    sh = fit(job["obs"], int(job["frame_k"]), prior=job.get("launch"))
+    if sh is not None:
+        last = (job["shot_k"], int(job["frame_k"]), sh[0], sh[1])
+    if last is None:
+        return ({"shuttle_pos": [0.0, 0.0, -5.0], "shuttle_vel": [0.0, 0.0, 0.0], "live": False, "step": int(k)},
+                None, sh is not None)
+    p, v = PC.rollout(last[2], last[3], (k - last[1]) * W.DT)
+    return ({"shuttle_pos": [round(float(x), 4) for x in p], "shuttle_vel": [round(float(x), 4) for x in v],
+             "live": True, "step": int(k), "fit_k": int(last[1])}, last, sh is not None)
+
+
 def _partner_proc(conn, ref, spec, seat, seed, policy=None, camera=False, attrs=None):
     """The player's process in a real-time world (on the platform seat's CPUs, _worker_init): one player for the
-    whole match; ("act", id, view) -> ("act", id, body, seconds) or ("fault", id, why); None ends it."""
+    whole match; ("act", id, view) -> ("act", id, body, seconds) or ("fault", id, why); None ends it. An official
+    level's decision carries its camera job: ("act", id, view, job) -> ("act", id, body, seconds, {"fit_s", "fitted"});
+    the fit runs here, before the player's act (_camera_truth): its time is part of the decision's latency."""
     _worker_init()
     try:
         p = _partner_make(ref, spec, seat, seed, policy, camera, attrs)
@@ -853,6 +877,7 @@ def _partner_proc(conn, ref, spec, seat, seed, policy=None, camera=False, attrs=
     except Exception as e:  # noqa: BLE001
         conn.send(("fault", 0, f"{type(e).__name__}: {e}"[:300]))
         return
+    last = None
     while True:
         try:
             msg = conn.recv()
@@ -860,11 +885,23 @@ def _partner_proc(conn, ref, spec, seat, seed, policy=None, camera=False, attrs=
             return
         if msg is None:
             return
-        _, i, view = msg
+        i, view = msg[1], msg[2]
+        cam = len(msg) > 3
         t0 = time.perf_counter()
         try:
-            body = p.act(view)
-            conn.send(("act", i, body, time.perf_counter() - t0))
+            if cam:
+                k = int((view.get("state") or {}).get("step", 0))
+                tr, last, fitted = _camera_truth(msg[3], k, last)
+                view["state"].setdefault("robot", {})["practice_truth"] = tr
+                t1 = time.perf_counter()
+                body = p.act(view)
+                conn.send(("act", i, body, time.perf_counter() - t1, {"fit_s": (t1 - t0) if msg[3] else None,
+                                                                       "fitted": fitted}))
+            else:
+                body = p.act(view)
+                conn.send(("act", i, body, time.perf_counter() - t0))
+        except (BrokenPipeError, EOFError):     # the world closed the match while this decision was in flight
+            return
         except Exception as e:  # noqa: BLE001  (the player failed: no act this time, as in its practice world)
             conn.send(("fault", i, f"{type(e).__name__}: {e}"[:300]))
 
@@ -909,6 +946,7 @@ class PartnerOpponent:
         self.shot_k = None
         self.obs: list = []                     # (k, origin, direction) since the shot
         self.est = None                         # (frame step, p, v): the latest fit of the shot coming to it
+        self.fit_job = None                     # real time (BMFIX 11-13): the rays for the player's process to fit
         self.n_fits = 0
         self.player = None                      # in this process
         self.proc = self.conn = None            # in its own (real time)
@@ -919,6 +957,7 @@ class PartnerOpponent:
         self.next_k = 0
         self.log: list = []
         self.stats = {"decisions": 0, "acts": 0, "refused": 0, "faults": 0, "dropped": 0, "late": [], "act_s": []}
+        self.fit_s: list = []                   # real time: the camera fit's time in the player's process per decision
         self.wall_step = None
 
     # the player
@@ -951,15 +990,18 @@ class PartnerOpponent:
     # the camera channel (official levels)
     def _see(self, g, k):
         """Every step: the camera model's snapshot as the seat's latency delivers it; the rays of the shot coming to
-        it (heard at once: the state channel), refit at each new frame from the FIT_FRAMES-th on."""
+        it (heard at once: the state channel), refit at each new frame from the FIT_FRAMES-th on. In real time
+        (BMFIX 11-13: the player's own process) the world only collects the rays: the fit runs in the player's
+        process with each decision (_camera_truth), so its ~0.1 s of CPU is the decision's latency and never the
+        world's (in the world thread it held every second 10 ms step for about 0.12 s)."""
         snap = self.eyes.snapshot(g, k)
         got = self.link.sense("camera", k, snap) if snap is not None else None
         leg, s = g.leg, self.side
         if not (leg.get("state") in ("served", "rally") and leg.get("turn") == s and leg.get("last_k") is not None):
-            self.shot_k, self.obs, self.est = None, [], None
+            self.shot_k, self.obs, self.est, self.fit_job = None, [], None, None
             return
         if self.shot_k != leg["last_k"]:
-            self.shot_k, self.obs, self.est = int(leg["last_k"]), [], None
+            self.shot_k, self.obs, self.est, self.fit_job = int(leg["last_k"]), [], None, None
         if got is None or (self.view is not None and got["k"] == self.view["k"]):
             return
         self.view = got
@@ -971,6 +1013,9 @@ class PartnerOpponent:
         other = self.eyes.other(got)
         launch = (self.shot_k, [float(other[0]), float(other[1]), LAUNCH_Z], LAUNCH_W) \
             if LAUNCH_W and other is not None else None
+        if self.proc is not None:               # real time: the player's process fits (with its next decision)
+            self.fit_job = {"shot_k": int(self.shot_k), "obs": list(self.obs), "frame_k": int(got["k"]), "launch": launch}
+            return
         sh = fit(self.obs, int(got["k"]), prior=launch)
         if sh is not None:
             self.est = (int(got["k"]), sh[0], sh[1])
@@ -1015,6 +1060,9 @@ class PartnerOpponent:
                 return
             self.stats["act_s"].append(time.perf_counter() - t0)
             self.ready.append((k, cam_k, body))
+        elif self.camera:                       # BMFIX 11-13: the camera fit travels with the decision
+            self.conn.send(("act", self.n, view, self.fit_job))
+            self.pending = (self.n, k, cam_k)
         else:
             self.conn.send(("act", self.n, view))
             self.pending = (self.n, k, cam_k)
@@ -1027,6 +1075,11 @@ class PartnerOpponent:
             if msg[0] == "act":
                 self.ready.append((self.pending[1], self.pending[2], msg[2]))
                 self.stats["act_s"].append(float(msg[3]))
+                if len(msg) > 4:                    # an official level's decision: its camera fit (BMFIX 11-13)
+                    if msg[4].get("fitted"):
+                        self.n_fits += 1
+                    if msg[4].get("fit_s") is not None:   # a decision with rays to fit
+                        self.fit_s.append(float(msg[4]["fit_s"]))
             else:
                 self.stats["faults"] += 1
             self.pending = None
@@ -1062,7 +1115,7 @@ class PartnerOpponent:
         """The point is over: an act in flight or not yet applied never takes effect (as in its practice world)."""
         self.stats["dropped"] += len(self.ready) + (self.pending is not None)
         self.ready, self.pending, self.next_k = [], None, 0
-        self.shot_k, self.obs, self.est, self.view = None, [], None, None
+        self.shot_k, self.obs, self.est, self.view, self.fit_job = None, [], None, None, None
         self.link.clear()
         self.link.reset_views()
 
@@ -1071,6 +1124,10 @@ class PartnerOpponent:
         late, act_s = np.asarray(st.pop("late") or [0]), np.asarray(st.pop("act_s") or [0.0])
         return {**self.link.report(), "partner": self.ref, "every_steps": self.every, **st,
                 **({"camera_fits": self.n_fits, "policy": self.policy} if self.camera else {}),
+                **({"fit_in_player_process": True, "fit_ms": {
+                    "n": len(self.fit_s), "p50": round(1e3 * float(np.percentile(self.fit_s, 50)), 3),
+                    "p99": round(1e3 * float(np.percentile(self.fit_s, 99)), 3), "max": round(1e3 * max(self.fit_s), 3)}}
+                   if self.camera and self.fit_s else {}),
                 "effect_after_decision_steps": {"p50": float(np.percentile(late, 50)), "max": int(late.max())},
                 "act_ms": {"p50": round(1e3 * float(np.percentile(act_s, 50)), 3),
                            "p99": round(1e3 * float(np.percentile(act_s, 99)), 3)}}

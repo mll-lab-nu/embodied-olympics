@@ -16,7 +16,10 @@ The joint-layer players run in this process (as the synchronous worlds run them:
 `every` control steps; their acts take effect at the next step. Side A plays the lower half of the hall, side B the
 other; FIRST is the side that serves first (no coin toss). One game to 11 by the match's rules.
 LADDER_X1=1: in real time at x1 (level 1's plans against the wall clock, as in the Engineer task; give the process
-3+ CPUs). Without it level 1 plans with no time limit (the world waits): far stronger than at x1.
+3+ CPUs). Without it level 1 plans with no time limit (the world waits): far stronger than at x1. BMFIX 11-13: at x1
+the joint-layer players (L1-L3, pp, L21) also run in a process of their own each, as the real-time world runs the
+opponent (opponent.PartnerOpponent.warm_up; an official level's camera fit in that process): their computing time is
+their latency, a decision taking effect at the first step after it is back (give each game 4+ CPUs).
 LADDER_JOINT_L=11: the joint-layer players' commands held to their decision step + 11 (the Athlete task's L).
 
     python3 screen/ladder.py A B SEED FIRST OUT.json      (e.g. L1 L2 61101 0 out.json)
@@ -124,6 +127,8 @@ def play(ka, kb, seed, first, max_steps=400000):
             if isinstance(b, OPP.Opponent):
                 b.wall_step = P.DT
                 b.warm_up()
+            elif isinstance(b, OPP.PartnerOpponent):  # BMFIX 11-13: its own process, as in the real-time world
+                b.warm_up()
     held = []                                       # L1: [effect_k, seq, side, cmd]
     seq = 0
     t0 = time.time()
@@ -131,7 +136,7 @@ def play(ka, kb, seed, first, max_steps=400000):
     g = m.g
     while not g.done and g.k < max_steps:
         for s, b in enumerate(sides):
-            for c in b.due(g.k, not (X1 and isinstance(b, OPP.Opponent))):
+            for c in b.due(g.k, not X1):
                 if isinstance(b, OPP.Opponent):
                     seq += 1
                     held.append([int(c["decided_step"]) + b.timing.lead(), seq, s, c])   # = k_eff
@@ -172,7 +177,8 @@ def play(ka, kb, seed, first, max_steps=400000):
     rep = []
     for b in sides:
         r = b.report()
-        rep.append({k: r[k] for k in ("partner", "acts", "refused", "faults", "camera_fits", "act_ms") if k in r})
+        rep.append({k: r[k] for k in ("partner", "acts", "refused", "faults", "camera_fits", "act_ms", "fit_ms",
+                                      "fit_in_player_process", "decisions", "effect_after_decision_steps") if k in r})
     return {"a": ka, "b": kb, "seed": seed, "first": int(first), "score": list(g.score), "winner": g.winner,
             "hits": int(g.hits), "steps": int(g.k), "falls": list(g.falls),
             "points": [{"winner": p["winner"], "how": p["how"], "server": p.get("server")} for p in pts],

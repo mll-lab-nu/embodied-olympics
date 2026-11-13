@@ -1317,6 +1317,53 @@ def test_retest_opponent_in_real_time():
         _real_time_opponent(lv, _time)
 
 
+def test_official_level_fits_in_its_process():
+    """BMFIX 11-13: in a real-time world an official level's camera fit (about 0.1 s of CPU per fit) runs in the
+    player's own process with each decision, never in the world thread: while A's serve comes to it the world's steps
+    stay short, the fits are counted and timed in its report (fit_in_player_process, fit_ms), and the in-world fit
+    path stays the one of the worlds without a clock (test_official_levels_play_at_the_camera)."""
+    import time as _time
+    serve = json.loads((DATA / "recv_serves.json").read_text())
+    f = next(s for s in serve if s["cls"] == "ref27_R_short")
+    p, v = RL.to_side(1, f["p0"]), RL.to_side(1, f["v0"])
+    for lv in (2, 3):
+        m = SPORT.build(MatchConfig(sport="badminton_g1", format="match", seats=("A",), seed=1, level=lv,
+                                    action_level="low", slowdown=1.0))
+        try:
+            assert m.opp.proc is not None and m.opp.camera
+            g = m.g
+            g.leg["state"] = "done"
+            g.points.append({"point": 0, "server": 0, "winner": 0, "how": "test setup", "score": list(g.score),
+                             "step": 0})
+            m.reviewed = 1
+            g.next_point()
+            _stiff(m)
+            sv, worst = (p.tolist(), v.tolist()), 0.0
+            for _ in range(400):
+                for side, c in m.platform_commands(m.k, False):
+                    m.apply(side, {k: x for k, x in c.items() if k not in ("decided_step", "info_steps")})
+                if sv is not None and g.leg["state"] == "held" and g.k >= g.leg["ready"] + 10:
+                    g.sh.launch(np.array(sv[0], float), np.array(sv[1], float), hitter=0)
+                    g.leg.update(state="served", turn=1, last_hitter=0, last_k=g.k, delivered_k=g.k)
+                    g.sh.hitter = 1
+                    m.heard[1].append({"k": g.k, "who": "opponent", "what": "serve"})
+                    sv = None
+                n0 = len(g.points)
+                t0 = _time.monotonic()
+                m.step()
+                worst = max(worst, _time.monotonic() - t0)
+                _time.sleep(max(0.0, 0.01 - (_time.monotonic() - t0)))
+                if len(g.points) > n0:
+                    break
+            assert sv is None
+            r = m.opp.report()
+            assert r.get("fit_in_player_process") and r["fit_ms"]["n"] > 0 and r["camera_fits"] > 0, r
+            assert worst < 0.05, (lv, worst)               # the in-world fit held a step for ~0.12 s
+            assert r["faults"] == 0, r
+        finally:
+            m.opp.close()
+
+
 def _real_time_opponent(lv, _time):
     m = SPORT.build(MatchConfig(sport="badminton_g1", format="match", seats=("A",), seed=1, level=lv,
                                 action_level="low", slowdown=1.0))

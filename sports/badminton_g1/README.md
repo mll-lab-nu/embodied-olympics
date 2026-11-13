@@ -144,7 +144,8 @@ program depends on the track, since each track's timing admits different program
   0.11 s: every return it plans comes too late and is dropped, and a serve takes a second or more (x1 games in real
   time, `LADDER_X1=1`: it lost 0:11 twice, returning nothing). Until 11-06 it was level 1 of both tracks.
 - A joint-layer program (`opponent.PartnerOpponent`) decides in about a millisecond, so at x1 its computing time is
-  its whole latency. At the Athlete track the parity rule holds its rows L = 11 steps (0.11 s of play) after the state
+  its whole latency (at L1-L3 its camera fit adds about 0.1-0.3 s of CPU per decision with rays to fit: revision 14
+  runs it in the player's process, "The ladder at x1" below). At the Athlete track the parity rule holds its rows L = 11 steps (0.11 s of play) after the state
   they answer, and its walking policy cannot balance on rows that old (8 and 7 falls in one game each).
 
 | Track | Level | Program | What it reads |
@@ -186,6 +187,24 @@ returns nothing).
 The reference wins almost every game against L1 and L2 (its margin +7.3 and +8.2 points) and half of them against
 L3 (margin -0.1): its share does not fall from L1 to L2 in these 8-10 games, it falls at L3. The practice player
 (reading the true state) beats all three, L3 the least.
+
+**The ladder at x1 (BMFIX 11-13, revision 14).** The offline ladder above ran the joint-layer players in place, without
+computing latency; it does not transfer to x1. The same harness at x1 (`LADDER_X1=1`: the world paced at 10 ms a step,
+every joint-layer player in a process of its own, an official level's camera fit in that process), public seeds
+71101-74112, sides and the first server alternated, each game on 3 physical cores of its own (c4d):
+
+| Pair (first side's view) | Games | W-L-D | Win share (Wilson 95 %) | Points | First server won |
+|---|---|---|---|---|---|
+| L2 vs L1 | 24 | 12-12-0 | 0.50 [0.31, 0.69] | 132:132 | 24 of 24 |
+| L3 vs L2 | 24 | 12-12-0 | 0.50 [0.31, 0.69] | 132:132 | 24 of 24 |
+| truth practice player (level 21's program) vs L3 | 12 | 12-0-0 | 1.00 [0.76, 1.00] | 132:0 | 6 of 12 |
+| practice player (level 22's program) vs L3 | 12 | 12-0-0 | 1.00 [0.76, 1.00] | 132:19 | 6 of 12 |
+
+At x1 no official level returns a serve: every L1 / L2 / L3 game went 11:0 to its first server. The fit takes 0.1-0.3 s
+of CPU (p99 about 0.25 s on its process's cores), so its decisions on a coming shot reach the robot 40-80 control steps
+late. The worlds keep the wall clock (at most 5 late steps a game), which revision 13 did not (the in-world fit held the
+world). L1 < L2 < L3 is therefore not established at x1: before format match is used at the Engineer track the levels
+need a fit that keeps up with the camera (internal follow-up).
 
 Rejected candidates for L1 / L2 (the same harness; each gap alone is small at x1 with the camera fit, together they
 are large: the hard serves were picked by how often they won outright in reference duels before the receive library):
@@ -308,6 +327,7 @@ only through its cameras).
 What each `sport.toml` revision changed (moved here from sport.toml's comments on 11-04, BLACKBOX: the seats' practice
 trees carry sport.toml, so it names no detail of the platform's players).
 
+- 14 (BMFIX 11-13): in a real-time world the official joint-layer levels' camera fit (opponent.fit, the seat's Tracker: about 0.1 s of CPU per fit on a c4d core) runs in the opponent player's own process with each decision, on the platform seat's 2 vCPU, as the planning of every other sport's platform opponent does (core/platform_seat.py, core 0.4.1 platform_commands): its time is the decision's latency. Before, it ran in the world thread at every camera frame and held every second 10 ms step for about 0.12 s, so a format-match world at L1-L3 fell seconds behind the wall clock within the first shot to the opponent and the Runner ended it (world lag > 2 s): L1-L3 had never been played at x1. Worlds without a clock (core/local.py, goldens, the practice service) fit in place as before; levels 21 / 22 (true state, no fit), the duel and the Athlete track are unchanged in play. Seats: nothing changes in the practice world (the official opponent is never there), the seat kits or /spec beyond the revision string. screen/ladder.py LADDER_X1=1 now runs the joint-layer players in their own processes too ("The opponent's levels": the ladder at x1)
 - 13 (LEVELS-A 11-06): format match has three official levels, L1 < L2 < L3 ([formats.match] and [official] levels = [1, 2, 3]), per track ("The opponent's levels"): the Engineer track's are joint-layer programs on the camera model's fit (the Engineer reference's planner without its receive library; the same with the receive library and the hard-serve draw; a twin-trained rally controller with those serves, opp_l3_policy.npz), the Athlete track's the reference G1's styles short < ref < safe; level 1 changes at both tracks (it was the style safe, which at x1 returned nothing); the duel unchanged; [[asymmetry]] OP2 (the skill-layer opponent at the joint layer) dropped
 - 12 (11-04): the right rubber hand is no longer drawn (the racket's grip ran through its fingers); the racket sits on the wrist's end face in an adapter (a flange and a clamp sleeve, scene.py racket_adapter). Drawing only (the players' head-camera images and the spectators' video): the hand had no collision geom and no mass of its own (its mass stays in the wrist_yaw_link's inertial), the adapter has neither; the physics, world.py's model and the GPU twin are unchanged
 - 11 (11-04): format match takes the retest-only opponent levels 21 / 22 (the practice player as the opponent: "The practice player"); level 1 and every task unchanged in play
