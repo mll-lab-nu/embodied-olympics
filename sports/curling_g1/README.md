@@ -149,6 +149,29 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   program beat the old level 2), level 1 is a warm-up level (not official), the reference never takes out through a
   protected guard.
 
+## Level ladder (curling_g1-17, 2026-11-13)
+
+One search, one knob: every level plays level 2's deep search; level 1 throws at 3x the player's execution error,
+level 2 at the player's, level 3 cancels its own (D11). Measured with the G1's deliveries (the world's skill and
+robot, the seed's ice, each team's own noise stream), both teams scripted, one CPU core a match, host-1;
+the review handoff `screening/ladderfix_1113/curling/` (ladder_sim.py, raw/, summary.json).
+
+Head to head, held-out seeds 9401-9440 (L3 v L1: 9401-9420), colour x hammer of end 1 balanced in blocks of 4:
+
+| pair | games | the higher level wins | Wilson 95 % | points (higher : lower) | ties |
+|---|---|---|---|---|---|
+| L2 v L1 | 40 | 35 (87.5 %) | [0.739, 0.945] | 223 : 59 | 0 |
+| L3 v L2 | 40 | 37 (92.5 %) | [0.801, 0.974] | 220 : 55 | 0 |
+| L3 v L1 | 20 | 20 (100 %) | [0.839, 1.000] | 155 : 12 | 0 |
+
+Why one knob: scripted stand-ins of the entrants (the situation planner at 1x / 2.5x / 5x the player's error and the
+deep search at 1x; tuning seeds 9301-9312, about 11 matches a cell) scored the same share against curling_g1-16's
+level 1 (situation planner) and level 2 (deep search), 0.377 and 0.376 on average, while the same deep search at 3x /
+1x / 0x the player's error gave 0.614 / 0.376 / 0.186, every stand-in falling step by step; curling_g1-16's level 3
+(cancel + the spin read) gave 0.190, the cancel alone 0.186. The opponents' decisions use a fixed budget (at most 800
+model throws a plan), so their computing time cannot change their throws (about 1.9 s a throw with the delivery on a
+loaded host). The frozen model-built programs against these levels: the handoff above (entrant_x1/).
+
 ## Level ladder (curling_g1-16, 2026-11-06)
 
 The offline calibration record of the unified level rule (three official levels, L2 beats L1 and L3 beats L2 with
