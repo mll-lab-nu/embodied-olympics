@@ -14,7 +14,7 @@ from sdf import mesh_from_sdf, vertex_normals, face_normals
 from common import H_CHASSIS, wheel, number_texture
 import cars
 
-NUMBERS = {'A': '7', 'B': '23', 'C': '44', 'D': '88', 'E': '5', 'F': '61'}
+NUMBERS = {'A': '7', 'B': '23', 'C': '44', 'D': '88', 'E': '5', 'F': '61', 'G': '12'}   # G: race7 (racing-full-5.6)
 
 
 def decal_patch(g, vol, guess, nrm, size, shape):

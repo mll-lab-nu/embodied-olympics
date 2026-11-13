@@ -340,7 +340,7 @@
   "max_unit_sim_s": 1300,
   "max_units": 1,
   "rule": {
-   "ref": "racing_full/race@racing-full-5.5+core-0.5",
+   "ref": "racing_full/race@racing-full-5.6+core-0.5",
    "text": "Race: the classification decides every place: the finished cars by laps, then race time plus time penalties; then the cars still running at the end, by laps and distance; then the retired cars; the disqualified last. Points by place to the classified cars (at least 90 % of the winner's laps, not disqualified): 25, 18, 15, 12, 10, 8."
   },
   "wall_bound_s": 5200.2

@@ -151,19 +151,19 @@ digest = "sha256:14e57ea742f85c3047bf54f2b4d477271b6ffa347443b0d3fd0e6ad03e3a7de
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-passing-engineer-standard"
-digest = "sha256:cff4519694f7e0b11731130aec4b655776f82b5775ad2a7d1f2733d828da857e"
+digest = "sha256:fa71ac8cca059ad14ff33e968b2ead6f51af8ff7d5b63a526474e71803899242"
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-race-engineer-persistent-standard"
-digest = "sha256:5883b697ae25f7e1e22dbac68a147b66c5ae1df593966c3007dd29e8c6058732"
+digest = "sha256:ea9f5f1ce64f1d560768ce766cf711aacbbbb2af538c854c7c2651c2d088b4c6"
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-race-engineer-standard"
-digest = "sha256:cba10065e00616da0df6307dd4d607123c97559f8820b8c1b958470cfc9eaec7"
+digest = "sha256:facc162a3a16167e16cdd037ba28eb2a455483e1ae8fb6866a10fc2ea49936d0"
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-time_trial-engineer-standard"
-digest = "sha256:f8648c5b8ea2b2e13f10213507b55c16a0339812c8927e27cf952e78ee416193"
+digest = "sha256:cfa80daf9fe5daadeab2766e1549503b036ca1806ed05b977a678997e8d91c8d"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-duel-athlete-persistent-standard"
@@ -340,4 +340,8 @@ digest = "sha256:15f5987ba3060ad928882ed15ac666286103c4dde2f2a2619a546802f46fefe
 [[tasks]]
 name = "robot-coding-bench/beachvolleyball-duel-engineer-persistent-standard"
 digest = "sha256:db997b45969b79580168d5f867ea39ed254039a8da094dfb1410c4f307c14ee2"
+
+[[tasks]]
+name = "robot-coding-bench/racing_full-race7-engineer-standard"
+digest = "sha256:13eca2ee241e30c4d58875df61685a0d164f7e977370c619edc8e40d31ed8eba"
 
