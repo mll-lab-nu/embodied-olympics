@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:589b41fa02bec897ad23a32ddebd4ba87d08232be7a87e78d26039aba3ee1d1d",
+   "digest": "sha256:b8260a620af3be7c11af3a45935357fd8e229227a9f19cd23d9cf71a0dce62ea",
    "ref": "racing_full-judge@racing-full-5.6+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e6e40a713382f3cc5004586d91a46f683991c3cad9aa676b644b253a439e54b8",
+   "digest": "sha256:10487065d74950ebe90087de2962dfc38c2cfdea52a7f3abfb83e031d39b4189",
    "in": "seat_runtime",
    "ref": "racing_full-practice@racing-full-5.6+core-0.5"
   },
@@ -43,12 +43,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:624d6a8f9039ca8e4029727f97b49086c2937c0e29e22931b4b0c2ff653c1ffb",
+   "digest": "sha256:dda79a6687652417f480664818a13f95beb5e592d89eda455214fef57e3f40de",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-5.6+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:56f40b4cc906c9e4aa1059a434f837c0cd58e9c88f5a23ca3a59bbbfd189d097",
+   "digest": "sha256:e90cee5080e12c4f5e46ffd4e1bbea30ba4cc151f51f0dbdf451e1b55906dac0",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-5.6+core-0.5"
   }
@@ -67,10 +67,10 @@
    "commitment": {
     "cell": "time_trial",
     "count": 20,
-    "published": "sha256:0d08ba19b8a90655e447ac927dcdd37f90e6a568441ff1f178f40703fac45049",
+    "published": "sha256:72573c7081d2e2703a4f925e9180e4515bdd84180889bf5852ff4d372f7c0339",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:fc6772fbb3b1e78b250c35a10bace56729291d3b4b76991a57f447bb069bd7a6",
+   "digest": "sha256:2cb0383b169d047e65e01c1b62aed2774f246171bdb4d4cf5cc1b63fcbaa4121",
    "ref": "private://racing_full/hidden-seeds"
   }
  },
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "racing_full-time_trial-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:fa71c40f14e1eb993fa116f403686385141110315f3114764fee7f69f6588a1a",
+   "source": "sha256:444fc89e2d82a05160ee627276df7b69a2fee45f979d138bf742495b404ec76e",
    "stale": null
   },
   "resolver": "framework.task.lock",
