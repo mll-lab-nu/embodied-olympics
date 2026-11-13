@@ -1,6 +1,7 @@
 """racing_full format race: six cars on one circuit in one MuJoCo world, after the A2RL 2025 Grand Final (six
 autonomous EAV cars on Yas Marina North). The rules and their sources: RULES_race.md (this directory); every number
-is a constant below, every call an automatic referee decision, and every call is a row of World.calls.
+is a constant below, every call an automatic referee decision, and every call is a row of World.calls. Format race7
+(racing-full-5.6): the same race with a field of seven (SEATS7, POINTS7; Field below), every other rule unchanged.
 
 Start      a rolling start from a staggered single file (A2RL 2024 final: a rolling start): the grid order is drawn by
            lot from the match seed (grid_lot; race 1 of a persistent series too), the seat order in races 2+ of a
@@ -33,7 +34,11 @@ Calls      track limits (the time trial's call: all four wheels past a white lin
 Result     classification: the finished cars by laps (more first), then race time + penalties; then the cars still
            running at the end (laps, distance); then the retired cars (laps, distance); the disqualified last. A car
            is classified when it is not disqualified and has covered CLASSIFIED_SHARE of the winner's laps (FIA:
-           90 %). Points to the classified cars by place: POINTS (FIA Formula 1's table for places 1-6).
+           90 %). Points to the classified cars by place: POINTS (FIA Formula 1's table for places 1-6); race7:
+           POINTS7 (the same table for places 1-7).
+Field      FIELDS: the seats of each race format (race: A-F; race7: A-G). The grid, the lot, the referee and the result
+           are the same functions of the field: the seventh car is slot 7, GRID_GAP_M behind slot 6, on the other side
+           of the centre line (the stagger alternates), and the lot is the same seeded permutation of the field.
 """
 from __future__ import annotations
 
@@ -51,9 +56,13 @@ import track as T
 import world as WD
 
 SEATS = ('A', 'B', 'C', 'D', 'E', 'F')
+SEATS7 = SEATS + ('G',)              # racing-full-5.6: format race7, a field of seven (an Episodic event: one race)
 DT, NSUB, PHYSICS_DT = WD.DT, WD.NSUB, WD.PHYSICS_DT
 RACE_LAPS = 10                       # A2RL 2025 Grand Final: 20 laps of Yas Marina North (2.4 km, ~59 s); half at x1
 POINTS = (25, 18, 15, 12, 10, 8)     # FIA Formula 1 Sporting Regulations art. 6.4: places 1-6
+POINTS7 = POINTS + (6,)              # race7: the same table for places 1-7 (art. 6.4: 25-18-15-12-10-8-6-4-2-1)
+FIELDS = {'race': SEATS, 'race7': SEATS7}   # the race formats and their seats (plugin.config_of)
+POINTS_OF = {SEATS: POINTS, SEATS7: POINTS7}
 CLASSIFIED_SHARE = 0.9               # FIA F1 art. 6.3: classified with 90 % of the winner's laps (rounded down)
 GRID_POLE_M, GRID_GAP_M, GRID_STAGGER_M = 100.0, 20.0, 1.5
 FORM_KMH, FORM_TOL_KMH, FORM_MAX_S, FORM_DELAYED_M_S = 80.0, 10.0, 45.0, 10.0
@@ -132,30 +141,36 @@ def grid_order(cfg_params, seats=SEATS):
     return tuple(g)
 
 
-def scene_xml(seed, order=SEATS, look='formula'):
+def scene_xml(seed, order=SEATS, look='formula', seats=SEATS):
     """The race's scene; the formula look carries the cars' far look (racing-full-5.1: car.LOD_*, drawn by the players'
-    camera beyond car.LOD_DISTANCE: sport.toml [observation.camera_lod] far_lod)."""
-    return WD.scene_xml(seed, SEATS, look=look, poses=grid_poses(T.circuit(int(seed)), order), lod=look == 'formula')
+    camera beyond car.LOD_DISTANCE: sport.toml [observation.camera_lod] far_lod). seats: the field (FIELDS)."""
+    return WD.scene_xml(seed, seats, look=look, poses=grid_poses(T.circuit(int(seed)), order), lod=look == 'formula')
 
 
 class RaceWorld:
-    """The six-car race (one unit). Seats A-F, each a car; set_command(cmd, seat) as World's."""
+    """The race (one unit). Seats A-F (format race) or A-G (race7, seats=SEATS7), each a car; set_command(cmd, seat)
+    as World's. Every rule is the same for both fields; only the points table follows the field (POINTS_OF)."""
 
     fmt, passing, level, unit_kind = 'race', False, 0, 'race'
 
-    def __init__(self, seed=1, grid=None, laps=RACE_LAPS, field=None):
+    def __init__(self, seed=1, grid=None, laps=RACE_LAPS, field=None, seats=SEATS):
         self.seed = int(seed)
-        self.seats = SEATS
-        self.order = tuple(grid or SEATS)
+        self.seats = seats = tuple(seats)
+        if seats not in POINTS_OF:
+            raise ValueError(f"race seats {', '.join(seats)}: a race field is "
+                             + " or ".join(', '.join(v) for v in FIELDS.values()))
+        self.points_table = POINTS_OF[seats]
+        self.fmt = next(f for f, v in FIELDS.items() if v == seats)      # 'race' for A-F (the class default)
+        self.order = tuple(grid or seats)
         # the cars on the circuit (a practice world without other cars: only the practising seat's); the others are
         # never on the course (no contacts, off the circuit) and take no place in the result
-        self.field = tuple(s for s in SEATS if s in (field or SEATS))
+        self.field = tuple(s for s in seats if s in (field or seats))
         self.laps_total = int(laps)
         self.tr = tr = T.circuit(self.seed)
-        self.model = mujoco.MjModel.from_xml_string(scene_xml(self.seed, self.order, look='physics'))
+        self.model = mujoco.MjModel.from_xml_string(scene_xml(self.seed, self.order, look='physics', seats=seats))
         self.data = mujoco.MjData(self.model)
-        self.cars = {s: C.Car(self.model, self.data, f'car_{s}') for s in SEATS}
-        self.box = {s: self.model.geom(f'car_{s}_box').id for s in SEATS}
+        self.cars = {s: C.Car(self.model, self.data, f'car_{s}') for s in self.seats}
+        self.box = {s: self.model.geom(f'car_{s}_box').id for s in self.seats}
         self.box_seat = {g: s for s, g in self.box.items()}
         rl = tr.raceline()
         v, a, _ = D.speed_profile(rl, C.PARAMS, f_lat=WD.REF_F, f_brake=WD.REF_F)
@@ -169,7 +184,7 @@ class RaceWorld:
         self.max_units = 1
         self.results, self.k, self.unit_k = [], 0, 0
         self.done, self.awaiting_review = False, False
-        self.commands = {s: dict(throttle=0.0, brake=1.0, steer=0.0, gear=1) for s in SEATS}
+        self.commands = {s: dict(throttle=0.0, brake=1.0, steer=0.0, gear=1) for s in self.seats}
         self.yellow = None
         self._start()
 
@@ -189,18 +204,18 @@ class RaceWorld:
                            last_out_k=-10 ** 9, slow_k=0, stop_k=0, penalties=[], at_fault=0, bw=False,
                            blue_k=0, blue=False, weave=dict(dir=0, ext=None, turns=[]), weaves=0,
                            finish_t=None, end_prog=None, form_speed=False, form_passed=[])
-                   for s in SEATS}
-        for s in SEATS:
+                   for s in self.seats}
+        for s in self.seats:
             if s not in self.field:
                 self.st[s]['status'] = 'absent'
                 self.park(s)
-        if len(self.field) < len(SEATS):
+        if len(self.field) < len(self.seats):
             mujoco.mj_forward(m, d)
-        for s in SEATS:
+        for s in self.seats:
             self.st[s]['prog'] = self.st[s]['best'] = self._project(s)
-        self.start_prog = {s: self.st[s]['prog'] for s in SEATS}
-        self.hist = {s: deque(maxlen=HISTORY) for s in SEATS}
-        self.pose_hist = {s: deque(maxlen=HISTORY) for s in SEATS}   # (x, y, yaw): the view check of the squeeze call
+        self.start_prog = {s: self.st[s]['prog'] for s in self.seats}
+        self.hist = {s: deque(maxlen=HISTORY) for s in self.seats}
+        self.pose_hist = {s: deque(maxlen=HISTORY) for s in self.seats}   # (x, y, yaw): the view check of the squeeze call
         self.touching, self.last_touch = set(), {}
         self.calls, self.pending_victims = [], []
 
@@ -228,7 +243,7 @@ class RaceWorld:
         self.commands[seat] = dict(cmd)
 
     def running(self):
-        return [s for s in SEATS if self.st[s]['status'] == 'running']
+        return [s for s in self.seats if self.st[s]['status'] == 'running']
 
     def speed(self, s):
         c = self.cars[s]
@@ -278,7 +293,7 @@ class RaceWorld:
         c = self.cars[s]
         self.model.geom_contype[self.box[s]] = 0
         self.model.geom_conaffinity[self.box[s]] = 0
-        i = SEATS.index(s)
+        i = self.seats.index(s)
         self.data.qpos[c.qadr:c.qadr + 7] = [5000.0 + 30.0 * i, 5000.0, PARK_Z, 1, 0, 0, 0]
         self.data.qvel[c.vadr:c.vadr + 6] = 0.0
         self.data.xfrc_applied[c.bid] = 0.0
@@ -314,7 +329,7 @@ class RaceWorld:
             return []
         d = self.data
         run = self.running()
-        for s in SEATS:
+        for s in self.seats:
             c = self.cars[s]
             if s in run:
                 q = self.commands[s]
@@ -323,10 +338,10 @@ class RaceWorld:
         for _ in range(NSUB):
             apply_cars([self.cars[s] for s in run], PHYSICS_DT)
             mujoco.mj_step(self.model, d)
-            for s in SEATS:
+            for s in self.seats:
                 if s not in run:
                     c = self.cars[s]
-                    i = SEATS.index(s)
+                    i = self.seats.index(s)
                     d.qpos[c.qadr:c.qadr + 7] = [5000.0 + 30.0 * i, 5000.0, PARK_Z, 1, 0, 0, 0]
                     d.qvel[c.vadr:c.vadr + 6] = 0.0
         mujoco.mj_forward(self.model, d)
@@ -343,7 +358,7 @@ class RaceWorld:
 
     def _slipstream(self, run):
         L = self.tr.length
-        for s in SEATS:
+        for s in self.seats:
             f = 0.0
             if s in run:
                 for o in run:
@@ -702,7 +717,7 @@ class RaceWorld:
         out, place = {s: 0 for s in self.field}, 0
         for s in cls:
             if self.classified(s, cls):
-                out[s] = POINTS[place] if place < len(POINTS) else 0
+                out[s] = self.points_table[place] if place < len(self.points_table) else 0
                 place += 1
         return out
 
@@ -784,17 +799,17 @@ class RaceWorld:
     def digest(self):
         h = hashlib.sha256()
         h.update(np.asarray(self.data.qpos).tobytes()); h.update(np.asarray(self.data.qvel).tobytes())
-        for s in SEATS:
+        for s in self.seats:
             h.update(self.cars[s].state().tobytes())
         ref = dict(k=self.k, unit_k=self.unit_k, results=self.results, done=self.done, cmd=self.commands,
-                   st={s: {k: v for k, v in self.st[s].items()} for s in SEATS}, calls=self.calls,
+                   st={s: {k: v for k, v in self.st[s].items()} for s in self.seats}, calls=self.calls,
                    flag=self.flag, green=self.t_green, cheq=self.t_cheq)
         h.update(json.dumps(ref, sort_keys=True, default=float).encode())
         return h.hexdigest()
 
     def render_state(self):
         mp, mq = [], []
-        for s in SEATS:
+        for s in self.seats:
             p, q = self.cars[s].wheel_poses()
             mp += p.tolist(); mq += q.tolist()
         return {'qpos': np.asarray(self.data.qpos).tolist(), 'mocap_pos': mp, 'mocap_quat': mq}

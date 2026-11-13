@@ -106,7 +106,8 @@ FORMULA_MATS = {
     'tyre_slick': dict(rgba='.055 .055 .06 1', specular='.12', shininess='.3'),
 }
 ASSETS = Path(__file__).resolve().parent / 'assets' / 'formula'
-SEAT_NUMBERS = {'A': '7', 'B': '23', 'C': '44', 'D': '88', 'E': '5', 'F': '61'}   # tex/roundel_<seat>.png
+SEAT_NUMBERS = {'A': '7', 'B': '23', 'C': '44', 'D': '88', 'E': '5', 'F': '61',   # tex/roundel_<seat>.png
+                'G': '12'}                                 # racing-full-5.6: race7's seventh car
 
 
 def _fmt(a, f='{:.4f}'):

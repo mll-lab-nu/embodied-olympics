@@ -1,0 +1,109 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/olympiad/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "sport"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client"
+   ]
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "seed_pool": {
+   "cell": "race7",
+   "kind": "seed_pool",
+   "ref": "private://racing_full/hidden-seeds"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "core/",
+   "renderers/",
+   "sports/racing_full/RULES_race.md",
+   "sports/racing_full/assets/formula/formula_full_lo.npz",
+   "sports/racing_full/assets/formula/gen/build.py",
+   "sports/racing_full/assets/formula/gen/cars.py",
+   "sports/racing_full/assets/formula/gen/common.py",
+   "sports/racing_full/assets/formula/gen/full.py",
+   "sports/racing_full/assets/formula/gen/sdf.py",
+   "sports/racing_full/assets/formula/tex/plate_A.png",
+   "sports/racing_full/assets/formula/tex/plate_B.png",
+   "sports/racing_full/assets/formula/tex/plate_C.png",
+   "sports/racing_full/assets/formula/tex/plate_D.png",
+   "sports/racing_full/assets/formula/tex/plate_E.png",
+   "sports/racing_full/assets/formula/tex/plate_F.png",
+   "sports/racing_full/assets/formula/tex/plate_G.png",
+   "sports/racing_full/assets/formula/tex/roundel_A.png",
+   "sports/racing_full/assets/formula/tex/roundel_B.png",
+   "sports/racing_full/assets/formula/tex/roundel_C.png",
+   "sports/racing_full/assets/formula/tex/roundel_D.png",
+   "sports/racing_full/assets/formula/tex/roundel_E.png",
+   "sports/racing_full/assets/formula/tex/roundel_F.png",
+   "sports/racing_full/assets/formula/tex/roundel_G.png",
+   "sports/racing_full/car.py",
+   "sports/racing_full/driver.py",
+   "sports/racing_full/grandprix.py",
+   "sports/racing_full/plugin.py",
+   "sports/racing_full/spectator_view.py",
+   "sports/racing_full/sport.toml",
+   "sports/racing_full/track.py",
+   "sports/racing_full/world.py"
+  ],
+  "deny": [
+   "sports/racing_full/builtin_players.py",
+   "sports/racing_full/grade.py"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "policies": [],
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/racing_full/sport.toml",
+   "name": "racing_full"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "racing-full-race7-engineer"
+}

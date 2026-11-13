@@ -56,6 +56,14 @@ TAG_Z = 30.0
 DIGIT_H = 28.0                        # the tower's text height
 HEAD_Y = 392.0                        # the lap counter's middle
 ROW_Y0, ROW_DY = 318.0, 64.0          # the tower's first row (middle) and the row spacing
+ROW_N = 6                             # racing-full-5.6: up to this many rows at ROW_DY; a larger field (race7's seven)
+#                                       fits the same span (row 1 to row ROW_N) with its rows closer (row_dy)
+
+
+def row_dy(n):
+    """The tower's row spacing for a field of n cars: ROW_DY up to ROW_N cars (the six-car race as before), else the
+    span of ROW_N rows shared by n (seven cars: 53.3; the chips' 34.7 high capsules keep a gap)."""
+    return ROW_DY if n <= ROW_N else ROW_DY * (ROW_N - 1) / (n - 1)
 GROUND = '.07 .09 .12 1'
 INK = '.95 .95 .95 1'
 DARK_INK = '.08 .08 .09 1'
@@ -247,8 +255,9 @@ def scene_xml(tr, seats, colors, numbers, laps_total, car_size=(5.2, 1.9)):
     geoms.append(_box(x0, x1, TOWER_Y0, 440.0, 0.5, 1.0, '.04 .05 .07 1'))
     geoms.append(_caps(strokes('LAP', x0 + 18, HEAD_Y - h / 2, h), 3.0, INK, 0.09 * h))
     geoms.append(_caps(strokes(f'/{laps_total}', x0 + 18 + 5.4 * ADVANCE * h, HEAD_Y - h / 2, h), 3.0, INK, 0.09 * h))
+    dy = row_dy(len(seats))
     for n in range(1, len(seats) + 1):
-        geoms.append(_caps(strokes(str(n), x0 + 18, ROW_Y0 - (n - 1) * ROW_DY - h / 2, h), 3.0, INK, 0.09 * h))
+        geoms.append(_caps(strokes(str(n), x0 + 18, ROW_Y0 - (n - 1) * dy - h / 2, h), 3.0, INK, 0.09 * h))
     # the moving bodies
     L, W = car_size
     bod = []
@@ -324,8 +333,9 @@ def state(v, seats, cars, rows, lap, laps_total, chequered):
     if target is not None:
         o = G * WC - FK * np.asarray(target)
         pos[('follow', None)] = (o[0], o[1], -LOWER)
+    dy = row_dy(len(seats))
     for n, (s, mark) in enumerate(rows):
-        y = ROW_Y0 - n * ROW_DY
+        y = ROW_Y0 - n * dy
         pos[('row', s)] = lift((x0 + 18 + 1.6 * h, y, 4.0))
         if mark in ('out', 'fin'):
             pos[(mark, s)] = lift((x0 + 18 + 1.6 * h + 70 + 0.62 * h + 22, y, 4.0))

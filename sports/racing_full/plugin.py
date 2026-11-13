@@ -55,15 +55,16 @@ INS_NOISE = dict(pos_m=0.02, vel_m_s=0.03, yaw_rad=0.002, yaw_rate_rad_s=0.003, 
 def config_of(cfg) -> dict:
     seats = tuple(cfg.seats)
     fmt = cfg.format or "time_trial"
-    if fmt == "race":                                 # racing-full-5: six cars, one world (grandprix.py)
-        if seats != GP.SEATS:
-            raise ValueError(f"racing_full race: seats {', '.join(GP.SEATS)}")
+    if fmt in GP.FIELDS:                              # racing-full-5: six cars, one world (grandprix.py); racing-full-5.6:
+        field_seats = GP.FIELDS[fmt]                  # race7, the same race with seven cars
+        if seats != field_seats:
+            raise ValueError(f"racing_full {fmt}: seats {', '.join(field_seats)}")
         params = getattr(cfg, "params", None) or {}
         laps = int(params.get("laps", GP.RACE_LAPS))
         if not 1 <= laps <= GP.RACE_LAPS:
             raise ValueError(f"race laps 1-{GP.RACE_LAPS}")
         pr = params.get("practice") or {}            # a practice world (practice_config): who drives, which cars run
-        field = tuple(pr.get("field") or GP.SEATS)
+        field = tuple(pr.get("field") or field_seats)
         return dict(seed=int(cfg.seed), fmt=fmt, level=0, grid=race_grid(cfg), laps=laps, field=field,
                     practice=dict(pr) if pr else None)
     pr = ((getattr(cfg, "params", None) or {}).get("practice") or None) if fmt in ("time_trial", "passing") else None
@@ -73,7 +74,7 @@ def config_of(cfg) -> dict:
     elif seats != ("A",):
         raise ValueError("racing_full: one seat A (time_trial; passing against the scripted defender), six for race")
     if fmt not in ("time_trial", "passing"):
-        raise ValueError("racing_full formats: time_trial, passing, race")
+        raise ValueError("racing_full formats: time_trial, passing, race, race7")
     level = int(cfg.level or 1)
     if level not in (1, 2, 3):
         raise ValueError("level must be 1-3")
@@ -84,11 +85,11 @@ def config_of(cfg) -> dict:
     return out
 
 
-def series_race() -> int:
+def series_race(seats=GP.SEATS) -> int:
     """This race's place in a persistent series: the Runner's continuity (core.taskspec.fixture: each seat's carry_in
     position, 1-based); 1 for race 1 of a series and for a fresh match."""
     from core import taskspec
-    c = taskspec.fixture(GP.SEATS).get("continuity") or {}
+    c = taskspec.fixture(seats).get("continuity") or {}
     if c.get("mode") != "persistent":
         return 1
     return max([int(x.get("position") or 1) for x in (c.get("carry_in") or {}).values() if isinstance(x, dict)] or [1])
@@ -102,9 +103,10 @@ def race_grid(cfg) -> tuple:
     (grandprix.grid_lot). The grid is written into the match configuration's params (the episode header), so a
     replay builds the same grid without the Runner's continuity."""
     params = cfg.params if isinstance(getattr(cfg, "params", None), dict) else {}
+    seats = GP.FIELDS[cfg.format]                     # race: A-F, race7: A-G (the same lot over its field)
     if params.get("grid"):
-        return GP.grid_order(params)
-    grid = GP.SEATS if series_race() > 1 else GP.grid_lot(cfg.seed)
+        return GP.grid_order(params, seats)
+    grid = seats if series_race(seats) > 1 else GP.grid_lot(cfg.seed, seats)
     if isinstance(getattr(cfg, "params", None), dict):
         cfg.params["grid"] = list(grid)
     return grid
@@ -162,7 +164,7 @@ class RacingFullMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg = cfg
         self.config = config_of(cfg)
-        if self.config["fmt"] == "race":              # racing-full-5: the six-car race (RaceMatch)
+        if self.config["fmt"] in GP.FIELDS:           # racing-full-5: the six-car race (RaceMatch); 5.6: race7
             raise TypeError("build the race with RaceMatch")
         self.seats = ("A",)
         timing = parity.seat_timing(cfg, DECL)
@@ -380,14 +382,15 @@ class RacingFullMatch(MatchBase):
 
 class RaceMatch(MatchBase):
     """racing-full-5: format race, six cars (seats A-F) on one circuit in one world (grandprix.RaceWorld): one unit,
-    the race; no review inside it (a persistent series carries each seat's work from race to race)."""
+    the race; no review inside it (a persistent series carries each seat's work from race to race). racing-full-5.6:
+    format race7, the same with seven cars (seats A-G)."""
 
     def __init__(self, cfg):
         self.cfg = cfg
         self.config = config_of(cfg)
-        self.seats = GP.SEATS
+        self.seats = GP.FIELDS[self.config["fmt"]]
         self.w = GP.RaceWorld(self.config["seed"], grid=self.config["grid"], laps=self.config["laps"],
-                              field=self.config["field"])
+                              field=self.config["field"], seats=self.seats)
         self.dt = WD.DT
         self.left = set()
 
@@ -488,7 +491,7 @@ class RaceMatch(MatchBase):
     def ins(self, seat):
         w, c = self.w, self.w.cars[seat]
         d = w.data
-        rng = np.random.Generator(np.random.PCG64([w.seed, w.k, 0x1E5, GP.SEATS.index(seat)]))
+        rng = np.random.Generator(np.random.PCG64([w.seed, w.k, 0x1E5, self.seats.index(seat)]))
         R = np.asarray(d.xmat[c.bid]).reshape(3, 3)
         yaw = math.atan2(R[1, 0], R[0, 0])
         v = np.asarray(d.qvel[c.vadr:c.vadr + 3])
@@ -524,7 +527,7 @@ class RaceMatch(MatchBase):
                    laps=[dict(time_s=x) for x in st["lap_times"]], track_limits=st["limits"],
                    at_fault_contacts=st["at_fault"], dnf=st["status"] in ("retired", "dsq"))
         mine = [e for e in w.calls if seat in (e.get("car"), e.get("other"))]
-        out = dict(format="race", unit=1, unit_kind="race", units=1, unit_time_s=t, awaiting_review=False,
+        out = dict(format=w.fmt, unit=1, unit_kind="race", units=1, unit_time_s=t, awaiting_review=False,
                    race_control=rc, own=own, calls=mine, results=list(w.results), match_over=w.done)
         if self.practice_player_seat(seat):
             out["truth_world"] = self.truth_world(seat)
@@ -551,7 +554,7 @@ class RaceMatch(MatchBase):
         cars = {s: w.pose(s) for s in w.field if w.st[s]["status"] == "running"}
         rows = [(s, RACE_MARKS.get(w.st[s]["status"])) for s in w.classification()]
         lead = max((len(w.st[s]["lap_times"]) for s in w.field), default=0)
-        return SV.state(self._view, GP.SEATS, cars, rows, min(w.laps_total, lead + 1), w.laps_total,
+        return SV.state(self._view, self.seats, cars, rows, min(w.laps_total, lead + 1), w.laps_total,
                         w.t_cheq is not None)
 
     def final_fields(self):
@@ -593,7 +596,7 @@ class RacingFull:
     workers = ("render",)
 
     def build(self, cfg):
-        return RaceMatch(cfg) if (cfg.format or "time_trial") == "race" else RacingFullMatch(cfg)
+        return RaceMatch(cfg) if (cfg.format or "time_trial") in GP.FIELDS else RacingFullMatch(cfg)
 
     def platform_program(self, side, cfg):
         """core 0.5.6: the defender's program (DefenderSeat), built in the platform seat's process."""
@@ -608,8 +611,8 @@ class RacingFull:
         from renderers.base import Scene
 
         c = config_of(cfg)
-        if c["fmt"] == "race":
-            seats, laps = GP.SEATS, c["laps"]
+        if c["fmt"] in GP.FIELDS:
+            seats, laps = GP.FIELDS[c["fmt"]], c["laps"]
         else:
             seats, laps = c.get("field") or (WD.SEATS if c["fmt"] == "passing" else ("A",)), UNIT_LAPS
         return Scene(xml=SV.scene_xml(WD.T.circuit(c["seed"]), seats, WD.COLORS, C.SEAT_NUMBERS, laps))
@@ -618,8 +621,10 @@ class RacingFull:
         from renderers.base import Scene
 
         c = config_of(cfg)
-        if c["fmt"] == "race":
-            return Scene(xml=GP.scene_xml(c["seed"], c["grid"], look="formula"), assets=WD.scene_assets())
+        if c["fmt"] in GP.FIELDS:
+            seats = GP.FIELDS[c["fmt"]]
+            return Scene(xml=GP.scene_xml(c["seed"], c["grid"], look="formula", seats=seats),
+                         assets=WD.scene_assets(seats))
         seats = c.get("field") or (WD.SEATS if c["fmt"] == "passing" else ("A",))
         return Scene(xml=WD.scene_xml(c["seed"], seats, look="formula"), assets=WD.scene_assets())
 
@@ -657,7 +662,7 @@ class RacingFull:
 
     def spec(self, cfg, seat, match):
         w = match.w
-        if w.fmt == "race":
+        if w.fmt in GP.FIELDS:
             return self.race_spec(cfg, seat, match)
         out = dict(
             config=dict(format=w.fmt, level=None if match.practice else w.level, units=w.max_units,
@@ -690,16 +695,16 @@ class RacingFull:
     def race_spec(self, cfg, seat, match):
         """/spec of format race: the shared car and circuit parts, the start, the race and every referee number."""
         w = match.w
-        own = DECL["formats"]["race"]                 # the race's own rule texts over the sport's [spec] ones (core's
+        own = DECL["formats"][w.fmt]                  # the race's own rule texts over the sport's [spec] ones (core's
         texts = {k: (v or None) for k, v in own["spec"].items() if k != "referee"}   # public_spec puts [spec] first;
                                                       # this overrides it; the referee's text goes with its numbers
         return dict(
             **texts, tiebreaks=own["tiebreaks_text"],
-            config=dict(format="race", level=None, units=1, cars=len(GP.SEATS), opponent=None,
+            config=dict(format=w.fmt, level=None, units=1, cars=len(w.seats), opponent=None,
                         your_car=dict(seat=seat, number=C.SEAT_NUMBERS[seat], paint_rgba=WD.COLORS[seat],
                                       grid_slot=w.st[seat]["slot"]),
                         field=[dict(seat=s, number=C.SEAT_NUMBERS[s], paint_rgba=WD.COLORS[s], grid_slot=w.st[s]["slot"])
-                               for s in GP.SEATS]),
+                               for s in w.seats]),
             race_timing=dict(control_dt=WD.DT, physics_dt=WD.PHYSICS_DT, laps=w.laps_total,
                              start=dict(kind="rolling start from a staggered single file",
                                         grid="drawn by lot from the match seed (race 1 of a series too); in a later "
@@ -740,7 +745,7 @@ class RacingFull:
                          stopped_on_road=dict(below_m_s=GP.SLOW_V, for_s=GP.SLOW_S),
                          local_yellow_m=GP.YELLOW_BACK_M, slipstream=self.slipstream_spec(),
                          reference_lap_s=round(w.t_plan, 3)),
-            result=dict(points=list(GP.POINTS), classified_share=GP.CLASSIFIED_SHARE,
+            result=dict(points=list(w.points_table), classified_share=GP.CLASSIFIED_SHARE,
                         order="finished cars by laps, then race time + time penalties; then the cars still running; "
                               "then the retired; the disqualified last"),
         )
@@ -750,7 +755,7 @@ class RacingFull:
     def practice_config(self, cfg, seat, opponent, seed, scene):
         """The practice worlds (sport.toml [devworld]): format race (race_practice_config, #649), formats
         time_trial and passing (car_practice_config, B13 11-04)."""
-        if (cfg.format or "time_trial") == "race":
+        if (cfg.format or "time_trial") in GP.FIELDS:
             return self.race_practice_config(cfg, seat, opponent, seed, scene)
         return self.car_practice_config(cfg, seat, opponent, seed, scene)
 
@@ -765,7 +770,8 @@ class RacingFull:
                           lane, gives way on blue flags and never moves towards a car beside it
           self            the race's six-car world, every car yours (acts {"A": [...], ..., "F": [...]})
 
-        scene {"laps": 1-10 (default 10), "grid_slot": 1-6 (your car's slot; default your seat's, the seat order)}."""
+        scene {"laps": 1-10 (default 10), "grid_slot": 1-6 (your car's slot; default your seat's, the seat order)}.
+        racing-full-5.6, format race7: the same with its seven cars (the other six; grid_slot 1-7; acts up to "G")."""
         from dataclasses import replace
         kind = "none" if opponent in (None, "none") else opponent
         if kind not in ("none", PP_NAME, "self"):
@@ -777,16 +783,17 @@ class RacingFull:
         laps = scene.get("laps", GP.RACE_LAPS)
         if type(laps) is not int or not 1 <= laps <= GP.RACE_LAPS:
             raise Refused(f"scene laps must be an integer 1-{GP.RACE_LAPS}")
-        me = seat if seat in GP.SEATS else "A"
-        slot = scene.get("grid_slot", GP.SEATS.index(me) + 1)
-        if type(slot) is not int or not 1 <= slot <= len(GP.SEATS):
-            raise Refused(f"scene grid_slot must be an integer 1-{len(GP.SEATS)}")
-        rest = [x for x in GP.SEATS if x != me]
+        seats = GP.FIELDS[cfg.format]
+        me = seat if seat in seats else "A"
+        slot = scene.get("grid_slot", seats.index(me) + 1)
+        if type(slot) is not int or not 1 <= slot <= len(seats):
+            raise Refused(f"scene grid_slot must be an integer 1-{len(seats)}")
+        rest = [x for x in seats if x != me]
         grid = rest[:slot - 1] + [me] + rest[slot - 1:]
         pr = {"opponent": kind, "seat": me}
         if kind == "none":
             pr["field"] = [me]
-        return replace(cfg, seats=GP.SEATS, sides=None, level=None, seed=1_000_000 + int(seed),
+        return replace(cfg, seats=seats, sides=None, level=None, seed=1_000_000 + int(seed),
                        params={**(cfg.params or {}), "laps": laps, "grid": grid, "practice": pr})
 
     def car_practice_config(self, cfg, seat, opponent, seed, scene):

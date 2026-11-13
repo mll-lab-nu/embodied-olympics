@@ -7,7 +7,7 @@ Design, research and prototype: the review repository's internal design notes (r
 
 | file | what |
 |---|---|
-| `sport.toml` | the declarations: formats `time_trial`, `passing` (levels 1–3) and `race` (six cars, racing-full-5), deviations D1–D19, exploits E1–E24, score |
+| `sport.toml` | the declarations: formats `time_trial`, `passing` (levels 1–3), `race` (six cars, racing-full-5) and `race7` (the same race with seven cars, racing-full-5.6), deviations D1–D21, exploits E1–E26, score |
 | `plugin.py` | the core interface: match, drive-by-wire layer, observation (GNSS/INS, wheel speeds, race control), cameras, /spec |
 | `world.py` | the world: scene (road, kerbs, run-off, barrier, floodlights; the physics look has none of them), cars, the scripted defender, the referee (laps by furthest progress, track limits, barrier and wrong-way DNF, yellow sector, contacts, slipstream, passes) |
 | `car.py` | the car: one MuJoCo free body on four ray-cast suspension corners; combined-slip Magic-Formula tyres with load sensitivity, downforce and drag, engine, six-speed box, brakes, steering actuator; the formula look (visual meshes, mocap wheels) |
@@ -29,3 +29,7 @@ world (66 vCPU of 96); each seat has 28 GiB (player 23 + practice service 4 + pr
 world's 8 = 176 GiB of 180 (`sport.toml [machine.format_size.race]`). The 11-05 full-load runs on that machine held
 each seat at a peak of about 14.5 GB (no OOM). The persistent series (three races, the seats' disks carried over)
 needs at least 200 GB of disk on the machine.
+
+Machine of format `race7` (one fresh race of seven): the same seats and world, 7 x 8 + 16 + 2 = 74 vCPU of 96 and
+7 x 28 + 8 = 204 GiB, so one GCP c4d-standard-96 (365 GiB; the machine the official six-car races ran on), never a
+c4d-highcpu-96 (`sport.toml [machine.format_size.race7]`).

@@ -105,3 +105,18 @@ towards a car beside it. (In the other formats it is strongest as the passing de
 its time-trial pace is the reference's, a pace to beat.) The practice racer knows the other cars' true positions; this is declared, and your car never does. Opponent `none` puts your car
 alone on the circuit; `self` gives you all six cars. The scene `{"laps": 1-10, "grid_slot": 1-6}` sets the race
 length and your grid slot.
+
+## Format `race7` (racing-full-5.6)
+
+The same race with a field of seven: seats A-G, car G #12 in teal. Every rule, number and call above is unchanged;
+what follows from the seventh car:
+
+- **Grid.** Slot 7 is 20 m behind slot 6, 220 m before the timing line, on the other side of the centre line (the
+  stagger alternates, so slots 1, 3, 5 and 7 share one side). The grid is drawn by lot from the match seed, the same
+  seeded permutation as `race`, over the seven seats. On the generated circuits the last straight before the line is
+  180-280 m long, so slot 7 (like slot 6 in some circuits) can stand on the gentle bend onto that straight (radius
+  174 m or more); every car starts at rest on its slot, facing along the track.
+- **Points.** 25-18-15-12-10-8-6 to places 1-7 of the classified cars: the FIA Formula 1 table (art. 6.4,
+  25-18-15-12-10-8-6-4-2-1) to place 7, as `race` takes it to place 6 (deviation D20; D21 is D19 for seven cameras).
+- **Practice world.** As above with seven cars: `practice_player` drives the other six, `self` gives you all seven,
+  and `grid_slot` is 1-7.

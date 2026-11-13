@@ -77,13 +77,19 @@ FAULTS = ('barrier', 'wrong way', 'contact: the attacker at fault', f'{MAX_LIMIT
 SEATS = ('A', 'B')                             # B = the scripted defender (side "opponent") in passing
 COLORS = {'A': '.85 .12 .10 1', 'B': '.10 .35 .85 1',
           # racing-full-5, format race (grandprix.py): the four more cars of the six-car field
-          'C': '.10 .70 .22 1', 'D': '.95 .80 .08 1', 'E': '.78 .12 .78 1', 'F': '.98 .48 .04 1'}
+          'C': '.10 .70 .22 1', 'D': '.95 .80 .08 1', 'E': '.78 .12 .78 1', 'F': '.98 .48 .04 1',
+          # racing-full-5.6, format race7: the seventh car (teal: hue 178 degrees, 42 or more from every other paint, the
+          # kerbs' red and the barrier's blue, so a camera tells it apart as it tells the six apart)
+          'G': '.05 .68 .66 1'}
+EXTRA_TEX = ('G',)                             # race7's seventh car's decals: only a scene with car G loads them
 
 
 # ---------------------------------------------------------------------------------------------------- scene
-def scene_assets():
-    """The files the formula look references (MjModel / renderers.base.Scene assets: name -> bytes)."""
-    return {p.name: p.read_bytes() for p in sorted((C.ASSETS / 'tex').glob('*.png'))}
+def scene_assets(seats=()):
+    """The files the formula look references (MjModel / renderers.base.Scene assets: name -> bytes). The decals of an
+    EXTRA_TEX car (race7's G) only when `seats` has it: every other scene gets the same files as before race7."""
+    return {p.name: p.read_bytes() for p in sorted((C.ASSETS / 'tex').glob('*.png'))
+            if p.stem.rsplit('_', 1)[-1] not in EXTRA_TEX or p.stem.rsplit('_', 1)[-1] in seats}
 
 
 def _strip(xy_a, xy_b, z):

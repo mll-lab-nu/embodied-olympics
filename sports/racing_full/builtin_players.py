@@ -494,7 +494,7 @@ class Reference:
         self.dt = spec['race_timing']['control_dt']
         self.delay = lead * self.dt
         self.passing = spec['config']['format'] == 'passing'
-        self.race = spec['config']['format'] == 'race'
+        self.race = spec['config']['format'] in ('race', 'race7')   # race7: the same race with seven cars
         c4 = self.centre.xy[::2]; n4 = self.centre.normal[::2]           # its own minimum-curvature line
         off = min_curvature_offsets(c4, n4, self.W / 2 - 1.8)
         self.line = Path(c4 + off[:, None] * n4, ds=2.0)
