@@ -6,43 +6,37 @@ practice sandbox and the practice service never hold it.
     ScriptedTeam(level)     the red team of a match (curling.Match(level, kd) builds it): params = LEVELS[level] (its
                             default instance's seed and its planner's settings), plan(...) = opponent_plan
 
-Levels 1-3 (curling_g1-16, the unified level rule of 11-06: three official levels, no warm-up level; until
-curling_g1-15 these were levels 2-4 and a level 1 warm-up, a one-step greedy plan, which is gone). Every level throws
-with the player's execution error, curling.PLAYER_NOISE, through the same skill and robot (curling_g1-12, UPDATE_v0.1
-section 2): level 1 the situation planner (plan_l3: the hammer, guards, the match's win chance, hit-and-roll lines)
-one ply deep; level 2 the deep search (deep.plan: more shot kinds, the player's best reply under the player's
-execution error) without level 3's two privileges (curling_g1-13); level 3, the strongest, the deep search with its
-privileges (deep.py, deviation D11). The planners aim and simulate on the true ice (sheet.kd; deviation D8) with the
-world's own physics (curling.Sheet, plan_to_throw)."""
+Levels 1-3 (curling_g1-17, 2026-11-13): one search, one knob. Every level plays the deep search (deep.plan: the shot
+kinds of the reference, the player's best reply under the player's execution error), through the same skill and robot
+as the player's throws; they differ only in the execution error of their own throws: level 1 at 3x the player's
+(curling.PLAYER_NOISE x LEVELS[1]["noise_scale"]), level 2 at the player's, level 3 with its own scatter's draw
+cancelled (deviation D11). No level reads the player's commands. The planners aim and simulate on the true ice
+(sheet.kd; deviation D8) with the world's own physics (curling.Sheet, plan_to_throw). plan_l3 (the situation planner,
+curling_g1-12 to -16's level 1) stays for value_l3's users and the screening tools."""
 from __future__ import annotations
 
 from curling import (BACK_Y, FGZ_STONES, HOG_Y, HOUSE_R, MAX_EXTRA_ENDS, N_ENDS, N_STONES, TEE_Y, R, Sheet, dist_tee,
                      in_house, plan_to_throw, score_end)
 
 LEVELS = {   # seed: the level's default; a match replaces it with its own seed (plugin.py, cfg.seed)
-    # curling_g1-16 (2026-11-06, the unified level rule): levels 1, 2, 3 are curling_g1-15's levels 2, 3, 4 unchanged
-    # (their default seeds 7202, 7303, 7404 kept); the warm-up level 1 (a one-step greedy plan) is gone.
-    # curling_g1-12 (2026-11-01): no level has its own execution error any more; level 1 is level 2's planner (the
-    # situation planner) one ply deep.
-    # 2026-10-21 (opponents rework): w_guard 0.3 -> 0.8 at levels 1 and 2, so without the hammer they play centre
-    # guards (at 0.3 a draw into the house always ranked above a guard, so no guard reached the lookahead, and the
-    # takeout-only program won 46 % / 42 % of them: ideal release, true stones, seeds 1-400)
-    1: {"seed": 7202, "guards": True, "lookahead": True,
-        "plies": 1, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
-    # curling_g1-13 (2026-11-01): level 2 is level 3's search without its privileges (its throws keep their
-    # scatter, it reads none of the player's commands). Was the situation planner two plies deep, which the reference
-    # beat as often as level 1 (seeds 1-600: 69 % / 68 %, the paired point share difference +0.006, 95 % CI -0.014 to
-    # +0.026); this one 60 % (seeds 1-200; paired with level 1 the win difference +0.115, CI +0.033 to +0.197),
-    # level 3 9 %
-    2: {"seed": 7303, "guards": True, "deep": True, "cancels_noise": False, "reads_commands": False, "min_reads": 5,
-        "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
-    # level 3 (2026-10-21, deep.py): privileged, the strongest; its scatter is drawn at the player's size and
-    # cancelled (it reads the draw before it throws: Match._throw); curling_g1-9 (10-23): it reads the player's issued
-    # commands (Match.player_spins) and, after 5 of the player's stones, answers only in the spins the player uses
-    # (HPC cluster, ideal release, seeds 1-120: the reference 24 wins as before, 117 of 120 the same score; a ccw-only
-    # takeout program 5 -> 1 win; a speed range as well cost 4-6 of the reference's wins, so it reads the spin only)
-    3: {"seed": 7404, "guards": True, "deep": True, "cancels_noise": True,
-        "reads_commands": True, "min_reads": 5, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
+    # curling_g1-17 (2026-11-13, the ladder fix): the three levels play the same deep search (deep.py, without reading
+    # the player's commands) and differ in ONE knob, the execution error of their own throws: level 1 throws at 3x the
+    # player's error (noise_scale, curling.Match._noise), level 2 at the player's, level 3 cancels its own (D11).
+    # Until curling_g1-16 level 1 was the situation planner (plan_l3) one ply deep at the player's error and level 3
+    # also read the player's spins; the frozen entrants' score share was then the same against levels 1 and 2 (the
+    # entrants' results follow the opponent's execution error far more than its decisions: LADDERFIX-CURLING 11-13,
+    # review-notes/screening/ladderfix_1113/curling). Default seeds kept (7202, 7303, 7404).
+    1: {"seed": 7202, "guards": True, "deep": True, "cancels_noise": False, "reads_commands": False, "noise_scale": 3.0,
+        "min_reads": 5, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
+    # level 2: curling_g1-13's level 2 unchanged (the deep search at the player's execution error)
+    2: {"seed": 7303, "guards": True, "deep": True, "cancels_noise": False, "reads_commands": False, "noise_scale": 1.0,
+        "min_reads": 5, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
+    # level 3 (privileged, D11): level 2 with its own execution scatter's draw read and cancelled (Match._throw), so its
+    # stones leave as planned up to the platform skill's accuracy; since curling_g1-17 it no longer reads the player's
+    # issued commands (curling_g1-9 to -16: it answered in the player's spins after 5 stones; 117 of 120 reference
+    # matches scored the same either way)
+    3: {"seed": 7404, "guards": True, "deep": True, "cancels_noise": True, "reads_commands": False, "noise_scale": 1.0,
+        "min_reads": 5, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
 }
 
 class ScriptedTeam:
@@ -70,10 +64,9 @@ def _value(sheet: Sheet, team: int) -> float:
 def opponent_plan(sheet: Sheet, level: int, is_last: bool, sid: int = 2 * N_STONES - 1, fgz: bool = False,
                   ctx: dict | None = None) -> dict:
     """The opponent's shot (deterministic), from the match context `ctx` (Match.context()). It aims and simulates on
-    the true ice (sheet.kd; deviation D8). Level 1 (LEVELS[level]["lookahead"]): plan_l3 one ply deep
-    (curling_g1-12). Levels 2 and 3 (LEVELS[level]["deep"]): deep.plan, whose plan carries its throw ("throw": speed,
-    angle, spin); level 3 with its privileges (cancels_noise, reads_commands), level 2 without (curling_g1-13).
-    curling_g1-16: the warm-up level's one-step greedy plan (is_last, sid: its arguments) is gone."""
+    the true ice (sheet.kd; deviation D8). Every official level (LEVELS[level]["deep"], curling_g1-17): deep.plan,
+    whose plan carries its throw ("throw": speed, angle, spin); a level without "deep" (none since curling_g1-17)
+    plays plan_l3. The levels' execution error: curling.Match._noise (noise_scale) and _throw (cancels_noise)."""
     if ctx is None:
         raise ValueError("the scripted team plans from the match context (curling.Match.context())")
     if LEVELS[level].get("deep"):

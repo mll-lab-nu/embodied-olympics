@@ -1,10 +1,10 @@
 """The scripted team's levels against each other (curling_g1-16, the unified level rule of 11-06: L2 beats L1 and L3
 beats L2, checked head to head). One match of the match format's world (the G1 delivering every stone through the
-platform's skill, the seed's ice kd, both teams at the player's execution error from their own streams) in which BOTH
+platform's skill, the seed's ice kd, each team at its level's execution error from its own stream) in which BOTH
 teams are scripted levels: red (team 1) the match's own scripted team at level RED, yellow (team 0, seat A's team) a
 second ScriptedTeam at level YELLOW that plans on a colour-swapped copy of the sheet and context, so each level plays
-exactly as it plays as the red team, privileges included (level 3: its scatter's draw cancelled, the other team's
-issued commands read for their spins; deviation D11). The hammer of end 1 is set by the caller (--hammer yellow|red),
+exactly as it plays as the red team, privileges included (level 3: its scatter's draw cancelled, deviation D11; level
+1: its scatter at 3x the player's, curling_g1-17). The hammer of end 1 is set by the caller (--hammer yellow|red),
 so a batch can balance colour x hammer; a tie after the extra ends (the match format gives it to the scripted team)
 is reported as no winner.
 
@@ -50,8 +50,13 @@ def h2h(yellow: int, red: int, seed: int, hammer: str) -> dict:
     throw0 = g._throw
 
     def noise(team):
-        z = noise0(team)
-        return (0.0, 0.0) if team == 0 and ycfg.get("cancels_noise") else z
+        z = noise0(team)                            # team 1: Match._noise applies red's own noise_scale
+        if team != 0:
+            return z
+        if ycfg.get("cancels_noise"):
+            return (0.0, 0.0)
+        f = float(ycfg.get("noise_scale", 1.0))     # curling_g1-17: the yellow level's own execution error
+        return (z[0] * f, z[1] * f)
 
     def throw(team, cmd, meta):
         if team == 1:

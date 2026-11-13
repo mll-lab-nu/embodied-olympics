@@ -851,41 +851,37 @@ def test_replay_videos_show_the_delivery_and_change_nothing():
     assert m.state_digest() == d0 and sum(f["qpos"] != render.READY_QPOS for f in first) > 30
 
 
-def test_level_3_reads_the_players_commands():
-    """Level 3 reads the player's issued commands before it plans (curling_g1-9, D11; level 4 until curling_g1-15):
-    each command replayed once without the scatter (Match.player_spins), and after min_reads of the player's stones it
-    answers its candidates only with replies of a spin the player has used; levels 1 and 2 read none."""
-    import deep
-    import builtin_players as B
-    m = C.Match(3, 1.0)
-    m.L["seed"], m.hammer = 11, 1                              # the player throws the first stone
-    assert m.context()["player_spins"] == []
-    m.player_throw({"type": "throw", "speed": 2.13, "angle": 0.4, "spin": "ccw"})
-    assert m.context()["player_spins"] == ["ccw"]
-    replies = B.shots([(0.0, 38.4, 0)], 1, False, False, 1.0, "reply")
-    assert {s[2] for _, s in replies} == {"ccw", "cw"}
-    assert deep.thrown(replies, ["ccw"] * 4, 5) == replies     # fewer than min_reads stones: every reply
-    kept = deep.thrown(replies, ["ccw"] * 5, 5)
-    assert kept and all(s[2] == "ccw" for _, s in kept)
-    assert deep.thrown(replies, ["ccw", "cw"] * 3, 5) == replies
-    assert "player_spins" not in C.Match(2, 1.0).context()
+def test_no_level_reads_the_players_commands():
+    """curling_g1-17: no level reads the player's issued commands (until curling_g1-16 level 3 did, D11: the spins the
+    player used); Match.player_spins and deep.thrown stay for a level that sets reads_commands (none now)."""
+    import curling_opponent as O
+    for lv in (1, 2, 3):
+        assert not O.LEVELS[lv].get("reads_commands"), lv
+        m = C.Match(lv, 1.0)
+        m.L["seed"], m.hammer = 11, 1
+        m.player_throw({"type": "throw", "speed": 2.13, "angle": 0.4, "spin": "ccw"})
+        assert "player_spins" not in m.context(), lv
 
 
 def test_scripted_levels():
-    """The scripted team's levels are curling_opponent.LEVELS 1-3 (curling_g1-16: three official levels, no warm-up;
-    the plugin refuses any other, 4 too). No level has an execution error of its own, every
-    scripted throw draws at the player's sizes; levels 1 and 2 have no privilege. Levels 1 and 2 open an end without
-    the hammer with a centre guard. Level 3 (deep.py, deviation D11), on the ideal release: its scatter is drawn from
-    its own stream (stream 2, at the player's sizes) and cancelled (the delivery gets none, the record keeps the draw),
-    the player's scatter and level 2's are not; its play is deterministic and each of its plans takes well under 10 s."""
+    """The scripted team's levels are curling_opponent.LEVELS 1-3 (curling_g1-17: one search, one knob; the plugin
+    refuses any other level, 4 too). Every level plays the deep search and none reads the player's commands; they differ
+    only in the execution error of their own throws, drawn from their own stream (stream 2): level 1 at 3x the
+    player's sizes, level 2 at the player's, level 3 cancels its draw (deviation D11: the delivery gets none, the record
+    keeps the draw). Levels 1 and 2 open an end without the hammer with a centre guard. Every level's play is
+    deterministic and each of its plans takes well under 10 s."""
     import time
     import numpy as np
     import curling_opponent as O
     assert sorted(O.LEVELS) == [1, 2, 3]
     for lv in (1, 2, 3):
         assert not {"speed", "angle_deg"} & set(O.LEVELS[lv]), lv
-    for lv in (1, 2):                                            # no privilege: level 2 is level 3's search without
-        assert not O.LEVELS[lv].get("cancels_noise") and not O.LEVELS[lv].get("reads_commands"), lv   # them
+    for lv in (1, 2, 3):                                         # one search, one knob (curling_g1-17)
+        assert O.LEVELS[lv].get("deep") and not O.LEVELS[lv].get("reads_commands"), lv
+        assert {k: v for k, v in O.LEVELS[lv].items() if k not in ("seed", "noise_scale", "cancels_noise")} == \
+            {k: v for k, v in O.LEVELS[2].items() if k not in ("seed", "noise_scale", "cancels_noise")}, lv
+    assert [O.LEVELS[lv]["noise_scale"] for lv in (1, 2)] == [3.0, 1.0]
+    assert [bool(O.LEVELS[lv].get("cancels_noise")) for lv in (1, 2, 3)] == [False, False, True]
     for bad in (-1, 4, 5):
         try:
             SPORT.build(MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=1, first="A",
@@ -923,12 +919,13 @@ def test_scripted_levels():
             assert r["noise"] == drawn and "noise_cancelled" not in r, r
     assert n_top == 10
     assert play(3)[0].state_sha() == m.state_sha()             # deterministic
-    for lv in (1, 2):                                          # every other level's scatter: the player's sizes
+    for lv, f in ((1, 3.0), (2, 1.0)):                         # level 1: 3x the player's sizes, level 2: the player's
         ml, _ = play(lv)
         for r in ml.log:
             z = np.random.default_rng([11, r["end"], r["team"] + 1, r["sid"] - 5 * r["team"]]).standard_normal(2)
-            assert "noise_cancelled" not in r and r["noise"] == [float(z[0] * C.PLAYER_NOISE["speed"]),
-                                                                  float(z[1] * C.PLAYER_NOISE["angle_deg"])], (lv, r)
+            g = f if r["team"] == 1 else 1.0
+            assert "noise_cancelled" not in r and r["noise"] == [float(z[0] * C.PLAYER_NOISE["speed"] * g),
+                                                                  float(z[1] * C.PLAYER_NOISE["angle_deg"] * g)], (lv, r)
 
 
 def test_a_stone_without_spin_curls_a_random_way():
