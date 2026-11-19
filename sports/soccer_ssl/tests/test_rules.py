@@ -540,7 +540,7 @@ def test_referee_options():
     """the referee options (parse_rules): defaults, a spec string, a bad value refused."""
     from sim.referee import RULE_DEFAULTS, parse_rules
 
-    assert parse_rules(None) == RULE_DEFAULTS == {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # soccer_ssl-10a
+    assert parse_rules(None) == RULE_DEFAULTS == {"crash": "gc", "pushing": "autoref", "ball_holding": "on"}   # -17
     assert parse_rules("crash=gc,pushing=gc")["crash"] == "gc"
     assert parse_rules("crash=autoref, pushing=off") == {"crash": "autoref", "pushing": "off", "ball_holding": "on"}
     try:
@@ -611,7 +611,8 @@ def test_crash_gc_option():
 
 def _push_world(mode):
     w = world()
-    w.referee.rules["pushing"] = mode
+    if mode is not None:
+        w.referee.rules["pushing"] = mode
     only(w, B2, Y2)
     place(w, B2, 0.0, 0.5, 0.0)
     place(w, Y2, 0.181, 0.5, math.pi)
@@ -636,6 +637,122 @@ def test_pushing_autoref_and_off_options():
     assert not events(w, "BOT_PUSHED_BOT")
     w = _push_world("gc")  # ER-Force's autoref has no pushing rule: never a majority
     assert not events(w, "BOT_PUSHED_BOT")
+
+
+# ------------------------------------------------------------------------------------------------ pushing (soccer_ssl-17)
+def _pushed_carrier(mode, push_s=3.0):
+    """blue 2 holds the ball on its dribbler and gives way; yellow 2 drives into its back at 0.5 m/s for push_s."""
+    w = world()
+    if mode is not None:
+        w.referee.rules["pushing"] = mode
+    only(w, B2, Y2)
+    place(w, B2, 0.0, 0.5, 0.0)
+    place(w, Y2, -0.181, 0.5, 0.0)
+    x0, y0 = w.kick_point(B2)
+    ball(w, x0, y0)
+    running(w)
+    w.apply("blue", 2, "dribble", dict(rpm=5000))
+    run(w, 0.3)
+
+    def gives_way(w):                       # the carrier yields to the push (a target 2 cm ahead of where it is)
+        p, _ = w.robot_pose(B2)
+        target(w, B2, p[0] + 0.02, p[1], p[2])
+
+    run(w, push_s, Carrot(w, Y2, 1, 0, 0.5), gives_way)
+    return w, x0
+
+
+def test_pushing_is_called_by_default():
+    """soccer_ssl-17: pushing (§8.4.1.2) is called by default with the TIGERs AutoReferee's PushingDetector (the
+    opponent moved more than 0.2 m within 0.7 rad of the direction from the pusher to it), the stand-in for the human
+    referee who calls pushing in real matches. Up to soccer_ssl-16 the default (gc) never called it."""
+    from sim.referee import RULE_DEFAULTS
+    assert RULE_DEFAULTS["pushing"] == "autoref" and world().referee.rules["pushing"] == "autoref"
+    w = _push_world(None)
+    f = events(w, "BOT_PUSHED_BOT")
+    assert f and f[0]["team"] == "blue" and f[0]["victim"] == "yellow2" and f[0]["judge"] == "autoref", f
+
+
+def test_pushed_ball_carrier_is_not_called_for_dribbling():
+    """§8.4.1.8 with §8.4.1.2 (soccer_ssl-17): an opponent pushing the ball carrier from behind moves it with the ball;
+    that travel is not the carrier's dribbling. By default the pusher is called (BOT_PUSHED_BOT), never the carrier;
+    with pushing not judged (pushing=off) a carrier pushed well over 1 m is still not called for excessive dribbling. Up to
+    soccer_ssl-16 the carrier was called once pushed 1 m, the pusher never."""
+    w, x0 = _pushed_carrier(None)
+    f = events(w, "BOT_PUSHED_BOT")
+    assert f and f[0]["team"] == "yellow" and f[0]["victim"] == "blue2", f
+    assert not events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
+    w, x0 = _pushed_carrier("off", push_s=7.0)
+    assert w.ball.pos[0] - x0 > 1.2, (w.ball.pos, x0)                      # pushed with the ball well over 1 m
+    assert not events(w, "BOT_DRIBBLED_BALL_TOO_FAR"), events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
+    assert B2 in w.referee.dribble                                         # one unbroken spell
+    assert np.hypot(*w.referee.dribble_ex[B2]) > 1.0
+
+
+def test_unpushed_carrier_with_an_opponent_close_behind_is_called():
+    """the exclusion needs contact: a carrier dribbling 1.2 m on its own with an opponent following 0.3 m behind (no
+    contact) is called for excessive dribbling (§8.4.1.8)."""
+    w = world()
+    only(w, B2, Y2)
+    place(w, B2, 0.0, 0.5, 0.0)
+    place(w, Y2, -0.3, 0.5, 0.0)
+    x0, y0 = w.kick_point(B2)
+    ball(w, x0, y0)
+    running(w)
+    w.apply("blue", 2, "dribble", dict(rpm=5000))
+    run(w, 2.5, Carrot(w, B2, 1, 0, 0.8), Carrot(w, Y2, 1, 0, 0.8))
+    f = events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
+    assert f and f[0]["team"] == "blue" and f[0]["pushed_m"] == 0.0, f
+    assert not events(w, "BOT_PUSHED_BOT")
+
+
+def test_fair_challenge_for_the_ball_is_no_push():
+    """a duel for a loose ball (§8.4.1.2 NOTE: robots pushing with similar force are not at fault): two robots meet at
+    the ball from opposite sides at 0.6 m/s and press on it for 2 s; no pushing call, no crash, by default."""
+    w = world()
+    only(w, B2, Y2)
+    place(w, B2, -0.6, 0.5, 0.0)
+    place(w, Y2, 0.6, 0.5, math.pi)
+    ball(w, 0.0, 0.5)
+    running(w)
+    run(w, 3.0, Carrot(w, B2, 1, 0, 0.6), Carrot(w, Y2, -1, 0, 0.6))
+    assert not events(w, "BOT_PUSHED_BOT", "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN"), events(w, "BOT_PUSHED_BOT")
+    pb, _ = w.robot_pose(B2)
+    py, _ = w.robot_pose(Y2)
+    assert py[0] - pb[0] < 0.3, (pb, py)                                   # they did meet at the ball
+
+
+def test_contact_with_a_defender_in_its_area_is_no_push_unless_pushed_in():
+    """the PushingDetector's defense-area clause needs travel here (§8.4.1.2: both robots travel; soccer_ssl-17): an
+    attacker pressing on a defender that holds its spot inside its own defense area is not called (the detector
+    called it at once, 0 m: 13 of the 29 calls of the golden matches); pushing a defender from outside into its
+    defense area is called even under 0.2 m."""
+    w = world()
+    only(w, B2, Y2)
+    da = w.referee.own_da("blue")
+    bx = da[1] - 0.3
+    place(w, B2, bx, 0.0, 0.0)
+    place(w, Y2, bx + 0.181, 0.0, math.pi)
+    ball(w, 2.0, 2.0)
+    running(w)
+    run(w, 2.0, lambda w: target(w, Y2, bx + 0.17, 0.0, math.pi), lambda w: target(w, B2, bx, 0.0, 0.0))  # pressing
+    assert w.referee.push_first, "no contact"                               # (they are in contact)
+    assert not events(w, "BOT_PUSHED_BOT"), events(w, "BOT_PUSHED_BOT")
+    w = world()
+    only(w, B2, Y2)
+    bx = da[1] + 0.09 + 0.05
+    place(w, B2, bx, 0.0, 0.0)
+    place(w, Y2, bx + 0.181, 0.0, math.pi)
+    ball(w, 2.0, 2.0)
+    running(w)
+
+    def gives_way(w):
+        p, _ = w.robot_pose(B2)
+        target(w, B2, p[0] - 0.02, p[1], p[2])
+
+    run(w, 2.0, Carrot(w, Y2, -1, 0, 0.3), gives_way)
+    f = events(w, "BOT_PUSHED_BOT")
+    assert f and f[0]["team"] == "yellow" and f[0]["distance"] < 0.2, f
 
 
 def test_ball_holding_off_option():

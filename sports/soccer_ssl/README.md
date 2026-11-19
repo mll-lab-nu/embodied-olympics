@@ -98,6 +98,11 @@ The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat 
   robot fewer for 120 s of playing time), a third card while two yellow cards are active is red (one robot fewer for
   the rest of the match). The platform does not slow robots down or steer them around other robots; `max_speed` and
   `avoid` are the move's options for that.
+- **Pushing (soccer_ssl-17).** Pushing an opponent (§8.4.1.2) is called by default, with the TIGERs AutoReferee's
+  PushingDetector standing in for the human referee (the robot whose opponent it moved more than 0.2 m away from
+  itself, or into its own defense area; a stopping foul). Distance a ball carrier is pushed by an opponent does not
+  count towards its excessive dribbling (§8.4.1.8): only the carrier's own dribbling does (S1). Before, pushing was
+  never called and a carrier pushed 1 m from behind was called for dribbling.
 - **Possession (soccer_ssl-9).** Nobody may sit on the ball. Dribbling ends after 1 m (§8.4.1.8); a ball that moves
   less than 0.1 m for 5 s stops the game for no progress (force start, §8.1); in the stop every robot keeps 0.5 m
   from the ball, and robots still closer when the stop ends are moved away by the robot handler with one foul for

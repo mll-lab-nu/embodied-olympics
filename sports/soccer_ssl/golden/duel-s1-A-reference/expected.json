@@ -1,12 +1,12 @@
 {
  "expect": {
-  "state_sha": "efedf8d900cd93255060c725d09789c1b1616ed91f8ad4bf666851e04a3f375c",
+  "state_sha": "0355a2c8e1a5e6d83ddccd06a500de7af5441e6bac2d3ef8fcc9c2dae94696a2",
   "scores": {
-   "A": 2,
-   "B": 4
+   "A": 4,
+   "B": 5
   },
   "winner": "B",
-  "k": 93853
+  "k": 102318
  },
  "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_ssl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}"
 }
