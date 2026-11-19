@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """curling_g1's retest-only level 21 (as badminton_g1 #665): in format match the red team is the practice
 player (plugin.RetestMatch: practice_player/ Player, mode strong, its own true state); never a level a seat is offered;
-refused in the duel. python3 sports/curling_g1/tests/test_retest_level.py"""
+refused in the duel. curling_g1-18: the scripted retest-only level 13 (level 3 as evaluated before revision 17).
+python3 sports/curling_g1/tests/test_retest_level.py"""
 from __future__ import annotations
 
 import sys
@@ -24,9 +25,11 @@ def cfg(seed, fmt="match", level=21):
 
 
 def test_declared_and_never_offered():
-    assert P.RETEST_LEVELS == (21,)
-    assert 21 not in DECL["formats"]["match"]["levels"]
-    assert 21 not in DECL["official"]["levels"]
+    assert P.RETEST_LEVELS == (21, 13)
+    for lv in P.RETEST_LEVELS:
+        assert lv not in DECL["formats"]["match"]["levels"], lv
+        assert lv not in DECL["official"]["levels"], lv
+    assert set(P.SCRIPTED_RETEST_LEVELS) <= set(P.RETEST_LEVELS)
     assert "practice_player" in DECL["package"]["private_official"]
 
 
@@ -52,6 +55,28 @@ def test_duel_refuses_it():
     except ValueError:
         return
     raise AssertionError("a duel at level 21 was built")
+
+
+def test_level_13_is_curling_g1_16s_level_3():
+    """Level 13 (curling_g1-18, re-test only): curling_g1-16's level 3 verbatim, played by the scripted team (not the
+    practice player); it reads the player's issued spins; the seat is told level 3; refused in the duel."""
+    import curling as C
+    import curling_opponent as O
+    assert O.LEVELS[13] == {"seed": 7404, "guards": True, "deep": True, "cancels_noise": True, "reads_commands": True,
+                            "min_reads": 5, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8,
+                            "w_house": 0.1}
+    m = P.CurlingMatch(cfg(9101, level=13))
+    assert not isinstance(m.g, P.RetestMatch) and m.g.level == 13 and m.g.L["reads_commands"]
+    assert P.SPORT.spec(m.cfg, "A", m)["match"]["opponent_level"] == 3
+    g = C.Match(13, 1.0)
+    g.L["seed"], g.hammer = 11, 1
+    g.player_throw({"type": "throw", "speed": 2.13, "angle": 0.4, "spin": "ccw"})
+    assert "player_spins" in g.context()
+    try:
+        P.CurlingMatch(cfg(1, fmt="duel", level=13))
+    except ValueError:
+        return
+    raise AssertionError("a duel at level 13 was built")
 
 
 def test_official_levels_unchanged():

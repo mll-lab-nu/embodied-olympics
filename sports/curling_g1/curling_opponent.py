@@ -37,6 +37,13 @@ LEVELS = {   # seed: the level's default; a match replaces it with its own seed 
     # matches scored the same either way)
     3: {"seed": 7404, "guards": True, "deep": True, "cancels_noise": True, "reads_commands": False, "noise_scale": 1.0,
         "min_reads": 5, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
+    # level 13 (curling_g1-18, re-test only): level 3 as evaluated before revision 17, curling_g1-16's LEVELS[3]
+    # verbatim: the deep search with its own scatter's draw cancelled (D11) that also reads the player's issued deliver
+    # commands (Match.player_spins) and, after 5 of the player's stones, answers only in the spins the player uses.
+    # Never a practice or official opponent: only the growth re-test sets it (sport.toml [devworld.practice_player]
+    # platform_levels), so that the Checkpoint Evaluation rows played against that level can be replayed.
+    13: {"seed": 7404, "guards": True, "deep": True, "cancels_noise": True,
+         "reads_commands": True, "min_reads": 5, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
 }
 
 class ScriptedTeam:

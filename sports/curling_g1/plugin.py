@@ -64,8 +64,12 @@ PLUGIN = os.path.join(HERE, "plugin.py")
 RETEST_LEVELS = tuple(int(x) for x in ((spec_mod.load(HERE).get("devworld") or {}).get("practice_player") or {})
                       .get("platform_levels") or ())   # format match's retest-only levels (tools/sportlib.retest_levels;
                                         # as PR #665 does): never offered to a seat; the red team is then the
-                                        # practice player (RetestMatch)
-REVISION = "curling_g1-17"              # v0.2 sport revision (17: the level ladder, one knob; 1: clone of curling-4; 2: the G1's delivery, two action
+                                        # practice player (RetestMatch), except the scripted retest-only levels:
+SCRIPTED_RETEST_LEVELS = {13: 3}        # curling_g1-18: retest level -> the level a seat is told (spec opponent_level);
+                                        # 13 = level 3 as evaluated before revision 17 (README.md, "Retest-only levels"):
+                                        # the scripted team (curling_opponent.LEVELS[13]), never a practice or official
+                                        # opponent; the seat is told level 3, as it was in the matches it replays
+REVISION = "curling_g1-18"              # v0.2 sport revision (18: retest-only level 13; 17: the level ladder, one knob; 1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
                                         # control, no skill in the loop; 6: the privileged level 4, the rules
@@ -454,7 +458,8 @@ class CurlingMatch(MatchBase):
         if self.single:
             if practice.get("opponent") == "none":
                 self.g = EmptySheet(None, ice_kd(cfg))
-            elif not practice and cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
+            elif (not practice and cfg.level is not None and int(cfg.level) in RETEST_LEVELS
+                  and int(cfg.level) not in SCRIPTED_RETEST_LEVELS):
                 self.g = RetestMatch(int(cfg.level), ice_kd(cfg), lambda: self.retest_view(),
                                      retest_spec(cfg, self.flip), int(cfg.seed))
             else:                                            # the official scripted team (curling_opponent.py, private;
@@ -921,7 +926,8 @@ class Curling:
         if single:
             match.update(opponent=("the practice player (a retest-only level)" if isinstance(m.g, RetestMatch) else
                                    "scripted computer team" if m.g.opponent is not None else
-                                   "none (a practice world: the other team's turns pass)"), opponent_level=m.g.level,
+                                   "none (a practice world: the other team's turns pass)"),
+                         opponent_level=SCRIPTED_RETEST_LEVELS.get(m.g.level, m.g.level),
                          hammer_end_1="you" if m.hammer1 == 0 else "opponent",
                          throws_first_in_end_1="opponent" if m.hammer1 == 0 else "you",
                          coin_toss="the team with the hammer in end 1 is drawn from the seed (R5(a)); the other team "
