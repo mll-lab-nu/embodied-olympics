@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:dc1c742b81147eb498247e7d7a228bf4ebd85a4673e429e7f88679507736cb0f",
+   "digest": "sha256:6201b991340df08086fe1b44891e95abe6c8260101484d7637442b049c7111b7",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:4db6a62b4359e4d2e7ee5ea729a08787c1216b1936e9a179b4bacfce36559614",
-   "ref": "soccer_hsl-judge@soccer-rc-30+core-0.2"
+   "digest": "sha256:158268198f3f6ca57667949360016117631cc8b8995cbffc52a4d7bb6a48fcc0",
+   "ref": "soccer_hsl-judge@soccer-rc-32+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:bb21863940fe7a46ac19b0a6e8d9dfae30116208f19f9ddb5c473ad5d3d7d103",
+   "digest": "sha256:fb5738a916131d994a192d61aadd4b14b073cbcbd5333e317f61bad7d8e27c18",
    "in": "seat_runtime",
-   "ref": "soccer_hsl-practice@soccer-rc-30+core-0.2"
+   "ref": "soccer_hsl-practice@soccer-rc-32+core-0.2"
   },
   "practice_player": {
    "digest": "sha256:f67e18f60b2afea51522bd6e7d0eb80774d3d30122881b12cf9236ed5cfd02dd",
    "in": "official_runtime",
-   "ref": "soccer_hsl-practice-player@soccer-rc-30+core-0.2"
+   "ref": "soccer_hsl-practice-player@soccer-rc-32+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:e8b6fc39ceef488efc61e31efb2844f0e722a1e8aa1d7ad8c2f5093db0e9ef8d",
+   "digest": "sha256:def9488c63cd83d5bb61e6559443aa34e3d920ddabad3a6caa58f2cc202ddf6b",
    "in": "official_runtime",
-   "ref": "soccer_hsl-practice-world@soccer-rc-30+core-0.2"
+   "ref": "soccer_hsl-practice-world@soccer-rc-32+core-0.2"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
@@ -39,28 +39,28 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:a0922a3b5d5ab170fc69899fbc9ae1c2ded02733a618a71e75c0c4b154d84ed9",
+   "digest": "sha256:31c1a36f52a5242ba055adc0864a17189257f301839fd09f27945f49fcca2d03",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:abc0dba2716fca80e91a8aea02f7623365d9d4ca3500716c45155ce548c85738",
+   "digest": "sha256:d75bd0e5848b737d59ece88d5b0a49611d87770b8df1716ba0b70ce9cbbbe1fc",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:1b54a41b9a86686d340277612b2c456dbe9fd0c47b3cdec1451f11a627abbdc5",
+   "digest": "sha256:d09924ebd0f79a38eca9d15cfdf6d623688f3b8b8a8b28ebc4a8d64e1c3ad28f",
    "in": "seat_runtime",
-   "ref": "soccer_hsl-toolkit@soccer-rc-30+core-0.2"
+   "ref": "soccer_hsl-toolkit@soccer-rc-32+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:1672d85bfbcdc538433ea840ca454be803d5ae664e5cc76545eadcace26689fb",
+   "digest": "sha256:d7f760fc4eae5b63ed23a0491d0d9a4c6a1b9979b82cd33c9628047bb47183de",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-30+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-32+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3aa9add206a5f4d6f782e63cd0740a1186408f4612704b2f68ee1dcb3b89b3a6",
+   "digest": "sha256:c0a62bba5ef87f9af454ec24f1a9f64aa9ff718f45484184ab7c4278043b912d",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-30+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-32+core-0.2"
   }
  },
  "compat": {
@@ -115,16 +115,16 @@
   },
   "legacy_task_id": "soccer_hsl-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:4566a8a2438c611667c79f7fb3ccf3aaf1112894e3a877c349e5599c18ac271b",
+   "source": "sha256:53150d019522af808746b009e0c0df8f2e038650ac1ca63a00ddc000a7404a31",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-30+core-0.2"
+  "sport_revision": "soccer-rc-32+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:d4b68c50b785abb6e362793f7b76dfa0650080ca9bca3ddbad42b328877b1835",
+  "digest": "sha256:d4b07e1e3fa0c0f9280e5a33db8faaf3fb6b58091bd0be4c30dca4571134e4d7",
   "path": "taskspec.json"
  }
 }

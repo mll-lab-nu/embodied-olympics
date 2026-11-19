@@ -58,8 +58,10 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-28"                   # the sport's revision (sport.toml; final.json world_revision, the twin's
-                                            # labels): soccer-rc-26 (decals) and -27 (team duel) left it at rc-25
+REVISION = "soccer-rc-32"                   # the sport's revision (sport.toml; final.json world_revision, the twin's
+                                            # labels): soccer-rc-32: arms judged in the shoot-out (_arm_foul,
+                                            # _pso_step); -29 and -30 left it at rc-28;
+                                            # soccer-rc-26 (decals) and -27 (team duel) left it at rc-25
                                             # (as flagfootball's rc-14 label fix); soccer-rc-28:
                                             # joint rows clipped, not refused (plugin); soccer-rc-25 (HSLSTALL 11-04: "handle it by the real rules";
                                             # numbered after #669 = soccer-rc-24, #657 = -23): no game stuck during a
@@ -2417,9 +2419,14 @@ class World:
         """Law 12.5 Playing with arms or hands: an arm link moving into the ball relative to the trunk (ARM_MOVE_V) of a
         robot that is neither
         fallen, getting up nor falling; the goalkeeper in its own penalty area may. The standard removal penalty and
-        the ball put back where the arm touched it (still). Returns True when it was a foul."""
+        the ball put back where the arm touched it (still). In a shoot-out (soccer-rc-32; Law 14: all rules apply
+        during a penalty kick) the striker's arm ends its kick with no goal (_pso_step: "other"), with no removal; the
+        keeper's arms are allowed. Returns True when it was a foul with a removal."""
         self.stats[r]["arm_touches"] += 1
-        if self._down_or_falling(r) or self.state not in ("play", "kickoff") or self.on_bench(r):
+        pso = self.state == "pso_kick"
+        if pso and r != ((self.pso or {}).get("cur") or {}).get("striker"):
+            return False                              # the shoot-out's keeper: its arms are allowed (its own area)
+        if self._down_or_falling(r) or self.state not in ("play", "kickoff", "pso_kick") or self.on_bench(r):
             return False
         if GOALKEEPER and int(r[1:]) == GOALKEEPER and in_own_area(to_team(r[0], self.rob[r].xy(self.d)), FOOT_TOL_M):
             return False
@@ -2432,6 +2439,12 @@ class World:
             u = bp - d.geom_xpos[g]
             u = u / max(float(np.linalg.norm(u)), 1e-6)
             if float((res[3:] - tr[3:]) @ u) > ARM_MOVE_V:          # the arm moving, relative to the trunk
+                if pso:                               # soccer-rc-32: the shoot-out striker's arm ends its kick, no
+                    cur = self.pso["cur"]             # goal (up to soccer-rc-31 arms were not judged in a shoot-out)
+                    if cur.get("arm") is None:
+                        cur["arm"] = self.k
+                        self.event("pso_arm", robot=r, why="playing with arms or hands")
+                    return False
                 at = d.geom_xpos[g][:2] + BALL_R * (bp[:2] - d.geom_xpos[g][:2]) / max(
                     float(np.hypot(*(bp[:2] - d.geom_xpos[g][:2]))), 1e-6)
                 self._penalize(r, "playing with arms or hands")
@@ -2848,7 +2861,9 @@ class World:
         team = cur["team"]
         s = 1 if self.pso["goal_x"] > 0 else -1
         res = None
-        if s * bp[0] > HALF_L + BALL_R and abs(bp[1]) < GOAL_W / 2 and bp[2] < GOAL_H:
+        if cur.get("arm") is not None:                    # the striker played the ball with an arm (Law 12.5): no goal
+            res = "other"
+        elif s * bp[0] > HALF_L + BALL_R and abs(bp[1]) < GOAL_W / 2 and bp[2] < GOAL_H:
             res = "goal"
         elif not cur["touched"]:
             kx = s * self.rob[cur["keeper"]].xy(d)[0]
