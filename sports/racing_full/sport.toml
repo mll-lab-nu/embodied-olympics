@@ -529,8 +529,8 @@ seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323, 404, 414, 424]
 levels = [1, 2, 3]
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "fc6772fbb3b1e78b250c35a10bace56729291d3b4b76991a57f447bb069bd7a6"
-counts = { "passing/L1" = 20, "passing/L2" = 20, "passing/L3" = 20, "passing/L4" = 20, "race" = 20, "time_trial" = 20 }
+sha256 = "2cb0383b169d047e65e01c1b62aed2774f246171bdb4d4cf5cc1b63fcbaa4121"
+counts = { "passing/L1" = 20, "passing/L2" = 20, "passing/L3" = 20, "passing/L4" = 20, "race" = 20, "race7" = 20, "time_trial" = 20 }
 
 [golden]
 episodes = "golden"
@@ -571,6 +571,7 @@ action_level = "low"
 options = { "practice.package" = "open" }   # package 1, as the race tasks
 agent_timeout_s = 6500                 # as the race tasks (>= 1.15 x termination.wall_bound_s)
 pool = { split = { player = "23g" } }  # as the race tasks (28 GiB seats: player 23 + practice service 4 + practice racer 1)
+sim = { pids = 1024 }                  # RACE7RUN 11-13: the seven-seat world's relay ran out of threads at the 256 default (RAC7-F01 attempt 2: 'can't start new thread' 1 min into prep); six-car races keep 256
 
 [check]
 stage_timeout_s = 21600

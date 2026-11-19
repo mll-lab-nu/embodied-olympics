@@ -29,9 +29,9 @@ CAM = dict(hfov=math.radians(96.0), near=0.15, far=10.0, noise=0.015, p_near=0.9
 class CamView:
     """The ball and the opponents as a team's head cameras give them (module text)."""
 
-    def __init__(self, team, seed, latency_steps=None, every=1):
+    def __init__(self, team, seed, latency_steps=None, every=1, key=None):
         self.team = team
-        self.rng = np.random.default_rng([int(seed), 4243, ord(team)])
+        self.rng = np.random.default_rng([int(seed), 4243, ord(key or team)])   # key: the role (SEATVAR), else the team
         self.latency = int(CAM["latency_steps"] if latency_steps is None else latency_steps)
         # the view is fed once per decision (every `every` control steps: in the world and in the platform seat
         # alike, whose snapshots come every `every` steps), so the latency is counted in whole decision periods
@@ -119,12 +119,17 @@ class Coach(Playbook):
 
     def perceive(self, w):
         if self.view is None:
-            self.view = CamView(self.team, w.seed, self.cam_latency, self.lv["every"])
+            self.view = CamView(self.team, w.seed, self.cam_latency, self.lv["every"], key=self.rng_team)
         return self.view(w.k, w.truth(self.team))
 
 
-def make_coach(team, level):
-    return Coach(team, level)
+def make_coach(team, level, role=None):
+    """role (SEATVAR, the match format's seat-B variant): the letter that keys the coach's random streams (its camera
+    model, its play calls): the opponent's role "B" on either team, so that the variant draws what rc4 draws"""
+    c = Coach(team, level)
+    if role:
+        c.rng_team = role
+    return c
 
 
 # ---------------------------------------------------------------- the platform seat (core 0.5.6)
@@ -149,9 +154,9 @@ class WorldView:
 
 
 class CoachProgram:
-    def __init__(self, team, level, cam_latency=None):
+    def __init__(self, team, level, cam_latency=None, role=None):
         self.team = team
-        self.coach = make_coach(team, level)
+        self.coach = make_coach(team, level, role)
         if cam_latency is not None:
             self.coach.cam_latency = cam_latency
         self.resets = 0

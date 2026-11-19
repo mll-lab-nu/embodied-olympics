@@ -1,6 +1,6 @@
 # curling_g1
 
-Curling with a Unitree G1 delivering every stone (revision curling_g1-16; design:
+Curling with a Unitree G1 delivering every stone (revision curling_g1-18; design:
 `progress/reports/14-curling-g1-impl/design.md`; the v0.1 release card: `cards/curling_g1/card.md` in the release site's repository). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
 is the delivery. Not published (`publish = false`); no hidden seeds yet.
@@ -39,7 +39,7 @@ The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and c
 | `skill.py`, `calibration.json` | the platform's skill: `command(speed, angle, spin)` -> deliver command; `python3 skill.py calibrate` (side gains, tables, off-grid check); private (`[package] private_official`): never in a seat or a practice tree |
 | `slide_pose.json` | the slide pose and its settled state, turn, lift and side tables; private (the side table is the skill's): a practice tree builds the same delivery from `seat/` (`delivery.seat_pose`, bit for bit) |
 | `curling.py` | FCV1 ice times kd, collisions, rules, `Match` (`deliver(team, command, noise)`, the ideal stub for curling.py alone; `Match(level, kd)` builds the scripted team, `Match(None, kd)` has none) |
-| `curling_opponent.py`, `deep.py` | the official scripted team, levels 1-3 (curling_g1-16: three official levels, no warm-up; its throws through the skill, every level at the player's execution error, DigitalCurling3's 0.0076 m/s, 0.1031 deg): level 1 the situation planner one ply deep, level 2 the deep search (`deep.py`) without level 3's privileges (it neither cancels the noise nor reads the player's commands), level 3 the deep search with them, D11: it cancels its own scatter's draw and reads the player's issued commands, replayed without the scatter, for the spins the player uses; private (`[package] private_official`): never in the practice sandbox or a practice world |
+| `curling_opponent.py`, `deep.py` | the official scripted team, levels 1-3 (curling_g1-17: one search, one knob): every level plays the deep search (`deep.py`) through the skill, and the levels differ only in the execution error of their own throws (the player's is DigitalCurling3's 0.0076 m/s, 0.1031 deg): level 1 at 3x the player's (`LEVELS[1]` `noise_scale`, `curling.Match._noise`), level 2 at the player's, level 3 cancels its own scatter's draw (D11, `cancels_noise`); no level reads the player's commands; private (`[package] private_official`): never in the practice sandbox or a practice world |
 | `duel_core.py` | `Duel(curling.Match)`: two seats, each its own noise stream |
 | `render.py` | the MJCF sheet and stones, the two arena cameras' poses, the G1 and its head camera (drawn only: it waits standing in the hack, below the hack camera's view, its head camera the real G1's D435i where Unitree's URDF mounts it, curling_g1-11; the hack camera only in the replay videos; the replay videos show each delivery in a chase view, `Recorder`, from `delivery.py`'s `frames_every`, and the stone's travel in a travel view); two scenes: the match's (the players' images, the core's replay video) and `Renderer`'s (its replay videos: the same, the ice reflecting the hall) |
 | `scenery.py`, `scenery_tex.py`, `scene/` | the venue round the sheet (drawing only), laid out as a televised championship: five sheets A-E (dividers, lettered end boards), the rink's dasher boards, a scoreboard over each end of every sheet (a static layout), end video boards and a centre-hung scoreboard, broadcast camera positions, the officials' table, stands with spectators, a truss ceiling with LED lamp rows; "CURLING" its only word, no emblem or sponsor; `python3 scenery_tex.py` writes the textures `scene/*.png` |
@@ -113,6 +113,19 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   seat has no GPU; the training kit stays and runs on the CPU, lib/curling_gpu.py, toolkit 1.4.1); the duel,
   persistent, added for the Championship (`curling_g1-duel-engineer-persistent-standard`, the duel's seed
   set); D13 states the game clock and core's wall-clock watchdog; CP2 names the two cameras.
+- curling_g1-18: retest-only scripted levels 11 and 13, levels 1 and 3 as evaluated before revision 17
+  ("Retest-only levels" below). Levels 1-3, the practice player, the duel and every task's play are curling_g1-17's unchanged.
+- curling_g1-17 (2026-11-13, the level ladder fix, LADDERFIX-CURLING; review handoff `screening/ladderfix_1113/curling/`):
+  the frozen model-built programs scored the same share against levels 1 and 2 (drop 0.001, 95 % CI -0.036 to 0.042)
+  and against level 3 and the practice player, although the levels beat each other head to head: the entrants' score
+  share follows the opponent's execution error far more than its decisions (scripted stand-ins of several accuracies:
+  level 1 (situation planner) and level 2 (deep search) gave them the same share, the same search at 0x / 1x / 2.5x /
+  4x the player's error gave clearly different shares). The levels now play ONE search (level 2's deep search) and
+  differ in ONE knob, the execution error of their own throws: level 1 at 3x the player's (`noise_scale`), level 2 at
+  the player's (unchanged), level 3 cancels its own scatter's draw (D11); level 3 no longer reads the player's commands
+  (the spin read). The `/spec` match_format, D11 and CP3 say so. Golden cases `match-L1-s7212` and `match-L3-s7424`
+  re-recorded; level 2's (`match-L2-s7303`, `match-low-L2-s7313`) replay unchanged. Measurements: "Level ladder
+  (curling_g1-17)" below.
 - curling_g1-16 (2026-11-06, the unified level rule of the user's 11-06 decision; follows #772's curling_g1-15, the
   per-turn cameras): three official levels L1 < L2 < L3 and no warm-up level. The warm-up level 1 (a one-step greedy
   plan) is gone; levels 2, 3 and 4 are renumbered 1, 2 and 3, each the same program as before (its default seed too:
@@ -137,6 +150,46 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
 - curling-4 (2026-10-12, step-5 review C4): level 2 is level 3's planner with a larger execution error (a takeout-only
   program beat the old level 2), level 1 is a warm-up level (not official), the reference never takes out through a
   protected guard.
+
+## Retest-only levels
+
+Format match takes three levels that are never offered to a seat (`sport.toml [devworld.practice_player]
+platform_levels`; not in `[formats.match]` or `[official]` levels, no hidden seed cells); only the growth re-test
+sets them (`RCB_LEVEL`):
+
+- **21**: the practice player (mode strong) as the red team (`plugin.RetestMatch`).
+- **11**: level 1 as evaluated before revision 17; re-test only, never a practice or official opponent. It is
+  curling_g1-16's level 1 verbatim (`curling_opponent.LEVELS[11]`): the situation planner one ply deep at the
+  player's execution error. The seat is told `opponent_level` 1, as it was in the matches it replays.
+- **13**: level 3 as evaluated before revision 17; reads the player's deliver commands; re-test only, never a
+  practice or official opponent. It is curling_g1-16's level 3 verbatim (`curling_opponent.LEVELS[13]`): the deep
+  search with its own execution scatter's draw cancelled (D11) that also reads the player's issued deliver commands
+  and, after 5 of the player's stones, answers only in the spins the player uses. It exists so that the Checkpoint
+  Evaluation rows played against curling_g1-16's level 3 can be replayed; the seat is told `opponent_level` 3, as it
+  was in those matches (`plugin.SCRIPTED_RETEST_LEVELS`). The match's records (final.json `level`) say 11 or 13.
+
+## Level ladder (curling_g1-17, 2026-11-13)
+
+One search, one knob: every level plays level 2's deep search; level 1 throws at 3x the player's execution error,
+level 2 at the player's, level 3 cancels its own (D11). Measured with the G1's deliveries (the world's skill and
+robot, the seed's ice, each team's own noise stream), both teams scripted, one CPU core a match, one lab host;
+the review handoff `screening/ladderfix_1113/curling/` (ladder_sim.py, raw/, summary.json).
+
+Head to head, held-out seeds 9401-9440 (L3 v L1: 9401-9420), colour x hammer of end 1 balanced in blocks of 4:
+
+| pair | games | the higher level wins | Wilson 95 % | points (higher : lower) | ties |
+|---|---|---|---|---|---|
+| L2 v L1 | 40 | 35 (87.5 %) | [0.739, 0.945] | 223 : 59 | 0 |
+| L3 v L2 | 40 | 37 (92.5 %) | [0.801, 0.974] | 220 : 55 | 0 |
+| L3 v L1 | 20 | 20 (100 %) | [0.839, 1.000] | 155 : 12 | 0 |
+
+Why one knob: scripted stand-ins of the entrants (the situation planner at 1x / 2.5x / 5x the player's error and the
+deep search at 1x; tuning seeds 9301-9312, about 11 matches a cell) scored the same share against curling_g1-16's
+level 1 (situation planner) and level 2 (deep search), 0.377 and 0.376 on average, while the same deep search at 3x /
+1x / 0x the player's error gave 0.614 / 0.376 / 0.186, every stand-in falling step by step; curling_g1-16's level 3
+(cancel + the spin read) gave 0.190, the cancel alone 0.186. The opponents' decisions use a fixed budget (at most 800
+model throws a plan), so their computing time cannot change their throws (about 1.9 s a throw with the delivery on a
+loaded host). The frozen model-built programs against these levels: the handoff above (entrant_x1/).
 
 ## Level ladder (curling_g1-16, 2026-11-06)
 

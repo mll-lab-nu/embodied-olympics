@@ -256,7 +256,7 @@
   "max_unit_sim_s": 2410,
   "max_units": 40,
   "rule": {
-   "ref": "badminton_g1/match@badminton-g1-13+core-0.4",
+   "ref": "badminton_g1/match@badminton-g1-15+core-0.4",
    "text": "The winner: the side with more points; at equal points (the match limit) the side that won the last point; if no point was won, the side that received first (format match: the opponent); there are no draws."
   },
   "wall_bound_s": 22000.2

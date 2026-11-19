@@ -1248,7 +1248,8 @@ class Referee:
             else:
                 o["tries"] += 1
                 if o["tries"] >= OT_TRY_ROUNDS:
-                    w = "A" if self.rng.random() < 0.5 else "B"
+                    t0 = getattr(self, "toss_team", "A")   # SEATVAR: the seat's team (the coin's side by role)
+                    w = t0 if self.rng.random() < 0.5 else W.OTHER[t0]
                     return self._finish("coin_toss", winner=w)
         self._ot_begin_series()
         self._stop("overtime_series")

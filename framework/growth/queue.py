@@ -25,6 +25,7 @@ from pathlib import Path
 
 MAX_TRIES = 3
 INFRA_TRIES = 6
+NOACT_TRIES = 2
 INFRA = ("aborted_backend", "no_end", "world_stall", "render_deadline_miss", "world_lag", "late_step",
          "plan_deadline_miss")
 RUNJOB = Path(__file__).resolve().parent / "runjob.py"
@@ -34,7 +35,27 @@ def jobs_of(files) -> list[dict]:
     out = []
     for f in files:
         out += [json.loads(x) for x in Path(f).read_text().splitlines() if x.strip()]
-    return out
+    ov = {}
+    for f in files:                                 # the operator's overrides (<jobs dir>/../job_overrides.json, as the status tool applies them
+        p = Path(f).parent.parent / "job_overrides.json"   # to the job files each pass): applied here too, so a row is never started before them
+        if p.is_file():
+            ov = json.loads(p.read_text()); break
+    return [override(j, ov) for j in out] if ov else out
+
+
+def override(j: dict, o: dict) -> dict:
+    j = dict(j)
+    for k, v in (o.get("cap") or {}).items():
+        if j.get(k) is not None and j[k] > v:
+            j[k] = v
+    for k, v in ((o.get("sport") or {}).get(j.get("sport")) or {}).items():
+        j[k] = v
+    for rw in o.get("rewrite") or []:
+        if all(j.get(k) == v for k, v in rw["match"].items()):
+            j.update(rw.get("set") or {})
+            if rw.get("env"):
+                j["env"] = dict(j.get("env") or {}, **rw["env"])
+    return j
 
 
 def waived(r: dict) -> bool:
@@ -49,6 +70,7 @@ def waived(r: dict) -> bool:
         zst = (Path(r["run_dir"]) / "world" / "episode.jsonl.zst").is_file()
     notes = list(zip(r.get("faults") or [], r.get("fault_notes") or []))
     return all(c == "under_resourced" or (c == "evidence_missing" and zst and "missing episode" in n)
+               or (c == "resigned" and r.get("idle_cap"))
                or (c == "render_deadline_miss" and _render_miss(n) is not None
                    and _render_miss(n) <= float((r.get("job") or {}).get("render_miss_ok", RENDER_MISS_OK)))
                for c, n in notes)
@@ -87,7 +109,18 @@ def status(work: Path, j: dict) -> tuple[str, int]:
     if ok(r):
         return "done", tries
     infra = any(str(x).startswith(INFRA) for x in r.get("faults") or [])
-    return ("failed" if tries >= (INFRA_TRIES if infra else MAX_TRIES) else "retry"), tries
+    limit = INFRA_TRIES if infra else MAX_TRIES
+    if r.get("state") == "judged" and not r.get("program_acted") and not r.get("error"):
+        limit = NOACT_TRIES                         # a judged match whose frozen program never acted: a crash repeats, one retry is enough
+    return ("failed" if tries >= limit else "retry"), tries
+
+
+def order_key(j: dict) -> tuple:
+    """Which pending job starts first: earlier checkpoints of every line before later ones (a rolling re-test fills each
+    sport's curve from its start), the sports named in $EO_GROWTH_LAST_SPORTS (comma list) after all others."""
+    last = {x for x in os.environ.get("EO_GROWTH_LAST_SPORTS", "").split(",") if x}
+    ext = 1 if ".L1." in str(j.get("id")) else 2 if ".L3." in str(j.get("id")) else 0   # the extra opponent tiers (11-08):
+    return (ext, j.get("sport") in last, int(j.get("match") or 0), str(j.get("sport")), str(j.get("id")))   # min plan, then L1, then L3
 
 
 def argv_of(j: dict, work: Path, name: str, sc: dict, python: str) -> list[str]:
@@ -157,15 +190,19 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
             if f.is_file():
                 r = json.loads(f.read_text())
                 r["tries"], r["site"] = tries, site
+                if not r.get("slimmed"):            # a job started before runjob marked it: same protection
+                    r.update(slimmed=True, slim_pending=True)
                 write_res(f, r)
                 log(f"done {jid} on {site}: ok {ok(r)} scores {r.get('wscores')} faults {r.get('faults')} "
                     f"gateway_cut_ok {r.get('gateway_cut_ok')} err {(r.get('error') or '')[:160]}")
             else:
                 log(f"done {jid} on {site}: rc {p.returncode}, no result")
         pending = [j for j in jobs if j["id"] not in running and status(work, j)[0] in ("todo", "retry")]
+        pending.sort(key=order_key)
         if not pending and not running:
             log(f"all jobs done: {summary(work, files)}")
             return 0
+        started = False
         if not (work / "STOP").exists():
             while pending:
                 name = next((n for n, c in sites.items()
@@ -173,7 +210,16 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
                 if name is None:
                     break
                 sc = sites[name]
-                j = pending.pop(-1 if sc.get("rev") else 0)
+                caps = json.loads((work / "caps.json").read_text()) if (work / "caps.json").is_file() else {}
+                inflight = {}                       # WORK/caps.json {sport: N}: at most N of a sport in flight (pending in Slurm counts), so
+                for jid in running:                 # large jobs the scheduler cannot place do not hold every slot
+                    sp = jid.split(".")[0]
+                    inflight[sp] = inflight.get(sp, 0) + 1
+                order = range(len(pending) - 1, -1, -1) if sc.get("rev") else range(len(pending))
+                i = next((k for k in order if inflight.get(pending[k].get("sport"), 0) < int(caps.get(pending[k].get("sport"), 10 ** 6))), None)
+                if i is None:
+                    break
+                j = pending.pop(i)
                 f = work / "res" / f"{j['id']}.json"
                 if f.is_file():
                     f.replace(work / "res" / f"{j['id']}.prev.json")
@@ -185,7 +231,10 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
                 running[j["id"]] = (p, name)
                 log(f"start {j['id']} on {name} pid {p.pid}")
                 time.sleep(start_gap_s)
+                started = True
+                break                               # one start per loop: the next job is read fresh from its file
         elif not running:
             log("STOP and nothing running")
             return 0
-        time.sleep(poll_s)
+        if not started:
+            time.sleep(poll_s)

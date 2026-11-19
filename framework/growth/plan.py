@@ -54,8 +54,16 @@ def kickoff_deploy(run_dir: Path, seat: str) -> int | None:
         return None
 
 
-def checkpoints(spec: list, matches: list, seat: str) -> list[dict]:
-    """[{cp, match (1-based), run, which}] for one line."""
+def match_of(m, seat: str | None = None) -> tuple[str, str | None]:
+    """A line's match entry: a Run directory (the line's own seat) or {run, seat} (a competition line: the entrant
+    sits in a different seat from match to match, competition_lines())."""
+    if isinstance(m, dict):
+        return str(m["run"]), m.get("seat") or seat
+    return str(m), seat
+
+
+def checkpoints(spec: list, matches: list, seat: str | None) -> list[dict]:
+    """[{cp, match (1-based), run, seat, which}] for one line (seat: the entrant's seat in that match)."""
     out, seen = [], set()
     n = len(matches)
     for c in spec:
@@ -64,17 +72,17 @@ def checkpoints(spec: list, matches: list, seat: str) -> list[dict]:
         for m in ks:
             if not 1 <= m <= n:
                 continue
-            run = str(matches[m - 1])
+            run, st = match_of(matches[m - 1], seat)
             if kind == "kickoff":
-                dep = kickoff_deploy(Path(run), seat)
+                dep = kickoff_deploy(Path(run), st)
                 which = f"deploy:{dep}" if dep else "final"
             else:
                 which = "final"
-            key = (run, which)
+            key = (run, st, which)
             if key in seen:
                 continue
             seen.add(key)
-            out.append({"cp": f"{kind}:{m}", "match": m, "run": run, "which": which})
+            out.append({"cp": f"{kind}:{m}", "match": m, "run": run, "seat": st, "which": which})
     return out
 
 
@@ -97,9 +105,10 @@ def sides_of_run(run_dir: Path) -> dict:
     return {s: [s] for s in sorted(seats)}
 
 
-def team_checkpoints(spec: list, matches: list, seats: list) -> list[dict]:
-    """checkpoints() for a side line: [{cp, match, run, which: {seat: final | deploy:N}}] (kickoff: each seat's own
-    first deploy of the match)."""
+def team_checkpoints(spec: list, matches: list, seats: list, side: str | None = None) -> list[dict]:
+    """checkpoints() for a side line: [{cp, match, run, side, seats, which: {seat: final | deploy:N}}] (kickoff: each
+    seat's own first deploy of the match). A match entry is a Run directory (the line's own side and seats) or
+    {run, side, seats} (a competition line: the entrant's side changes from match to match)."""
     out, seen = [], set()
     n = len(matches)
     for c in spec:
@@ -108,16 +117,20 @@ def team_checkpoints(spec: list, matches: list, seats: list) -> list[dict]:
         for m in ks:
             if not 1 <= m <= n:
                 continue
-            run = str(matches[m - 1])
+            mm = matches[m - 1]
+            run = str(mm["run"]) if isinstance(mm, dict) else str(mm)
+            seats_m = list(mm.get("seats") or seats) if isinstance(mm, dict) else list(seats)
+            side_m = (mm.get("side") if isinstance(mm, dict) else None) or side
             which = {}
-            for s in seats:
+            for s in seats_m:
                 dep = kickoff_deploy(Path(run), s) if kind == "kickoff" else None
                 which[s] = f"deploy:{dep}" if dep else "final"
             key = (run, json.dumps(which, sort_keys=True))
             if key in seen:
                 continue
             seen.add(key)
-            out.append({"cp": f"{kind}:{m}", "match": m, "run": run, "which": which})
+            out.append({"cp": f"{kind}:{m}", "match": m, "run": run, "side": side_m, "seats": seats_m,
+                        "which": which})
     return out
 
 
@@ -139,6 +152,7 @@ def plan_team(lines: dict, cfg: dict, *, seeds=None, seat=None) -> list[dict]:
     seat = dict(r.get("seat") or {}, **(seat or {}))
     base = {"sport": cfg["sport"], "task": r["task"], "plays_as": None, "tree": lines["tree"], "format": "team",
             "seat_cpus": seat.get("cpus", 8), "seat_mem_gb": seat.get("memory_gb"),
+            "seat_gpus": int(seat.get("gpus") or 0),
             "world_cpus": r.get("world_cpus"), "platform_cpus": None, "state": "fresh",
             "render_miss_ok": r.get("render_miss_ok", 0.05)}
     sd = list(seeds or r["seeds"])
@@ -146,19 +160,29 @@ def plan_team(lines: dict, cfg: dict, *, seeds=None, seat=None) -> list[dict]:
     for ln in lines["lines"]:
         if not ln.get("seats"):
             continue
-        for cp in team_checkpoints(r["checkpoints"], ln["matches"], ln["seats"]):
+        for cp in team_checkpoints(r["checkpoints"], ln["matches"], ln["seats"], ln.get("side")):
             key = (cp["run"], cp["cp"].partition(":")[0])
-            side = ln.get("side") or ln["seats"][0]
+            side = cp.get("side") or cp["seats"][0]
             matches.setdefault(key, {})[side] = {
                 "line": ln["id"], "label": ln.get("label", ln["id"]), "cp": cp["cp"], "match": cp["match"],
-                "seats": {s: {"run": cp["run"], "seat": s, "which": cp["which"][s]} for s in ln["seats"]}}
+                "seats": {s: {"run": cp["run"], "seat": s, "which": cp["which"][s]} for s in cp["seats"]}}
     jobs = []
     for (run, ck), sides in matches.items():
         ents = _entrant_seats(Path(run))
         for side, seats in sides_of_run(Path(run)).items():
-            if side not in sides:                   # not a line (a built-in side): its match entry plays again
-                sides[side] = {"line": None, "label": side, "cp": None, "match": None,
-                               "seats": {s: {"entry": ents.get(s) or "oracle"} for s in seats}}
+            if side not in sides:                   # not a line here: a built-in side's match entry plays again;
+                model = [s for s in seats if (ents.get(s) or "oracle").split("@")[0] not in BUILTIN]
+                if model:                           # a model side with no checkpoint at this match (a competition
+                    which = {}                      # line at another point): its own frozen programs of this match
+                    for s in model:
+                        dep = kickoff_deploy(Path(run), s) if ck == "kickoff" else None
+                        which[s] = f"deploy:{dep}" if dep else "final"
+                    sides[side] = {"line": None, "label": side, "cp": None, "match": None,
+                                   "seats": {s: ({"run": run, "seat": s, "which": which[s]} if s in which else
+                                                 {"entry": ents.get(s) or "oracle"}) for s in seats}}
+                else:
+                    sides[side] = {"line": None, "label": side, "cp": None, "match": None,
+                                   "seats": {s: {"entry": ents.get(s) or "oracle"} for s in seats}}
         first = next(iter(sorted(sides.items(), key=lambda kv: kv[0])))[1]
         for s in sd:
             jobs.append(dict(base, id=_id(cfg["sport"], "team", Path(run).parent.name, Path(run).name, ck, s),
@@ -182,14 +206,15 @@ def plan(lines: dict, cfg: dict, *, tiers=None, seeds=None, drills=True, drill_c
     seat = dict(r.get("seat") or {}, **(seat or {}))
     base = {"sport": cfg["sport"], "task": r["task"], "plays_as": r.get("plays_as", "A"), "tree": lines["tree"],
             "seat_cpus": seat.get("cpus", 8), "seat_mem_gb": seat.get("memory_gb"),
+            "seat_gpus": int(seat.get("gpus") or 0),
             "world_cpus": r.get("world_cpus"), "platform_cpus": r.get("platform_cpus"), "state": "fresh",
             "render_miss_ok": r.get("render_miss_ok", 0.05)}
     sd = list(seeds or r["seeds"])
     jobs = []
     for ln in lines["lines"]:
-        cps = checkpoints(r["checkpoints"], ln["matches"], ln["seat"])
+        cps = checkpoints(r["checkpoints"], ln["matches"], ln.get("seat"))
         for cp in cps:
-            common = dict(base, line=ln["id"], label=ln.get("label", ln["id"]), seat=ln["seat"], run=cp["run"],
+            common = dict(base, line=ln["id"], label=ln.get("label", ln["id"]), seat=cp["seat"], run=cp["run"],
                           which=cp["which"], cp=cp["cp"], match=cp["match"])
             if cfg["kind"] == "duel":
                 for o in C.opponents(cfg):
@@ -307,3 +332,94 @@ def runs_lines(runs: list, sport: str, tree: str, labels: dict | None = None) ->
             raise ValueError(f"{rd}: no side with several entrant seats (not a team format)")
         lines += got
     return {"schema": "eo-growth-lines/1", "sport": sport, "tree": str(Path(tree).resolve()), "lines": lines}
+
+
+BUILTIN = ("oracle", "nop", "reference")
+
+
+def _run_ok(rd: Path) -> bool:
+    try:
+        v = json.loads((rd / "verdict.json").read_text())
+    except (OSError, ValueError):
+        return True                                 # no verdict file: judged by final.json alone
+    return v.get("valid", True) is not False
+
+
+def fixture_runs(comp: Path) -> dict:
+    """{fixture dir name: the Run the competition took} of a collected competition directory (<comp>/<fixture>/run-N):
+    the run a later fixture's carry_in names (from_run), else the last run-N with world/final.json and a verdict not
+    invalid, else the last with world/final.json. Fixtures without a played Run are left out."""
+    comp = Path(comp)
+    taken = {}
+    fx = {}
+    for d in sorted(comp.iterdir()):
+        if not d.is_dir() or d.name.startswith(("_", "ADHOC", ".")):
+            continue
+        runs = sorted((x for x in d.glob("run-*") if (x / "world" / "final.json").is_file()),
+                      key=lambda x: int(x.name.split("-")[1]) if x.name.split("-")[1].isdigit() else 0)
+        if runs:
+            fx[d.name] = runs
+        for f in d.glob("run-*/fixture.json"):
+            try:
+                ci = json.loads(f.read_text()).get("carry_in") or {}
+            except (OSError, ValueError):
+                continue
+            for c in ci.values():
+                fr = str(c.get("from_run") or "") if isinstance(c, dict) else ""   # a Fresh fixture: "none"
+                if "/" in fr:
+                    taken[fr.split("/")[0]] = fr.split("/")[1]
+    out = {}
+    for name, runs in fx.items():
+        pick = next((r for r in runs if r.name == taken.get(name)), None)
+        pick = pick or next((r for r in reversed(runs) if _run_ok(r)), None) or runs[-1]
+        out[name] = pick
+    return out
+
+
+def competition_lines(comp, sport: str, tree: str, labels: dict | None = None) -> dict:
+    """A LINES dict from one collected competition directory of the release driver (<comp>/<fixture>/run-N; any
+    strategy: round robin + knock-out, heats + final, grand prix, open board): one line per ENTRANT, its matches in
+    its Persistent line's order (fixture.json carry_in.<seat>: line, position), each with the seat it sat in that
+    match ({run, seat}); in a team format (several seats of one entrant on a side) one line per entrant with
+    {run, side, seats} per match. Built-in seats (oracle, nop, reference) are no line. A fixture without a carry_in
+    line (a Fresh one) orders by labels round / order / seed_index, then the fixture name."""
+    labels = labels or {}
+    comp = Path(comp).absolute()                    # the jobs run with the tree as working directory
+    per: dict = {}                                  # entrant -> [(order key, match entry)]
+    team = False
+    for name, rd in fixture_runs(comp).items():
+        f = json.loads((rd / "fixture.json").read_text())
+        ci = f.get("carry_in") or {}
+        lab = f.get("labels") or {}
+        sides = sides_of_run(rd)
+        side_of = {s: sd for sd, ss in sides.items() for s in ss}
+        by_ent: dict = {}
+        for s, e in sorted((f.get("seats") or {}).items()):
+            ent = str((e or {}).get("entry") or "").split("@")[0]
+            if not ent or ent in BUILTIN:
+                continue
+            by_ent.setdefault(ent, []).append(s)
+        for ent, seats in by_ent.items():
+            c = ci.get(seats[0]) if isinstance(ci.get(seats[0]), dict) else {}
+            key = (int(c["position"]) if c.get("position") is not None else
+                   int(lab.get("round") or lab.get("order") or lab.get("seed_index") or 0), name)
+            if len(seats) > 1:
+                team = True
+                m = {"run": str(rd), "side": side_of.get(seats[0], seats[0]), "seats": seats}
+            else:
+                m = {"run": str(rd), "seat": seats[0]}
+            per.setdefault(ent, []).append((key, m, c.get("line")))
+    lines = []
+    for ent, ms in sorted(per.items()):
+        ms.sort(key=lambda x: x[0])
+        ln = {"id": f"{comp.name}-{ent}", "label": labels.get(ent, ent), "entrant": ent, "cell": comp.name,
+              "persistent_line": next((x[2] for x in ms if x[2]), None), "matches": [x[1] for x in ms]}
+        if team:
+            first = ms[0][1]
+            ln.update(side=first.get("side"), seats=first.get("seats") or [first.get("seat")],
+                      seat=(first.get("seats") or [first.get("seat")])[0])
+        else:
+            ln["seat"] = None
+        lines.append(ln)
+    return {"schema": "eo-growth-lines/1", "sport": sport, "tree": str(Path(tree).resolve()), "lines": lines,
+            "competition": str(comp)}

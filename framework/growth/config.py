@@ -5,7 +5,9 @@ The file sits with the sport but never enters a match: tools/sportlib.py NOT_IN_
 directory (no task, image or source_sha changes when it is edited). Its tables:
 
   schema, sport, en (the sport's display name), card (the card id on the release site),
-                 kind = duel | solo, status = filled | template
+                 kind = duel | solo, status = filled | template, dir (the sport's directory under sports/ when it is
+                 not `sport`: a second event of one sport directory under its own card id; its retest_metrics.py and
+                 sport.toml are that directory's)
   [retest]       task (the fixed re-test task), plays_as (the seat the frozen program takes), seeds, checkpoints,
                  seat {cpus, gpus, memory_gb}, wall_min (one re-test match, for the cost table), score (what the
                  World's scores count: goals / points / rally points / event points / time), direction (solo:
@@ -42,6 +44,7 @@ English where a language's text is missing (text()).
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -54,6 +57,8 @@ SCHEMA = "eo-retest/1"
 REPO = Path(__file__).resolve().parents[2]
 SPORTS = REPO / "sports"
 TEMPLATES = SPORTS / "_retest_templates"   # sports not on main under their card id yet: the owners' templates
+FIXES_ENV = "EO_GROWTH_CONFIG_DIR"         # a directory of corrected <name>.toml files (for_tree's second choice; the
+#                                           operator's, outside the repository)
 TIERS = ("middle", "strong", "strongest")
 PEER = "peer"                       # the team re-test's opponent: the other side's frozen programs (no platform tier)
 TEAM_INHERITED = ("seeds", "score", "seat", "world_cpus", "wall_min", "render_miss_ok")
@@ -96,6 +101,106 @@ def load(sport_or_path) -> dict:
     r.setdefault("plays_as", "A")
     r.setdefault("seat", {"cpus": 8, "gpus": 0})
     return cfg
+
+
+def dir_of(cfg: dict) -> str:
+    """The sport directory (under sports/) whose retest_metrics.py and sport.toml a configuration uses."""
+    return cfg.get("dir") or cfg["sport"]
+
+
+def find(name: str, sports: Path | None = None) -> Path | None:
+    """The retest.toml of `name` under a sports/ directory (default: this tool's own): sports/<name>/retest.toml,
+    sports/_retest_templates/<name>.toml, else a file whose `sport` or `card` is `name` (a release card id such as
+    the card id of a second event of one sport directory); a filled file before a template. None: no such file."""
+    sports = Path(sports) if sports else SPORTS
+    cands = [p for p in (sports / name / "retest.toml", sports / "_retest_templates" / f"{name}.toml") if p.is_file()]
+    for p in sorted(sports.glob("*/retest.toml")) + sorted((sports / "_retest_templates").glob("*.toml")):
+        if p in cands:
+            continue
+        try:
+            c = tomllib.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        if name in (c.get("sport"), c.get("card")):
+            cands.append(p)
+
+    def filled(p):
+        try:
+            return tomllib.loads(p.read_text()).get("status", "filled") == "filled"
+        except (OSError, ValueError):
+            return False
+    return next((p for p in cands if filled(p)), cands[0] if cands else None)
+
+
+def _levels(d, out: set) -> set:
+    """Every level number a sport.toml declares (any `levels` / `platform_levels` list, `level_cpus` keys)."""
+    if isinstance(d, dict):
+        for k, v in d.items():
+            if k in ("levels", "platform_levels") and isinstance(v, list):
+                out |= {x for x in v if isinstance(x, int)}
+            elif k == "level_cpus" and isinstance(v, dict):
+                out |= {int(x) for x in v if str(x).isdigit()}
+            _levels(v, out)
+    elif isinstance(d, list):
+        for x in d:
+            _levels(x, out)
+    return out
+
+
+def check_tree(cfg: dict, tree) -> list[str]:
+    """Does a configuration fit the code TREE a line ran on (the re-test runs there): its re-test tasks exist under
+    TREE/tasks/ and every opponent / unit level is a level TREE's sport.toml declares. An empty list: it fits."""
+    if cfg.get("status", "filled") != "filled":
+        return [f"{cfg.get('_path')}: status {cfg.get('status')} (not filled)"]
+    tree = Path(tree)
+    errs = []
+    r = cfg.get("retest") or {}
+    tasks = [r.get("task")] + [((r.get("team") or {}).get("task"))] + [d.get("task") for d in cfg.get("drill") or []]
+    for t in [t for t in tasks if t]:
+        if not (tree / "tasks" / t).is_dir():
+            errs.append(f"task {t} is not in {tree}/tasks")
+    st = tree / "sports" / dir_of(cfg) / "sport.toml"
+    try:
+        have = _levels(tomllib.loads(st.read_text()), set())
+    except (OSError, ValueError):
+        return errs + [f"no readable {st}"]
+    wants = [(o.get("id"), o.get("level")) for o in opponents(cfg)] + \
+        [(u.get("id"), u.get("level", r.get("level"))) for u in r.get("units") or []]
+    for oid, lv in wants:
+        if lv is not None and int(lv) not in have:
+            errs.append(f"{oid}: level {lv} is not declared in {st}")
+    return errs
+
+
+def for_tree(name: str, tree, explicit=None, fixes=None) -> tuple[dict, list[str]]:
+    """The configuration a line that ran on TREE is re-tested with: `explicit` (a path) when given, else TREE's own
+    file of `name` (its levels and tasks are the ones the matches had), else a corrected file FIXES/<name>.toml (a
+    directory of the operator's: --config-dir or $EO_GROWTH_CONFIG_DIR, e.g. a template whose task id a later tree
+    renamed), else this tool's own sports/ file; the first that fits TREE (check_tree). Returns (cfg, notes); raises
+    ValueError when none fits (the notes say why)."""
+    notes = []
+    fixes = fixes or os.environ.get(FIXES_ENV)
+    fixed = Path(fixes) / f"{name}.toml" if fixes else None
+    cands = [Path(explicit)] if explicit else [find(name, Path(tree) / "sports"),
+                                               fixed if fixed and fixed.is_file() else None, find(name)]
+    for p in cands:
+        if p is None or not p.is_file():
+            continue
+        c = load(p)
+        errs = check_tree(c, tree)
+        if not errs:
+            if notes:
+                notes.append(f"using {p}")
+            nf = Path(fixes) / "node_fixes.json" if fixes else None   # the operator's list: {sport: {node id: {"metric_error": why}}}
+            if nf and nf.is_file():
+                fx = json.loads(nf.read_text()).get(c.get("sport")) or {}
+                for n in c.get("node") or []:
+                    if n.get("id") in fx:
+                        n.update(fx[n["id"]])
+                        notes.append(f"node {n['id']}: {fx[n['id']]}")
+            return c, notes
+        notes.append(f"{p} does not fit {tree}: " + "; ".join(errs))
+    raise ValueError(f"{name}: no retest configuration fits {tree}" + ("; " + " | ".join(notes) if notes else ""))
 
 
 def all_configs() -> dict:

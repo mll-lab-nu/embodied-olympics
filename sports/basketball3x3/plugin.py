@@ -269,6 +269,30 @@ def robots_of(seat: str) -> tuple[str, ...]:
     return (seat,) if seat in W.ROBOTS else ()
 
 
+def seat_side(cfg) -> str:
+    """Format match (SEATVAR 11-11): the team the one coach seat commands, run parameter `seat_side` (RO_PARAMS
+    {"seat_side": "A" | "B"}): A (the default: as before) or B (team B's three robots B1-B3 with their red accents, as
+    the duel's seat B sees them); the platform's scripted team plays the other team. Both teams attack the one ring
+    and the referee places the robots by their role in the check ball, so the rules and the court are the same."""
+    v = str((cfg.params or {}).get("seat_side") or "A").strip().upper()
+    if v not in W.TEAMS:
+        raise ValueError(f"seat_side must be A or B, not {v!r}")
+    return v
+
+
+def match_first(cfg, mine: str) -> str:
+    """Format match (SEATVAR 11-11): the team with the first check ball, run parameter `first` (RO_PARAMS {"first":
+    "A" | "B"}: team A or team B, the duel's meaning of [formats.duel] first); none: MatchConfig.first if set, else the
+    seat's own team (as before: rc4's seat, team A, holds the first check ball)."""
+    v = (cfg.params or {}).get("first")
+    if v in (None, ""):
+        return str(cfg.first or mine)
+    v = str(v).strip().upper()
+    if v not in W.TEAMS:
+        raise ValueError(f"first must be A or B, not {v!r}")
+    return v
+
+
 def head_camera(m, d, robot: str, name=None) -> dict:
     c = m.camera(f"{robot}_head_left").id
     pos, R = d.cam_xpos[c], d.cam_xmat[c].reshape(3, 3)
@@ -286,7 +310,19 @@ def head_camera(m, d, robot: str, name=None) -> dict:
 class BasketballMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg = cfg
-        first = str(cfg.first or "A")[:1]
+        # SEATVAR 11-11: the team each seat commands (team_of: a coach seat's own letter, a robot seat's robot's team);
+        # in the match format (one coach seat against the scripted team) the seat's team is seat_side's, the first
+        # check ball the run parameter first's; without the parameters exactly as before
+        self.team_of = {s: s[0] for s in cfg.seats}
+        params = cfg.params or {}
+        given = any(params.get(x) not in (None, "") for x in ("seat_side", "first"))
+        if given and (params.get("practice") or len(cfg.seats) != 1 or cfg.seats[0] not in W.TEAMS):
+            raise ValueError("seat_side / first: the match format (one coach seat against the scripted team) only")
+        if given:
+            self.team_of = {cfg.seats[0]: seat_side(cfg)}
+            first = match_first(cfg, self.team_of[cfg.seats[0]])[:1]
+        else:
+            first = str(cfg.first or "A")[:1]
         self.first = first if first in W.TEAMS else "A"
         # the task's walking service for the entrant's commands (task_walker: FALCON offered, or none); a seat's
         # robots in a task without it are the world's plain robots (no FALCON at any time: World(plain=...))
@@ -299,7 +335,8 @@ class BasketballMatch(MatchBase):
             import devworld
 
             self.practice, self.pp_team, mode = devworld.opponent_of(cfg), devworld.pp_team(cfg), devworld.world_mode(cfg)
-        plain = () if self.walker != "none" else tuple(r for s in cfg.seats if s != self.pp_team for r in robots_of(s))
+        plain = () if self.walker != "none" else tuple(r for s in cfg.seats if s != self.pp_team
+                                                       for r in self.seat_robots(s))
         # core 0.5.2: a fixture that allows a draw (MatchConfig.draws = sport.toml [tiebreaks] draw_after, "points"): a
         # level score at the end is a draw (the world's end_reason "draw", no winner, no coin)
         self.w = W.World(seed=int(cfg.seed), first=self.first, stream=lambda name: stream(cfg, name),
@@ -312,7 +349,7 @@ class BasketballMatch(MatchBase):
         self.stood = {s: set() for s in cfg.seats}  # its robots the safe action has stood since then
         # format match: the team without a seat is the platform's scripted team (coach.py, built at its first
         # platform_commands: a replay applies its recorded commands and never plans)
-        seated = {r for s in cfg.seats for r in robots_of(s)}
+        seated = {r for s in cfg.seats for r in self.seat_robots(s)}
         self.platform_team = None if self.practice else next(
             (t for t in W.TEAMS if not set(W.TEAM_ROBOTS[t]) & seated), None)
         self.level = self._level(cfg) if self.platform_team else None
@@ -323,7 +360,7 @@ class BasketballMatch(MatchBase):
         # the platform's safe action (sport.toml [safe_action.engineer]) per entrant robot: stands (on silence, STAND
         # issued) and parks (on exit); and the world steps in which FALCON had an entrant robot's legs, by why (the
         # placement's hold until the player's first command, the safe action, a side that left, the player's walk)
-        self.entrant_robots = tuple(r for s in cfg.seats for r in robots_of(s) if r not in plain)  # the FALCON-offered path (studies)
+        self.entrant_robots = tuple(r for s in cfg.seats for r in self.seat_robots(s) if r not in plain)  # the FALCON-offered path (studies)
         self.safe_action = {"stands": {}, "parks": {}}
         self.falcon_steps = {r: dict.fromkeys(LEGS_CAUSES, 0) for r in self.entrant_robots}
         self.plain_steps = {r: dict.fromkeys(HOLD_CAUSES, 0) for r in plain}  # world steps on the plain hold
@@ -349,11 +386,13 @@ class BasketballMatch(MatchBase):
     def _platform_team(self):
         """The platform side's team B: the scripted team (coach.ScriptedTeam, levels 1-3), or at a retest-only level
         the practice player (PPTeam)."""
+        # SEATVAR 11-11: on either team its players' random streams are keyed by its role, team B (the match format's
+        # default arrangement), so a seat on team B meets the same opponent draws as a seat on team A
         if self.level in RETEST_LEVELS:
-            return PPTeam(int(self.cfg.seed), self.platform_team)
+            return PPTeam(int(self.cfg.seed), self.platform_team, role="B")
         import coach  # lazy_private (sport.toml [package]): the official scripted team, never in a seat
 
-        return coach.ScriptedTeam(self.level, int(self.cfg.seed), self.platform_team, self.seat_timing)
+        return coach.ScriptedTeam(self.level, int(self.cfg.seed), self.platform_team, self.seat_timing, role="B")
 
     @staticmethod
     def _level(cfg):
@@ -373,10 +412,22 @@ class BasketballMatch(MatchBase):
         return self.w.k
 
     def robots_of(self, seat) -> tuple[str, ...]:
-        """The robots of a seat, or of the platform side (format match: "opponent", team B)."""
+        """The robots of a seat, or of the platform side (format match: "opponent", team B; SEATVAR seat_side B: the
+        seat team B's, the platform side team A's)."""
         if seat == OPP and self.platform_team:
             return W.TEAM_ROBOTS[self.platform_team]
+        return self.seat_robots(seat)
+
+    def seat_robots(self, seat) -> tuple[str, ...]:
+        """The robots a seat commands (SEATVAR 11-11: a coach seat its team's three by team_of; else robots_of)."""
+        t = self.team_of.get(seat)
+        if t is not None and seat in W.TEAMS:
+            return W.TEAM_ROBOTS[t]
         return robots_of(seat)
+
+    def seat_team(self, seat) -> str:
+        """The team a seat plays for (SEATVAR 11-11: team_of; a name outside the seats, as a robot's, its own letter)."""
+        return self.team_of.get(seat) or str(seat)[0]
 
     def entities(self, seat):
         """What a seat commands (core: one act in flight per entity): its robots' numbers in their team."""
@@ -412,7 +463,7 @@ class BasketballMatch(MatchBase):
         raise Refused(f"entity must be one of {[r[1] for r in rs]}")
 
     def side_of_team(self, team):
-        seats = [s for s in self.cfg.seats if s[0] == team]
+        seats = [s for s in self.cfg.seats if self.seat_team(s) == team]
         if not seats:
             return OPP
         sides = {self.cfg.side_of(s) for s in seats}
@@ -437,7 +488,7 @@ class BasketballMatch(MatchBase):
         for seat, k0 in self.last_cmd_k.items():
             if w.k - k0 < self.silence_k or not self.walker_offered(seat):  # no walker: hold_last (nothing issued)
                 continue
-            for r in robots_of(seat):
+            for r in self.seat_robots(seat):
                 if r not in self.stood[seat] and self._stand(r):
                     self.stood[seat].add(r)
 
@@ -495,7 +546,7 @@ class BasketballMatch(MatchBase):
         if cmd.get("type") == "park":  # Match.failsafe (on_exit park): every robot of the seat stands, at once
             if w.stopped or w.done:
                 return {"rejected": "the world is stopped"}  # the check ball places them standing anyway
-            for r in robots_of(seat):
+            for r in self.seat_robots(seat):
                 if (w.fallen[r] is None or w.rule_d) and r in self.plain_steps:  # every joint holds its last target by plain
                     arb = w.arbs[w.idx[r]]  # PD at the gains in force (no feed-forward, no walker; never zero torque)
                     arb.plain_hold(w.d, W.PLAIN_HOLD + ":exit", q=arb.q_b, gains=(arb.kp.copy(), arb.kd.copy()))
@@ -506,7 +557,7 @@ class BasketballMatch(MatchBase):
                         self._placed(r)
                         self.safe_action["parks"][r] = self.safe_action["parks"].get(r, 0) + 1
                         self.legs_cause[r] = "exit"
-            return {"parked": [int(r[1]) for r in robots_of(seat)]}
+            return {"parked": [int(r[1]) for r in self.seat_robots(seat)]}
         if seat in self.last_cmd_k:
             self.last_cmd_k[seat], self.stood[seat] = w.k, set()
         robot = self.robot(seat, cmd.get("entity"))
@@ -658,7 +709,8 @@ class BasketballMatch(MatchBase):
         if not self.w.done:
             return None
         win = self.w.winner  # (None: a draw, the seats in their order)
-        return [s for s in self.cfg.seats if s[0] == win] + [s for s in self.cfg.seats if s[0] != win]
+        return [s for s in self.cfg.seats if self.seat_team(s) == win] + \
+            [s for s in self.cfg.seats if self.seat_team(s) != win]
 
     # ---------------------------------------------------------------- observation
     def rname(self, team, robot):
@@ -707,17 +759,19 @@ class BasketballMatch(MatchBase):
             "events": self.events_for(team),
         }
 
-    def observe(self, seat, query=None):
-        w, team = self.w, seat[0]
+    def observe(self, seat, query=None, team=None):
+        """`team`: the team observed (SEATVAR 11-11; PPTeam names its own team); default the seat's (seat_team)."""
+        w = self.w
+        team = team or self.seat_team(seat)
         if seat in W.TEAMS:  # a coach seat: its three robots' own states
             out = {
                 "team": team,
-                "your_robots": [int(r[1]) for r in robots_of(seat)],
+                "your_robots": [int(r[1]) for r in W.TEAM_ROBOTS[team]],
                 "t": round(w.t(), 3),
                 "step": w.k,
                 "stoppages": len(w.stops),
                 "referee": w.referee(team),
-                "robots": {r[1]: self.own_state(seat, r) for r in robots_of(seat)},
+                "robots": {r[1]: self.own_state(seat, r) for r in W.TEAM_ROBOTS[team]},
                 "events": self.events_for(team),
             }
         else:
@@ -776,7 +830,7 @@ class BasketballMatch(MatchBase):
         with self._kin_lock:
             d = self._kin_data()
             if seat in W.TEAMS:
-                return [head_camera(self.w.m, d, r, f"{CAMERA['name']}{r[1]}") for r in robots_of(seat)]
+                return [head_camera(self.w.m, d, r, f"{CAMERA['name']}{r[1]}") for r in self.seat_robots(seat)]
             return [head_camera(self.w.m, d, self.robot(seat))]
 
     def render_state(self):
@@ -835,7 +889,7 @@ class BasketballMatch(MatchBase):
             "saturation": {r: w.saturation(i) for i, r in enumerate(w.robots)},
             "forfeit": None
             if not self.forfeited
-            else {"seat": self.forfeited[0], "team": self.forfeited[0][0], "why": self.forfeited[1]},
+            else {"seat": self.forfeited[0], "team": self.seat_team(self.forfeited[0]), "why": self.forfeited[1]},
         }
         return out
 
@@ -852,8 +906,9 @@ class PPTeam:
     scripted team's). It decides in a thread of its own (off the world thread); wait=False (real time): a decision not
     ready yet takes effect when it is (late_steps). Same interface as coach.ScriptedTeam."""
 
-    def __init__(self, seed, team="B"):
+    def __init__(self, seed, team="B", role=None):
         self.seed, self.team = int(seed), team
+        self.role = team if role is None else role  # SEATVAR 11-11: its player's seat name (its random streams' key)
         self.p, self.ex, self.jobs = None, None, []
         self.timing = {"jobs": 0, "late": 0, "late_steps_max": 0, "dropped": 0, "refused": 0, "errors": 0}
 
@@ -863,7 +918,7 @@ class PPTeam:
             import concurrent.futures as cf
 
             self.ex = cf.ThreadPoolExecutor(1, thread_name_prefix="practice-player")
-            spec = json.loads(json.dumps(SPORT.spec(match.cfg, self.team, match), default=float))
+            spec = json.loads(json.dumps(SPORT.spec(match.cfg, self.team, match, team=self.team), default=float))
             spec.update(practice_player={"mode": "truth"}, action={"layer_delay_steps": int(match.seat_timing.lead())})
             self.ready = self.ex.submit(self._load, spec)
         return self.ready
@@ -880,13 +935,13 @@ class PPTeam:
         sp = importlib.util.spec_from_file_location("basketball3x3_practice_team", f)
         mod = importlib.util.module_from_spec(sp)
         sp.loader.exec_module(mod)
-        self.p = mod.PracticeTeam(spec, self.team, self.seed)
+        self.p = mod.PracticeTeam(spec, self.role, self.seed)
 
     def view(self, match, k):
         """Team B's view as a practice world gives it (core/practice.py pp_view): its observation with the true ball."""
         import devworld
 
-        st = match.observe(self.team)
+        st = match.observe(self.team, team=self.team)
         st["referee"] = dict(st["referee"], practice_truth=devworld.pp_truth(match.w))
         st = {"seat": self.team, "phase": "running", "world": "running", "step": int(k), "t_sim": k * match.dt,
               "done": False, **st}
@@ -1166,13 +1221,15 @@ class Basketball3x3:
             return Scene(xml=scene_xml(cfg.format, robots=devworld.robots(cfg)))
         return Scene(xml=scene_xml(cfg.format))
 
-    def spec(self, cfg, seat, m):
-        team = seat[0]
+    def spec(self, cfg, seat, m, team=None):
+        # SEATVAR 11-11: the seat's team (BasketballMatch.seat_team: seat_side in the match format); `team`: named by
+        # the caller (PPTeam, the platform's practice player, names its own team)
+        team = team or (m.seat_team(seat) if hasattr(m, "seat_team") else seat[0])
         w = m.w
         lo = DECL["modes"]["low"]
         cam = head_camera_intrinsics()
         coach = seat in W.TEAMS  # formats match and duel: the seat commands its team's three robots
-        who = {"your_robots": [int(r[1]) for r in robots_of(seat)]} if coach else {"your_robot": int(m.robot(seat)[1])}
+        who = {"your_robots": [int(r[1]) for r in W.TEAM_ROBOTS[team]]} if coach else {"your_robot": int(m.robot(seat)[1])}
         if m.platform_team and team != m.platform_team:
             opp = (
                 f"the platform's scripted team (level {m.level} of {list(LEVELS)}): three robots like yours on the same "

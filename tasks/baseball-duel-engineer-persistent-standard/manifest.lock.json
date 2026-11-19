@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ca5b6454b01749a827cac5d139ea0e144471ef804c6ebf6dc4d8b6ce983b818b",
+   "digest": "sha256:b377467ffc31875a3d81010ae986a8c7ff9822a2a2616d89a84a55c5b3900c36",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5c7f0c66229d39bf76e9c6dbc9d700c59d4e9f2dabfa99544b1f4abcfe6f6fd6",
+   "digest": "sha256:059e14bd4f67b50a4dd4658333c961b45379c9c253ef0467c7ca4a1f26c7b4a8",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-15+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-15+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:5ab15efb62d79be45a04b74aeb2850c0e28e95eec35e7c0f6d96ada23b1a2515",
+   "digest": "sha256:9f2434657dbb948c6d7b7f1ad29e7ec288f1577c4b16327174d817330b2ecf5e",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-15+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2c279b25a898e311e1fdb07caded1acc3f6a8a73ebd15e2a1fb752ce79ba1eb7",
+   "digest": "sha256:632129020f5cd78d33027664a06951bdb91e53af8597c3f56960f65abccd2343",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "baseball-world-decl@baseball-g1-15+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:500844eff01bb3386b1dd2a97a54c585cc7eee341da57b94b4e111fbe7c46d9d",
+   "digest": "sha256:7618428f4c98e49e055a9042ccf826d4ab6d29c561face3c8f5ff2e1b904ffac",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-15+core-0.5"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "baseball-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:caf31cc0b2a33f4b3a45ec2e5107e61cbb5cd9fad6aaf6c7502bb34d3a7de649",
+   "source": "sha256:c3409b38633ddbd2f4966128ba4206a0b148771d450164464ba4d4acf34807ce",
    "stale": null
   },
   "resolver": "framework.task.lock",

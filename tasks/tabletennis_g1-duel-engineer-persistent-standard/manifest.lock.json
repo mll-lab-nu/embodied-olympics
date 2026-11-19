@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f82cd795322721efe67ec14d74686716b1b60d5d2c761c3b6479fe8468c18cb2",
+   "digest": "sha256:7ecf0cbbd8a61d510c2be551abded996eb8b90569d8544dcb3c434f8b66508cc",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e3d9f932ff3f71b43904754f6eb6a8c33c627d10de8ff8ebcfa7ac19e2c05442",
+   "digest": "sha256:b6e120bfdc4d021a32345411ecb2649e6389ce9ff5cf70c501b7930ff924b8d3",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-13+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:7a87f99a007941bc81db523f214f012447a4507e7d4c4a0116d25cc6f26c2bb4",
+   "digest": "sha256:6e9e354493137f625b6731fa16bbaefdc93c370f0b335e90b890d8365f372fb7",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-13+core-0.5"
   },
@@ -44,11 +44,11 @@
    "ref": "tabletennis-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:854ddd6c97c8db3fcb8a4c60e396d9bade154b0cb9c3ee55bf90a6fb8d0ecfce",
+   "digest": "sha256:7028d1a8b9e690082dc91887ba20082c6033e68d912a052ee34d5c976bd605d6",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:87bf996c49b06164c2b2da48afb433fab741650be047f0fcf99a06709f6ffd52",
+   "digest": "sha256:f083f5e83b47eee2dbdddfcd7cf53b7e437d5f3eb56cbbd8ca6f783ffc9d2fee",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-13+core-0.5"
   },
@@ -58,7 +58,7 @@
    "ref": "tabletennis_g1-world-decl@g1tt-13+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:b28a65e3f1913b32d83b75e39e683438437faa3992eebee112b618efe4226d88",
+   "digest": "sha256:60e28a87a534a845adaa5945f2b4e54508f4fc54ff8a35c215bda4c581aa14c4",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-13+core-0.5"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "tabletennis_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:5ae8956b2fd170fbba9f4f48c4312c9ebec223a503ef4222ec44ac2f71efe92a",
+   "source": "sha256:a5e4d36a02671f54a27fed89cf2ffb58667c6f76136641cda8dd071571b3fb97",
    "stale": null
   },
   "resolver": "framework.task.lock",

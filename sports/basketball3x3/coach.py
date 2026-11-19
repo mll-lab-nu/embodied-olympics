@@ -507,13 +507,14 @@ class _Brain:
             from core.observe import CameraWorker
 
             self.cam = CameraWorker(init["scene"], init.get("renderer"))
+        role = init.get("role") or init["team"]  # SEATVAR 11-11: the seat names key the players' random streams
         self.players = {
-            n: robot_player(init["level"], init["specs"][n], f"{init['team']}{n}", init["seed"]) for n in init["specs"]
+            n: robot_player(init["level"], init["specs"][n], f"{role}{n}", init["seed"]) for n in init["specs"]
         }
         self.queue = None  # L3: its players under the coach's act scheduler (TeamQueue)
         if LEVELS[int(init["level"])] == "reference":
             n0 = min(init["specs"])
-            self.queue = TeamQueue(init["specs"][n0], init["team"], init["seed"], players=self.players)
+            self.queue = TeamQueue(init["specs"][n0], role, init["seed"], players=self.players)
 
     def decide(self, job):
         """job: {"robots": {n: observation}, "render": the frame's qpos state or None (no frame delivered yet), "cams":
@@ -695,10 +696,11 @@ class ScriptedTeam:
     """The match format's team B. The plugin calls due(match, k, wait) at every boundary (Match.platform_commands);
     its commands, recorded, come back through Match.apply("opponent", cmd)."""
 
-    def __init__(self, level, seed=0, team="B", timing=None):
+    def __init__(self, level, seed=0, team="B", timing=None, role=None):
         if int(level) not in LEVELS:
             raise ValueError(f"opponent level must be one of {sorted(LEVELS)}")
         self.level, self.seed, self.team = int(level), int(seed), team
+        self.role = team if role is None else role  # SEATVAR 11-11: its players' seat names (their random streams' key)
         self.brain, self.jobs, self.n_jobs = None, [], 0
         self.timing = {"jobs": 0, "late": 0, "late_steps_max": 0, "dropped": 0, "refused": 0, "errors": 0,
                        "waited_s": 0.0}
@@ -785,7 +787,7 @@ class ScriptedTeam:
             self.brain = _Worker(self._init(match), PROCESS)
 
     def _init(self, match):
-        init = {**match.platform_init(), "level": self.level, "seed": self.seed, "team": self.team}
+        init = {**match.platform_init(), "level": self.level, "seed": self.seed, "team": self.team, "role": self.role}
         self.drawn = init.get("scene") is not None  # (no scene: its players play blind, no frame is used)
         return init
 

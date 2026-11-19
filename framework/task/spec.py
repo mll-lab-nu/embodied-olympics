@@ -148,7 +148,7 @@ def slots_of(d: dict, fmt: str, facts: dict, gaps: list) -> dict:
         sides.append({"id": side, "kind": "entrant", "robots": [r for x in seat_rows for r in x["robots"]],
                       "seats": seat_rows, "team_channel": bool(d.get("team_channel")) and len(mine) > 1})
     if f.get("opponent"):
-        pid = next(x for x in ("B", "C", "D", "P") if x not in order)
+        pid = next(x for x in ("B", "A", "C", "D", "P") if x not in order)   # seat B alone (SEATVAR): platform A
         n = max(len(s["robots"]) for s in sides)
         levels = [int(x) for x in (f.get("levels") or [])]
         ctl = {"ref": "opponent", "kind": "scripted"}

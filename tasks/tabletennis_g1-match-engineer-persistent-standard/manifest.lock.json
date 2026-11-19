@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ff0dda96b29f9211f71bfec3d3487de0b3d44e915bf34e9152a9a3e1362bbc37",
+   "digest": "sha256:155f46f78baadd5c18392ec7d0b34eb98b566b55965b5413cfbb100da11e7a1b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f4353b763ad7b8b93bdaf3650319947d1c076140414df5f26946479385f85065",
+   "digest": "sha256:9f662a2e1b72ab7156a68f7ae1cc91a2a587265aeed492b7e22da1a52936422a",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-13+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:30d77c422cef2160f4e1b92248609632e2200c321d297e8a6e472201cf33644c",
+   "digest": "sha256:e530dfe84c8c14361e2f99ba255f4615c7823a53c076ca8082eb7673c913785b",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-13+core-0.5"
   },
@@ -44,11 +44,11 @@
    "ref": "tabletennis-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1f58e29e5be2c634496de78000998803e7a33779fbdad44fdceb9a2fbb6042ed",
+   "digest": "sha256:4880583be0ec672c15e0486777e6fb5b5f09ee4ba7eda4e315b7235ca54875f3",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:62c2afda8aec6cfd3181dcfa94b9169466a1c44ec116b598e5a54b91fe274bf1",
+   "digest": "sha256:88779fbe97236259e49ba655217fb01f121f6f539a374923f1750104eb0ec062",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-13+core-0.5"
   },
@@ -58,7 +58,7 @@
    "ref": "tabletennis_g1-world-decl@g1tt-13+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:b28a65e3f1913b32d83b75e39e683438437faa3992eebee112b618efe4226d88",
+   "digest": "sha256:60e28a87a534a845adaa5945f2b4e54508f4fc54ff8a35c215bda4c581aa14c4",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-13+core-0.5"
   }
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "tabletennis_g1-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:5ae8956b2fd170fbba9f4f48c4312c9ebec223a503ef4222ec44ac2f71efe92a",
+   "source": "sha256:a5e4d36a02671f54a27fed89cf2ffb58667c6f76136641cda8dd071571b3fb97",
    "stale": null
   },
   "resolver": "framework.task.lock",

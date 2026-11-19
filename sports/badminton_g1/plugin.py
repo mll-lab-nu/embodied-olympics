@@ -111,8 +111,42 @@ JOINT_LEVELS = (1, 2, 3)                    # format match's official levels at 
 #                                             x20) every level is a style of the reference G1 (opponent.LEVELS)
 
 
+def seat_side(cfg) -> int:
+    """Format match (SEATVAR 11-11): the robot the seat plays, run parameter `seat_side` (RO_PARAMS {"seat_side": "A" | "B"}):
+    A (robot 0, the default: as before) or B (robot 1, as seat B of the duel); the platform's opponent plays the other
+    robot. Each side sees its own half as y < 0, so the rules, frames and the opponent are the same on either robot.
+    Only a format-match world with an opponent level reads it (practice and machine worlds keep the seat on robot A)."""
+    v = str((cfg.params or {}).get("seat_side") or "A").strip().upper()
+    if v not in ("A", "B"):
+        raise ValueError(f"seat_side must be A or B, not {v!r}")
+    return 0 if v == "A" else 1
+
+
+def match_first(cfg, me: int) -> int:
+    """Format match (SEATVAR 11-11): the side named first for the toss (toss_winner), run parameter `first`
+    (RO_PARAMS {"first": "A" | "B"}: robot A or robot B, the duel's meaning of [formats.duel] first); none: the seat's
+    own side (as before)."""
+    v = (cfg.params or {}).get("first")
+    if v in (None, ""):
+        return me
+    v = str(v).strip().upper()
+    if v not in ("A", "B"):
+        raise ValueError(f"first must be A or B, not {v!r}")
+    return 0 if v == "A" else 1
+
+
 def retest_level(cfg) -> bool:
     return cfg.level is not None and len(cfg.seats) == 1 and int(cfg.level) in RETEST_LEVELS
+
+
+ENGINEER_LEVELS_READ = str((DECL.get("platform_seat") or {}).get("engineer_levels_read") or "camera")   # BMFIX
+
+
+def truth_level(cfg) -> bool:
+    """An official level at the Engineer track that reads the shuttle's true state (sport.toml [platform_seat]
+    engineer_levels_read = "truth", declared asymmetry OP3; BMFIX 11-13)."""
+    return ENGINEER_LEVELS_READ == "truth" and cfg.level is not None and len(cfg.seats) == 1 and \
+        int(cfg.level) in JOINT_LEVELS and cfg.action_level == "low"
 
 
 def joint_level(cfg) -> bool:
@@ -162,20 +196,30 @@ class BadmintonG1(MatchBase):
         if self.duel and cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
             raise ValueError(f"opponent level {cfg.level}: format match only")
         self.partner = joint_level(cfg)         # the opponent plays robot B at the joint layer (Engineer levels, 21 / 22)
-        self.partner_truth = retest_level(cfg)  # ... reading the shuttle's true state (the practice player: 21 / 22)
+        self.partner_truth = retest_level(cfg) or truth_level(cfg)   # ... reading the shuttle's true state (the
+        #                                         practice player: 21 / 22; the Engineer levels under OP3)
         self.court = court_of(cfg)
         self.practice = (cfg.params or {}).get("practice") or {}
         if self.duel:
             self.side_of = {cfg.seats[0]: 0, cfg.seats[1]: 1}
             named = 0 if cfg.first in (None, cfg.seats[0]) else 1
         else:
-            self.side_of = {cfg.seats[0]: 0, OPPONENT: 1}
-            named = 0
+            me = 0                              # SEATVAR: the seat's robot (seat_side), the opponent on the other one;
+            #                                     the opponent keeps role 1 (its random streams and player seed as on
+            #                                     robot B) on either robot, so seat B mirrors seat A exactly
+            if not self.practice and cfg.level is not None:
+                me = seat_side(cfg)
+            elif (cfg.params or {}).get("seat_side") not in (None, "", "A", "a"):
+                raise ValueError("seat_side B: format match with an opponent level only")
+            self.side_of = {cfg.seats[0]: me, OPPONENT: 1 - me}
+            named = match_first(cfg, me) if not self.practice else 0
         tw = None if self.practice else toss_winner(cfg, named)   # Law 6 (D7): the toss's winner serves unless it
         first = named if tw is None else tw                       # chooses to receive (service)
         self.names = {v: k for k, v in self.side_of.items()}
-        self.g = M.G1Match(first=first, court=self.court, modes=side_modes(cfg, self.duel, self.practice),
-                           toss_winner=tw)
+        modes = side_modes(cfg, self.duel, self.practice)        # (the seat's, the opponent's) in format match
+        if not self.duel and self.side_of[cfg.seats[0]] == 1:
+            modes = (modes[1], modes[0])
+        self.g = M.G1Match(first=first, court=self.court, modes=modes, toss_winner=tw)
         self.level_ = None if self.duel else (cfg.level if cfg.level is not None else None)
         self.opp = None
         self.machine = None
@@ -187,9 +231,10 @@ class BadmintonG1(MatchBase):
             self.OPP = opponent
             seat = parity.seat_timing(cfg, DECL)    # the seat's timing (core 0.5.0): L, the camera latency
             if self.partner:
-                self.opp = opponent.PartnerOpponent(int(self.level_), int(cfg.seed), self, side=1, timing=seat)
+                self.opp = opponent.PartnerOpponent(int(self.level_), int(cfg.seed), self, side=self.side_of[OPPONENT],
+                                                    timing=seat, role=1)
             else:
-                self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=1,
+                self.opp = opponent.Opponent(opponent.LEVELS[int(self.level_)], int(cfg.seed), side=self.side_of[OPPONENT], role=1,
                                              court=self.court, timing=seat, lead=max(seat.lead(), act_lead(None, "high")))
             if getattr(cfg, "slowdown", None):          # a real-time match (eo): start its planners before t0 and
                 self.opp.wall_step = DT * float(cfg.slowdown)   # give its plans their wall-clock budget
@@ -301,7 +346,7 @@ class BadmintonG1(MatchBase):
     def apply(self, seat, cmd):
         g = self.g
         if seat == OPPONENT and not self.partner:
-            return self.OPP.install(g, 1, cmd)
+            return self.OPP.install(g, self.side_of[OPPONENT], cmd)
         s = self.side_of[seat]
         typ = cmd.get("type")
         if typ == "stroke":
@@ -458,7 +503,7 @@ class BadmintonG1(MatchBase):
         g = self.g
         sc = {self.names[s]: _clean(g.worlds[s].rig.self_collisions()) for s in (0, 1)}
         return {"level": self.level_, "score": {self.names[0]: g.score[0], self.names[1]: g.score[1]},
-                "won": bool(g.done and g.winner == 0), "winner": None if g.winner is None else self.names[g.winner],
+                "won": bool(g.done and g.winner == self.side_of[self.cfg.seats[0]]), "winner": None if g.winner is None else self.names[g.winner],
                 "match_limit": bool(g.points and g.points[-1].get("cap")), "hits": int(g.hits),
                 "points": _clean(g.points), "shots": _clean(g.shots), "falls": {self.names[s]: g.falls[s] for s in (0, 1)},
                 "feet_moved_m": _clean(g.feet_moved), "rejected_acts": dict(self.rejected),

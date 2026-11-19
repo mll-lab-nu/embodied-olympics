@@ -3,12 +3,20 @@
     eo growth check [SPORT ...] [--cards DIR]     check the retest.toml files (and write the card JSON)
     eo growth lines CELL_DIR ... --sport S --tree TREE [--label ENTRANT=NAME ...] --out LINES.json
     eo growth lines RUN_DIR ... --runs --sport S --tree TREE --out LINES.json   (single team matches: side lines)
-    eo growth plan --lines LINES.json --out JOBS.jsonl [--tiers middle,...] [--seeds 2 | 9101,9102]
+    eo growth lines COMP_DIR --competition --sport S --tree TREE --out LINES.json   (a release competition's
+                   collected fixtures: one line per entrant, its seat per match from fixture.json)
+    eo growth plan --lines LINES.json --out JOBS.jsonl [--config RETEST.toml | --config-dir DIR] [--tiers middle,...]
+                   [--seeds 2 | 9101,9102]
                    [--drill-cases 1] [--no-drills] [--units ID,...] [--seat-cpus N]
     eo growth run JOBS.jsonl ... --work DIR --sites SITES.json [--python PY]
     eo growth status JOBS.jsonl ... --work DIR
     eo growth collect JOBS.jsonl ... --work DIR --out RES.json [--no-events]
     eo growth figs RES.json --out-dir DIR [--langs en,...]
+
+The retest.toml of plan / collect / figs (unless --config names one) is the one of the TREE the line ran on
+(config.for_tree: TREE's own file when it fits TREE's tasks and levels, else a corrected one from --config-dir /
+$EO_GROWTH_CONFIG_DIR, else this tool's file when that fits): a release tree and a later one may number the
+platform's levels differently.
 """
 from __future__ import annotations
 
@@ -21,6 +29,17 @@ from . import collect as CO, config as C, plan as P, queue as Q
 
 def _cfg(sport_or_path):
     return C.load(sport_or_path)
+
+
+def _cfg_tree(name: str, tree, explicit=None, fixes=None) -> dict:
+    """config.for_tree (the module text), its notes on stderr."""
+    if not tree:
+        return C.load(explicit or name)
+    cfg, notes = C.for_tree(name, tree, explicit, fixes)
+    for n in notes:
+        print(f"config: {n}", file=sys.stderr)
+    print(f"config: {cfg['_path']}", file=sys.stderr)
+    return cfg
 
 
 def cmd_check(a) -> int:
@@ -43,17 +62,26 @@ def cmd_check(a) -> int:
 
 def cmd_lines(a) -> int:
     labels = dict(x.split("=", 1) for x in a.label or [])
-    d = P.runs_lines(a.cells, a.sport, a.tree, labels) if a.runs else P.discover(a.cells, a.sport, a.tree, labels)
+    if a.competition:
+        if len(a.cells) != 1:
+            print("--competition takes one competition directory", file=sys.stderr)
+            return 2
+        d = P.competition_lines(a.cells[0], a.sport, a.tree, labels)
+    else:
+        d = P.runs_lines(a.cells, a.sport, a.tree, labels) if a.runs else \
+            P.discover(a.cells, a.sport, a.tree, labels)
     Path(a.out).write_text(json.dumps(d, indent=1))
     for ln in d["lines"]:
         who = f"side {ln['side']} seats {','.join(ln['seats'])}" if ln.get("seats") else f"seat {ln['seat']}"
+        if ln.get("seat") is None and ln["matches"] and isinstance(ln["matches"][0], dict):
+            who = "seats " + ",".join(str(m.get("seat") or m.get("side")) for m in ln["matches"])
         print(f"{ln['id']}: {ln['label']} {who}, {len(ln['matches'])} match(es)")
     return 0 if d["lines"] else 1
 
 
 def cmd_plan(a) -> int:
     lines = json.loads(Path(a.lines).read_text())
-    cfg = _cfg(a.config or lines["sport"])
+    cfg = _cfg_tree(lines["sport"], lines.get("tree"), a.config, a.config_dir)
     seeds = None
     if a.seeds:
         seeds = cfg["retest"]["seeds"][:int(a.seeds)] if a.seeds.isdigit() and len(a.seeds) < 3 else \
@@ -85,7 +113,7 @@ def cmd_status(a) -> int:
 
 def cmd_collect(a) -> int:
     jobs = Q.jobs_of(a.jobs)
-    cfg = _cfg(a.config or jobs[0]["sport"])
+    cfg = _cfg_tree(jobs[0]["sport"], jobs[0].get("tree"), a.config, a.config_dir)
     res = CO.collect(a.jobs, a.work, cfg, events=not a.no_events)
     Path(a.out).write_text(json.dumps(res, indent=1, ensure_ascii=False, default=str))
     print(f"{len(res['rows'])} row(s), excluded {({k: len(v) for k, v in res['excluded'].items()})}, "
@@ -101,7 +129,8 @@ def cmd_collect(a) -> int:
 def cmd_figs(a) -> int:
     from . import figures as F  # noqa: PLC0415
     res = json.loads(Path(a.res).read_text())
-    cfg = _cfg(a.config or res["sport"])
+    cfg = _cfg(a.config or (res.get("config") if res.get("config") and Path(res["config"]).is_file() else None)
+               or res["sport"])
     out = Path(a.out_dir)
     for lang in a.langs.split(","):
         sfx = "" if lang == "en" else f"_{lang}"
@@ -124,11 +153,15 @@ def register(sub) -> None:
     q.add_argument("--label", action="append", help="ENTRANT=display name")
     q.add_argument("--runs", action="store_true", help="the arguments are Run directories of single team matches "
                    "(one line per side and match: the team format's post-match re-test)")
+    q.add_argument("--competition", action="store_true", help="the argument is one collected competition directory "
+                   "of the release driver (<comp>/<fixture>/run-N): one line per entrant, seat per match")
     q.add_argument("--out", required=True)
     q.set_defaults(f=cmd_lines)
     q = s.add_parser("plan", help="lines x retest.toml -> jobs")
     q.add_argument("--lines", required=True)
-    q.add_argument("--config", default=None, help="a retest.toml (default: the lines' sport)")
+    q.add_argument("--config", default=None, help="a retest.toml (default: the lines' tree's own, config.for_tree)")
+    q.add_argument("--config-dir", default=None, help="corrected <name>.toml files tried after the tree's own "
+                   "(default $EO_GROWTH_CONFIG_DIR)")
     q.add_argument("--out", required=True)
     q.add_argument("--tiers", default=None)
     q.add_argument("--seeds", default=None, help="the first N seeds, or a list")
@@ -152,6 +185,7 @@ def register(sub) -> None:
     q.add_argument("--work", required=True)
     q.add_argument("--out", required=True)
     q.add_argument("--config", default=None)
+    q.add_argument("--config-dir", default=None, help="as plan's")
     q.add_argument("--no-events", action="store_true")
     q.set_defaults(f=cmd_collect)
     q = s.add_parser("figs", help="growth curve + capability climb (English text; names in each of --langs)")

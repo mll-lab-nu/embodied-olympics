@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e2dc87b6c69b7cb857a7a1832c4b95f9cd26de14ea840d000c2b38bafb1e0b8d",
+   "digest": "sha256:fefa780888a6b1fa07e3240879e2844c8b3ebcca63d6b6441dbbc0848ed7b233",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:eb1a0c3663804d6c563424f47c29827bdfdce70156ea08b835891b91ebe73124",
+   "digest": "sha256:b7ea34231d016bd71a5d78825ff70716f3a81c8aaa999b76ac45c5e40251ff1d",
    "in": "seat_runtime",
    "ref": "basketball3x3-practice@basketball3x3-low-20+core-0.5.40"
   },
@@ -53,7 +53,7 @@
    "ref": "basketball3x3-world-decl@basketball3x3-low-20+core-0.5.40"
   },
   "world_plugin": {
-   "digest": "sha256:1dcb6547a8fd0ce12c60001c00313382fcf9d8c256422bc768c0a1b35d4131ad",
+   "digest": "sha256:f2e504461b5bd7c2330cd3de4df76c502a28e91355c1d4a1309e5a13a0db3c2b",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-20+core-0.5.40"
   }
@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:0ea657d391ef406e435a328cfba03f4a2c17c8b1787d647f07bf3e64655ee368",
+   "digest": "sha256:301a65486ea4f71611d12dd1466a699e38e86d4a6842a791ce0f64712811356a",
    "ref": "private://basketball3x3/opponent"
   },
   "seed_pool": {
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "basketball3x3-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:df8132dff62f9d1c6da0e1e597c39f2338110cfa7363aa7a0b495b21418a0f48",
+   "source": "sha256:0589c1f1c9a6b3e813307b4d437c025ba91f76464c5a30e9bf2ba6e78a264533",
    "stale": null
   },
   "resolver": "framework.task.lock",

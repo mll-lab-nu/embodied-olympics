@@ -151,8 +151,10 @@ class Eyes:
     robot's true positions in its frame), delivered by the PlatformLink at the seat's camera latency; rays with the
     detector's noise (seeded by the snapshot's step: a replay never needs them, it applies the recorded commands)."""
 
-    def __init__(self, seed, side):
+    def __init__(self, seed, side, role=None):
         self.seed, self.side = int(seed), int(side)
+        self.role = self.side if role is None else int(role)   # SEATVAR: the random streams' key (the side it plays
+        #                                                        in the match format's default arrangement: robot B)
         self.last = None
 
     def snapshot(self, g, k):
@@ -172,7 +174,7 @@ class Eyes:
         """[(origin, direction)] of the cork in this snapshot's cameras (0, 1 or 2 rays)."""
         if snap is None or snap.get("p") is None:
             return []
-        rng = np.random.default_rng([self.seed, 11, self.side, int(snap["k"])])
+        rng = np.random.default_rng([self.seed, 11, self.role, int(snap["k"])])
         out = []
         q = np.linspace(0.0, 1.0, len(EYE_QU))
         for cam in snap["cams"]:
@@ -186,7 +188,7 @@ class Eyes:
     def other(self, snap):
         if snap is None:
             return None
-        rng = np.random.default_rng([self.seed, 13, self.side, int(snap["k"])])
+        rng = np.random.default_rng([self.seed, 13, self.role, int(snap["k"])])
         return (np.asarray(snap["other"], float) + rng.normal(0.0, EYE_OTHER, 2)).tolist()
 
 
@@ -526,10 +528,11 @@ class Opponent:
     each command carrying its decision step (the core holds it until decided + L)."""
 
     def __init__(self, style: str, seed: int, side: int = 1, court: C.Court = C.COURT, timing=None,
-                 sense: str = "camera", lead: int | None = None):
+                 sense: str = "camera", lead: int | None = None, role=None):
         from core import parity
         self.brain = Brain(style, court)
         self.style, self.seed, self.side, self.court = style, int(seed), side, court
+        self.role = side if role is None else int(role)   # SEATVAR: its random streams' key (default: its side)
         self.timing = timing or parity.SeatTiming(plan=SKILL_L, camera=CAMERA_LAT, state=0)
         self.lead = max(self.timing.lead(), int(lead or 0))   # never sooner than the seat's L; at the joint layer
         # (L = 0) its decisions still take the skill layer's L to plan (a handicap: core/parity.py)
@@ -537,7 +540,7 @@ class Opponent:
         self.link.model("state", "its own robot as Match.observe gives a seat; what it heard, the serve's phase")
         self.link.model("camera", "a geometric model of the seat's head cameras (poses, field of view, the detector's "
                                   "edge and size limits and pixel noise; no occlusion) fit by the seat's Tracker")
-        self.eyes = Eyes(seed, side)
+        self.eyes = Eyes(seed, side, self.role)
         self.sense_mode = sense                         # "camera" (official) or "truth" (diagnostics)
         self.jobs: list[dict] = []
         self.n_jobs = 0
@@ -639,7 +642,7 @@ class Opponent:
         cam_k = self.view["k"] if self.view is not None else None
         job = {"id": self._id(), "kind": kind, "k": k, "k_eff": k + self.lead + (SERVE_SLACK if kind == "serve" else 0),
                "style": self.style,
-               "scale": self.court.scale, "net": self.court.NET_TOP, "seed": [self.seed, self.side, self.n_jobs],
+               "scale": self.court.scale, "net": self.court.NET_TOP, "seed": [self.seed, self.role, self.n_jobs],
                "snap": g.worlds[self.side].snapshot(), "fut": None, "result": None,
                "info_steps": {"state": k, **({"camera": cam_k} if kind == "return" and cam_k is not None else {})},
                **kw}
@@ -786,9 +789,19 @@ CAMERA_LEVELS = {1: ("truthpartner:TruthPartner", None, {"recv_lib": None}),
 # opponent, playing robot B as it plays it in a practice world (the shuttle's true state)
 PARTNERS = {21: "truthpartner:TruthPartner",            # the Engineer reference planning from the shuttle's true state
             22: "twinstroke:TwinStrokePartner"}         # the default practice player (its learned rally controller)
+# BADL1 11-15: a weaker first level for the fixed-opponent ladder, L1W < L2 < L3 (level 11; practice_player/weakpartner.py:
+# level 1's program with a reaction time, a seeded swing-timing error, slower walking and the easy-serve draw), a
+# retest-only level (sport.toml [devworld.practice_player] platform_levels: never offered to a seat) that reads the
+# shuttle's true state as levels 1-3 do under OP3
+WEAK_LEVELS = {11: ("weakpartner:WeakTruthPartner", None, {})}
 PARTNER_TIMEOUT_S = float(os.environ.get("PRACTICE_PLAYER_TIMEOUT_S") or 10)   # a decision's wait (the practice
 #                                                         player service's per-call deadline, core/practice_player.py)
 FIT_FRAMES = int(os.environ.get("BMG1_PARTNER_FRAMES", "5"))   # camera frames since the shot before the first fit
+# BMFIX 11-13: what the Engineer track's official levels read (sport.toml [platform_seat] engineer_levels_read):
+# "camera" = the camera model's fit (above), "truth" = the shuttle's true state at the decision step as levels 21 / 22
+# read it (declared asymmetry OP3): the same three programs and weights, no fit and so no fit latency at x1
+ENGINEER_LEVELS_READ = str((_TOML.get("platform_seat") or {}).get("engineer_levels_read") or "camera")
+assert ENGINEER_LEVELS_READ in ("camera", "truth"), ENGINEER_LEVELS_READ
 
 
 def _camera_class(cls):
@@ -843,9 +856,33 @@ def _partner_make(ref, spec, seat, seed, policy=None, camera=False, attrs=None):
     return p
 
 
+def _camera_truth(job, k, last):
+    """An official level's camera fit, in its player's process (BMFIX 11-13): the shot's rays since it was heard
+    (job: shot_k, obs, frame_k, launch, as PartnerOpponent._see collected them in the world) -> the fit (fit(): the
+    seat's Tracker, about 0.1 s of CPU), rolled out to the decision step k as the practice_truth the player reads.
+    `last` holds the latest fit that held for this shot (a fit that does not hold keeps it, as the in-world fit
+    kept its estimate). Returns (practice_truth, last, fitted)."""
+    if not job:
+        return ({"shuttle_pos": [0.0, 0.0, -5.0], "shuttle_vel": [0.0, 0.0, 0.0], "live": False, "step": int(k)},
+                None, False)
+    if last is not None and last[0] != job["shot_k"]:
+        last = None
+    sh = fit(job["obs"], int(job["frame_k"]), prior=job.get("launch"))
+    if sh is not None:
+        last = (job["shot_k"], int(job["frame_k"]), sh[0], sh[1])
+    if last is None:
+        return ({"shuttle_pos": [0.0, 0.0, -5.0], "shuttle_vel": [0.0, 0.0, 0.0], "live": False, "step": int(k)},
+                None, sh is not None)
+    p, v = PC.rollout(last[2], last[3], (k - last[1]) * W.DT)
+    return ({"shuttle_pos": [round(float(x), 4) for x in p], "shuttle_vel": [round(float(x), 4) for x in v],
+             "live": True, "step": int(k), "fit_k": int(last[1])}, last, sh is not None)
+
+
 def _partner_proc(conn, ref, spec, seat, seed, policy=None, camera=False, attrs=None):
     """The player's process in a real-time world (on the platform seat's CPUs, _worker_init): one player for the
-    whole match; ("act", id, view) -> ("act", id, body, seconds) or ("fault", id, why); None ends it."""
+    whole match; ("act", id, view) -> ("act", id, body, seconds) or ("fault", id, why); None ends it. An official
+    level's decision carries its camera job: ("act", id, view, job) -> ("act", id, body, seconds, {"fit_s", "fitted"});
+    the fit runs here, before the player's act (_camera_truth): its time is part of the decision's latency."""
     _worker_init()
     try:
         p = _partner_make(ref, spec, seat, seed, policy, camera, attrs)
@@ -853,6 +890,7 @@ def _partner_proc(conn, ref, spec, seat, seed, policy=None, camera=False, attrs=
     except Exception as e:  # noqa: BLE001
         conn.send(("fault", 0, f"{type(e).__name__}: {e}"[:300]))
         return
+    last = None
     while True:
         try:
             msg = conn.recv()
@@ -860,11 +898,23 @@ def _partner_proc(conn, ref, spec, seat, seed, policy=None, camera=False, attrs=
             return
         if msg is None:
             return
-        _, i, view = msg
+        i, view = msg[1], msg[2]
+        cam = len(msg) > 3
         t0 = time.perf_counter()
         try:
-            body = p.act(view)
-            conn.send(("act", i, body, time.perf_counter() - t0))
+            if cam:
+                k = int((view.get("state") or {}).get("step", 0))
+                tr, last, fitted = _camera_truth(msg[3], k, last)
+                view["state"].setdefault("robot", {})["practice_truth"] = tr
+                t1 = time.perf_counter()
+                body = p.act(view)
+                conn.send(("act", i, body, time.perf_counter() - t1, {"fit_s": (t1 - t0) if msg[3] else None,
+                                                                       "fitted": fitted}))
+            else:
+                body = p.act(view)
+                conn.send(("act", i, body, time.perf_counter() - t0))
+        except (BrokenPipeError, EOFError):     # the world closed the match while this decision was in flight
+            return
         except Exception as e:  # noqa: BLE001  (the player failed: no act this time, as in its practice world)
             conn.send(("fault", i, f"{type(e).__name__}: {e}"[:300]))
 
@@ -886,12 +936,15 @@ class PartnerOpponent:
     practice world: core/practice.py RTPracticePlayer).
     `match` gives partner_view / partner_spec / partner_parse and `reviewed` for its side (Match: robot B)."""
 
-    def __init__(self, level: int, seed: int, match, side: int = 1, timing=None):
+    def __init__(self, level: int, seed: int, match, side: int = 1, timing=None, role=None):
         from core import parity
         self.level, self.seed, self.side, self.m = int(level), int(seed), side, match
-        self.camera = self.level in CAMERA_LEVELS
-        self.ref, self.policy, self.attrs = CAMERA_LEVELS[self.level] if self.camera else \
-            (PARTNERS[self.level], None, {})
+        self.role = side if role is None else int(role)   # SEATVAR: its random streams' key and its player's seat
+        #                                                   letter (default: its side)
+        self.camera = self.level in CAMERA_LEVELS and ENGINEER_LEVELS_READ == "camera"
+        self.ref, self.policy, self.attrs = CAMERA_LEVELS[self.level] if self.level in CAMERA_LEVELS else \
+            WEAK_LEVELS[self.level] if self.level in WEAK_LEVELS else \
+            (PARTNERS[self.level], None, {})       # an official level reading the truth: its own program (OP3)
         self.timing = timing or parity.SeatTiming(plan=0, camera=CAMERA_LAT, state=0)
         self.link = parity.PlatformLink(self.timing, side="opponent")
         self.link.model("state", "its own robot as Match.observe gives a seat (the practice player's view)")
@@ -904,11 +957,12 @@ class PartnerOpponent:
                                      "truth_state)")
         self.timed = self.camera or self.timing.lead() == 0
         self.fit_frames = FIT_FRAMES
-        self.eyes = Eyes(seed, side) if self.camera else None
+        self.eyes = Eyes(seed, side, self.role) if self.camera else None
         self.view = None                        # the newest delivered camera snapshot
         self.shot_k = None
         self.obs: list = []                     # (k, origin, direction) since the shot
         self.est = None                         # (frame step, p, v): the latest fit of the shot coming to it
+        self.fit_job = None                     # real time (BMFIX 11-13): the rays for the player's process to fit
         self.n_fits = 0
         self.player = None                      # in this process
         self.proc = self.conn = None            # in its own (real time)
@@ -919,12 +973,13 @@ class PartnerOpponent:
         self.next_k = 0
         self.log: list = []
         self.stats = {"decisions": 0, "acts": 0, "refused": 0, "faults": 0, "dropped": 0, "late": [], "act_s": []}
+        self.fit_s: list = []                   # real time: the camera fit's time in the player's process per decision
         self.wall_step = None
 
     # the player
     def _begin_inline(self):
         if self.player is None:
-            self.player = _partner_make(self.ref, self.m.partner_spec(), "B" if self.side else "A", self.seed,
+            self.player = _partner_make(self.ref, self.m.partner_spec(), "B" if self.role else "A", self.seed,
                                         self.policy, self.camera, self.attrs)
             self.every = max(1, int(round(float(getattr(self.player, "every_s", 0.02)) / W.DT)))
 
@@ -936,7 +991,7 @@ class PartnerOpponent:
         ctx = mp.get_context("spawn")
         self.conn, child = ctx.Pipe()
         self.proc = ctx.Process(target=_partner_proc, args=(child, self.ref, self.m.partner_spec(),
-                                                            "B" if self.side else "A", self.seed, self.policy,
+                                                            "B" if self.role else "A", self.seed, self.policy,
                                                             self.camera, self.attrs),
                                 daemon=True, name="practice-player" if not self.camera else "opponent-player")
         self.proc.start()
@@ -951,15 +1006,18 @@ class PartnerOpponent:
     # the camera channel (official levels)
     def _see(self, g, k):
         """Every step: the camera model's snapshot as the seat's latency delivers it; the rays of the shot coming to
-        it (heard at once: the state channel), refit at each new frame from the FIT_FRAMES-th on."""
+        it (heard at once: the state channel), refit at each new frame from the FIT_FRAMES-th on. In real time
+        (BMFIX 11-13: the player's own process) the world only collects the rays: the fit runs in the player's
+        process with each decision (_camera_truth), so its ~0.1 s of CPU is the decision's latency and never the
+        world's (in the world thread it held every second 10 ms step for about 0.12 s)."""
         snap = self.eyes.snapshot(g, k)
         got = self.link.sense("camera", k, snap) if snap is not None else None
         leg, s = g.leg, self.side
         if not (leg.get("state") in ("served", "rally") and leg.get("turn") == s and leg.get("last_k") is not None):
-            self.shot_k, self.obs, self.est = None, [], None
+            self.shot_k, self.obs, self.est, self.fit_job = None, [], None, None
             return
         if self.shot_k != leg["last_k"]:
-            self.shot_k, self.obs, self.est = int(leg["last_k"]), [], None
+            self.shot_k, self.obs, self.est, self.fit_job = int(leg["last_k"]), [], None, None
         if got is None or (self.view is not None and got["k"] == self.view["k"]):
             return
         self.view = got
@@ -971,6 +1029,9 @@ class PartnerOpponent:
         other = self.eyes.other(got)
         launch = (self.shot_k, [float(other[0]), float(other[1]), LAUNCH_Z], LAUNCH_W) \
             if LAUNCH_W and other is not None else None
+        if self.proc is not None:               # real time: the player's process fits (with its next decision)
+            self.fit_job = {"shot_k": int(self.shot_k), "obs": list(self.obs), "frame_k": int(got["k"]), "launch": launch}
+            return
         sh = fit(self.obs, int(got["k"]), prior=launch)
         if sh is not None:
             self.est = (int(got["k"]), sh[0], sh[1])
@@ -1015,6 +1076,9 @@ class PartnerOpponent:
                 return
             self.stats["act_s"].append(time.perf_counter() - t0)
             self.ready.append((k, cam_k, body))
+        elif self.camera:                       # BMFIX 11-13: the camera fit travels with the decision
+            self.conn.send(("act", self.n, view, self.fit_job))
+            self.pending = (self.n, k, cam_k)
         else:
             self.conn.send(("act", self.n, view))
             self.pending = (self.n, k, cam_k)
@@ -1027,6 +1091,11 @@ class PartnerOpponent:
             if msg[0] == "act":
                 self.ready.append((self.pending[1], self.pending[2], msg[2]))
                 self.stats["act_s"].append(float(msg[3]))
+                if len(msg) > 4:                    # an official level's decision: its camera fit (BMFIX 11-13)
+                    if msg[4].get("fitted"):
+                        self.n_fits += 1
+                    if msg[4].get("fit_s") is not None:   # a decision with rays to fit
+                        self.fit_s.append(float(msg[4]["fit_s"]))
             else:
                 self.stats["faults"] += 1
             self.pending = None
@@ -1062,7 +1131,7 @@ class PartnerOpponent:
         """The point is over: an act in flight or not yet applied never takes effect (as in its practice world)."""
         self.stats["dropped"] += len(self.ready) + (self.pending is not None)
         self.ready, self.pending, self.next_k = [], None, 0
-        self.shot_k, self.obs, self.est, self.view = None, [], None, None
+        self.shot_k, self.obs, self.est, self.view, self.fit_job = None, [], None, None, None
         self.link.clear()
         self.link.reset_views()
 
@@ -1071,6 +1140,10 @@ class PartnerOpponent:
         late, act_s = np.asarray(st.pop("late") or [0]), np.asarray(st.pop("act_s") or [0.0])
         return {**self.link.report(), "partner": self.ref, "every_steps": self.every, **st,
                 **({"camera_fits": self.n_fits, "policy": self.policy} if self.camera else {}),
+                **({"fit_in_player_process": True, "fit_ms": {
+                    "n": len(self.fit_s), "p50": round(1e3 * float(np.percentile(self.fit_s, 50)), 3),
+                    "p99": round(1e3 * float(np.percentile(self.fit_s, 99)), 3), "max": round(1e3 * max(self.fit_s), 3)}}
+                   if self.camera and self.fit_s else {}),
                 "effect_after_decision_steps": {"p50": float(np.percentile(late, 50)), "max": int(late.max())},
                 "act_ms": {"p50": round(1e3 * float(np.percentile(act_s, 50)), 3),
                            "p99": round(1e3 * float(np.percentile(act_s, 99)), 3)}}

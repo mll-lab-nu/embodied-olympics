@@ -592,8 +592,9 @@ class Match:
         # default_rng([seed, end, stream, n]); until curling-1 the n-th stone of each team drew the same numbers, so a
         # team that threw later could read its coming error off the other team's stone and aim against it
         rng = np.random.default_rng([self.L["seed"], self.end, self.noise_stream(team), N_STONES - self.stones_left(team)])
-        z = rng.standard_normal(2)       # both teams at the player's sizes (curling_g1-12: the levels differ only in
-        return float(z[0] * PLAYER_NOISE["speed"]), float(z[1] * PLAYER_NOISE["angle_deg"])   # their decisions)
+        z = rng.standard_normal(2)       # the player's sizes; the scripted team's times its level's noise_scale
+        f = float(self.L.get("noise_scale", 1.0)) if team == 1 else 1.0   # (curling_g1-17: level 1 3x, levels 2, 3 1x)
+        return float(z[0] * PLAYER_NOISE["speed"] * f), float(z[1] * PLAYER_NOISE["angle_deg"] * f)
 
     def sensor_key(self, team: int):
         """The key of the throw's sensor-noise stream (the robot's sensors in the reply, plugin.deliver): the same

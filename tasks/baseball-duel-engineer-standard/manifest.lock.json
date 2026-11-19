@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:dcd66085d8e6a19feb07e682035dca31c073f2092fb0731b3b73a5638973f97c",
+   "digest": "sha256:a781e73de0240e35b96d6caffe83b6c65fc1316521a2b577b5286f492473040d",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5f08633825b3792bc889aad2a03d1335c593e4194f8b4a2231b44052c66ca43d",
+   "digest": "sha256:ae6eb386c17af62084104b1dd47a5249453c55f11a6e0f7c64f6dc225c05e35a",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-15+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-15+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:3fd94e739506137a394907a3e7a1afe28ab2bb609d1c114ea2af68dd70fd09ff",
+   "digest": "sha256:2ba36e30b22ef907c83d849d42191fb14f2568ab0be46f404d715523745d5343",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-15+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d2d145c75bc4df23b4d5f0896f65cb25e5bf673b750927a711cbf03fef4ad2eb",
+   "digest": "sha256:68f2ac44997a09d027fe574c0dcb30eff68b0dbeaa6ada74996c085c238cef9a",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "baseball-world-decl@baseball-g1-15+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:500844eff01bb3386b1dd2a97a54c585cc7eee341da57b94b4e111fbe7c46d9d",
+   "digest": "sha256:7618428f4c98e49e055a9042ccf826d4ab6d29c561face3c8f5ff2e1b904ffac",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-15+core-0.5"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "baseball-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:caf31cc0b2a33f4b3a45ec2e5107e61cbb5cd9fad6aaf6c7502bb34d3a7de649",
+   "source": "sha256:c3409b38633ddbd2f4966128ba4206a0b148771d450164464ba4d4acf34807ce",
    "stale": null
   },
   "resolver": "framework.task.lock",
