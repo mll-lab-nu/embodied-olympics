@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cac4a3a42d9f0b7d47e07564e7884c0fe11e4ecfb9d157ead4e2465d11862032",
+   "digest": "sha256:d93170973ff0c900333e187ff24f4793f57994c1ac700eaa468476b118785cb9",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:dc1075fb53bebca78d9ce4ea8b1d6cd4d1979528dc3f03db8ee36bdf70441eef",
-   "ref": "badminton_g1-judge@badminton-g1-16+core-0.4"
+   "digest": "sha256:0fb0b5353a85bde7df47d02a4b1248c60258c6134012694a56a0d7f70705a73f",
+   "ref": "badminton_g1-judge@badminton-g1-17+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:84e83710111c8f7f3f3f9044eb1a496f98f42343fc388f15d6eafe792c77a5e2",
+   "digest": "sha256:060fc07a0452f0b1fc12a515359f068190e59c037cda3dc3eb8ffdf24cae9123",
    "in": "seat_runtime",
-   "ref": "badminton_g1-practice@badminton-g1-16+core-0.4"
+   "ref": "badminton_g1-practice@badminton-g1-17+core-0.4"
   },
   "practice_player": {
    "digest": "sha256:e9eb23f7f40e0284344a9ef42f7fc80b9f064ac7354d4cd050adc43c7a44aec7",
    "in": "official_runtime",
-   "ref": "badminton_g1-practice-player@badminton-g1-16+core-0.4"
+   "ref": "badminton_g1-practice-player@badminton-g1-17+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:648adb7a08ae4fb569e9318fbf7ce91d36fd97d9e7fde0d7edac2f18d544b6ee",
+   "digest": "sha256:501ca37a623997fc8a62e8284742f042d8112fa77f25eb4c9dece57bca33491d",
    "in": "official_runtime",
-   "ref": "badminton_g1-practice-world@badminton-g1-16+core-0.4"
+   "ref": "badminton_g1-practice-world@badminton-g1-17+core-0.4"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:96aecfa615855fcd70d7369f215cebf73865ce7d8c57f9c950d33340901e3390",
+   "digest": "sha256:3798fe5433fc4de5acd1d16716665230355708a2d248ace18fc463d18ac2839b",
    "in": "seat_runtime",
    "ref": "badminton-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d80d844dbcf82532fd09f743b96db7366fce4cf4d1e5c83deada1f349a1cfbc6",
+   "digest": "sha256:25f442a5c1465db2b9129df5feb0287da2cb7b7b372c94d6060d59d9cbbf1991",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:0d213b822b16389f5bb9fd40280f22cdc8201286c384351a44c4c5de27ea328b",
    "in": "seat_runtime",
-   "ref": "badminton_g1-toolkit@badminton-g1-16+core-0.4"
+   "ref": "badminton_g1-toolkit@badminton-g1-17+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:f752e2b56536d8841487a55efd40fe6e56ccba17720feb5d7b01b1a37e970a6c",
+   "digest": "sha256:e16743fd5ddf63523624cf85356cdf5267054f3cc58e57cc59af7a3efbadfb66",
    "in": "official_runtime",
-   "ref": "badminton_g1-world-decl@badminton-g1-16+core-0.4"
+   "ref": "badminton_g1-world-decl@badminton-g1-17+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:aa824c6a03fab517e48ef407e01e775fa99fe9289a98827b12687d6e171c5e21",
+   "digest": "sha256:2fdc10bed2c2bea927ae6825c84d33abf14b73b096d784d83ebd28ef8d88e2fe",
    "in": "official_runtime",
-   "ref": "badminton_g1-world@badminton-g1-16+core-0.4"
+   "ref": "badminton_g1-world@badminton-g1-17+core-0.4"
   }
  },
  "compat": {
@@ -116,16 +116,16 @@
   },
   "legacy_task_id": "badminton_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:6b910fc16ee355813bd31326c922dc2d15715cc15027225843e58651aa3d7da7",
+   "source": "sha256:88aa0b7d38b18d2d9d17fa644f775aee3256ed1642fff89083aa0b262c02d0dd",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "badminton-g1-16+core-0.4"
+  "sport_revision": "badminton-g1-17+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:79bdd6964525bc7af069dc5db73537de32876887b5ddd9edbca96dd9758f76f6",
+  "digest": "sha256:62c0c653b15fb18b68a5c22a09f2808f48afe4488f0358290a57d474d57a4d42",
   "path": "taskspec.json"
  }
 }
