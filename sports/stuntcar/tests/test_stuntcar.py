@@ -608,6 +608,46 @@ def test_exploit_hard_landing_is_a_crash():
     assert "landing_g" not in S.Event(7, 2, "bigair").run.judge_jump(S.Jump(0, 1.0))
 
 
+
+def test_exploit_tyre_on_a_vehicle_is_no_touchdown():
+    """E24 (stuntcar-26): a jump touches down on the floor, a ramp or the deck. A tyre that touches a parked vehicle
+    while the car still climbs is a crash with that vehicle; it was taken as the jump's touchdown, so the hard-landing
+    check read the upward speed as the sink and the run was reported as a "hard landing (sink 6.90 m/s)" at the row.
+    The tyre-contact observation is unchanged (a tyre on a vehicle still reads as contact)."""
+    import mujoco
+    ev = S.Event(3, 1, "trickopen")
+    run, d, m = ev.run, ev.run.d, ev.run.m
+    row = ev.course["jumps"][0]["row"]
+    suv = next(v for v in row if v["name"].startswith("suv"))
+    body = m.geom(suv["name"] + "_body").id
+    top = float(d.geom_xpos[body][2] + m.geom_size[body][2])
+    d.qpos[0:3] = [row[0]["x_min"] - 5.0, 0.0, 0.6]           # lift off well before the row: the jump starts
+    d.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
+    d.qvel[:] = 0.0
+    d.qvel[2] = 3.0
+    mujoco.mj_forward(m, d)
+    for _ in range(30):
+        run.step()
+    assert run.jumps and run.crash is None
+    # beside the row, the right tyres over the SUV's body, rising at 7 m/s: a rear tyre brushes the body's top
+    d.qpos[0:3] = [suv["x_min"] + 1.7, 2.6, top + S.CAR["h_cg"] - 0.1]
+    d.qvel[:] = 0.0
+    d.qvel[0], d.qvel[2] = 2.0, 7.0
+    mujoco.mj_forward(m, d)
+    run.step()
+    tyre, hit = run.contacts()
+    assert any(tyre) and hit == suv["name"] + "_body" and d.qvel[2] > 5.0      # the observation: tyre contact
+    on_vehicle = list(getattr(run, "tyre_ground", [True]))
+    for _ in range(300):
+        if run.done:
+            break
+        run.step()
+    assert run.reason == "crash" and run.crash["with_"] == suv["name"] + "_body"
+    mt = run.jumps[0].mt
+    assert mt["hard_landing"] is None and (mt["touchdown_x"] is None or mt["touchdown_vn"] < 0.0)
+    assert run.result["fail"] == f"crash ({suv['name']}_body)" and run.result["points"] == 0.0
+    assert not any(on_vehicle)                                  # no tyre on the floor, a ramp or the deck
+
 def test_plumes_in_every_picture():
     """stuntcar-24: the render state (every picture: the driver's camera, the practice and match videos) carries each
     nozzle's thrust fraction (5 % steps) and the plumes as markers: none while the valves are closed, three nested
