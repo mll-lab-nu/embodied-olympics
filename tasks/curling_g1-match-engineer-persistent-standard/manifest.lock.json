@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2a0c56cda52162435f2715260404ffe6abbe29d8b7d1d62290d0075d2df33b7d",
+   "digest": "sha256:ce99de7a2f922179b49902caf9d2918f3ea584894ae7a9f015fd54b9dd408d07",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-18"
   },
@@ -24,7 +24,7 @@
    "ref": "curling_g1-practice-player@curling_g1-18"
   },
   "practice_world": {
-   "digest": "sha256:79341e24eab49241e8a6e7bbcfc116be18937ab75acd151219d69fd73e0e9254",
+   "digest": "sha256:ab89e65b78273ffedd2552e22a41be3088911da580625283bcf5bb8e16364dd6",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-18"
   },
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6856c95d038c1470c77b421c134ddb1167661cafea926e4982eede8d4da01094",
+   "digest": "sha256:24151125a706ab6c091ad78d0c140c4b5640618aad15218db1e53f12c73d8f75",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "curling_g1-toolkit@curling_g1-18"
   },
   "world_decl": {
-   "digest": "sha256:4338e2c83312513d2229a4fe03bf4358f6ce5501f31234dbb9c71963b6d2fa68",
+   "digest": "sha256:bf36df501c104633ad959c772550fa5d8618a9aad96e940089349bd5a5dbbd82",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-18"
   },
   "world_plugin": {
-   "digest": "sha256:180bfe10349cd34d5c4258a4b7d3e2d1dda6696aeb83d3e4304b7f7e3571b2a1",
+   "digest": "sha256:8718da0fe0da111a48ac77d0bd94fc6d79a5f0ab3cce81d4f36b0d497c66f46e",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-18"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:11b56cbf13e9837c5f046136fba77a255af9288ccab6a3bbc2e3ac784fbec617",
+   "digest": "sha256:92d9e290e47cf109a2aab890c8b66f00fb0b5a2550040d570f630450e29fc59e",
    "ref": "private://curling_g1/opponent"
   },
   "seed_pool": {
@@ -135,7 +135,7 @@
   },
   "legacy_task_id": "curling_g1-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:ec28328962563e163e05b4d97a4f656abe9ca3eeefaf61aec3cbeded2d3ff37c",
+   "source": "sha256:cb2ff280ce5b60ceaa7812dd84e75004e65c791916ae54b09c7b65254a4c4fa2",
    "stale": null
   },
   "resolver": "framework.task.lock",
