@@ -800,7 +800,8 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     over the substantial holds alone), Rm the larger rotation value (rotation + reversal + axis change + combo terms);
 #     shorter or shallower holds have no part (the 11-02 fix stays). A straight hop vs the same hop with a 2 s hold: d 1;
 #     a quadruple roll vs the same with a 2 s hold at 90 deg: w 0.30, novelty 0.75; with a 1 s hold at 75 deg: 0.41
-# The display label (trick_label; signature) is the completed units per body axis (trick_name), except a jump with two
+# The display label (trick_label) is the completed units per body axis (trick_name) of the counted segments' rotation
+# (stuntcar-27; the signature field keeps the body-rate integral's units), except a jump with two
 # counted segments about opposite axes (a reversal in the air): its label is the reversal family with each counted
 # segment in flight order, e.g. roll_reversal(roll_left_1,roll_right_1) for a +1 / -1 roll whose net is 0 (stuntcar-21:
 # was "straight"); it does not score.
@@ -1140,6 +1141,26 @@ def _segment_name(g):
     return f"{ax}_{_SIDE[(ax, 1 if a[k] > 0 else -1)]}_{amount}"
 
 
+def _counted_sig(segments):
+    """stuntcar-27: the label signature of counted segments: per body axis, the signed sum of every segment's rotation
+    projected on that axis (deg x axis component), in completed units (360 deg; yaw 180 deg) within rot_tol_deg, as
+    trick_difficulty's sig; ("straight",) without a completed unit."""
+    tot = [0.0, 0.0, 0.0]
+    for g in segments:
+        for k in range(3):
+            tot[k] += float(g["deg"]) * float(g["axis"][k])
+    sig = []
+    for k, ax in enumerate(AXES):
+        a = abs(tot[k])
+        unit = 180.0 if ax == "yaw" else 360.0
+        n = round(a / unit)
+        if abs(a - n * unit) > SCORE["rot_tol_deg"]:
+            n = int(a // unit)
+        if n > 0:
+            sig.append((ax, 1 if tot[k] > 0 else -1, int(n)))
+    return tuple(sig) if sig else ("straight",)
+
+
 def trick_label(sig, content):
     """The jump's display label (it does not score). The net turns per body axis (trick_name) unless two of the counted
     segments turn about opposite axes (more than axis_change_deg[1] apart, anywhere in the jump): then the net hides
@@ -1150,7 +1171,11 @@ def trick_label(sig, content):
     lim = math.cos(math.radians(SCORE["axis_change_deg"][1]))
     opposite = any(float(np.dot(g0["axis"], g1["axis"])) < lim for i, g0 in enumerate(segs) for g1 in segs[i + 1:])
     if not opposite:
-        return trick_name(sig)
+        # stuntcar-27: the units per body axis of the counted segments (each one's rotation along its axis, projected
+        # on the body axes), so the label names what was scored; the body-rate integral (sig) could end more than
+        # rot_tol_deg short of a counted turn when the next rotation tilts the body (a 360 deg roll + a 363 deg back
+        # flip read pitch_back_1). A jump measured without its content keeps sig
+        return trick_name(_counted_sig(segs)) if content is not None and "segments" in content else trick_name(sig)
     names = [_segment_name(g) for g in segs]
     axes = {n.split("_", 1)[0] for n in names}
     family = f"{axes.pop()}_reversal" if len(axes) == 1 and "combo" not in axes else "reversal"

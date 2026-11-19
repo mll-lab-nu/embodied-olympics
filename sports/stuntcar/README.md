@@ -17,7 +17,7 @@ flew over it (revision 12, internal design notes). A rotation's turns are the at
 axis, so a wobble inside a spin adds none (revision 14). The distance flight (`distanceflight`), `trick` and the ramp formats (bigair, precision,
 slopestyle, standard) stay playable as previews without a task. Design, sources and estimates: reader doc `stuntcar`
 (internal design notes); release: internal design notes. Every picture (the driver's camera, the practice and match videos) draws the thrust plumes, sized by
-each nozzle's thrust (revision 24).
+each nozzle's thrust (revision 24). The label of a jump names its counted rotations (revision 27).
 
 | file | what |
 |---|---|
