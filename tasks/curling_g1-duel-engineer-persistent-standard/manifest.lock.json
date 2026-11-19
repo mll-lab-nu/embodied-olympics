@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:af295ebc4b6b4e8392b8e6323ac2482b0202f4765bff904825f4fa97cc0875ff",
+   "digest": "sha256:0b6efbd3c9a8f60cce6d34b61b2e89b6a098a28ec04608406603071399fdf360",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -126,7 +126,7 @@
   },
   "legacy_task_id": "curling_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:85d8eccf278b56538ad176969e907348ddc0bcee876104647c460d79777eb81c",
+   "source": "sha256:26d36670341bd1d097e62b68070c6159830478d1f53e91d798d4b58fa7e5541d",
    "stale": null
   },
   "resolver": "framework.task.lock",

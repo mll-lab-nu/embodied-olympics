@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:65f77127f739b672aa3132703b5706d152ae325e106df9378ff7c4143d7944c6",
+   "digest": "sha256:f648447d09ece4848b828fd525d614d33c2e5571e2d61f661fe7b9a8949af6f9",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -135,7 +135,7 @@
   },
   "legacy_task_id": "curling_g1-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:85d8eccf278b56538ad176969e907348ddc0bcee876104647c460d79777eb81c",
+   "source": "sha256:26d36670341bd1d097e62b68070c6159830478d1f53e91d798d4b58fa7e5541d",
    "stale": null
   },
   "resolver": "framework.task.lock",

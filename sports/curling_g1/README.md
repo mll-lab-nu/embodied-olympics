@@ -153,7 +153,7 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
 
 One search, one knob: every level plays level 2's deep search; level 1 throws at 3x the player's execution error,
 level 2 at the player's, level 3 cancels its own (D11). Measured with the G1's deliveries (the world's skill and
-robot, the seed's ice, each team's own noise stream), both teams scripted, one CPU core a match, host-1;
+robot, the seed's ice, each team's own noise stream), both teams scripted, one CPU core a match, one lab host;
 the review handoff `screening/ladderfix_1113/curling/` (ladder_sim.py, raw/, summary.json).
 
 Head to head, held-out seeds 9401-9440 (L3 v L1: 9401-9420), colour x hammer of end 1 balanced in blocks of 4:

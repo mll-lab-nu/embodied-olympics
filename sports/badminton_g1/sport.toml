@@ -109,7 +109,7 @@ cpus = 2                               # opponent = true) gets 2 vCPU of its own
                                        # shared the world's CPUs at nice 10); the opponent itself stays in the world (no
                                        # core platform-seat program), as before; in real time the joint-layer opponent's
                                        # player runs in its own process on them, at L1-L3 with its camera fit (14, BMFIX)
-engineer_levels_read = "truth"         # BMFIX 11-13 (Chi): what the Engineer track's official levels read: "truth" = the
+engineer_levels_read = "truth"         # BMFIX 11-13: what the Engineer track's official levels read: "truth" = the
                                        # shuttle's true state at the decision step (as levels 21 / 22; declared asymmetry
                                        # OP3), "camera" = the camera model's fit (at x1 its ~0.1-0.3 s of CPU per decision
                                        # left every L1-L3 game to its first server: README "The ladder at x1")
@@ -271,7 +271,7 @@ channel = "camera"
 formats = ["match"]
 text = "the platform opponent's camera (every level) is a geometric model of your head cameras (the same poses, field of view and latency; the pixel error and the miss rate of perceive.detect measured on your rendered images): the corks it misses are drawn at the measured rate (2.2 %) instead of where a robot, its racket or a net post hides them in your images"
 
-[[asymmetry]]                          # BMFIX 11-13 (Chi): [platform_seat] engineer_levels_read = "truth"
+[[asymmetry]]                          # BMFIX 11-13: [platform_seat] engineer_levels_read = "truth"
 id = "OP3"
 what = "observation"
 channel = "truth"

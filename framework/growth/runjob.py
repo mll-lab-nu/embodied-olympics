@@ -188,7 +188,7 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
         abk.ApptainerBackend._check_lock = lambda self, h: None
         rec["world_image"] = job["world_image"]
     sp = (job or {}).get("state_patch")
-    if sp:                                          # a re-test-only patch of the world's state (Chi 11-08, racing time trial:
+    if sp:                                          # a re-test-only patch of the world's state (11-08, racing time trial:
         _, _tver = tasks._task_package()            # own.status as the race API gives it): the patched component is the only
         if _tver is not None:                       # lock difference waived, and only at the recorded digest; recorded in the result
             _vp = _tver.verify_package
@@ -520,7 +520,7 @@ print(json.dumps({"code": r.status, "addr": addr, "your_turn": st.get("your_turn
 
 
 def idle_cap_watch(runs_dir: str, fid: str, me: str, cap_s: float, stop, rec: dict, poll_s: float = 30.0) -> None:
-    """Re-test rule (Chi 11-07): a seat on its turn with no action for cap_s loses (it resigns through the world's own seat
+    """Re-test rule (11-07): a seat on its turn with no action for cap_s loses (it resigns through the world's own seat
     endpoint, called from inside the world over the management channel's exec); the official matches are untouched. Only
     for the turn sports named in EO_RETEST_IDLE_SPORTS. Writes rec["idle_cap"]."""
     import glob, shlex, time as _t                               # noqa: E401
@@ -697,7 +697,7 @@ def main(argv=None) -> int:
             rec["episode_zst"] = ep_zst
             rec["valid_waived"] = bool(fin.get("scores")) and last["state"] == "judged" and all(
                 c == "under_resourced" or (c == "evidence_missing" and ep_zst and "missing episode" in n)
-                or (c == "resigned" and rec.get("idle_cap"))       # the re-test idle cap (Chi 11-07): a loss, measured
+                or (c == "resigned" and rec.get("idle_cap"))       # the re-test idle cap (11-07): a loss, measured
                 or (c == "image_mismatch" and job.get("world_image"))
                 or (c == "render_deadline_miss" and float((fin.get("integrity") or {}).get(
                     "render_miss_fraction") or 1) <= float(job.get("render_miss_ok", 0.05)))

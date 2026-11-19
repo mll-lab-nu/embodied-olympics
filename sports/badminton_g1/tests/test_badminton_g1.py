@@ -1282,7 +1282,7 @@ def _engineer_read(monkeypatch, how):
 
 
 def test_official_levels_read_the_truth_under_op3():
-    """BMFIX 11-13 (Chi): sport.toml [platform_seat] engineer_levels_read = "truth": at the Engineer track every
+    """BMFIX 11-13: sport.toml [platform_seat] engineer_levels_read = "truth": at the Engineer track every
     official level is the same program with the same weights (opponent.CAMERA_LEVELS: the planner without / with its
     receive library and hard serves, L3's own opp_l3_policy.npz) reading the shuttle's true state at its decision step,
     as levels 21 / 22 read it (declared asymmetry OP3, the Engineer track only); its commands carry their decision step

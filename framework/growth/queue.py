@@ -119,7 +119,7 @@ def order_key(j: dict) -> tuple:
     """Which pending job starts first: earlier checkpoints of every line before later ones (a rolling re-test fills each
     sport's curve from its start), the sports named in $EO_GROWTH_LAST_SPORTS (comma list) after all others."""
     last = {x for x in os.environ.get("EO_GROWTH_LAST_SPORTS", "").split(",") if x}
-    ext = 1 if ".L1." in str(j.get("id")) else 2 if ".L3." in str(j.get("id")) else 0   # the extra opponent tiers (Chi 11-08):
+    ext = 1 if ".L1." in str(j.get("id")) else 2 if ".L3." in str(j.get("id")) else 0   # the extra opponent tiers (11-08):
     return (ext, j.get("sport") in last, int(j.get("match") or 0), str(j.get("sport")), str(j.get("id")))   # min plan, then L1, then L3
 
 

@@ -797,7 +797,7 @@ WEAK_LEVELS = {11: ("weakpartner:WeakTruthPartner", None, {})}
 PARTNER_TIMEOUT_S = float(os.environ.get("PRACTICE_PLAYER_TIMEOUT_S") or 10)   # a decision's wait (the practice
 #                                                         player service's per-call deadline, core/practice_player.py)
 FIT_FRAMES = int(os.environ.get("BMG1_PARTNER_FRAMES", "5"))   # camera frames since the shot before the first fit
-# BMFIX 11-13 (Chi): what the Engineer track's official levels read (sport.toml [platform_seat] engineer_levels_read):
+# BMFIX 11-13: what the Engineer track's official levels read (sport.toml [platform_seat] engineer_levels_read):
 # "camera" = the camera model's fit (above), "truth" = the shuttle's true state at the decision step as levels 21 / 22
 # read it (declared asymmetry OP3): the same three programs and weights, no fit and so no fit latency at x1
 ENGINEER_LEVELS_READ = str((_TOML.get("platform_seat") or {}).get("engineer_levels_read") or "camera")

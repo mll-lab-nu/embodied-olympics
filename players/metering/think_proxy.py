@@ -202,7 +202,7 @@ def vendor_upstream(route: str, vendor: dict | None) -> str:
     """A vendor route's upstream: THINK_<ROUTE>_UPSTREAM, else (a self-hosted route) $EO_SELFHOST_ROUTES, else the
     route's built-in one ("" = not configured)."""
     url = os.environ.get(f"THINK_{route.upper()}_UPSTREAM") or ""
-    # race7 event (RACE7RUN 11-13, Chi): a vendor route the operator names in $EO_SELFHOST_ROUTES is also redirected
+    # race7 event (RACE7RUN 11-13): a vendor route the operator names in $EO_SELFHOST_ROUTES is also redirected
     # there (Kimi's `moonshot` through the event's OpenRouter relay); the apptainer egress allow-list for that route is
     # then only that endpoint (apptainer_site.Site.allow), so the vendor's own host is unreachable. Unset or unnamed:
     # the built-in upstream, as before.
