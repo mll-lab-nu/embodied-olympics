@@ -187,6 +187,22 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
     if (job or {}).get("world_image"):
         abk.ApptainerBackend._check_lock = lambda self, h: None
         rec["world_image"] = job["world_image"]
+    sp = (job or {}).get("state_patch")
+    if sp:                                          # a re-test-only patch of the world's state (Chi 11-08, racing time trial:
+        _, _tver = tasks._task_package()            # own.status as the race API gives it): the patched component is the only
+        if _tver is not None:                       # lock difference waived, and only at the recorded digest; recorded in the result
+            _vp = _tver.verify_package
+
+            def verify_patched(d, *k, **kw):
+                r = _vp(d, *k, **kw)
+                comp, want = sp["component"], sp["digest"]
+                mine = [x for x in r.get("problems") or [] if x.startswith(f"{comp}: the package has {want}, the lock ")]
+                if mine and (r.get("components") or {}).get(comp) == want:
+                    r = dict(r, problems=[x for x in r["problems"] if x not in mine], waived=mine, state_patch=sp)
+                    r["ok"] = not r["problems"]
+                return r
+            _tver.verify_package = verify_patched
+        rec["state_patch"] = sp
 
     lock = _locked(edir / ".build.lock")
     _ce = replay.controller_entry
@@ -198,6 +214,11 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
         st = snap.Store((d / "store").read_text().strip())
         bad = {p: v for p, v in (man.get("files") or {}).items()
                if not os.path.exists(st.path(v[3], v[0])) or os.path.getsize(st.path(v[3], v[0])) != v[1]}
+        old_bad = canon.read_json(d / "dropped_corrupt.json") if (d / "dropped_corrupt.json").is_file() else None
+        if old_bad is not None and set(old_bad) != set(bad):   # GROWTH4 11-08: blobs arrived since this cached entry was
+            for sol in d.glob("solution-*"):                    # stripped: its /solution (keyed by release, not by the
+                shutil.rmtree(sol, ignore_errors=True)          # manifest) is built again from the whole manifest
+            (d / "dropped_corrupt.json").unlink()
         if bad:
             man["files"] = {p: v for p, v in man["files"].items() if p not in bad}
             canon.write_json(d / "manifest.json", man)
