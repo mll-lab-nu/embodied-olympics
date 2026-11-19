@@ -1,0 +1,32 @@
+# The full fw CI run: every golden case (the long ones too), every sport's own tests, every core and unit test
+# (fw-ci-jobs.yml with full: true; its checks are `full / ...`, never required). It starts
+#   - on a pull request when the label full-ci is added (a change that needs more than its tier, e.g. a core change
+#     that may move a sport's long cases); a new push to it runs the normal tier again (fw-ci.yml), add the label again
+#     for another full run;
+#   - nightly on main, when main moved since its last full run (tools/ci/full_done.py);
+#   - on a release tag v*: the tagged commit must have passed a full run (run it by hand before tagging; the tag's run
+#     then does nothing again);
+#   - by hand: gh workflow run fw-full --ref BRANCH.
+name: fw-full
+on:
+  pull_request:
+    types: [labeled]
+    branches: [main, fw-v2]
+  schedule:
+    - cron: "17 8 * * *"         # nightly, 08:17 UTC
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read          # tools/ci/full_done.py
+jobs:
+  full:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'full-ci'
+    concurrency:
+      group: fw-full-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/fw-ci-jobs.yml
+    with:
+      full: true
+      why: "full run (${{ github.event_name }})"

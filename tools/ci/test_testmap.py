@@ -114,12 +114,23 @@ class SelectUnit(unittest.TestCase):
 
 class SelectCore(unittest.TestCase):
     def test_core_triggers(self):
-        for p in ("core/game.py", "core/tests/test_core.py", "bodies/servo.py", "renderers/x.py",
+        for p in ("core/game.py", "bodies/servo.py", "renderers/x.py",
                   "tools/images/olympiad/Dockerfile", "sports/badminton_g1/Dockerfile", "uv.lock", "requirements.txt",
-                  "tools/ci/runner/core_tests.sh", ".github/workflows/fw-ci.yml", "tools/ci/scope.py",
-                  "tools/ci/testmap.py", "weird/new/thing.py", "sports/foo.py"):
+                  "tools/ci/runner/core_tests.sh", "tools/ci/run_test_funcs.py", "tools/ci/runner/test_seconds.toml",
+                  "weird/new/thing.py", "sports/foo.py"):
             with self.subTest(p):
                 self.assertEqual(sel("core", p), "all")
+
+    def test_core_tests_and_the_ci_itself(self):
+        """a change of core/tests/ runs the core tests that read it; the CI's other files only the core job's canary"""
+        got = sel("core", "core/tests/test_core.py")
+        self.assertIn("core/tests/test_core.py", got)
+        self.assertIn("core/tests/test_draws.py", got)                  # imports test_core
+        self.assertNotIn("core/tests/test_world_cpu.py", got)
+        for p in (".github/workflows/fw-ci.yml", ".github/workflows/fw-ci-jobs.yml", "tools/ci/scope.py",
+                  "tools/ci/testmap.py", "tools/ci/runner/unit.sh"):
+            with self.subTest(p):
+                self.assertEqual(sel("core", p), list(testmap.CORE_CANARY))
 
     def test_other_changes_run_the_core_tests_that_name_them(self):
         self.assertEqual(sel("core", "sports/drone/plugin.py"), ["core/tests/test_package.py"])   # every sport
@@ -276,8 +287,7 @@ class AlreadyTested(unittest.TestCase):
     def fake(conclusions, run_head=None, jobs=None):
         def get(path, token):
             if "/jobs" in path:
-                return {"jobs": [{"name": n, "conclusion": c} for n, c in (jobs or {"unit": "success",
-                                                                                    "golden": "success"}).items()]}
+                return {"jobs": [{"name": n, "conclusion": c} for n, c in (jobs or {"ci / required": "success"}).items()]}
             return {"workflow_runs": [{"id": 7 + i, "head_sha": run_head, "event": "pull_request", "conclusion": c}
                                       for i, c in enumerate(conclusions)]}
         return get
@@ -290,8 +300,9 @@ class AlreadyTested(unittest.TestCase):
 
     def test_no_passed_run(self):
         m = self.merge()
-        for conc, jobs in ((["failure"], None), ([], None), (["success"], {"unit": "success", "golden": "failure"}),
-                           (["success"], {"unit": "success"})):
+        for conc, jobs in ((["failure"], None), ([], None),
+                           (["success"], {"ci / required": "failure"}),
+                           (["success"], {"ci / static": "success"})):
             with self.subTest(conc=conc, jobs=jobs):
                 r = already_tested.check(self.main0, m, "o/r", "tok", self.fake(conc, self.head, jobs))
                 self.assertFalse(r["tested"], r)

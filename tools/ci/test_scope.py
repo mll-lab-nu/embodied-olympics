@@ -154,6 +154,21 @@ class Scope(unittest.TestCase):
         self.assertEqual((r["text_only"], r["golden"]), (True, []))
         self.assertEqual(len(r["reasons"]), 0)
 
+    def test_tiers(self):
+        """docs: static only; code: no world; sport: the sport's own tests and goldens (long cases deferred); shared:
+        the representative golden subset, no sport tests (the full run has them)"""
+        def t(*paths):
+            r = run([(p, None, None) for p in paths])
+            return r["tier"], r["golden_mode"], r["sport_tests"]
+        self.assertEqual(t("docs/a.md", "README.md"), ("docs", "pr", []))
+        self.assertEqual(t("mkdocs.yml", ".github/ISSUE_TEMPLATE/bug.yml"), ("docs", "pr", []))
+        self.assertEqual(t("players/harnesses/minish.py"), ("code", "pr", []))
+        self.assertEqual(t("tools/generate.py"), ("code", "pr", []))
+        self.assertEqual(t("sports/javelin/plugin.py", "docs/a.md"), ("sport", "pr", ["javelin"]))
+        self.assertEqual(t("sports/javelin/plugin.py", "core/game.py"), ("shared", "rep", []))
+        self.assertEqual(t(".github/workflows/fw-full.yml"), ("shared", "rep", []))
+        self.assertEqual(t("tools/ci/runner/tiers.py"), ("shared", "rep", []))
+
 
 class SeatSmokePlan(unittest.TestCase):
     """tools/ci/world_smoke.py seat_smoke_plan: the seat section of a generated player Dockerfile."""
@@ -230,7 +245,8 @@ class Git(unittest.TestCase):
                     scope.main([base, "HEAD", "--github-output", str(out)])
                 self.assertEqual(out.read_text(), "text_only=false\ngolden=all\ngolden_any=true\nsmoke=all\n"
                                               "smoke_any=true\nstatic=all\nunit_tests=\"all\"\nunit_any=true\n"
-                                              "core_tests=\"all\"\ncore_any=true\ntested=false\n")
+                                              "core_tests=\"all\"\ncore_any=true\ntested=false\n"
+                                              "tier=full\ngolden_mode=full\nsport_tests=all\nsport_tests_any=true\n")
 
     def test_already_tested_runs_nothing(self):
         out = self.d / "gh_out"
@@ -238,7 +254,16 @@ class Git(unittest.TestCase):
             scope.main([self.base, "HEAD", "--tested", "tree of PR head x, fw-ci run 1", "--github-output", str(out)])
         self.assertEqual(out.read_text(), "text_only=false\ngolden=\ngolden_any=false\nsmoke=\nsmoke_any=false\n"
                                           "static=none\nunit_tests=[]\nunit_any=false\ncore_tests=[]\ncore_any=false\n"
-                                          "tested=true\n")
+                                          "tested=true\ntier=none\ngolden_mode=pr\nsport_tests=\n"
+                                          "sport_tests_any=false\n")
+
+    def test_full_label_runs_everything(self):
+        out = self.d / "gh_out"
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            scope.main([self.base, "HEAD", "--full", "label full-ci", "--github-output", str(out)])
+        got = dict(x.split("=", 1) for x in out.read_text().splitlines())
+        self.assertEqual((got["tier"], got["golden"], got["golden_mode"], got["sport_tests"], got["static"]),
+                         ("full", "all", "full", "all", "all"))
 
 
 if __name__ == "__main__":

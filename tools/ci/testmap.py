@@ -44,7 +44,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # a change here runs every unit test and every core test (shared code runs everything)
 SHARED_PREFIXES = ("framework/", "core/", "bodies/", "renderers/", "sports/_kit/", "tools/ci/runner/")
 SHARED_FILES = frozenset({"tools/generate.py", "tools/gen_package.py", "tools/sportlib.py", "tools/ci/testmap.py",
-                          "tools/ci/scope.py", ".github/workflows/fw-ci.yml"})
+                          "tools/ci/scope.py", ".github/workflows/fw-ci.yml", ".github/workflows/fw-ci-jobs.yml",
+                          ".github/workflows/fw-full.yml"})
 
 # unit.sh's explicit list (the framework packages' tests come first, then the per-task copies check, then these)
 UNIT_FILES = (
@@ -53,7 +54,7 @@ UNIT_FILES = (
     "tools/olympiad/test_sol_route.py", "tools/olympiad/test_codex_sub.py", "tools/olympiad/test_harbor_guard.py",
     "tools/olympiad/test_run_plan.py", "tools/ci/test_robot_limits.py", "tools/ci/test_hidden_seeds.py",
     "tools/ci/test_agent_cap.py",
-    "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/ci/test_public_clean.py",
+    "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/ci/test_tiers.py", "tools/ci/test_public_clean.py",
     "tools/ci/test_check_env_doc.py", "tools/tests/test_golden.py",
     "tools/tests/test_play_local.py",
     "tools/tests/test_check.py",
@@ -402,15 +403,21 @@ def shared(path: str) -> bool:
     return path in SHARED_FILES or path.startswith(SHARED_PREFIXES)
 
 
-# the core tests (sim image, 19 min) run whole only for these (the core, the bodies, the renderers, the
-# sim image, Dockerfiles and locks, the core tests themselves - core/tests/ is under core/ - and the CI itself)
-CORE_ALL_PREFIXES = ("core/", "bodies/", "renderers/", "tools/images/", "tools/ci/runner/")
-CORE_ALL_FILES = frozenset({"tools/ci/testmap.py", "tools/ci/scope.py", ".github/workflows/fw-ci.yml",
-                            ".dockerignore"})
+# the core tests (sim image) run whole only for these: the core (not its tests: a change of core/tests/ runs the core
+# tests that read the changed files), the bodies, the renderers (the core imports both), the sim image, Dockerfiles and
+# locks, and the core job's own scripts. Any other change of the CI itself (workflows, tools/ci/) runs CORE_CANARY: the
+# core job must still run, what it tests cannot change.
+CORE_ALL_PREFIXES = ("core/", "bodies/", "renderers/", "tools/images/")
+CORE_ALL_FILES = frozenset({"tools/ci/runner/core_tests.sh", "tools/ci/run_test_funcs.py",
+                            "tools/ci/runner/test_seconds.toml", ".dockerignore"})
+CORE_CI_PREFIXES = ("tools/ci/", ".github/workflows/")
+CORE_CANARY = ("core/tests/test_draws.py",)
 
 
 def core_all(path: str, cls: str, why: str) -> bool:
     import scope
+    if path.startswith("core/tests/"):
+        return False
     return (path.startswith(CORE_ALL_PREFIXES) or path in CORE_ALL_FILES or bool(scope.TOOLCHAIN.search(path))
             or (cls == "all" and ("unknown" in why or "outside a sport" in why)))
 
@@ -441,13 +448,18 @@ def select(kind: str, changes: list[tuple]) -> tuple[str | list[str], list[str]]
         if kind == "unit" and (cls == "all" or shared(p)):
             return "all", [f"{p}: shared ({cls}): every unit test"]
         if kind == "core" and core_all(p, cls, why):
-            return "all", [f"{p}: the core, bodies, renderers, the sim image or the CI: every core test"]
+            return "all", [f"{p}: the core, bodies, renderers, the sim image or the core job: every core test"]
     live = [p for p, cls, *_ in changes if cls != "text"]
     picked = []
+    if kind == "core":
+        ci = [p for p in live if p.startswith(CORE_CI_PREFIXES)]
+        if ci:
+            picked += [t for t in CORE_CANARY if t in tests]
+            reasons += [f"{t}: canary of the core job ({ci[0]}: the CI itself)" for t in CORE_CANARY]
     for t in tests:
         deps = test_deps(t) if kind == "unit" else core_deps(t)
         hit = next((p for p in live if _hit(deps, p)), None)
-        if hit is not None:
+        if hit is not None and t not in picked:
             picked.append(t)
             reasons.append(f"{t}: reads {hit}")
     return picked, reasons
