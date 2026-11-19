@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "amfootball-match-engineer/2a6e063b8416",
+  "class": "amfootball-match-engineer/dce78e1cbadf",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:d2b9609a202b0fecbad397b8e92c307e35e44bc3202a964e90d312f1248fd1c8",
-  "lock": "sha256:62c4cfa3421244c6042a80b7ef0b2a504c47592609ac6f7f52f05a9065b3f6ea",
+  "lock": "sha256:cdf3f9be69cd3fcfe906c14b11688fa1f20e84c54cad4e9054fdfd8694d2ba33",
   "taskspec": "sha256:5d2245c2144b6d3973140a919b76bcedcc853a8977832e703c60aaf0cdede915"
  },
- "release": "sha256:2a6e063b8416060ea89cd90754be57e2b542dad294b637142ecdbf968579b262",
+ "release": "sha256:dce78e1cbadffa4bddcbc488373d4a1389326e7a0da0ec0e0e7ec2348a46f0b3",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

@@ -19,7 +19,7 @@
    "ref": "amfootball-practice@amfootball-4+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:229a44e47e8e9da3729487ee9deee0aa27ab6d4f6c21a6e42b5b4bd859be6f5f",
+   "digest": "sha256:ee0e7abbf541b8b2920b6b50a30d85287188dfb5bc67477485cdfee2cc1cd98b",
    "in": "official_runtime",
    "ref": "amfootball-practice-player@amfootball-4+core-0.2"
   },
@@ -58,7 +58,7 @@
    "ref": "amfootball-world-decl@amfootball-4+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ca96dcf5faad0301db65bb89623a44844e48246778baddf76149ab32e0a367fe",
+   "digest": "sha256:4756ae3136eb39a8dc34a24a9da473ece62b3cabe7aa2b73af89a7fd9237fa02",
    "in": "official_runtime",
    "ref": "amfootball-world@amfootball-4+core-0.2"
   }
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "amfootball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:fefc9f7eef5bf6ca7a73fbc5a0befc362ff8dc4bd497f868916f4713d4fc38de",
+   "source": "sha256:ee9a93b70987585f644bd96d545612220f267a84df339a6c005620ccf937f784",
    "stale": null
   },
   "resolver": "framework.task.lock",
