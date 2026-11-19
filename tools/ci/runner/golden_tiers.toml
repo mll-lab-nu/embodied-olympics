@@ -7,6 +7,13 @@ default_tests_s = 240
 smoke_s_per_sport = 6        # the world-builds smoke, 4 sports at a time (about 90 s for every sport)
 shard_target_s = 900         # a shard gets about this much replay and test time; at most max_shards shards
 max_shards = 3
+smoke_alone_over_s = 300     # more replay and test time than this: the world smoke gets its own shard (another runner)
+
+# A change of the CI's own files (tools/ci/, .github/) replays the representative cases of these sports only: they
+# prove the golden path still runs (in the core's reference sport and a robot sport); what a replay computes cannot
+# change with these files.
+[canary]
+sports = ["hello", "javelin"]
 
 # Cases a pull request defers to the full run (median over 600 s); a sport keeps at least its fastest case.
 [long]

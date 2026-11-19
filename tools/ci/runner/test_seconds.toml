@@ -1,0 +1,113 @@
+# Measured seconds of fw-ci's test files on the lab runners (pull request run of 2026-11-19) and how the core job
+# splits its longest files (tools/ci/runner/tiers.py core-units, unit-order). A file not listed counts default_s.
+
+default_s = 10
+
+[core]
+jobs = 4                  # parallel containers (4 CPUs each) in the parallel phase
+# files run as N parts of their test functions, in parallel (the parts balanced by func_s)
+split = { "core/tests/test_core.py" = 4, "core/tests/test_fw.py" = 2 }
+
+# wall-clock-sensitive tests: alone after the parallel phase, on a quiet host (each failed on a loaded host: CI runs
+# 11-06 and 11-19)
+[core.serial]
+"core/tests/test_core.py" = ["test_team_channel_message_heavy_3v3_keeps_x1",
+                             "test_team_space_thread_follows_the_world_and_the_service_opens_windows_in_reviews"]
+"core/tests/test_effect_step.py" = ["test_l0_k1_one_act_per_step_under_load"]
+
+[core.file_s]
+"core/tests/test_actionqueue.py" = 2
+"core/tests/test_batch_check.py" = 3
+"core/tests/test_core.py" = 237
+"core/tests/test_d2d3.py" = 16
+"core/tests/test_diagnose.py" = 3
+"core/tests/test_draws.py" = 13
+"core/tests/test_effect_step.py" = 37
+"core/tests/test_evalunit.py" = 20
+"core/tests/test_floatmode.py" = 3
+"core/tests/test_format_rules.py" = 1
+"core/tests/test_fw.py" = 78
+"core/tests/test_game_fast.py" = 12
+"core/tests/test_giveback.py" = 31
+"core/tests/test_integrity.py" = 30
+"core/tests/test_lend.py" = 5
+"core/tests/test_lifecycle.py" = 10
+"core/tests/test_local_batch.py" = 1
+"core/tests/test_package.py" = 4
+"core/tests/test_parity.py" = 1
+"core/tests/test_pkg1.py" = 11
+"core/tests/test_platform_rt.py" = 9
+"core/tests/test_platform_seat.py" = 4
+"core/tests/test_plugin_iface.py" = 5
+"core/tests/test_post_match.py" = 8
+"core/tests/test_practice.py" = 11
+"core/tests/test_practice_journal.py" = 2
+"core/tests/test_practice_rt.py" = 10
+"core/tests/test_program_cmd.py" = 7
+"core/tests/test_replay_stream.py" = 8
+"core/tests/test_request_limit.py" = 4
+"core/tests/test_review_rules.py" = 11
+"core/tests/test_seat_spec.py" = 3
+"core/tests/test_spec_cameras.py" = 1
+"core/tests/test_taskspec_env.py" = 1
+"core/tests/test_testkit_limits.py" = 5
+"core/tests/test_turn_platform_seat.py" = 2
+"core/tests/test_turn_status.py" = 7
+"core/tests/test_world_cpu.py" = 1
+
+[core.func_s."core/tests/test_core.py"]   # functions over 2 s; the rest count 1 s
+test_reply_images_off_the_lock_and_off_the_clock = 61.7
+test_reply_images_turn_attached_replayable_and_review_state = 60.9
+test_solo_quit_realtime_single_mid_match_plays_on = 8.9
+test_solo_quit_realtime_duel_plays_on = 8.9
+test_no_show_n_sides_absent_side_retires_others_play = 5.3
+test_reaction_report_without_a_planning_budget = 5.1
+test_reaction_report_with_a_planning_budget = 5.0
+test_team_channel_message_heavy_3v3_keeps_x1 = 5.0
+test_prestart_duel_collected_before_the_window_absent_side_loses = 3.8
+test_prestart_single_collect_is_an_event_then_no_show = 3.7
+test_prestart_no_side_present_at_the_collect_does_not_count = 3.6
+test_prestart_n_sides_collect = 3.6
+test_solo_quit_turn_single_on_and_off_turn_plays_on = 3.3
+test_no_show_nobody_started_is_invalid = 2.7
+test_no_show_every_side_absent_after_the_window_is_invalid = 2.7
+test_no_show_single_player_valid_loss = 2.6
+test_video_live_frames_parallel_and_budget = 2.5
+test_team_space_thread_follows_the_world_and_the_service_opens_windows_in_reviews = 2.5
+test_camera_worker_tile_pool_is_pixel_identical = 2.4
+test_realtime_resume_time_is_not_game_time = 2.4
+test_turn_malformed_actions_are_refusals_over_http = 2.2
+test_realtime_malformed_actions_are_refusals_over_http = 2.1
+test_http_seat_never_spends_another_seats_budget = 2.1
+
+[core.func_s."core/tests/test_fw.py"]   # functions over 2 s; the rest count 1 s
+test_barrier_staggered_arrivals_t0_is_the_last = 30.8
+test_race_one_car_drops_out_the_others_finish_with_their_own_class = 10.2
+test_lifecycle_1_2_4_6_seats_same_t0_and_prompt_start_and_resume = 4.4
+test_sending_at_the_derived_rate_meets_no_429 = 3.9
+test_team_seat_without_a_session_voids_the_trial_and_teammate_cannot_take_over = 3.5
+test_seat_status_and_side_outcome = 3.4
+test_turn_clock_review_charged_to_the_actor = 3.2
+test_a_plain_status_act_loop_keeps_up_with_a_50_hz_world = 2.5
+
+[unit.file_s]   # files over 5 s; the rest count 2 s
+"tools/olympiad/test_model_lock.py" = 119
+"framework/backends/tests/test_apptainer.py" = 81
+"framework/run/tests/test_run.py" = 52
+"framework/task/tests/test_task.py" = 37
+"tools/tests/test_generate.py" = 29
+"tools/olympiad/test_run_plan.py" = 24
+"players/harnesses/test_prep_wake.py" = 24
+"framework/backends/tests/test_harness_exit.py" = 23
+"bodies/tests/test_limits.py" = 20
+"players/harnesses/test_seat_session.py" = 19
+"players/harnesses/test_stub_wake.py" = 16
+"bodies/tests/test_servo_batch.py" = 14
+"players/metering/test_think_proxy.py" = 10
+"bodies/tests/test_opencontrol.py" = 10
+"tools/olympiad/test_codex_sub.py" = 8
+"framework/competition/tests/test_taxonomy.py" = 7
+"tools/tests/test_collect.py" = 7
+"framework/backends/tests/test_compose_model.py" = 6
+"framework/backends/tests/test_units.py" = 6
+"tools/olympiad/test_harbor_guard.py" = 6

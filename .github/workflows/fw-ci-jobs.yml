@@ -1,20 +1,18 @@
 # The fw CI jobs, called by fw-ci.yml (every pull request into main or fw-v2 and every push to them: the tier the change
 # needs) and by fw-full.yml (the full run: the label full-ci on a pull request, nightly on main when it changed, a
-# release tag, a manual run). Self-hosted runners labelled eo-ci (tools/ci/runner/setup.sh); a job takes whichever is
-# free.
+# release tag, a manual run). Self-hosted runners (tools/ci/runner/setup.sh), two kinds on each host:
+#   eo-ci-light  scope, static, unit-tests, required: light jobs inside limit.sh caps (4 CPUs, 8 GiB, 4096 tasks)
+#   eo-ci        core, sports: heavy jobs; each heavy step waits for a 1-minute load below 40 and for the host's
+#                heavy-step lock (tools/ci/runner/heavy.sh), so one heavy step per host at a time
 # Tiers (tools/ci/scope.py): docs (text only) runs static; code runs static and the unit tests the change can reach
 # (tools/ci/testmap.py); sport runs these and, for each touched sport, its own tests, world smoke and golden replays
 # (every case but the long ones, tools/ci/runner/golden_tiers.toml); shared (core/, bodies/, renderers/, the kit, the
-# images, the CI itself) runs static, unit tests, the core tests, every sport's world smoke and the representative
-# golden subset (one fast case per physics family); full runs everything.
-# The sport work (golden replays, sport tests, world smoke) is split by tools/ci/runner/tiers.py plan into at most
-# three `sports` shard jobs, only those with work. Light jobs (scope, static, unit-tests) start at once and cap
-# themselves (tools/ci/runner/limit.sh: CPU quota, memory, tasks); heavy steps (core, sports) first wait for a 1-minute
-# load below 40 and for the host's heavy-step lock (tools/ci/runner/heavy.sh), and run their containers with
-# docker --cpus / --memory / --pids-limit.
-# Summaries: `unit` (unit-tests, static and core each passed or were skipped by the scope) and `golden` (every sports
-# shard passed); the merge flow and tools/ci/already_tested.py read these two. A pull request from a fork runs no job
-# on the self-hosted runners; its summaries fail (a maintainer pushes the branch to this repository to test it).
+# images, the CI itself) runs static, unit tests, the core tests the change reaches and the representative golden
+# cases and world smoke of the sports it reaches (tools/ci/runner/tiers.py rep_sports); full runs everything.
+# The sport work is split by tools/ci/runner/tiers.py plan into at most three `sports` shard jobs, only those with work.
+# `required` is the one check branch protection requires: every job passed or was skipped by the scope. A pull request
+# from a fork runs no job on the self-hosted runners; its `required` fails (a maintainer pushes the branch to this
+# repository to test it).
 name: fw-ci-jobs
 on:
   workflow_call:
@@ -30,7 +28,7 @@ on:
 jobs:
   scope:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, eo-ci]
+    runs-on: [self-hosted, eo-ci-light]
     timeout-minutes: 10
     outputs:
       text_only: ${{ steps.scope.outputs.text_only }}
@@ -97,20 +95,20 @@ jobs:
     needs: scope
     # a failed scope job means a full run of this job (never a skipped job that should have run)
     if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.scope.result != 'success' || needs.scope.outputs.unit_any == 'true')"
-    runs-on: [self-hosted, eo-ci]
+    runs-on: [self-hosted, eo-ci-light]
     timeout-minutes: 45
     env:
       UNIT_SELECT: ${{ needs.scope.result == 'success' && needs.scope.outputs.unit_tests || '"all"' }}
     steps:
       - uses: actions/checkout@v4
-      - name: "Unit tests without a simulator, those the change can reach (tools/ci/testmap.py; 4 at a time in 4 CPUs, 8 GiB, 4096 tasks)"
+      - name: "Unit tests without a simulator, those the change can reach (tools/ci/testmap.py; 6 at a time in 4 CPUs, 8 GiB, 4096 tasks)"
         run: |
           printf '%s' "$UNIT_SELECT" > "$RUNNER_TEMP/unit_select.json"
           bash tools/ci/runner/limit.sh 400% 8G 4096 -- bash tools/ci/runner/unit.sh --select "$RUNNER_TEMP/unit_select.json"
   static:
     needs: scope
     if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.scope.result != 'success' || needs.scope.outputs.tested != 'true')"
-    runs-on: [self-hosted, eo-ci]
+    runs-on: [self-hosted, eo-ci-light]
     timeout-minutes: 30
     env:
       STATIC: ${{ needs.scope.result == 'success' && needs.scope.outputs.static || 'all' }}
@@ -127,7 +125,7 @@ jobs:
       CORE_SELECT: ${{ needs.scope.result == 'success' && needs.scope.outputs.core_tests || '"all"' }}
     steps:
       - uses: actions/checkout@v4
-      - name: "Core unit tests in the sim image, those the change can reach (docker per test file: 4 CPUs, 6 GiB, 1024 pids, no network; quiet host, host lock)"
+      - name: "Core unit tests in the sim image, those the change can reach (parallel units of 4 CPUs, 6 GiB, 1024 pids, no network; the timing-sensitive ones alone; quiet host, host lock)"
         run: |
           printf '%s' "$CORE_SELECT" > "$RUNNER_TEMP/core_select.json"
           bash tools/ci/runner/heavy.sh 40 1800 3600 -- bash tools/ci/runner/core_tests.sh --select "$RUNNER_TEMP/core_select.json"
@@ -171,59 +169,38 @@ jobs:
       - name: "Remove this job's containers (golden- / eo-facts- / eo-smoke- / eo-stest-$RO_CI_TAG-*), also after a failure or a cancel"
         if: always()
         run: bash tools/ci/runner/golden_cleanup.sh "$RO_CI_TAG"
-  unit:
-    # the summary the merge flow reads: unit-tests, static and core each passed or were skipped by the scope (runs
-    # after a failed job too; a cancelled run, e.g. superseded by a newer push, reports no result)
-    needs: [scope, unit-tests, static, core]
+  required:
+    # the one required check: every job passed or was skipped by the scope (runs after a failed job too; a cancelled
+    # run, e.g. superseded by a newer push, reports no result). A failed scope job: everything must have run.
+    needs: [scope, unit-tests, static, core, sports]
     if: "!cancelled()"
-    runs-on: [self-hosted, eo-ci]
+    runs-on: [self-hosted, eo-ci-light]
     timeout-minutes: 5
     steps:
-      - name: "unit-tests, static and core: each success or skipped (job scope)"
+      - name: "scope, unit-tests, static, core and sports: each success or skipped"
         env:
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           SCOPE: ${{ needs.scope.result }}
           TIER: ${{ needs.scope.outputs.tier }}
           TESTED: ${{ needs.scope.outputs.tested }}
+          ANY: ${{ needs.scope.outputs.shards_any }}
           UNIT_TESTS: ${{ needs.unit-tests.result }}
           STATIC: ${{ needs.static.result }}
           CORE: ${{ needs.core.result }}
+          SPORTS: ${{ needs.sports.result }}
         run: |
           if [ "$FORK" = true ]; then
             echo "::error::a pull request from a fork runs no job on the self-hosted runners: a maintainer pushes its branch to this repository"; exit 1
           fi
-          echo "scope=$SCOPE tier=${TIER:-?} (already tested: ${TESTED:-false}) unit-tests=$UNIT_TESTS static=$STATIC core=$CORE"
+          echo "scope=$SCOPE tier=${TIER:-?} (already tested: ${TESTED:-false}) unit-tests=$UNIT_TESTS static=$STATIC core=$CORE sports=$SPORTS (shards: ${ANY:-?})"
           rc=0
-          for r in "$UNIT_TESTS" "$STATIC" "$CORE"; do
+          for r in "$UNIT_TESTS" "$STATIC" "$CORE" "$SPORTS"; do
             case "$r" in success|skipped) ;; *) rc=1 ;; esac
           done
-          # a failed scope runs everything: then nothing may be skipped
           if [ "$SCOPE" != success ]; then
-            for r in "$UNIT_TESTS" "$STATIC" "$CORE"; do [ "$r" = success ] || rc=1; done
+            echo "::error::the scope job failed: the sport shards could not run"; rc=1
+          elif [ "$ANY" = true ] && [ "$SPORTS" != success ]; then
+            rc=1
           fi
-          [ $rc = 0 ] && echo "unit: passed" || echo "::error::unit: a job failed or was cancelled"
+          [ $rc = 0 ] && echo "required: passed" || echo "::error::required: a job failed or was cancelled"
           exit $rc
-  golden:
-    # the summary the merge flow and tools/ci/already_tested.py read: every sports shard passed (no shard: the tier
-    # needed none); a failed scope job fails it (the shards come from the scope)
-    needs: [scope, sports]
-    if: "!cancelled()"
-    runs-on: [self-hosted, eo-ci]
-    timeout-minutes: 5
-    steps:
-      - name: "sports shards: all success"
-        env:
-          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-          SCOPE: ${{ needs.scope.result }}
-          ANY: ${{ needs.scope.outputs.shards_any }}
-          SHARDS: ${{ needs.sports.result }}
-          TIER: ${{ needs.scope.outputs.tier }}
-          MODE: ${{ needs.scope.outputs.golden_mode }}
-        run: |
-          if [ "$FORK" = true ]; then
-            echo "::error::a pull request from a fork runs no job on the self-hosted runners: a maintainer pushes its branch to this repository"; exit 1
-          fi
-          echo "scope=$SCOPE tier=${TIER:-?} golden mode=${MODE:-?} shards: ${ANY:-?} result=$SHARDS"
-          [ "$SCOPE" = success ] || { echo "::error::golden: the scope job failed"; exit 1; }
-          if [ "$ANY" != true ]; then echo "golden: no sport work in this tier"; exit 0; fi
-          [ "$SHARDS" = success ] || { echo "::error::golden: a shard failed or was cancelled"; exit 1; }

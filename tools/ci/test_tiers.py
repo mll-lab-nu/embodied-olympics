@@ -43,6 +43,24 @@ class Tiers(unittest.TestCase):
                 self.assertEqual(sorted(golden), sorted(s for s in want if tiers.cases(s, sc["golden_mode"])))
                 self.assertEqual(sorted(tests), sorted(tiers._sel(sc["sport_tests"], tiers.sport_test_sports())))
 
+    def test_rep_sports_follow_the_change(self):
+        self.assertEqual(tiers.rep_sports(["core/game.py"]), "all")
+        self.assertEqual(tiers.rep_sports(["bodies/servo.py"]), "all")             # the library: every robot
+        self.assertEqual(tiers.rep_sports(["bodies/ssl_robot/model.py"]), ["soccer_ssl"])
+        self.assertIn("javelin", tiers.rep_sports(["bodies/unitree_g1/body.toml"]))
+        self.assertNotIn("soccer_ssl", tiers.rep_sports(["bodies/unitree_g1/body.toml"]))
+        self.assertEqual(tiers.rep_sports([".github/workflows/fw-ci-jobs.yml"]), tiers.cfg()["canary"]["sports"])
+        self.assertEqual(tiers.rep_sports(["core/tests/test_core.py"]), [])
+        self.assertEqual(tiers.rep_sports(None), "all")
+
+    def test_core_units_cover_every_function_once(self):
+        f = "core/tests/test_core.py"
+        units = tiers.core_units([f, "core/tests/test_draws.py"])
+        names = [n for ph, _, ff, fn in units if ff == f for n in fn.split(",") if n]
+        self.assertEqual(sorted(names), sorted(tiers.test_functions(f)))
+        self.assertTrue(any(ph == "serial" for ph, *_ in units))
+        self.assertIn(("parallel", 13.0, "core/tests/test_draws.py", ""), units)
+
     def test_nothing_to_do_is_no_shard(self):
         self.assertEqual(tiers.plan({"golden": [], "golden_mode": "pr", "sport_tests": [], "smoke": []}), [])
 

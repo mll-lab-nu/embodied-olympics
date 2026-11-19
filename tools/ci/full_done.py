@@ -3,8 +3,8 @@
 
     python3 tools/ci/full_done.py SHA      prints {"done": bool, "why": ..., "run": id or null}
 
-Yes when fw-full.yml has a completed run with head_sha SHA and conclusion success whose jobs `full / unit` and
-`full / golden` succeeded (GitHub API, the job's GITHUB_TOKEN with actions: read). Then the nightly run of an unchanged
+Yes when fw-full.yml has a completed run with head_sha SHA and conclusion success whose job `full / required`
+succeeded (GitHub API, the job's GITHUB_TOKEN with actions: read). Then the nightly run of an unchanged
 main, or the tag of a commit whose full run passed before it was tagged, runs nothing again. Any doubt (no answer
 from the API): not done, the full run runs. Exit 0 always; GITHUB_REPOSITORY and GITHUB_TOKEN from the environment.
 """
@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from already_tested import api  # noqa: E402
 
 WORKFLOW = "fw-full.yml"
-REQUIRED_JOBS = ("full / unit", "full / golden")
+REQUIRED_JOBS = ("full / required",)
 
 
 def done(sha: str, repo: str, token: str, get=api) -> dict:

@@ -56,6 +56,9 @@ PY
   [ ${#sports[@]} -gt 0 ] || { echo "golden: shard $shard has no sport"; exit 0; }
 fi
 [ ${#sports[@]} -gt 0 ] || { echo "golden ($mode): no sport with a case to replay"; exit 0; }
+# the job budget EO_GOLDEN_JOBS over the sports: few sports replay several of their cases at once (tiers.py replay)
+gj="${EO_GOLDEN_JOBS:-4}"
+export EO_GOLDEN_CASE_JOBS="${EO_GOLDEN_CASE_JOBS:-$(( gj / ${#sports[@]} > 0 ? gj / ${#sports[@]} : 1 ))}"
 logs="$(mktemp -d)"
 export py logs mode
 printf '%s\n' "${sports[@]}" | xargs -P "${EO_GOLDEN_JOBS:-4}" -I{} bash -c \

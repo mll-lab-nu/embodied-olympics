@@ -171,6 +171,8 @@ def scope(changes: list[tuple[str, str | None, str | None]], tests: bool = True)
            "tier": tier, "golden_mode": "rep" if tier == "shared" else "pr",
            # a shared change runs no sport's own tests (the full run does); a sport change runs its own
            "sport_tests": [] if tier == "shared" else sorted(sports),
+           # the changed paths: tools/ci/runner/tiers.py narrows a shared change's representative goldens with them
+           "changed": [p for p, _, _ in changes],
            "reasons": reasons, "files": len(changes)}
     if tests:
         import testmap                           # here: tools/ci/check-pr-scope.sh imports this file on python 3.10

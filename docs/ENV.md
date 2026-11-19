@@ -312,7 +312,9 @@ The Runner's binding of one match: seed, first side, opponent codes. Never a tas
 | `EO_GOLDEN_JOBS` | `4` | Sports whose golden replays run at once. | tools/ci/runner/golden.sh |
 | `EO_SMOKE_JOBS` | `4` | Sports whose world smoke runs at once. | tools/ci/runner/world_smoke.sh |
 | `EO_STEST_JOBS` | `3` | Sport test files that run at once (each container has 4 CPUs). | tools/ci/runner/sport_tests.sh |
-| `EO_UNIT_JOBS` | `4` | Unit test files that run at once. | tools/ci/runner/unit.sh |
+| `EO_UNIT_JOBS` | `6` | Unit test files that run at once. | tools/ci/runner/unit.sh |
+| `EO_CORE_JOBS` | `tools/ci/runner/test_seconds.toml` [core] jobs | Core test units that run at once. | tools/ci/runner/core_tests.sh |
+| `EO_GOLDEN_CASE_JOBS` | `1` (golden.sh: its job budget over its sports) | Golden cases of one sport that replay at once. | tools/ci/runner/tiers.py |
 | `EO_CI_LOCK` | `/tmp/eo-ci-heavy-<uid>.lock` | The host's lock file: one heavy CI step at a time per host. | tools/ci/runner/heavy.sh |
 | `EO_NIGHTLY_BRANCH` | `fw-v2` | Branch the nightly CI run checks out. | tools/ci/runner/nightly.sh |
 | `EO_SIM_IMAGE` | the pinned simulator image | Image the core tests run in. | tools/ci/runner/core_tests.sh |

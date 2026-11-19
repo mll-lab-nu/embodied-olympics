@@ -4,8 +4,8 @@
 # (test_contract*.py: real compose and Harbor stacks) are left out; every test file gets at most TEST_TIMEOUT seconds
 # (default 1200).
 #   unit.sh [--select FILE]    FILE: JSON "all" or the test ids tools/ci/scope.py picked (fw-ci job unit-tests)
-# EO_UNIT_JOBS test files at a time (default 4; fw-ci.yml caps the step at 4 CPUs): the whole list took about 12 min one
-# at a time, mostly waiting. A file that fails runs once more alone after the others: a pass then is reported as a
+# EO_UNIT_JOBS test files at a time (default 6; fw-ci.yml caps the step at 4 CPUs: the tests mostly wait), the longest
+# first (tools/ci/runner/test_seconds.toml [unit.file_s]): the whole list took about 12 min one at a time. A file that fails runs once more alone after the others: a pass then is reported as a
 # warning (it failed beside other tests or on wall-clock timing, e.g. framework/run/tests/test_run.py's credential
 # re-delivery test, 5 failures on unrelated branches 11-07 to 11-13), a second failure fails the job.
 set -uo pipefail
@@ -18,7 +18,7 @@ if [ "${1:-}" = --select ]; then sel=(--select "$2"); fi
 # per-task tests below (test_program_play over tasks/*/) find them on a fresh checkout
 python3 tools/generate.py > /dev/null || { echo "::error::tools/generate.py failed"; exit 1; }
 mapfile -t tests < <(python3 tools/ci/testmap.py list unit "${sel[@]}") || { echo "::error::testmap.py failed"; exit 1; }
-echo "unit tests: ${#tests[@]} of $(python3 tools/ci/testmap.py list unit | wc -l), ${EO_UNIT_JOBS:-4} at a time"
+echo "unit tests: ${#tests[@]} of $(python3 tools/ci/testmap.py list unit | wc -l), ${EO_UNIT_JOBS:-6} at a time"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 fail=0 n=0
@@ -29,6 +29,7 @@ for t in "${tests[@]}"; do
   [ -f "${argv[0]}" ] || { echo "::error::no such test file: ${argv[0]}"; fail=1; continue; }
   n=$((n + 1)); printf '%s\n' "$t" >> "$work/list"
 done
+python3 tools/ci/runner/tiers.py unit-order < "$work/list" > "$work/list.sorted" && mv "$work/list.sorted" "$work/list"
 one() {   # test number $1 (line $1 of $work/list): its output, exit code and seconds
   local t; t="$(sed -n "${1}p" "$work/list")"
   local -a argv; read -r -a argv <<< "$t"
@@ -38,7 +39,7 @@ one() {   # test number $1 (line $1 of $work/list): its output, exit code and se
 }
 export -f one
 export work TEST_TIMEOUT="${TEST_TIMEOUT:-1200}"
-[ "$n" -gt 0 ] && seq 1 "$n" | xargs -r -P "${EO_UNIT_JOBS:-4}" -I{} bash -c 'one {}'
+[ "$n" -gt 0 ] && seq 1 "$n" | xargs -r -P "${EO_UNIT_JOBS:-6}" -I{} bash -c 'one {}'
 flaky=0
 for i in $(seq 1 "$n"); do
   t="$(sed -n "${i}p" "$work/list")"

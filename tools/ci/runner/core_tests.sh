@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# The core's unit tests (core/tests/test_*.py) in the sim image, each in its own container with the limits its
-# docstring names (no network). Several tests time wall-clock deadlines: run them on a quiet host (wait_load.sh).
+# The core's unit tests (core/tests/test_*.py) in the sim image, each unit in its own container (4 CPUs, 6 GiB, 1024
+# pids, no network, HOME and TMPDIR in the container's own /tmp).
 #   core_tests.sh [--select FILE]    FILE: JSON "all" or the test files tools/ci/scope.py picked (fw-ci job core)
+# Units (tools/ci/runner/tiers.py core-units, tools/ci/runner/test_seconds.toml): a file whole, or for the longest
+# files (test_core.py: 4 min alone) a part of its test functions (tools/ci/run_test_funcs.py). Two phases:
+#   parallel  EO_CORE_JOBS units at a time (default: test_seconds.toml [core] jobs), longest first
+#   serial    the wall-clock-sensitive functions ([core.serial]: each failed on a loaded host), alone, on a quiet host
+# A unit that fails runs its whole file once more, alone, on a quiet host: a pass then is reported as a warning (it
+# failed beside other tests or on wall-clock timing), a second failure fails the job.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 img="${EO_SIM_IMAGE:-ghcr.io/mll-lab-nu/eai-olympiad:0.1.0}"
@@ -10,27 +16,55 @@ sel=()
 if [ "${1:-}" = --select ]; then sel=(--select "$2"); fi
 mapfile -t tests < <("$py" tools/ci/testmap.py list core "${sel[@]}") || { echo "::error::testmap.py failed"; exit 1; }
 echo "core tests: ${#tests[@]} of $(ls core/tests/test_*.py | wc -l)"
-run() {
-  docker run --rm --network none --cpus 4 --memory 6g --pids-limit 1024 --user "$(id -u):$(id -g)" \
-      -e HOME=/tmp -e MUJOCO_GL=osmesa -e PYOPENGL_PLATFORM=osmesa -v "$PWD:/w" -w /w "$img" python3 "$1"
+[ ${#tests[@]} -gt 0 ] && [ -n "${tests[0]}" ] || { echo "core tests: none selected"; exit 0; }
+work="$(mktemp -d)"
+names="$work/containers"; : > "$names"
+cleanup() { while read -r n; do docker rm -f "$n" >/dev/null 2>&1; done < "$names"; rm -rf "$work"; }
+trap cleanup EXIT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 130' INT
+"$py" tools/ci/runner/tiers.py core-units "${tests[@]}" > "$work/units" || { echo "::error::tiers.py core-units failed"; exit 1; }
+jobs="${EO_CORE_JOBS:-$("$py" -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["core"]["jobs"])' tools/ci/runner/test_seconds.toml)}"
+echo "core units: $(grep -c '^parallel' "$work/units") parallel ($jobs at a time), $(grep -c '^serial' "$work/units") serial"
+# run unit $1 (line $1 of $work/units, or the whole file $2 when given): output, exit code, seconds in $work/<tag>.*
+one() {
+  local i="$1" whole="${2:-}" phase est f fn tag cmd
+  IFS=$'\t' read -r phase est f fn < <(sed -n "${i}p" "$work/units")
+  if [ -n "$whole" ]; then fn=""; tag="$i.again"; else tag="$i"; fi
+  if [ -n "$fn" ]; then cmd=(python3 tools/ci/run_test_funcs.py "$f" --names "$fn"); else cmd=(python3 "$f"); fi
+  local name="eo-core-${RO_CI_TAG:-local}-$$-$tag"; name="${name//./-}"
+  echo "$name" >> "$work/containers"
+  local t0=$SECONDS
+  docker run --rm --name "$name" --network none --cpus 4 --memory 6g --pids-limit 1024 --user "$(id -u):$(id -g)" \
+      -e HOME=/tmp -e TMPDIR=/tmp -e MUJOCO_GL=osmesa -e PYOPENGL_PLATFORM=osmesa \
+      -v "$PWD:/w" -w /w "$img" "${cmd[@]}" > "$work/$tag.log" 2>&1
+  echo $? > "$work/$tag.rc"; echo "$((SECONDS - t0))" > "$work/$tag.s"
 }
-fail=0
-for t in "${tests[@]}"; do
-  [ -n "$t" ] || continue
-  echo "::group::$t"
-  if run "$t"; then
-    echo "::endgroup::"
+export -f one
+export work img
+npar=$(grep -c '^parallel' "$work/units")
+[ "$npar" -gt 0 ] && seq 1 "$npar" | xargs -r -P "$jobs" -I{} bash -c 'one {}'
+total=$(wc -l < "$work/units")
+for i in $(seq $((npar + 1)) "$total"); do
+  bash tools/ci/runner/wait_load.sh 32 900 >/dev/null
+  one "$i"
+done
+fail=0 flaky=0 retried=" "
+for i in $(seq 1 "$total"); do
+  IFS=$'\t' read -r phase est f fn < <(sed -n "${i}p" "$work/units")
+  label="$f${fn:+ (part: $(tr ',' '\n' <<< "$fn" | wc -l) functions)}${phase/parallel/}"
+  echo "::group::$label $(cat "$work/$i.s" 2>/dev/null || echo '?') s"; cat "$work/$i.log" 2>/dev/null; echo "::endgroup::"
+  [ "$(cat "$work/$i.rc" 2>/dev/null)" = 0 ] && continue
+  if [[ "$retried" == *" $f "* ]]; then continue; fi        # this file already ran again whole
+  retried="$retried$f "
+  bash tools/ci/runner/wait_load.sh 32 900
+  one "$i" whole
+  echo "::group::$f (again, whole, alone on a quiet host) $(cat "$work/$i.again.s") s"; cat "$work/$i.again.log"; echo "::endgroup::"
+  if [ "$(cat "$work/$i.again.rc")" = 0 ]; then
+    flaky=$((flaky + 1)); echo "::warning::$f failed once (beside other tests or on wall-clock timing) and passed whole, alone"
   else
-    # some tests time wall-clock deadlines and fail on a loaded host: once more when it
-    # is quiet; a pass then is reported as flaky, a second failure fails the job
-    echo "::endgroup::"; echo "::group::$t (again, on a quiet host)"
-    bash tools/ci/runner/wait_load.sh 32 900
-    if run "$t"; then
-      echo "::endgroup::"; echo "::warning::$t failed once and passed on the retry (wall-clock timing on a loaded host)"
-    else
-      echo "::endgroup::"; echo "::error::FAILED: $t"; fail=1
-    fi
+    echo "::error::FAILED: $f"; fail=1
   fi
 done
-echo "core tests: $([ $fail = 0 ] && echo all passed || echo FAILURES)"
+echo "core tests: ${#tests[@]} file(s) in $total unit(s), $([ $fail = 0 ] && echo all passed || echo FAILURES)$([ $flaky = 0 ] || echo ", $flaky passed only alone")"
 exit $fail

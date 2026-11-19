@@ -3,7 +3,7 @@
 # docs, code, sport, shared; a push whose tree a pull request run already tested runs nothing again,
 # tools/ci/already_tested.py). A manual run (workflow_dispatch) runs everything. The full run of every golden case and
 # every sport's tests is fw-full.yml (the label full-ci, nightly, a release tag).
-# Required checks of main: `ci / unit` and `ci / golden` (the summaries). A newer push to a pull request cancels its
+# Required check of main: `ci / required` (the summary). A newer push to a pull request cancels its
 # running CI (concurrency below).
 name: fw-ci
 on:
