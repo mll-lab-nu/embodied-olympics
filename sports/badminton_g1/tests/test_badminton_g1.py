@@ -244,6 +244,63 @@ def test_exploit_serve_rules():
     assert g.points[0]["how"].startswith("receive_fault:moved") and g.points[0]["winner"] == 1 - recv, g.points[0]
 
 
+def test_a_planted_heel_or_toe_keeps_the_foot_in_place():
+    """Law 9.1.4 (badminton-g1-16): some part of both feet in contact with the court in a stationary position. A heel
+    raise or a toe raise with the rest of the sole planted is no fault (the released rule called it whenever the ankle
+    rose 3 cm, e.g. a robot toppling over its planted toes); a foot lifted off the court or sliding is."""
+    m = SPORT.build(cfg("duel"))
+    w = m.g.worlds[0]
+    s0 = w.soles()
+    assert all(len(f) == 4 for f in s0)                      # heel and toe, two each, under each sole
+    assert all(np.all(f[:, 2] - f[:, 3] <= M.FOOT_CONTACT) for f in s0)      # standing: every point touches
+    ys = [np.argsort(f[:, 1]) for f in s0]                   # the robot faces +y: heel points first, toe points last
+    def raise_part(part, dz):                                # lift the heel (lowest y) or toe (highest y) points by dz
+        out = []
+        for f, o in zip(s0, ys):
+            g = f.copy()
+            idx = o[:2] if part == "heel" else o[2:]
+            g[idx, 2] += dz
+            out.append(g)
+        return out
+    assert M.sole_fault(s0, raise_part("heel", 0.05)) is None          # heel raise 5 cm, toes planted
+    assert M.sole_fault(s0, raise_part("toe", 0.12)) is None           # toes up 12 cm, heels planted
+    lifted = [f + np.array([0.0, 0.0, 0.015, 0.0]) for f in s0]        # the whole foot 1.5 cm off the court
+    assert M.sole_fault(s0, lifted) is not None
+    slid = [f + np.array([0.04, 0.0, 0.0, 0.0]) for f in s0]           # planted but slid 4 cm
+    assert M.sole_fault(s0, slid) is not None
+    one = [s0[0], s0[1] + np.array([0.0, 0.0, 0.05, 0.0])]             # one foot lifted, the other planted
+    assert M.sole_fault(s0, one)[0] == "right"
+
+
+def test_a_foot_off_the_court_at_the_ready_step_is_judged():
+    """Law 9.1.4: both feet in contact with the court from the moment the players are in position (the ready step)
+    until the serve is delivered. A foot that touches the court nowhere at the ready step is a fault, held still or
+    moved (before this check such a foot was skipped and could move freely until the serve, e.g. 1 m towards where
+    the serve will land); a world without feet (Absent) is never one."""
+    m = SPORT.build(cfg("duel"))
+    s0 = m.g.worlds[0].soles()
+    up = [s0[0], s0[1] + np.array([0.0, 0.0, 0.05, 0.0])]             # right foot 5 cm off the court at the ready step
+    assert M.sole_fault(up, up)[0] == "right"                          # held there
+    moved = [up[0], up[1] + np.array([1.0, 0.0, 0.0, 0.0])]            # then moved 1 m
+    assert M.sole_fault(up, moved)[0] == "right"
+    down = [up[0], s0[1] + np.array([1.0, 0.0, 0.0, 0.0])]             # or put down 1 m away
+    assert M.sole_fault(up, down)[0] == "right"
+    assert M.sole_fault(s0, s0) is None                                # both feet standing: no fault
+    ys = [np.argsort(f[:, 1]) for f in s0]                             # heel points first, toe points last
+    def rock(heel_up, toe_up):                                         # heel and toe points this high off the court
+        out = []
+        for f, o in zip(s0, ys):
+            g = f.copy()
+            g[o[:2], 2] = g[o[:2], 3] + heel_up
+            g[o[2:], 2] = g[o[2:], 3] + toe_up
+            out.append(g)
+        return out
+    a, b = rock(0.013, 0.003), rock(0.003, 0.013)                     # rocking a few mm across the contact band:
+    assert M.sole_fault(a, b) is None                                  # the toes touched at the ready step, the heels now
+    empty = M.Absent().soles()
+    assert M.sole_fault(empty, empty) is None
+
+
 def test_exploit_contact_is_physical():
     rng = np.random.default_rng(0)
     for _ in range(200):

@@ -284,6 +284,19 @@ class World:
         d, a = self.data, self.arb
         return np.array([d.site_xpos[a.foot_site[s]] for s in ("left", "right")])
 
+    def soles(self) -> list:
+        """Each foot's contact points with the court (left, right): the collision spheres under its sole (heel and
+        toe), rows x, y, z of the centre and the radius (Law 9.1.4 is judged on them: badminton-g1-16)."""
+        m, d = self.model, self.data
+        if getattr(self, "_soles", None) is None:
+            self._soles = []
+            for s in ("left", "right"):
+                b = int(m.site_bodyid[self.arb.foot_site[s]])
+                self._soles.append([g for g in range(m.ngeom) if int(m.geom_bodyid[g]) == b
+                                    and (m.geom_contype[g] or m.geom_conaffinity[g])
+                                    and m.geom_type[g] == mujoco.mjtGeom.mjGEOM_SPHERE])
+        return [np.array([[*d.geom_xpos[g], m.geom_size[g][0]] for g in gs]) for gs in self._soles]
+
     def racket(self):
         """(head centre, face normal, head centre velocity) now."""
         d = self.data
