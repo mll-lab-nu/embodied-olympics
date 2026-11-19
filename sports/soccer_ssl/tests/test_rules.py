@@ -826,13 +826,14 @@ def test_substitution_out_only_from_substitution_area():
     w.step()
     assert w.substitute_out("blue", 2) == "ok" and not w.on_field[B2]
     R = w.referee
-    assert w.substitute_in("blue", 2) == "ok" and w.on_field[B2]
+    assert w.execute("blue", 2, "substitute", {"to": "on"})["status"] == "automatic" and not w.on_field[B2]
+    w.return_robot(B2, (-0.5, -3.1, 0.0))  # back on (the platform's return, soccer_ssl-16: tests/test_division_a.py)
+    w.step()
     for _ in range(3):
         R.foul("TEST_FOUL", "blue", None)
     place(w, B2, -0.5, -3.1, 0.0)
     w.step()
     assert w.substitute_out("blue", 2) == "ok"
-    assert w.substitute_in("blue", 2) == "too_many_robots"
 
 
 def test_determinism():

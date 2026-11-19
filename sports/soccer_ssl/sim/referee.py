@@ -60,6 +60,11 @@ EARLY_END_GOALS = 10  # §4.4.3
 FOULS_PER_YELLOW = 3  # §8.4
 YELLOW_S = 120.0  # §5.5.1 (playing time)
 CARD_REMOVE_S = 10.0  # §5.5.1, appendix "Overview of Timings"
+# the robot handler's return of a robot (soccer_ssl-16, S11): the platform brings a team's robot back for every team
+# alike, as the league's simulation controller handles the robot count (ssl-simulation-controller handler_robot_count.go)
+RETURN_WAIT_S = 3.0  # the team must have had fewer robots than allowed for 3 s
+RETURN_GAP_S = 0.5  # at most one robot every 0.5 s
+RETURN_BALL_X = 2.0  # outside STOP only with the ball at least 2 m from the halfway line
 PENALTY_BEHIND = 1.0  # §5.3.5: other robots 1 m behind the ball
 SHOOTOUT_KICKS = 5  # §10
 PREP_S = 2.0  # GC config PreparationTimeBeforeResume (2 s) and §5.2 "not earlier than 2 s"
@@ -263,6 +268,10 @@ class Referee:
         self.remove_deadline = {t: None for t in TEAMS}
         self.card_t = {t: [] for t in TEAMS}  # the game time of each card (its robot may stay CARD_REMOVE_S)
         self.card_offender = {t: None for t in TEAMS}
+        self.auto_return = True  # _auto_returns on (a match, a practice world); tests whose scenes take robots out of
+        # play (tests/_util.py sideline) switch it off
+        self.return_since = {t: None for t in TEAMS}  # _auto_returns: since when the team has had too few robots
+        self.return_last = -1e9  # _auto_returns: the game time of the last return
         self.on_field: dict = {}
         self.events: list = []
         self.winner = None
@@ -981,6 +990,7 @@ class Referee:
             self._push_autoref(bx, by, bz)
         st = self.state
         self._card_removals()
+        self._auto_returns(bx, by)
         if self.stage == "POST_GAME":
             return
         if st == "STOP":
@@ -1830,8 +1840,45 @@ class Referee:
         in_area = (abs(r[1]) + F.ROBOT_R > F.HALF_W and abs(r[0]) <= 1.0) or self.in_goal_sub_area(rid)
         return in_area and math.hypot(r[0] - self.ball[0], r[1] - self.ball[1]) >= 0.5
 
-    def can_substitute_in(self, team):
-        return self.count_on_field(team) < self.allowed(team) and self.stage != "SHOOTOUT"
+    def _auto_returns(self, bx, by):
+        """§5.5.1: once a yellow card has expired the team may play with the robot again. The platform's robot handler
+        brings it back for every team alike (soccer_ssl-16, S11), as the league's simulation controller does for the
+        simulated teams of the league's own simulated competitions (handler_robot_count.go): once the team has had
+        fewer robots present than allowed for RETURN_WAIT_S (present: on the field or in its goal substitution area;
+        the controller counts every robot it sees, and a robot a team parked there drives back out itself), in STOP at
+        once, in any other state only with the ball at least RETURN_BALL_X from the halfway line; one robot at a time,
+        at least RETURN_GAP_S apart; the team's lowest-numbered robot off the field; on a free spot of its
+        substitution area (world.entry_pose), else not yet. A red card lowers the allowance for good, so its robot
+        never returns. Up to soccer_ssl-15 only the robot handler's substitute(to = on) brought a robot back, at any
+        moment: the scripted levels and the practice player (TIGERs Sumatra), which have no robot handler, lost a
+        robot for the rest of the match with every card the referee served."""
+        if not self.auto_return or self.stage not in ("FIRST_HALF", "SECOND_HALF"):
+            return
+        from .world import entry_pose  # noqa: PLC0415
+
+        for team in TEAMS:
+            off = sorted(rid for rid, on in self.on_field.items() if rid[0] == team and not on)
+            present = sum(1 for rid, on in self.on_field.items() if rid[0] == team and on)
+            if not off or present >= self.allowed(team):
+                self.return_since[team] = None
+                continue
+            if self.return_since[team] is None:
+                self.return_since[team] = self.t
+            if self.t - self.return_since[team] < RETURN_WAIT_S - 1e-9 or self.t - self.return_last < RETURN_GAP_S - 1e-9:
+                continue
+            if self.state != "STOP" and abs(bx) < RETURN_BALL_X:
+                continue
+            robots = [r[:2] for q, r in self.robots.items() if self.on_field.get(q, True)]
+            pose = entry_pose(team, self.half, robots, (bx, by))
+            if pose is None:  # no free spot: the league's controller adds no robot then; tried again next step
+                continue
+            rid = min(off, key=lambda r: r[1])
+            self.actions.append(("return_robot", rid, pose))
+            self.on_field[rid] = True
+            self.robots[rid] = (float(pose[0]), float(pose[1]), float(pose[2]), 0.0, 0.0, 0.0)
+            self.return_since[team] = None
+            self.return_last = self.t
+            self.event("ROBOT_SUBSTITUTED_IN", team, rid, by="platform", x=round(float(pose[0]), 3))
 
     # ------------------------------------------------------------------------------------------------ halves
     def _end_half(self):
