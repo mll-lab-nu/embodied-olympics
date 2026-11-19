@@ -405,6 +405,7 @@ RUN_HOLE = {"dive": 0.4, "power": 1.2, "sweep": 3.0, "sneak": 0.25, "draw": 0.3}
 class Playbook:
     def __init__(self, team, level):
         self.team, self.level = team, int(level)
+        self.rng_team = team                  # the random streams' key (SEATVAR: the opponent's role, not its team)
         self.lv = dict(LEVELS[self.level])
         self.cam_latency = None
         self.steer = self.lv["avoid"]
@@ -438,7 +439,7 @@ class Playbook:
         return w.truth(self.team)
 
     def _rng(self, k):
-        return np.random.default_rng([int(self.seed), 9001, int(k), ord(self.team), self.level])
+        return np.random.default_rng([int(self.seed), 9001, int(k), ord(self.rng_team), self.level])
 
     # ---------------------------------------------------------------- helpers
     def _mine_all(self):

@@ -41,6 +41,8 @@ from core import parity  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
 
 OPP = "opponent"
+OPP_ROLE = "B"           # SEATVAR: the opponent's role letter, keying its random streams on either team
+PP_SEAT = "opponent_pp"  # SEATVAR: the retest practice player's act seat when it plays team A (rc4: "B")
 # retest-only platform levels (sport.toml [devworld.practice_player] platform_levels; tools/sportlib.py retest_levels):
 # at such a level the match format's platform seat plays team B with the practice player (practice_player/team.py, in
 # the simulator directory only when the sport declares them; [package] private_official) as it plays in a practice
@@ -123,6 +125,31 @@ def robots_of(seat: str) -> tuple[str, ...]:
     return F.TEAM_ROBOTS[seat[0]]
 
 
+def seat_side(cfg) -> str:
+    """SEATVAR (the match format's seat-B variant): params.seat_side "A" (default, rc4) | "B": the team the match
+    format's one seat plays; the scripted opponent (or the retest practice player) plays the other team, in-world as
+    in rc4. The seat keeps its name A. Only the match format against an opponent level; elsewhere "B" is refused."""
+    s = str((cfg.params or {}).get("seat_side") or "A").upper()
+    if s not in F.TEAMS:
+        raise ValueError('params.seat_side must be "A" or "B"')
+    return s
+
+
+def match_first(cfg, seat_team: str) -> str:
+    """The team that receives the opening kickoff. params.first "A" | "B" names the team (the duel's FIRST_PLAYER
+    meaning); without it the fixture's first names the seat's team ("A", the match format's only side = the seat) or
+    its opponent: rc4's behaviour when the seat plays team A."""
+    p = (cfg.params or {}).get("first")
+    if p not in (None, ""):
+        p = str(p).upper()[:1]
+        if p not in F.TEAMS:
+            raise ValueError('params.first must be "A" or "B"')
+        return p
+    first = str(cfg.first or "A")[:1]
+    first = first if first in F.TEAMS else "A"
+    return first if seat_team == "A" else F.OTHER[first]
+
+
 def head_camera(m, d, robot: str) -> dict:
     c = m.camera(f"{robot}:egocentric").id
     pos, R = d.cam_xpos[c], d.cam_xmat[c].reshape(3, 3)
@@ -180,17 +207,28 @@ class FootballMatch(MatchBase):
             raise ValueError(f"level {self.level} needs the practice player in the simulator directory")
         if self.single and not self.no_opponent and not self.pp and self.level not in F.SCRIPTED_LEVELS:
             raise ValueError(f"opponent level must be one of {list(F.SCRIPTED_LEVELS)}")
-        first = str(cfg.first or "A")[:1]
-        self.first = first if first in F.TEAMS else "A"
+        # SEATVAR: the seat's team (params.seat_side) and the opponent's; rc4 = the seat on A, the opponent on B
+        self.seat_team = seat_side(cfg)
+        if self.seat_team != "A" and not (cfg.format == "match" and self.single and not self.no_opponent and not pr):
+            raise ValueError("params.seat_side B: only the match format against an opponent level")
+        self.opp_team = F.OTHER[self.seat_team]
+        self.swapped = self.seat_team != "A"
+        if self.swapped or (cfg.params or {}).get("first") not in (None, ""):
+            self.first = match_first(cfg, self.seat_team)
+        else:
+            first = str(cfg.first or "A")[:1]
+            self.first = first if first in F.TEAMS else "A"
         self.levels = {s: (cfg.action_level or "high") for s in cfg.seats}
         self.levels.update(pr.get("levels") or {})
-        joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
+        joint = tuple(sorted({self.team_of(s) for s in cfg.seats if self.levels[s] == "low"}))
         self.seat_mode = bool(getattr(cfg, "platform_seat", None)) and self.single and not self.no_opponent
-        self.w = F.World(scripted={"B": self.level} if self.single and not self.no_opponent and not self.pp else None,
+        o = self.opp_team
+        self.w = F.World(scripted={o: self.level} if self.single and not self.no_opponent and not self.pp else None,
                          seed=int(cfg.seed), first=self.first, joint=joint,
-                         absent=("B",) if self.no_opponent else (), remote=("B",) if self.seat_mode else (),
+                         absent=(o,) if self.no_opponent else (), remote=(o,) if self.seat_mode else (),
                          draws=bool(getattr(cfg, "draws", None)),
-                         half_s=_half_s(cfg))
+                         half_s=_half_s(cfg), role=OPP_ROLE if self.swapped else None)
+        self.w.toss_team = self.seat_team         # the last-resort coin by role (rc4: "A", the seat's team)
         self.dt = F.CONTROL_DT
         timing = parity.seat_timing(cfg, DECL)
         for t, c in self.w.coaches.items():
@@ -203,8 +241,19 @@ class FootballMatch(MatchBase):
     def k(self):
         return self.w.k
 
+    def team_of(self, seat) -> str:
+        """SEATVAR: the team a seat commands (the platform's opponent: OPP); rc4 = seat[0]"""
+        if seat in (OPP, PP_SEAT):
+            return self.opp_team
+        if getattr(self, "swapped", False) and seat in self.cfg.seats:
+            return self.seat_team
+        return seat[0]
+
+    def robots_of(self, seat) -> tuple[str, ...]:
+        return F.TEAM_ROBOTS[self.team_of(seat)]
+
     def side_of_team(self, team):
-        seats = [s for s in self.cfg.seats if s[0] == team]
+        seats = [s for s in self.cfg.seats if self.team_of(s) == team]
         if not seats:
             return OPP
         sides = {self.cfg.side_of(s) for s in seats}
@@ -225,11 +274,11 @@ class FootballMatch(MatchBase):
         return LOW_SCHEMA if self.is_joint(seat) else SCHEMA
 
     def entities(self, seat):
-        return tuple(r[1:] for r in robots_of(seat))
+        return tuple(r[1:] for r in self.robots_of(seat))
 
     def robot(self, seat, entity) -> str:
         num = str(entity or self.entities(seat)[0])
-        for r in robots_of(seat):
+        for r in self.robots_of(seat):
             if r[1:] == num:
                 return r
         raise Refused(f"you command robot(s) {list(self.entities(seat))}")
@@ -249,10 +298,10 @@ class FootballMatch(MatchBase):
         if self.pp:
             return self._pp_view(k)
         import af_coach as _coach
-        c = self.w.coaches["B"]
+        c = self.w.coaches[self.opp_team]
         if k % c.lv["every"]:
             return None
-        return _coach.snapshot(self.w, "B")
+        return _coach.snapshot(self.w, self.opp_team)
 
     def _pp_view(self, k):
         """A retest level's observation: the practice player's view as a practice world gives it (core/practice.py
@@ -265,14 +314,15 @@ class FootballMatch(MatchBase):
         from core.observe import filter_fields
         if getattr(self, "_pp_allowed", False) is False:
             self._pp_allowed = _spec.whitelist(DECL)
-        state, _ = filter_fields(self.observe("B"), self._pp_allowed)
+        pseat = OPP if self.swapped else "B"        # rc4: the practice player is addressed as seat "B"
+        state, _ = filter_fields(self.observe(pseat), self._pp_allowed)
         state = {"seat": "B", "phase": "running", "world": "running", "step": int(k), "t_sim": k * self.dt,
                  "done": False, **state}
-        state["referee"] = dict(state["referee"], practice_truth=w.truth_full("B"))
+        state["referee"] = dict(state["referee"], practice_truth=w.truth_full(self.opp_team))
         view = {"state": state}
         if not getattr(self, "_pp_spec_sent", False):
             import dataclasses
-            view["spec"] = SPORT.spec(dataclasses.replace(self.cfg, action_level="high"), "B", self)
+            view["spec"] = SPORT.spec(dataclasses.replace(self.cfg, action_level="high"), pseat, self)
             self._pp_spec_sent = True
         import json as _json
         return _json.loads(_json.dumps(view, default=float))
@@ -283,15 +333,18 @@ class FootballMatch(MatchBase):
             if w.stopped or w.done:                        # high level, checked as a seat's act
                 return {"rejected": "the world is stopped"}
             from core.sport import parse_action
+            pseat = PP_SEAT if self.swapped else "B"   # rc4: seat "B" (= team B)
             try:
-                c = parse_action(SchemaLayer(), "B", cmd, self, {})
+                c = parse_action(SchemaLayer(), pseat, cmd, self, {})
             except Refused as e:
                 return {"rejected": str(e)}
-            return self.apply("B", c)
+            return self.apply(pseat, c)
         if seat == OPP and self.seat_mode:
             if w.stopped or w.done:
                 return {"rejected": "the world is stopped"}
             r = cmd["robot"]
+            if r not in F.TEAM_ROBOTS[self.opp_team]:
+                return {"rejected": f"robot {r} is not the opponent's"}
             if w.fallen[r] is None and not w.injured[r]:
                 w._set_prog(r, cmd["cmd"])
             return {}
@@ -413,12 +466,12 @@ class FootballMatch(MatchBase):
         return e2
 
     def observe(self, seat, query=None):
-        w, team = self.w, seat[0]
-        out = {"team": team, "your_robots": [int(r[1:]) for r in robots_of(seat)], "units": len(w.stops),
-               "referee": w.referee(team), "robots": {r[1:]: w.self_state(r) for r in robots_of(seat)},
+        w, team = self.w, self.team_of(seat)
+        out = {"team": team, "your_robots": [int(r[1:]) for r in self.robots_of(seat)], "units": len(w.stops),
+               "referee": w.referee(team), "robots": {r[1:]: w.self_state(r) for r in self.robots_of(seat)},
                "events": self.events_for(team)}
         if self.is_joint(seat):
-            for r in robots_of(seat):
+            for r in self.robots_of(seat):
                 out["robots"][r[1]].update(w.joint_state(r))
         if w.stopped:
             st = w.stopped
@@ -447,7 +500,7 @@ class FootballMatch(MatchBase):
             d.qpos[:] = self.frame_qpos()
             mujoco.mj_kinematics(self.w.m, d)
             mujoco.mj_camlight(self.w.m, d)
-            return [head_camera(self.w.m, d, r) for r in robots_of(seat)]
+            return [head_camera(self.w.m, d, r) for r in self.robots_of(seat)]
 
     def render_state(self):
         return {"qpos": [float(x) for x in self.frame_qpos()]}
@@ -460,6 +513,7 @@ class FootballMatch(MatchBase):
     def final_fields(self):
         w = self.w
         out = {"level": self.level, "first": w.first, "half_s": w.half_s, "score": dict(w.score),
+               **({"seat_team": self.seat_team} if self.swapped else {}),
                "end_reason": w.end_reason, "summary": w.summary(), "world_revision": F.REVISION,
                "forfeit": None if not self.forfeited else {"seat": self.forfeited[0], "why": self.forfeited[1]}}
         if any(self.refused.values()):
@@ -598,7 +652,9 @@ class Football:
         if cfg.level not in (None, "") and int(cfg.level) in PP_LEVELS:
             return PPProgram(int(cfg.seed))
         import af_coach as _coach
-        return _coach.CoachProgram("B", int(cfg.level or 2), parity.seat_timing(cfg, DECL).latency("camera"))
+        opp = F.OTHER[seat_side(cfg)]                  # SEATVAR: the opponent's team, its draws keyed by its role B
+        return _coach.CoachProgram(opp, int(cfg.level or 2), parity.seat_timing(cfg, DECL).latency("camera"),
+                                   role=OPP_ROLE if opp != "B" else None)
 
     def action_layer(self, level):
         if level == "high":
@@ -621,7 +677,8 @@ class Football:
         if set(scene) - {"first"}:
             raise Refused('scene: only {"first": "you" | "opponent"}')
         first = {"you": "A", "opponent": "B"}.get(scene.get("first") or "you", "A")
-        params = {k: v for k, v in (cfg.params or {}).items() if k != "practice"}
+        params = {k: v for k, v in (cfg.params or {}).items() if k not in ("practice", "seat_side", "first")}
+        # (SEATVAR: a practice world is always team A in team A's frame, whatever the match seat's team)
         base = dict(seed=self.PRACTICE_SEED_BASE + seed, first=first, slowdown=None, sides=None)
         if opponent == "none":
             return dataclasses.replace(cfg, format="match", seats=("A",), level=None,
@@ -723,8 +780,8 @@ class Football:
         return Scene(xml=xml, assets=assets)
 
     def spec(self, cfg, seat, m):
-        team = seat[0]
-        robots = robots_of(seat)
+        team = m.team_of(seat) if hasattr(m, "team_of") else seat[0]
+        robots = F.TEAM_ROBOTS[team]
         ents = [int(r[1:]) for r in robots]
         Y = SC.YD
         out = {

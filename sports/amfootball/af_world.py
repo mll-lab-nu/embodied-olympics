@@ -425,7 +425,7 @@ SCRIPTED_LEVELS = (1, 2, 3)
 
 class World(Referee):
     def __init__(self, seed=1, first="A", scripted=None, joint=(), absent=(), remote=(), draws=False, jitter=True,
-                 half_s=None):
+                 half_s=None, role=None):
         """scripted: {team: level} the world's own scripted teams (af_coach.py; remote: decided in a platform seat's
         process); joint: the teams (or robots) under joint control (the Engineer track); absent: teams off the field
         (the practice opponent none); jitter: the hands' opening jitter (FF-D5; off in the feasibility tests)."""
@@ -458,7 +458,9 @@ class World(Referee):
                     m.geom_rgba[g][3] = 0.0
         self.scripted = dict(scripted or {})
         if self.scripted:
-            self.coaches = {t: coach_module().make_coach(t, lv) for t, lv in self.scripted.items()}
+            # role (SEATVAR): the letter keying the scripted team's random streams (None: its team, as rc4)
+            self.coaches = {t: coach_module().make_coach(t, lv, *((role,) if role else ())) for t, lv in
+                            self.scripted.items()}
         else:
             self.coaches = {}
         self.pd = {r: BODY.pd(m, r + ":", PHYS_DT) for r in ROBOTS}
