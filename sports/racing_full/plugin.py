@@ -164,6 +164,10 @@ class RacingFullMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg = cfg
         self.config = config_of(cfg)
+        # re-test only (run parameter own_status, RO_PARAMS {"own_status": true}): the seat's own state also carries
+        # `status` as the race API gives it (running | finished | retired), as the racing time-trial rows of the
+        # Checkpoint Evaluation ran; unset or false (every released task): the observation exactly as before
+        self.own_status = (getattr(cfg, "params", None) or {}).get("own_status") is True
         if self.config["fmt"] in GP.FIELDS:           # racing-full-5: the six-car race (RaceMatch); 5.6: race7
             raise TypeError("build the race with RaceMatch")
         self.seats = ("A",)
@@ -343,6 +347,8 @@ class RacingFullMatch(MatchBase):
                    lap_time_s=round(t - st["lap_start"], 2) if st["lap_start"] is not None else None,
                    laps=list(st["lap_times"]), current_lap_valid=bool(st["lap_valid"] and not st["yellow_viol"]),
                    track_limits=st["limits"], dnf=st["dnf"])
+        if self.own_status:                            # re-test only (own_status): the race API's field
+            own["status"] = "retired" if st["dnf"] else ("finished" if w.done else "running")
         out = dict(format=w.fmt, unit=w.unit + (0 if w.done else 1), unit_kind="attempt" if w.passing else "run",
                    units=w.max_units, unit_time_s=t, awaiting_review=w.awaiting_review, race_control=rc,
                    own=own, calls=list(w.calls) if car == "A" else [], results=[public_result(r) for r in w.results],
