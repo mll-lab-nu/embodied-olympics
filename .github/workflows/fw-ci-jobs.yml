@@ -101,6 +101,8 @@ jobs:
       UNIT_SELECT: ${{ needs.scope.result == 'success' && needs.scope.outputs.unit_tests || '"all"' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # the light runners keep a full clone: scope's checkout stays incremental (was 37 s)
       - name: "Unit tests without a simulator, those the change can reach (tools/ci/testmap.py; 6 at a time in 4 CPUs, 8 GiB, 4096 tasks)"
         run: |
           printf '%s' "$UNIT_SELECT" > "$RUNNER_TEMP/unit_select.json"
@@ -114,6 +116,8 @@ jobs:
       STATIC: ${{ needs.scope.result == 'success' && needs.scope.outputs.static || 'all' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # the light runners keep a full clone: scope's checkout stays incremental (was 37 s)
       - name: "generate check (tasks/ is what tools/generate.py writes) and the repository's static checks, for the changed sports' tasks (tools/ci/runner/static.sh)"
         run: bash tools/ci/runner/limit.sh 400% 8G 4096 -- bash tools/ci/runner/static.sh "$STATIC"
   core:
