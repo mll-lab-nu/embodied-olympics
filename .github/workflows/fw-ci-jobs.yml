@@ -153,7 +153,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: "Plan of this shard (about ${{ matrix.est_s }} s of replay and test time)"
-        run: echo "golden ($GOLDEN_MODE): ${GOLDEN:-none}; sport tests: ${TESTS:-none}; world smoke: ${SMOKE:-none}"
+        run: 'echo "golden ($GOLDEN_MODE): ${GOLDEN:-none}; sport tests: ${TESTS:-none}; world smoke: ${SMOKE:-none}"'
       - name: "World-builds smoke (each task's world in the sim image, the seat toolkit's one-step smoke)"
         if: matrix.smoke != ''
         run: |
