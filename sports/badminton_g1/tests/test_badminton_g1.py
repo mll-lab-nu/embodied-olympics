@@ -1231,6 +1231,39 @@ def test_retest_levels_play_the_practice_player():
         assert cmds and m.opp.report()["partner"] == OP.PARTNERS[lv]
 
 
+def test_weak_level_l1w():
+    """BADL1 11-15: retest-only level 11 (L1W, below the official ladder's level 1) is level 1's program reading the
+    shuttle's true state (practice_player/weakpartner.py) with a reaction time, a seeded swing-timing error, slower
+    walking and the easy-serve draw: on robot B at the joint layer, its commands carry their decision step and the
+    truth step; its timing errors repeat for a seed and differ between seeds; every serve it draws is legal."""
+    import opponent as OP
+    import weakpartner as WP
+    assert OP.WEAK_LEVELS == {11: ("weakpartner:WeakTruthPartner", None, {})}
+    m = _retest_match(11, server=1, action_level="low")
+    assert m.partner and m.partner_truth and m.g.modes == ("joint", "joint") and m.opp.timed and not m.opp.camera
+    cmds = []
+    for _ in range(80):
+        for side, c in m.platform_commands(m.k, True):
+            assert c["decided_step"] == m.k and c["info_steps"]["truth"] == m.k
+            cmds.append(c)
+            m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
+        m.step()
+    assert cmds and m.opp.report()["partner"] == "weakpartner:WeakTruthPartner"
+    p = m.opp.player
+    assert isinstance(p, WP.WeakTruthPartner) and p.ref.recv_lib is None and p.ref.REACT_S > 0
+    a, b = WP.WeakReference(m.partner_spec(), "B", 7), WP.WeakReference(m.partner_spec(), "B", 8)
+    keys = [(pt, 100 + 37 * pt) for pt in range(40)]
+    da = [a.shot_dk(k) for k in keys]
+    assert da == [WP.WeakReference(m.partner_spec(), "B", 7).shot_dk(k) for k in keys] != [b.shot_dk(k) for k in keys]
+    assert max(abs(x) for x in da) <= math.ceil(2.5 * a.TIMING_SD / 0.01) and any(da)
+    assert a.V_MAX < 1.4 and a.eye.SPEED[0] < WP.E.Eye.SPEED[0]
+    for right in (True, False):
+        for _ in range(20):
+            o = a.serve_random(right)
+            assert o is None or any(x["legal"] and x["scale"] == o["scale"] and x["row"] == o["row"]
+                                    for x in a.serves_measured if x["right"] == right)
+
+
 def _stiff(m):
     """A at the joint layer stands stiff where it was placed (else it sinks and moves a foot before the serve)."""
     q = [float(x) for x in m.g.worlds[0].arb.target()]
@@ -1340,9 +1373,9 @@ def test_retest_levels_are_never_offered(monkeypatch):
     import opponent as OP
     _engineer_read(monkeypatch, "camera")             # BMFIX: level 1 at the camera ([platform_seat] engineer_levels_read)
     lv = DECL["devworld"]["practice_player"]["platform_levels"]
-    assert sorted(lv) == sorted(OP.PARTNERS) == [21, 22] and tuple(lv) == P.RETEST_LEVELS
+    assert sorted(lv) == sorted([*OP.PARTNERS, *OP.WEAK_LEVELS]) == [11, 21, 22] and tuple(lv) == P.RETEST_LEVELS
     assert not set(lv) & set(DECL["formats"]["match"]["levels"]) and not set(lv) & set(DECL["official"]["levels"])
-    assert not any(k.endswith(("L21", "L22")) for k in DECL["official"]["hidden_seeds"]["counts"])
+    assert not any(k.endswith(("L11", "L21", "L22")) for k in DECL["official"]["hidden_seeds"]["counts"])
     assert "practice_player" in DECL["package"]["private_official"]
     for x in lv:
         try:

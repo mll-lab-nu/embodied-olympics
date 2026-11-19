@@ -786,6 +786,11 @@ CAMERA_LEVELS = {1: ("truthpartner:TruthPartner", None, {"recv_lib": None}),
 # opponent, playing robot B as it plays it in a practice world (the shuttle's true state)
 PARTNERS = {21: "truthpartner:TruthPartner",            # the Engineer reference planning from the shuttle's true state
             22: "twinstroke:TwinStrokePartner"}         # the default practice player (its learned rally controller)
+# BADL1 11-15: a weaker first level for the fixed-opponent ladder, L1W < L2 < L3 (level 11; practice_player/weakpartner.py:
+# level 1's program with a reaction time, a seeded swing-timing error, slower walking and the easy-serve draw), a
+# retest-only level (sport.toml [devworld.practice_player] platform_levels: never offered to a seat) that reads the
+# shuttle's true state as levels 1-3 do under OP3
+WEAK_LEVELS = {11: ("weakpartner:WeakTruthPartner", None, {})}
 PARTNER_TIMEOUT_S = float(os.environ.get("PRACTICE_PLAYER_TIMEOUT_S") or 10)   # a decision's wait (the practice
 #                                                         player service's per-call deadline, core/practice_player.py)
 FIT_FRAMES = int(os.environ.get("BMG1_PARTNER_FRAMES", "5"))   # camera frames since the shot before the first fit
@@ -933,6 +938,7 @@ class PartnerOpponent:
         self.level, self.seed, self.side, self.m = int(level), int(seed), side, match
         self.camera = self.level in CAMERA_LEVELS and ENGINEER_LEVELS_READ == "camera"
         self.ref, self.policy, self.attrs = CAMERA_LEVELS[self.level] if self.level in CAMERA_LEVELS else \
+            WEAK_LEVELS[self.level] if self.level in WEAK_LEVELS else \
             (PARTNERS[self.level], None, {})       # an official level reading the truth: its own program (OP3)
         self.timing = timing or parity.SeatTiming(plan=0, camera=CAMERA_LAT, state=0)
         self.link = parity.PlatformLink(self.timing, side="opponent")

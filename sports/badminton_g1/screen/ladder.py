@@ -10,6 +10,7 @@ at the Engineer task's timing and information as format match's opponent plays i
     pp   the practice player (sport.toml [devworld.practice_player] player: twinstroke, the shuttle's true state) as it
          plays in its practice world (also level 22's program)
     L21  the truth practice player (truthpartner, the shuttle's true state; level 21's program)
+    L1W  retest-only level 11 (BADL1 11-15: level 1's program weakened, practice_player/weakpartner.py; the truth)
     Rt   the [reference] hook's truth variant: S1 reading the shuttle's true state (screen/reference.py)
 
 The joint-layer players run in this process (as the synchronous worlds run them: no computing latency), every
@@ -59,7 +60,7 @@ from core import parity  # noqa: E402
 PP_REF = P.DECL["devworld"]["practice_player"]["player"]
 JOINT_L = int(os.environ.get("LADDER_JOINT_L", "0"))   # the joint-layer players' L (the Athlete task: the skill
 #                                                         layer's L, 11); default the Engineer task's 0
-KINDS = {"S1": "falcon", "L1": "joint", "L1b": "joint", "Rt": "falcon", "L2": "joint", "L3": "joint", "pp": "joint", "L21": "joint"}
+KINDS = {"L1W": "joint", "S1": "falcon", "L1": "joint", "L1b": "joint", "Rt": "falcon", "L2": "joint", "L3": "joint", "pp": "joint", "L21": "joint"}
 
 
 class Shim:
@@ -110,6 +111,8 @@ def player(kind, m, seat, seed):
         if kind == "L1b":                           # a candidate: level 1 fitting from a later frame
             o.fit_frames = int(os.environ.get("LADDER_L1B_FRAMES", "9"))
         return o
+    if kind == "L1W":                               # BADL1 11-15: the weaker first level (level 11, the truth)
+        return OPP.PartnerOpponent(11, seed + 7919 * s, Shim(m, seat, True), side=s, timing=tm)
     lv = 22 if kind == "pp" else 21
     o = OPP.PartnerOpponent(lv, seed + 7919 * s, Shim(m, seat, True), side=s, timing=tm)
     if kind == "pp":

@@ -261,6 +261,14 @@ and its serves stay the truth practice player's. It was trained with PPO in the 
 its own returns mirrored, rallies of several strokes) and measured in the official world (`diag/pptwin_games.py`,
 `pptwin_recv.py`, `pptwin_record.py`, `pptwin_agg.py`). One control call takes about 1 ms (p99 about 2 ms) on a CPU.
 
+Retest-only level 11, L1W (BADL1 11-15; sport.toml [devworld.practice_player] platform_levels): a weaker first level for
+the fixed-opponent ladder L1W < L2 < L3, added after the official evaluation and never offered to a seat. It is level 1's
+program reading the shuttle's true state (OP3) with four handicaps (practice_player/weakpartner.py, each a parameter,
+every draw seeded by the match seed and the shot): it reads a shot only 0.10 s after it was played (a reaction time),
+its swing meets each shot's contact step with a seeded error (sd 0.02 s), it walks at 0.75 x level 1's command limits,
+and its random legal serve is drawn towards the most returnable ones (weight rate ** -2 on the reference duels' ace
+rates, the reverse of level 2's hard-serve draw). Robot, limits, rules, physics and scoring are unchanged.
+
 Retest-only opponent levels (sport.toml [devworld.practice_player] platform_levels = [21, 22]): the
 growth re-test plays a frozen program of format match against the practice player instead of the reference G1, with
 RCB_LEVEL = 21 (the truth practice player, `truthpartner:TruthPartner`: the "strong" tier) or 22 (`twinstroke:
@@ -327,6 +335,7 @@ only through its cameras).
 What each `sport.toml` revision changed (moved here from sport.toml's comments on 11-04, BLACKBOX: the seats' practice
 trees carry sport.toml, so it names no detail of the platform's players).
 
+- 15 (BADL1 11-15): format match takes the retest-only level 11, L1W (level 1's program with a reaction time, a seeded swing-timing error, slower walking and the easy-serve draw: "The practice player", retest-only levels); levels 1-3, 21, 22, the duel, the seats and every task unchanged in play
 - 14 (BMFIX 11-13): in a real-time world the official joint-layer levels' camera fit (opponent.fit, the seat's Tracker: about 0.1 s of CPU per fit on a c4d core) runs in the opponent player's own process with each decision, on the platform seat's 2 vCPU, as the planning of every other sport's platform opponent does (core/platform_seat.py, core 0.4.1 platform_commands): its time is the decision's latency. Before, it ran in the world thread at every camera frame and held every second 10 ms step for about 0.12 s, so a format-match world at L1-L3 fell seconds behind the wall clock within the first shot to the opponent and the Runner ended it (world lag > 2 s): L1-L3 had never been played at x1. Worlds without a clock (core/local.py, goldens, the practice service) fit in place as before; levels 21 / 22 (true state, no fit), the duel and the Athlete track are unchanged in play. Seats: nothing changes in the practice world (the official opponent is never there), the seat kits or /spec beyond the revision string. screen/ladder.py LADDER_X1=1 now runs the joint-layer players in their own processes too ("The opponent's levels": the ladder at x1)
 - 13 (LEVELS-A 11-06): format match has three official levels, L1 < L2 < L3 ([formats.match] and [official] levels = [1, 2, 3]), per track ("The opponent's levels"): the Engineer track's are joint-layer programs on the camera model's fit (the Engineer reference's planner without its receive library; the same with the receive library and the hard-serve draw; a twin-trained rally controller with those serves, opp_l3_policy.npz), the Athlete track's the reference G1's styles short < ref < safe; level 1 changes at both tracks (it was the style safe, which at x1 returned nothing); the duel unchanged; [[asymmetry]] OP2 (the skill-layer opponent at the joint layer) dropped
 - 12 (11-04): the right rubber hand is no longer drawn (the racket's grip ran through its fingers); the racket sits on the wrist's end face in an adapter (a flange and a clamp sleeve, scene.py racket_adapter). Drawing only (the players' head-camera images and the spectators' video): the hand had no collision geom and no mass of its own (its mass stays in the wrist_yaw_link's inertial), the adapter has neither; the physics, world.py's model and the GPU twin are unchanged
