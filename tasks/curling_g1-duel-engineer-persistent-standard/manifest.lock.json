@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:69a878f6a6dcd81cda180e654464a560be5a44b3e406aa36e64631cf282e3bf4",
+   "digest": "sha256:83b7fc97413f5b0767b18fd9a471913de795feaa5d8e4b6abcbf3f1804da1324",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-17"
   },
   "practice_player": {
-   "digest": "sha256:caaaf4a0cd406be3a2ef4473158b640d0c58b1f27305d12e9202f1ef52801132",
+   "digest": "sha256:d9381d6aa0bcaf31a62d6d4baa0960b48e2ad52ee7205178dfa71d64ce60d96c",
    "in": "official_runtime",
    "ref": "curling_g1-practice-player@curling_g1-17"
   },
   "practice_world": {
-   "digest": "sha256:bd810aa791505342e05b732ddbc5503a24a35b01ae98bf14140dd5f13867787b",
+   "digest": "sha256:65249b97e6cf5226235745f14c9648ddb94fe771ab7b068e171197c73b0f1334",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-17"
   },
@@ -44,11 +44,11 @@
    "ref": "curling-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bf8a201f8396ca713c9d340fba31cf43e4c7873a03fee130ea91f26616d74c47",
+   "digest": "sha256:61028557d9408de1fdff5c66f85734ff0f98202a3c8dc5e37c299c2feeaaba81",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:57f390ea82ad70dcaf7074cce9da66c0841b005875d8feeea795ce0efb8e650e",
+   "digest": "sha256:d41160d2fe165ee53e0ff5987a21fad0736b389aa4c00e42fc6d49b7fdffb3eb",
    "in": "seat_runtime",
    "ref": "curling_g1-toolkit@curling_g1-17"
   },
@@ -58,7 +58,7 @@
    "ref": "curling_g1-world-decl@curling_g1-17"
   },
   "world_plugin": {
-   "digest": "sha256:25b80cd02511bff9f92b39fa165572f416697c5931a26a8c78b658d9d63aeb32",
+   "digest": "sha256:cf8acc9b96f1a478bc3b3eeaeaa35b48701fd481068a2b8589df35691c73cda7",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-17"
   }
@@ -126,7 +126,7 @@
   },
   "legacy_task_id": "curling_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:26d36670341bd1d097e62b68070c6159830478d1f53e91d798d4b58fa7e5541d",
+   "source": "sha256:7213bdf9b2a83d224e090c5da0dc606e261a606fb8ee1c2c85b667e34bfaf761",
    "stale": null
   },
   "resolver": "framework.task.lock",

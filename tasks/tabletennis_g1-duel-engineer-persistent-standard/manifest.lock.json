@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:036c695084fe573d3051be0cb485b0b94cd669e4e2e8e07de51dd83057debeae",
+   "digest": "sha256:b6e120bfdc4d021a32345411ecb2649e6389ce9ff5cf70c501b7930ff924b8d3",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-13+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-13+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:cbdd1a9170108a0804136e5cfa8aeec83b2e6d2e933f8ac98f5c2e1c47418318",
+   "digest": "sha256:6e9e354493137f625b6731fa16bbaefdc93c370f0b335e90b890d8365f372fb7",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-13+core-0.5"
   },
@@ -44,11 +44,11 @@
    "ref": "tabletennis-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b89a36e74d1f31a0178037f56b8553a5614d8a345ca96df47ec9a24118acbb3f",
+   "digest": "sha256:7028d1a8b9e690082dc91887ba20082c6033e68d912a052ee34d5c976bd605d6",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:560ead9db38406b635a1561cfc372305d979e1ef613013da3c8dc63f30414c4d",
+   "digest": "sha256:f083f5e83b47eee2dbdddfcd7cf53b7e437d5f3eb56cbbd8ca6f783ffc9d2fee",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-13+core-0.5"
   },
@@ -58,7 +58,7 @@
    "ref": "tabletennis_g1-world-decl@g1tt-13+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:b487241c13bd651c0fa68c8e1dac66c109e76d39cc0a567eb09d1bdb2c7202d5",
+   "digest": "sha256:60e28a87a534a845adaa5945f2b4e54508f4fc54ff8a35c215bda4c581aa14c4",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-13+core-0.5"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "tabletennis_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:1e1e2124c3142bf2d2dd732eebe6a26f3a2cb522967870ca34149dc28a08e2a3",
+   "source": "sha256:a5e4d36a02671f54a27fed89cf2ffb58667c6f76136641cda8dd071571b3fb97",
    "stale": null
   },
   "resolver": "framework.task.lock",

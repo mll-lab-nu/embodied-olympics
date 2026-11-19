@@ -220,7 +220,7 @@ The Runner's binding of one match: seed, first side, opponent codes. Never a tas
 | `EO_GROWTH_LAST_SPORTS` | empty | Comma list of sports whose re-test jobs the queue starts after all others. | framework/growth/queue.py |
 | `EO_GROWTH_TIME_LIMITS` | `<work>/time_limits.json` | The operator's file of per-sport scheduler time limits (minutes) for re-test jobs. | framework/growth/runjob.py |
 | `EO_RETEST_IDLE_CAP_S` | `600` | Re-test idle cap: a turn-sport seat with no action on its turn for this long resigns (a loss). | framework/growth/runjob.py |
-| `EO_RETEST_IDLE_SPORTS` | `curling_g1,billiards_g1` | The turn sports the re-test idle cap applies to. | framework/growth/runjob.py |
+| `EO_RETEST_IDLE_SPORTS` | unset | Comma list of the sports the re-test idle cap applies to (unset: every sport whose sport.toml declares `protocol = "turn"`). | framework/growth/runjob.py |
 | `RO_RETEST_SEAT_MAP` | unset | `WAS=ME,...`: a frozen program's match seat mapped to the re-test task's one seat (the seat alias; set by the re-test runner). | framework/growth/runjob.py |
 
 ## Backends: compose, Harbor and the host's CPU / GPU pool (host)

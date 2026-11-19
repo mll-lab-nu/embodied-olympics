@@ -519,10 +519,24 @@ print(json.dumps({"code": r.status, "addr": addr, "your_turn": st.get("your_turn
 """
 
 
+def idle_cap_sport(sport: str) -> bool:
+    """Whether the re-test idle cap applies to a sport: the sports named in $EO_RETEST_IDLE_SPORTS (comma list) when it
+    is set, else every sport whose sport.toml declares protocol = "turn" (the turn-based sports of this release, the set
+    the Checkpoint Evaluation ran the cap on)."""
+    env = os.environ.get("EO_RETEST_IDLE_SPORTS")
+    if env is not None:
+        return sport in {x for x in env.split(",") if x}
+    p = Path(__file__).resolve().parents[2] / "sports" / sport / "sport.toml"
+    if not sport or not p.is_file():
+        return False
+    import tomllib
+    return (tomllib.loads(p.read_text()).get("sport") or {}).get("protocol") == "turn"
+
+
 def idle_cap_watch(runs_dir: str, fid: str, me: str, cap_s: float, stop, rec: dict, poll_s: float = 30.0) -> None:
     """Re-test rule (11-07): a seat on its turn with no action for cap_s loses (it resigns through the world's own seat
     endpoint, called from inside the world over the management channel's exec); the official matches are untouched. Only
-    for the turn sports named in EO_RETEST_IDLE_SPORTS. Writes rec["idle_cap"]."""
+    for the turn sports (idle_cap_sport). Writes rec["idle_cap"]."""
     import glob, shlex, time as _t                               # noqa: E401
     n = 0
     while not stop.wait(poll_s):
@@ -666,9 +680,8 @@ def main(argv=None) -> int:
                     [f"--constraint={json.loads(cf.read_text())[str(job.get('sport'))]}"]
             r = runner.Runner(b, options={"grace_s": a.grace, "series_feed": "off",   # a re-test: no series
                                           **({"seat_env": cut} if cut else {})})
-            idle_sports = {x for x in os.environ.get("EO_RETEST_IDLE_SPORTS", "curling_g1,billiards_g1").split(",") if x}
             stop_idle = threading.Event()
-            if job.get("sport") in idle_sports and getattr(b, "site", None) is not None and not b.site.ssh:
+            if idle_cap_sport(str(job.get("sport") or "")) and getattr(b, "site", None) is not None and not b.site.ssh:
                 fid = fixture.get("fixture_id") if isinstance(fixture, dict) else None
                 if fid:
                     threading.Thread(target=idle_cap_watch, daemon=True, args=(b.site.runs_dir(), fid, me,

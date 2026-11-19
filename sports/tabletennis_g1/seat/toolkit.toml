@@ -271,7 +271,7 @@ name = "match_referee"
 kind = "library"
 file = "/opt/ro/lib/g1duel.py"
 source = "sim/g1duel.py"
-sha256 = "78cd5be7f6de1c3abbcfc6f38145ef9c3e76b5354d35f74f648689c2918cba3c"
+sha256 = "c3d0ffa583790fe17782297a7fd07af6c85045a2a15e8340b3c3801bb91477bf"
 version = "g1tt-12"
 api = ["the match's referee (the simulator's own file): Game._scan / _on_event / _referee_time and their constants (EXPEDITE_RETURNS, POINT_LIMIT_S, DEAD_STEPS, HIDE); lib/table_twin.py runs these rules on tensors"]
 
