@@ -142,6 +142,18 @@ NET_SOLREF = (0.05, 2.0)
 NET_SOLIMP = (0.3, 0.9, 0.03, 0.5, 2.0)
 NET_FRICTION = (0.8, 0.005, 0.0001)
 NET_T = 0.04                        # half the collision thickness
+# The nets' backstop (soccer-rc-31): a fast ball went straight through the soft boxes (a ball at 12 m/s covers 0.6 m in
+# the 50 ms time constant: back net held up to about 6-8 m/s, side nets up to 8, the roof up to 14; the official team
+# matches' 11-14 m/s shots left through the back net after the goal had counted). Behind each soft box a stiff,
+# overdamped box that only the ball touches (contype 0, conaffinity 1: no robot, the floor or the posts) catches what the
+# soft net does not, as a real net's frame and its tied-back mesh do; a ball the soft net holds never reaches it.
+# Time constant 30 ms, damping ratio 2: a 6-16 m/s ball stops within 0.26 m of the drawn net and comes back at about
+# 1 m/s (at most 2.6; a stiffer 10 ms stop threw some back at 7 m/s, fighting the soft box it overlaps); 30 cm thick.
+# The goal is counted at the line, before the net: no score changes.
+NET_STOP_SOLREF = (0.03, 2.0)
+NET_STOP_SOLIMP = (0.9, 0.95, 0.001, 0.5, 2.0)
+NET_STOP_T = 0.15                   # half the backstop's thickness
+NET_STOP_X = 2 * BALL_R + 0.03      # the side and roof backstops begin this far behind the goal line
 IDENTITY_VERSION = "team-colour-number/2"         # /2: big digits front and back only, no vendor marks
 TEAM_RGB = {"A": (40, 90, 245), "B": (230, 40, 40)}
 ROBOT_NUMBERS = {r: int(r[1:]) for r in ROBOTS}
@@ -327,6 +339,21 @@ def _goal(wb, s, rgba_post=(1, 1, 1, 1)):
          (GOAL_D / 2, yo, 0.01), net, collide=False)
     _box(wb, f"netc_top_{tag}", (s * (HALF_L + GOAL_D / 2 + POST_R), 0, GOAL_H + NET_T),
          (GOAL_D / 2, yo, NET_T), (0, 0, 0, 0), group=3, **soft)
+    # the backstops (NET_STOP_*): just outside the soft boxes, the ball only. They begin NET_STOP_X behind the goal
+    # line and rise no higher than the roof's box (the roof's backstop lies on it): a ball touching one has its centre
+    # beyond the line (in the goal or out of play), so no ball in play ever meets a backstop
+    stop = dict(priority=3, solref=list(NET_STOP_SOLREF), solimp=list(NET_STOP_SOLIMP), friction=list(NET_FRICTION),
+                contype=0, conaffinity=1)
+    t2, b2 = 2 * NET_T, NET_STOP_T
+    x0, x1 = HALF_L + NET_STOP_X, HALF_L + GOAL_D + t2          # the side and roof backstops' extent along x
+    zt = GOAL_H + t2                                            # the roof box's top
+    _box(wb, f"netstop_back_{tag}", (xb + s * (t2 + b2), 0, zt / 2), (b2, yo + t2 + 2 * b2, zt / 2), (0, 0, 0, 0),
+         group=3, **stop)
+    for side in (-1, 1):
+        _box(wb, f"netstop_side_{tag}_{side}", (s * (x0 + x1) / 2, side * (yo + t2 + b2), zt / 2),
+             ((x1 - x0) / 2, b2, zt / 2), (0, 0, 0, 0), group=3, **stop)
+    _box(wb, f"netstop_top_{tag}", (s * (x0 + x1) / 2, 0, zt + b2), ((x1 - x0) / 2, yo + t2 + 2 * b2, b2),
+         (0, 0, 0, 0), group=3, **stop)
     # no goal floor box: the turf (the carpet) runs on under the goal (soccer-rc-1; a light-grey floor up to
     # soccer-2v2-11 looked like the white ball to a camera)
 

@@ -58,8 +58,11 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-28"                   # the sport's revision (sport.toml; final.json world_revision, the twin's
-                                            # labels): soccer-rc-26 (decals) and -27 (team duel) left it at rc-25
+REVISION = "soccer-rc-31"                   # the sport's revision (sport.toml; final.json world_revision, the twin's
+                                            # labels): soccer-rc-31: the goal nets' backstops (soccer_scene.NET_STOP_*,
+                                            # a fast shot no longer leaves through the net); -29 and -30 (team
+                                            # workspace, level renumbering) left it at rc-28;
+                                            # soccer-rc-26 (decals) and -27 (team duel) left it at rc-25
                                             # (as flagfootball's rc-14 label fix); soccer-rc-28:
                                             # joint rows clipped, not refused (plugin); soccer-rc-25 (HSLSTALL 11-04: "handle it by the real rules";
                                             # numbered after #669 = soccer-rc-24, #657 = -23): no game stuck during a

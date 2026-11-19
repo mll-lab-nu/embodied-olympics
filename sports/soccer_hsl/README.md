@@ -537,7 +537,10 @@ send-offs, timeouts, the 10 s whistle delay.
 **Soft nets** (`soccer_scene.NET_SOLREF` 0.05 s, damping ratio 2, a soft impedance, contact priority 2 over the ball's
 1, 8 cm thick invisible collision boxes behind the drawn 2 cm net): a shot driven into the net keeps little speed (test
 E22: an 8 m/s shot comes back at well under a quarter of it) and stays in the goal (the rigid boxes of soccer-2v2-11
-sent most of it back).
+sent most of it back). Behind each soft box a backstop that only the ball touches (soccer-rc-31,
+`soccer_scene.NET_STOP_*`: 30 ms, damping ratio 2, 30 cm thick, at least 0.25 m behind the goal line and no higher
+than the roof) stops what the soft box does not: a 6-16 m/s shot stops within 0.26 m of the drawn net (up to
+soccer-rc-30 shots from about 8 m/s went through the net; test `test_exploit_fast_shot_stays_in_the_net`).
 
 **Scripted team** (`soccer.Coach`, `ready_spots()`): in ready it walks to the kick-off / dropped-ball formation of
 `World.KICKOFF_SPOTS[3]` (kicking: keeper (-6.55, 0), kicker (-0.32, 0.06), (-3.2, -1.6); other: keeper, (-2.1, 0.5),
