@@ -90,6 +90,32 @@ HEAD_MOUNT = {"body": "torso_link", "position_m": [round(float(x), 5) for x in D
                             "turns with the waist's yaw and leans with the trunk"}  # /spec gives a moving camera's mount only
 
 
+def _letter(cfg, key: str) -> str | None:
+    v = (cfg.params or {}).get(key)
+    if v in (None, ""):
+        return None
+    v = str(v).strip().upper()
+    if v not in rules.SIDES:
+        raise ValueError(f"{key} must be A or B, not {v!r}")
+    return v
+
+
+def seat_side(cfg) -> str:
+    """Format match (SEATVAR 11-11): the rules' side the seat plays, run parameter `seat_side` (RO_PARAMS
+    {"seat_side": "A" | "B"}): A (the default: as before) or B (as seat B of the duel); the official opponent plays the
+    other. Both sides play the same field, robots and cameras in turn, so the side changes only the rules' letter (the
+    final decision's text, final.json game); the lot stays keyed by role (Baseball.__init__)."""
+    return _letter(cfg, "seat_side") or "A"
+
+
+def match_first(cfg) -> str | None:
+    """Format match (SEATVAR 11-11): the rules' side that bats first (the top of every inning, the visitors), run
+    parameter `first` (RO_PARAMS {"first": "A" | "B"}: the duel's meaning of [formats.duel] first; every published duel
+    and Checkpoint Evaluation match had A); none: the fixture's first (cfg.first, the seat "A" in format match: as
+    before). The seat's /spec `first` still names cfg.first."""
+    return _letter(cfg, "first")
+
+
 def facing_home(x, y) -> float:
     return math.atan2(-y, F.PLATE_FRONT / 2 - x)
 
@@ -170,7 +196,16 @@ class Baseball(MatchBase):
         self.sides = sides if not self.single else [sides[0], "opponent"]
         first = cfg.first if cfg.first in self.sides else self.sides[0]
         self.name = {"A": self.sides[0], "B": self.sides[1]}             # the rules' sides -> the match's
-        self.game = rules.Game(first="A" if first == self.sides[0] else "B", seed=cfg.seed)
+        lot = None
+        if self.single:                                      # SEATVAR (11-11): format match, RO_PARAMS seat_side / first
+            if seat_side(cfg) == "B":                        # the seat plays the rules' side B, the opponent side A; the
+                self.name = {"A": self.sides[1], "B": self.sides[0]}   # lot keyed by role: on this seed it favours
+                lot = rules.OTHER[rules.draw_lot(cfg.seed)]            # the same team as in rc4
+            fl = match_first(cfg)
+            if fl is not None:                               # the rules' side that bats first (the duel's meaning)
+                first = self.name[fl]
+        # (two-sided worlds, e.g. the practice world that copies the task's params, ignore seat_side and first)
+        self.game = rules.Game(first="A" if first == self.name["A"] else "B", seed=cfg.seed, lot=lot)
         self.open = cfg.action_level == "low" and OPEN       # open robot control: the players' robots
         self.seat_sides = set(sides)                         # the sides a seat plays (single: not the scripted team)
         self.W = World()
