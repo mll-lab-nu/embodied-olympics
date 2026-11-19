@@ -53,6 +53,7 @@ def add_ball(spec, pos=(0.0, 0.0)):
         mass=MASS,
         condim=6,
         priority=1,
+        conaffinity=1 | 4,  # 4: the robots' ball-only core (bodies/ssl_robot body.py BALL_ONLY_BIT, ssl-5)
         friction=[MU_SLIDE, MU_TORSION, MU_ROLL],
         solref=list(SOLREF),
         rgba=list(RGBA),

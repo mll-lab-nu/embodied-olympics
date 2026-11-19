@@ -50,7 +50,9 @@ rig.take_events()                    # [{"event": "kicked" | "kick_expired" | "k
 * Contacts: the ball (sports/soccer_ssl/sim/ball.py) has priority 1; the chassis pieces and the kicker's two faces
   have priority 2 (restitution about 0.6 with the ball, ER-Force; the kicker faces damped), the dribbling bar
   priority 3 (TPU). Robot against robot: the convex outline `<name>_hull_outer` on collision bit 2 (group 3,
-  invisible); the thin pieces around the dribbler opening would let two fast robots slide into each other. The
+  invisible); the thin pieces around the dribbler opening would let two fast robots slide into each other.  A ball-only box `<name>_hull_core` (collision bit 4, group 3; ssl-5) sits behind the front half of the dribbler
+  cover: the 22 mm cover let a fast rising ball pass its middle and lodge inside the chassis. A world's ball must
+  accept bit 4 (conaffinity 1 | 4). The
   kicker's parts `<name>_plunger`, `<name>_chip` (geom group 2, which the break beam does not see) touch balls and
   other robots, not the robot itself, its dribbler or the world body's geoms (carpet, walls).
 * Each robot has two more joints, `<name>_plunger` and `<name>_chip` (slides, 0 at rest) with the motor actuators
