@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:92a5a2b8d7864499d6d1999543e1e8d91adaccd5ccd63f6204d5cc78492fa2bf",
+   "digest": "sha256:af295ebc4b6b4e8392b8e6323ac2482b0202f4765bff904825f4fa97cc0875ff",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e7fac81a1897e2fe91021aa401bf19b8a9c6b58e69eaf94d177c957b2cd2837d",
+   "digest": "sha256:69a878f6a6dcd81cda180e654464a560be5a44b3e406aa36e64631cf282e3bf4",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-17"
   },
@@ -24,7 +24,7 @@
    "ref": "curling_g1-practice-player@curling_g1-17"
   },
   "practice_world": {
-   "digest": "sha256:bd12d6b4c236fbdd2fb2c0e4be1ccb43bddd1e8da236937f1c64636674fa6bb4",
+   "digest": "sha256:bd810aa791505342e05b732ddbc5503a24a35b01ae98bf14140dd5f13867787b",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-17"
   },
@@ -44,7 +44,7 @@
    "ref": "curling-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:38b721e6d0291413cb74fce8ceadc5301df4f97f97455484a6ed7a7c080c445d",
+   "digest": "sha256:bf8a201f8396ca713c9d340fba31cf43e4c7873a03fee130ea91f26616d74c47",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "curling_g1-world-decl@curling_g1-17"
   },
   "world_plugin": {
-   "digest": "sha256:1ec645df66bfaa99c8c6d88b4db44a7710ad9c9307fc2064f555259342acd039",
+   "digest": "sha256:25b80cd02511bff9f92b39fa165572f416697c5931a26a8c78b658d9d63aeb32",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-17"
   }
@@ -126,7 +126,7 @@
   },
   "legacy_task_id": "curling_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:64f34e8efad8cd205b3c221d6dfe30b13746fd0cd051a7e391a71941020be2d6",
+   "source": "sha256:85d8eccf278b56538ad176969e907348ddc0bcee876104647c460d79777eb81c",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:620351eedfca9629d93235cbcab9e854fdff3bd5e76bb69e662e5d1a06b12126",
+   "digest": "sha256:b0a9776e695359983d91290323f24454363498b6881b6b42f9cd1e1480fd9f9b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3d3e55d4359914b6b7f22596a7adf36ff2a3532f03bcada1846669adb5fddd8e",
+   "digest": "sha256:e0e104eb05f5fd630daa8b42dcfb9827bcfb6bb1f9f1e41c0713d4fa3c64a8b7",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-15+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-15+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:1411778ef89c535d57ad10063064df7fc0bd579b8b29db86b125f7a05cc1c04d",
+   "digest": "sha256:7620c740c90fdcd194363f3195736c08cceb8fc8903013e7dce6c3f445e51443",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-15+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0205edeb4ba615cb48d6c029778df36f4c8ec8ca9eaf2e16c8fe44b15f1f90ed",
+   "digest": "sha256:cd5ac1ca05a9cd1f6e62451ee1eff720fb680486a7eca53f2c204dc447646c56",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "baseball-world-decl@baseball-g1-15+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:500844eff01bb3386b1dd2a97a54c585cc7eee341da57b94b4e111fbe7c46d9d",
+   "digest": "sha256:7618428f4c98e49e055a9042ccf826d4ab6d29c561face3c8f5ff2e1b904ffac",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-15+core-0.5"
   }
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "baseball-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:caf31cc0b2a33f4b3a45ec2e5107e61cbb5cd9fad6aaf6c7502bb34d3a7de649",
+   "source": "sha256:c3409b38633ddbd2f4966128ba4206a0b148771d450164464ba4d4acf34807ce",
    "stale": null
   },
   "resolver": "framework.task.lock",

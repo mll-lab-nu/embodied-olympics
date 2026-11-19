@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:5ae8956b2fd170fbba9f4f48c4312c9ebec223a503ef4222ec44ac2f71efe92a",
+ "source": "sha256:1e1e2124c3142bf2d2dd732eebe6a26f3a2cb522967870ca34149dc28a08e2a3",
  "sport": "tabletennis_g1",
  "tasks": {
   "tabletennis_g1-duel-engineer-persistent-standard": {

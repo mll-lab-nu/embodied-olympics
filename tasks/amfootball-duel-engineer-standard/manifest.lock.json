@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:598de2734d39f7091b2a04a25e6d585c514a7ca518b04d0d41bb6ad4bf3ecf27",
+   "digest": "sha256:87d3dad5238b6dfb8b7d9311cc793df08dcddac1420de6dacc35b84230d4ae15",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:9da926e9c7d8e8c89456a191ae13dfe2414a0e189cf7d2ebfd93c2d768670441",
+   "digest": "sha256:4c041f717b0168ea7f6bbedfe0c38f40d45cd67f6948ee0bf637838001641770",
    "in": "seat_runtime",
    "ref": "amfootball-practice@amfootball-4+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "amfootball-practice-player@amfootball-4+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:34214f17a55c954b086b93f5310103e8510fe1ff21a2ef585a1e6141d831daa0",
+   "digest": "sha256:d544e0a0acdae8355d8556c423691f6cbb4e4cdd1fe85619f8f829a42dd175a6",
    "in": "official_runtime",
    "ref": "amfootball-practice-world@amfootball-4+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "amfootball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:23732fd7a010e62c5934a9c21ab7c086d1fb245f13c691bf3ce2ace3e0505835",
+   "digest": "sha256:df16efab3356a489afd9926949f6e2d7454db5017fc90f832d0c8266f2e01aee",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "amfootball-world-decl@amfootball-4+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:cf4a9744cc4b2d4bec52598ea76bd29986b48829039355c6c4db155d56f0e901",
+   "digest": "sha256:ca96dcf5faad0301db65bb89623a44844e48246778baddf76149ab32e0a367fe",
    "in": "official_runtime",
    "ref": "amfootball-world@amfootball-4+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "amfootball-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:2ce19affef18baeee3a71aceded9aaf4549fdf15324bf00861b00c7a5f8df08f",
+   "source": "sha256:fefc9f7eef5bf6ca7a73fbc5a0befc362ff8dc4bd497f868916f4713d4fc38de",
    "stale": null
   },
   "resolver": "framework.task.lock",

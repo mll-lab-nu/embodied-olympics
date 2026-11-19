@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7e4bca08b7f0068deb1fee425b321c26cd4a5d5a3c6e117cb663171004d34398",
+   "digest": "sha256:e5fdea9b3cb284fda81166dbceda2a37687ed1388a32797fb8b1d3b5bae9b01c",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
   "judge": {
-   "digest": "sha256:099d60dce00e6382ae3c206fa4549cab3c063004d017771b9dbf4e63497089a2",
+   "digest": "sha256:5e65439c43aa8978ebba7822e9ef7a14b3496272d7ced404f9a99e554caed1d1",
    "ref": "soccer_hsl-judge@soccer-rc-30+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:8d0e2af4aa22d3a8bde051cfcd83a7465dea7b7d61ec40f91fc1ae4c0de4226d",
+   "digest": "sha256:f25f89f6cf0d0d237fab0f252a564a0f00bbb66d2124a0393efc456f1a521cbc",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-30+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-30+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:e8abaeed2872530e43245e2c2660a9e967b1554a3dc7b5391175f29c6254b517",
+   "digest": "sha256:8de9f7dc3d50913330de8b1bb23765bd448b3be3a73efa8d482dbfbb261ea5d5",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-30+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d12187e89c3ad23822bc9b837beaf96a70ba12b49707122bf040ef610750306b",
+   "digest": "sha256:853691c9ac9ec704df0ff512225d2af2a02a1dad5a367610c9d2254b1335b7d5",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-30+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:89ccef4ab0c9eca0b5f720d5840e3765d8c9d4d3edee9bffa36776ba022a27e9",
+   "digest": "sha256:e467ef82d68bed72bb46325c814e9d253bbec7a1ec4bd941f19c585da3cab4a7",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-30+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:0391d2c6367c3ad390217b14991a3037a58074f7ed114978e6ac3e75eecc22c4",
+   "digest": "sha256:3aa9add206a5f4d6f782e63cd0740a1186408f4612704b2f68ee1dcb3b89b3a6",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-30+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:85a907644a2d91c9210d390ca4bb29a15ad6a7c20769a294d4c5fd537e7a0ac9",
+   "source": "sha256:4566a8a2438c611667c79f7fb3ccf3aaf1112894e3a877c349e5599c18ac271b",
    "stale": null
   },
   "resolver": "framework.task.lock",

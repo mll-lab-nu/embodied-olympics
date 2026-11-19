@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0b866ed39ae6b468b3e2f4e4c58220223c25dd3bef9f2b76d561e079aa23aeae",
+   "digest": "sha256:8689699472875ee280fc8f44cfb7328d97544073e9b5ccc3e733768f67d925ed",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:83884e3b9c3d05fc11f96ba69b5601d533069e3ab5a927669f585bc7e27afbab",
+   "digest": "sha256:a3443d4dc00cfff0633b552eeb9a3e89d1f449aa0c5abc68ba9570397f406b47",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-14"
   },
@@ -28,7 +28,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "practice_world": {
-   "digest": "sha256:e9f2a4528e98d49939f05ebbb8baff2bd76a1c9443f09e8bf88d4b6c61cec3ef",
+   "digest": "sha256:6ea304b0cb366b39f6ea5ada10f5fcf271e08ea2c027e9ca486cc9a90e5e8591",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-14"
   },
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d6dd2bd44726a6e55878af340f8c717d4f7da01f065d7a1aea727c139328a2fe",
+   "digest": "sha256:cc7b0d82e3c76151afd3b2c51ea862808ceb6161e520544ac8535a82275a19c8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -62,7 +62,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-14"
   },
   "world_plugin": {
-   "digest": "sha256:66ab01625394eb20014228528692ef58cdcba9fa2679e8db48f05d99f40d3978",
+   "digest": "sha256:da974d745b96e37a46ec39199872bb5b6f2cc5148c73ed6acb49cb84cc7b5cc9",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-14"
   }
@@ -129,7 +129,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:9be185e76877f4473a039e207a61d9411328a8f26e256e0fb55073a1dcd8dd03",
+   "source": "sha256:3cca6931b9be30d16bacbd863b9fb866b8bf1012f2da7f532f627bdde3179348",
    "stale": null
   },
   "resolver": "framework.task.lock",

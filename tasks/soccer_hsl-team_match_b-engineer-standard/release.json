@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "soccer-hsl-team-match-b-engineer/7d40cf82d3a4",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:dcc694d2e69dbe94c962d944e9bc8232032d4e11e2694893852c2e2dcb7be106",
+  "lock": "sha256:684d8058cb269d3a58e61eff64044f8f05ecdb85f8d9b03dd354602ec2d059cf",
+  "taskspec": "sha256:a968c4fb398fb37b2f4d1e378a71de6f73148eada997a2eca266fd7fcf686e5c"
+ },
+ "release": "sha256:7d40cf82d3a4076abab05e9cb55b1408db6c054e8ba0ea2fb4498d6e343f7b4c",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "soccer-hsl-team-match-b-engineer"
+}

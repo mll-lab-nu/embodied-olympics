@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "baseball-match-engineer-persistent/47188f13944c",
+  "class": "baseball-match-engineer-persistent/e8238487ee3d",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:c013c9c89683066051e047cb43622f3e179b9878d4ad73313843a90dd01fbc35",
-  "lock": "sha256:1681af5ee3754585d653200760637898e2d7dead1973dbc71fd9edc721b6e2f7",
+  "lock": "sha256:a7a6fac0db259587176b43bca7df9b69e7aa906d899fe9b09982efebd7cf57b4",
   "taskspec": "sha256:93451eeb318230a6172ccb6308cab227ccf533fa2897022c9b78592fc57a205d"
  },
- "release": "sha256:47188f13944c84d34fa3e8dc500c96337110efef620491e54748150c29c93f8e",
+ "release": "sha256:e8238487ee3d824ec943bd3ad01c9c7abeabe6f86d169d69529c20f955b6f40f",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,
