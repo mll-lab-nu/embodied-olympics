@@ -173,7 +173,39 @@ def _serve_state(g, seat) -> dict:
 
 
 def _side(g, seat):
+    """The robot a seat plays. SEATVAR (11-11): in format match with the seat on robot B (run parameter seat_side,
+    Game.opp_side == "A") seat A plays robot B and the opponent robot A."""
+    if g is not None and getattr(g, "opp_side", "B") == "A":
+        return "A" if seat == OPPONENT else "B"
     return "B" if seat in ("B", OPPONENT) else "A"
+
+
+def seat_side(cfg) -> str:
+    """Format match (SEATVAR 11-11): the robot the seat plays, run parameter `seat_side` (RO_PARAMS {"seat_side":
+    "A" | "B"}): A (the default, as before) or B (the duel's seat B: the other end of the table); the platform's
+    opponent plays the other robot. Each robot sees and acts in its own frame, so the rules, the frames and the
+    opponent are the same at either end. Only a format-match world against the platform's opponent reads it: a
+    practice world (params practice, also the ball machine's) and a duel keep their robots."""
+    params = getattr(cfg, "params", None) or {}
+    if len(cfg.seats) > 1 or params.get("practice"):
+        return "A"
+    v = str(params.get("seat_side") or "A").strip().upper()
+    if v not in SEATS:
+        raise ValueError(f"seat_side must be A or B, not {v!r}")
+    return v
+
+
+def match_first(cfg, me: str) -> str:
+    """Format match (SEATVAR 11-11): the robot that serves the first 2 points, run parameter `first` (RO_PARAMS
+    {"first": "A" | "B"}: robot A or robot B, the duel's meaning of [formats.duel] first); none: the seat's own robot
+    (as before: format match's seat serves first, D11)."""
+    v = (getattr(cfg, "params", None) or {}).get("first")
+    if v in (None, ""):
+        return me
+    v = str(v).strip().upper()
+    if v not in SEATS:
+        raise ValueError(f"first must be A or B, not {v!r}")
+    return v
 
 
 def _r(a, n=5):
@@ -209,9 +241,12 @@ class G1TT(MatchBase):
             # process of its own sees platform_observe() of every step at the seat's latencies and its commands come
             # back as a seat's acts (apply(OPPONENT, ...)). Without a platform seat (a config the Host did not set
             # up, an episode recorded before g1tt-10) the program runs in line in the world, with the same views
-            self.g = g1duel.Game(seed=cfg.seed, first="A", opponent_level=level,
+            me = seat_side(cfg)                         # SEATVAR (11-11): the seat's robot (default A, as before)
+            self.seatvar = me != "A" or (cfg.params or {}).get("first") not in (None, "")
+            self.g = g1duel.Game(seed=cfg.seed, first=match_first(cfg, me), opponent_level=level,
                                  opponent_timing=parity.seat_timing(cfg, DECL),
-                                 opponent_inline=not getattr(cfg, "platform_seat", None))
+                                 opponent_inline=not getattr(cfg, "platform_seat", None),
+                                 opponent_side=GW.OTHER[me])
             if level in RETEST_LEVELS:                  # the practice player on robot B: its seat's view (partner_view)
                 import opponent
                 self.partner = True
@@ -222,6 +257,8 @@ class G1TT(MatchBase):
         self.dt = DT
         self.reviewed = 0
         self.side_names = {"A": "A", "B": "B" if self.duel else OPPONENT}
+        if getattr(self.g, "opp_side", "B") == "A":     # SEATVAR: robot -> side name (seat A on robot B)
+            self.side_names = {"A": OPPONENT, "B": "A"}
 
     @property
     def k(self):
@@ -287,6 +324,8 @@ class G1TT(MatchBase):
 
     def scores(self):
         s = self.g.score
+        if self.side_names["A"] != "A":                 # SEATVAR: seat A on robot B (the seat's score first)
+            return {"A": s["B"], OPPONENT: s["A"]}
         return {"A": s["A"], self.side_names["B"]: s["B"]}
 
     def tiebreaks(self):
@@ -408,8 +447,10 @@ class G1TT(MatchBase):
                           for s in W.sides},
                "physics_steps": int(W.sim_steps_total)}
         if not self.duel and self.machine is None:
-            out.update(level=self.level, seed=int(self.cfg.seed), won=g.winner == "A",
+            out.update(level=self.level, seed=int(self.cfg.seed), won=g.winner == _side(g, "A"),
                        opponent=("platform seat" if g.opp is None else "in line"))
+            if getattr(self, "seatvar", False):         # SEATVAR: only with the run parameters (rc4 fields unchanged)
+                out.update(seat_robot=_side(g, "A"), opponent_robot=g.opp_side)
             if g.opp is not None:                       # the program in line: its decisions and planning
                 out.update(opponent_decisions=g.opp.shots, opponent_timing=g.opp.timing_report())
         if self.machine is not None:
@@ -763,12 +804,14 @@ class TableTennisG1:
         if level in RETEST_LEVELS:                      # the practice player (its /spec from a world of this config)
             return opponent.PartnerProgram(level, int(cfg.seed), SPORT.build(cfg).partner_spec(), validate,
                                            PP_EVERY)
-        return opponent.Program("B", level, int(cfg.seed), int(tm.latency("camera") or 0), int(tm.lead()),
+        return opponent.Program(GW.OTHER[seat_side(cfg)], level, int(cfg.seed), int(tm.latency("camera") or 0),
+                                int(tm.lead()),
                                 threaded=((getattr(cfg, "platform_seat", None) or {}).get("mode") != "inline"))
 
     def worker_init(self, kind, seat, cfg):
         from core import taskspec
-        v = View(_side(None, seat) if seat != OPPONENT else "B", sides=scene_sides(cfg),
+        me = seat_side(cfg)                             # SEATVAR: the robot whose cameras this seat sees
+        v = View({"A": me, OPPONENT: GW.OTHER[me]}.get(seat, "B"), sides=scene_sides(cfg),
                  procs=int(taskspec.setting("RO_CAMERA_PROCS") or 1))     # sport.toml [observation] render_procs
         v.tile(0, v.rd.qpos.copy(), "warm-up", cache=False)
         return v

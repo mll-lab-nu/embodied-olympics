@@ -72,10 +72,14 @@ class Game:
     the other side is off the field, robot B is not in the model)."""
 
     def __init__(self, seed: int = 1, first: str = "A", opponent_level: int | None = None, opponent_lv=None,
-                 opponent_timing=None, opponent_inline: bool = True, sides=SIDES):
+                 opponent_timing=None, opponent_inline: bool = True, sides=SIDES, opponent_side: str = "B"):
         if first not in SIDES:
             raise ValueError("first must be A or B")
+        if opponent_side not in SIDES:
+            raise ValueError("opponent_side must be A or B")
         self.seed, self.first = int(seed), first
+        self.opp_side = opponent_side                   # SEATVAR (11-11): the robot the platform's opponent plays
+        #                                                 (format match: B, or A with the seat on robot B)
         self.W = GW.World(sides, sensing_seed=self.seed)
         self.m, self.d = self.W.m, self.W.d
         self.k = 0
@@ -108,7 +112,7 @@ class Game:
             self.opp_tlag = None if self.opp_level in opponent.PARTNERS else opponent.truth_lag(self.opp_level,
                                                                                                self.opp_cam)
             if opponent_inline and self.opp_level not in opponent.PARTNERS:   # (a retest level's: Match sets it)
-                self.opp = opponent.Program("B", self.opp_level, self.seed, self.opp_cam, self.opp_lead,
+                self.opp = opponent.Program(self.opp_side, self.opp_level, self.seed, self.opp_cam, self.opp_lead,
                                             lv=opponent_lv, threaded=False)
         self._start_point(0)
         self._apply_reset()
@@ -289,19 +293,19 @@ class Game:
                                   if cmd["type"] == "joints" else {"v": [float(x) for x in cmd["v"]]})}
         return {"command": cmd["type"], "step": int(self.k)}
 
-    # ------------------------------------------------------------------ the platform's opponent (side B, format match)
+    # ------------------------------------------------------------------ the platform's opponent (format match: opp_side)
     def opp_view(self) -> dict:
         """The opponent's view of this step (opponent.view: its seat's channels and latencies)."""
         import opponent
         if self.opp_viewer is not None:
             return self.opp_viewer()
-        return opponent.view(self, "B", self.opp_cam, self.opp_tlag)
+        return opponent.view(self, self.opp_side, self.opp_cam, self.opp_tlag)
 
     def opp_command(self, cmd: dict) -> dict:
         """One command of the opponent's program (joints or toss), as a seat's act takes effect."""
         if cmd.get("type") == "toss":
-            return self.toss("B", cmd["pos"], cmd["height"])
-        return self.install("B", cmd)
+            return self.toss(self.opp_side, cmd["pos"], cmd["height"])
+        return self.install(self.opp_side, cmd)
 
     def _keep_ball(self):
         """The ball of this step as the world has it (the opponent's camera and truth channels read it later)."""
