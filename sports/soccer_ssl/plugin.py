@@ -228,6 +228,14 @@ def _sumatra():
     return importlib.import_module("opponents.sumatra")
 
 
+def platform_team(cfg) -> str:
+    """The scripted (platform) team's colour in the match format: the team that has no seat. The seat's team is its
+    side's (TEAM_OF: A blue, B yellow), so a match task whose one seat is A plays the scripted team as yellow (every
+    released task) and one whose seat is B (SEATVAR 11-11: generate.py --variant seat=B) plays it as blue."""
+    seats = tuple(getattr(cfg, "seats", None) or ("A",))
+    return other(TEAM_OF.get(str(seats[0])[:1], "blue"))
+
+
 def scripted_team(level: int, team: str, rng):
     """The scripted team of a level (line D: sports/soccer_ssl/opponents ScriptedTeam(level, team, rng)); until it
     is delivered, the placeholder below."""
@@ -326,6 +334,8 @@ class SSLMatch(MatchBase):
                 raise ValueError("level 4 (TIGERs Sumatra) needs the eai-olympiad-ssl-sumatra image (tools/images/olympiad-ssl-sumatra)")
         elif self.single and not self.practice_none and self.level not in LEVELS:
             raise ValueError(f"opponent level must be one of {list(LEVELS)}")
+        # the scripted team plays the team the seat does not (platform_team: yellow for seat A, blue for seat B)
+        self.opp_team = platform_team(cfg) if self.single else "yellow"
         first = str(cfg.first or "A")[:1]
         self.first_team = TEAM_OF.get(first, "blue")
         self.perception = "vision"  # SSL-Vision's detections (the archived previews had camera images / onboard)
@@ -359,7 +369,7 @@ class SSLMatch(MatchBase):
         self.gc.update(self.w)  # the GC's first command (PREPARE_KICKOFF of the first kicking team)
         self.opp = (
             SUMATRA_LEVEL if self.sumatra   # a marker: its program runs in the platform seat's process only
-            else scripted_team(self.level, "yellow", stream(cfg, "opponent:yellow"))
+            else scripted_team(self.level, self.opp_team, stream(cfg, "opponent:yellow"))
             if self.single and not self.practice_none
             else None
         )
@@ -421,18 +431,18 @@ class SSLMatch(MatchBase):
         if self.opp is not None and not self.seat_mode and w.referee.stage != "POST_GAME":
             ch = "state" if self.opp_vision is not None else "truth"
             view = self.link.sense(ch, w.k, self.opponent_view() if self.opp_vision is not None
-                                   else w.truth_view("yellow"))
+                                   else w.truth_view(self.opp_team))
             cmds = []
             for body in (self.opp.act(view) if view is not None else None) or []:
                 try:
-                    cmds.append(check_act(SCHEMA, body, tuple(range(N)), self.on_field_fn("yellow")))
+                    cmds.append(check_act(SCHEMA, body, tuple(range(N)), self.on_field_fn(self.opp_team)))
                 except Refused:
                     self.opp_refused += 1
             if cmds:
                 self.link.submit(w.k, cmds)      # in effect at k + L (core/parity.py), as a seat's act
         if self.link is not None:
             for cmd in self.link.due(w.k):
-                self.execute("yellow", cmd)
+                self.execute(self.opp_team, cmd)
         w.step()
         if self.opp_vision is not None:
             self.opp_vision.capture(w)
@@ -474,7 +484,7 @@ class SSLMatch(MatchBase):
         if side != OPP or not self.seat_mode or w.referee.stage == "POST_GAME":
             return None
         ch = "state" if self.opp_vision is not None else "truth"
-        now = self.opponent_view() if self.opp_vision is not None else w.truth_view("yellow")
+        now = self.opponent_view() if self.opp_vision is not None else w.truth_view(self.opp_team)
         if self.sumatra:                 # level 4: what a real SSL team's software gets, the GC message too
             now["gc"] = self.gc.message(w)
         view = self.link.sense(ch, k, now)
@@ -487,11 +497,12 @@ class SSLMatch(MatchBase):
         velocity, break beam: their own sensors, S14), the referee (team frame) and SSL-Vision's packets of the last
         0.1 s (its own noise stream); no ball or opponent coordinates."""
         w = self.w
-        tv = w.truth_view("yellow", them=False)
+        tm = self.opp_team
+        tv = w.truth_view(tm, them=False)
         us = {}
         vis = self.own_state == "vision"
         for n, r in tv["us"].items():
-            rig = w.rigs[("yellow", int(n))]
+            rig = w.rigs[(tm, int(n))]
             if r.get("on_field") and hasattr(rig, "ball_in_beam"):     # the beam only (rig.state() has it too)
                 beam = rig.ball_in_beam()
             else:
@@ -500,7 +511,7 @@ class SSLMatch(MatchBase):
             # own_state "vision": no pose and no velocity, its robots only in the detections (its tracker:
             # opponents ScriptedTeam.vision_view, builtin_players.OwnTracker)
             us[n] = (dict(on_field=bool(r.get("on_field")), ball_in_beam=beam) if vis else dict(r, ball_in_beam=beam))
-        out = {"t": tv["t"], "step": w.k, "team": "yellow", "sign": w.sign("yellow"), "us": us,
+        out = {"t": tv["t"], "step": w.k, "team": tm, "sign": w.sign(tm), "us": us,
                "referee": tv["referee"], "vision": self.opp_vision.packets(w.k, 10)}
         if vis:
             out["own_state"] = "vision"
@@ -511,11 +522,11 @@ class SSLMatch(MatchBase):
         checked it (check_act with the skill schema and the yellow robots on the field; refused: counted) and
         executed for yellow."""
         try:
-            cmd = check_act(LOW_SCHEMA if self.sumatra else SCHEMA, body, tuple(range(N)), self.on_field_fn("yellow"))
+            cmd = check_act(LOW_SCHEMA if self.sumatra else SCHEMA, body, tuple(range(N)), self.on_field_fn(self.opp_team))
         except Refused as exc:
             self.opp_refused += 1
             return {"rejected": str(exc)[:200]}
-        return self.execute("yellow", cmd)
+        return self.execute(self.opp_team, cmd)
 
     def execute(self, team, cmd) -> dict:
         self._mut += 1
@@ -1068,7 +1079,7 @@ class ScriptedSeat:
     def __init__(self, cfg):
         use_division(cfg.format)
         level = int(cfg.level or DEFAULT_LEVEL)
-        self.team = scripted_team(level, "yellow", stream(cfg, "opponent:yellow"))
+        self.team = scripted_team(level, platform_team(cfg), stream(cfg, "opponent:yellow"))
 
     def decide(self, job):
         obs = job["obs"]
@@ -1088,7 +1099,8 @@ class SSLSport:
             fg = F.geometry()
             extra = {"boundary_width_goal_line": int(round((float(fg["wall_x"]) - float(fg["half_length"])) * 1000))} \
                 if fg.get("wall_x") is not None and fg.get("half_length") is not None else {}
-            return _sumatra().SumatraProgram(cfg, spec_geometry={"vision": vis.geometry(), "extra": extra})
+            return _sumatra().SumatraProgram(cfg, colour=platform_team(cfg),
+                                             spec_geometry={"vision": vis.geometry(), "extra": extra})
         return ScriptedSeat(cfg)
 
     def build(self, cfg):

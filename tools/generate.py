@@ -396,9 +396,12 @@ def task_decl(d, t) -> dict:
     """The sport's declaration as one [[tasks]] entry sees it: the entry's own `timing` table over [timing] (e.g. one
     track's longer preparation) and its own `observation` table over [observation] (e.g. one track's every-step camera
     at x1: camera_model, latency_steps, render_workers ...); the declaration itself when the entry has neither."""
-    if not t.get("timing") and not t.get("observation"):
+    if not t.get("timing") and not t.get("observation") and not t.get("_seats"):
         return d
     out = dict(d)
+    if t.get("_seats"):                            # SEATVAR 11-11: --variant seat=B (a one-seat format's seat renamed)
+        f = d["formats"][t["format"]]
+        out["formats"] = {**d["formats"], t["format"]: {**f, "seats": list(t["_seats"])}}
     if t.get("timing"):
         out["timing"] = {**(d.get("timing") or {}), **t["timing"]}
     if t.get("observation"):
@@ -615,7 +618,7 @@ def sim_env(d, t) -> dict:
     seats, sides = d["formats"][t["format"]]["seats"], d["formats"][t["format"]].get("sides")
     opts = task_options(d, t)
     single = len(seats) == 1
-    hosts = "A=player" if single else ",".join(f"{s}=seat_{s.lower()}" for s in seats)
+    hosts = f"{seats[0]}=player" if single else ",".join(f"{s}=seat_{s.lower()}" for s in seats)
     seed = "${RCB_SEED:-1}" if single else "${DUEL_SEED:-1}"
     replay, video = sportlib.post_match_timeouts(d)
     env = {"RCB_DATA": "/data", "MUJOCO_GL": "osmesa", "PYOPENGL_PLATFORM": "osmesa", "OPENBLAS_NUM_THREADS": "1",
@@ -1412,6 +1415,9 @@ def task_context(d, t, tid) -> dict:
     levels = list(fmt.get("levels") or [])
     proto = d["sport"]["protocol"]
     fct = task_facts.task_facts(d["sport"]["name"], t.get("_variant_of") or tid)
+    if t.get("_seats") and fct.get("seats"):      # SEATVAR: the base task's one seat probed as A, renamed
+        (s0, row), = list(fct["seats"].items())[:1]
+        fct = {**fct, "seats": {fmt["seats"][0]: {**row, "side": fmt["seats"][0]}}}
     seat0 = (fct.get("seats") or {}).get(fmt["seats"][0]) or {}
     lo = ((d.get("modes") or {}).get("low") or {}) if isinstance((d.get("modes") or {}).get("low"), dict) else {}
     hi = ((d.get("modes") or {}).get("high") or {}) if isinstance((d.get("modes") or {}).get("high"), dict) else {}
@@ -2998,10 +3004,13 @@ def main(argv):
     if "--task" in argv:                           # regenerate only the named task ids (pilot-1018: the pilot tasks)
         i = argv.index("--task")
         only, argv = set(argv[i + 1].split(",")), argv[:i] + argv[i + 2:]
+    seat = variant.pop("seat", None)              # SEATVAR 11-11: --variant seat=B: a one-seat format (a match against
+    if seat is not None and str(seat) not in ("A", "B"):     # the platform's team) with its seat on side B; the
+        raise SystemExit(f"--variant seat={seat}: A or B")  # platform side takes A (framework/task/spec.py slots_of)
     cont = variant.pop("continuity", None)        # gen-2: --variant continuity=persistent (the Series release)
     if cont is not None and cont not in CONTINUITIES:
         raise SystemExit(f"--variant continuity={cont}: one of {', '.join(CONTINUITIES)}")
-    if variant or cont:
+    if variant or cont or seat:
         if out is None or only is None:
             raise SystemExit("--variant needs --out DIR and --task TID: variants are never written into tasks/")
         try:
@@ -3015,10 +3024,13 @@ def main(argv):
                 continue
             found.add(tid)
             try:
-                if variant or cont:
-                    vid = variant_id(tid, canon) + (f"{VARIANT_SEP}continuity-{cont}" if cont else "")
+                if variant or cont or seat:
+                    if seat and len(sportlib.decl(s)["formats"][t["format"]]["seats"]) != 1:
+                        raise ValueError(f"--variant seat={seat}: only for a one-seat format")
+                    vid = variant_id(tid, canon) + (f"{VARIANT_SEP}continuity-{cont}" if cont else "") + \
+                        (f"{VARIANT_SEP}seat-{seat}" if seat else "")
                     vt = {**t, "_variant": variant, "_variant_of": tid, "_variant_id": vid,
-                          **({"_continuity": cont} if cont else {})}
+                          **({"_continuity": cont} if cont else {}), **({"_seats": [str(seat)]} if seat else {})}
                     print("wrote", write_task(s, vid, vt, out))
                 else:
                     print("wrote", write_task(s, tid, t, out or out_root(s)))
