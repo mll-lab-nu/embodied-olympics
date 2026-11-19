@@ -172,13 +172,18 @@ def ice_kd(cfg) -> float:
     return float(_stream(cfg, "ice").uniform(lo, hi))
 
 
-def retest_spec(cfg) -> dict:
+def retest_spec(cfg, flip: bool = False) -> dict:
     """The practice player's /spec in a retest-level match (RetestMatch): the practice duel world's for seat B (red),
-    as it gets it in a practice world with opponent practice_player."""
+    as it gets it in a practice world with opponent practice_player. SEATVAR (11-11) flip (the seat plays red,
+    seat_side B): the same spec with the colours swapped (the practice player is yellow; its role, seat letter and
+    seed stay B's)."""
     from core import local
     duel = MatchConfig(sport=SPORT.name, format="duel", seats=("A", "B"), seed=int(cfg.seed), first="A",
                        action_level="low", level=None)
-    return local.seat_spec(SPORT, duel, "B", plugin=PLUGIN)
+    sp = local.seat_spec(SPORT, duel, "B", plugin=PLUGIN)
+    if flip:
+        sp = dict(sp, match=dict(sp.get("match") or {}, your_colour=COLOUR[0], opponent_colour=COLOUR[1]))
+    return sp
 
 
 def make_deliver(cfg):
@@ -291,12 +296,46 @@ def parse_plan(plan) -> dict:
     return out
 
 
-def match_hammer(cfg) -> int:
+def match_hammer(cfg, seat_named: bool = True) -> int:
     """match format (curling-3, deviation D6): the team with the hammer in end 1, by a coin toss drawn from the seed
     (core.rng stream "coin_toss", as the duel's): 0 -> the scripted team has it (1; seat A throws first, as the
     legacy match), 1 -> the player has it (0). The official match seeds are balanced: per level, as many seeds give the
-    player the hammer as give it to the scripted team."""
-    return 1 if int(_stream(cfg, "coin_toss").integers(2)) == 0 else 0
+    player the hammer as give it to the scripted team.
+    SEATVAR (11-11): seat_named False (run parameter `first` names the scripted team's side, match_first): the toss
+    names the scripted team instead, as the duel's FIRST_PLAYER rule (starter): 0 -> the scripted team throws first
+    (the player has the hammer), 1 -> the player throws first."""
+    toss = int(_stream(cfg, "coin_toss").integers(2))
+    return (1 if toss == 0 else 0) if seat_named else (0 if toss == 0 else 1)
+
+
+SIDES_AB = ("A", "B")
+
+
+def seat_side(cfg) -> str:
+    """Format match (SEATVAR 11-11): the duel side the seat plays, run parameter `seat_side` (RO_PARAMS {"seat_side":
+    "A" | "B"}): A (the default, as before: the yellow stones, team 0 of the duel) or B (the red stones, as seat B of the
+    duel); the scripted team (or the retest-only practice player) plays the other colour. Both teams throw from the same
+    hack down the same sheet, so the side changes only the colours a player is told and sees: the world keeps the seat
+    as its team 0 and the scripted team as its team 1 (their roles: execution-noise streams, planning, clocks), and every
+    output to a player (/spec, observe, the cameras' stones, the practice player's truth) swaps yellow and red."""
+    v = str((cfg.params or {}).get("seat_side") or "A").strip().upper()
+    if v not in SIDES_AB:
+        raise ValueError(f"seat_side must be A or B, not {v!r}")
+    return v
+
+
+def match_first(cfg, me: str) -> bool:
+    """Format match (SEATVAR 11-11): run parameter `first` (RO_PARAMS {"first": "A" | "B"}), the side named for the
+    coin toss of end 1, the duel's meaning of FIRST_PLAYER ([formats.duel] first, starter: the named side throws the
+    first stone when the toss falls 0, the other side when it falls 1); none: the seat's own side, as before. Returns
+    whether the seat's side is the named one (match_hammer's seat_named)."""
+    v = (cfg.params or {}).get("first")
+    if v in (None, ""):
+        return True
+    v = str(v).strip().upper()
+    if v not in SIDES_AB:
+        raise ValueError(f"first must be A or B, not {v!r}")
+    return v == me
 
 
 def starter(cfg) -> str:
@@ -401,12 +440,23 @@ class CurlingMatch(MatchBase):
         self.cfg, self.k = cfg, 0
         self.single = len(cfg.side_list()) == 1
         practice = (cfg.params or {}).get("practice") or {}     # practice worlds only (practice_config); {} in a match
+        # SEATVAR (11-11): the seat's duel side (seat_side: its colour) and the side named for the toss (match_first),
+        # format match with an opponent (a level) only; the world's teams keep their roles (0 = the seat, 1 = the
+        # scripted team), so only the colours a player is told and sees change (self.colour: team -> colour)
+        self.side, self.seat_named = "A", True
+        if self.single and not practice and cfg.level is not None:
+            self.side = seat_side(cfg)
+            self.seat_named = match_first(cfg, self.side)
+        elif any((cfg.params or {}).get(k) not in (None, "", "A", "a") for k in ("seat_side", "first")):
+            raise ValueError("seat_side / first B: format match with an opponent level only")
+        self.flip = self.single and self.side == "B"
+        self.colour = {0: COLOUR[1], 1: COLOUR[0]} if self.flip else dict(COLOUR)
         if self.single:
             if practice.get("opponent") == "none":
                 self.g = EmptySheet(None, ice_kd(cfg))
             elif not practice and cfg.level is not None and int(cfg.level) in RETEST_LEVELS:
-                self.g = RetestMatch(int(cfg.level), ice_kd(cfg), lambda: self.retest_view(), retest_spec(cfg),
-                                     int(cfg.seed))
+                self.g = RetestMatch(int(cfg.level), ice_kd(cfg), lambda: self.retest_view(),
+                                     retest_spec(cfg, self.flip), int(cfg.seed))
             else:                                            # the official scripted team (curling_opponent.py, private;
                 level = int(cfg.level or 1)                  # a bad level: ValueError); a platform seat (core
                 seat = platform_seat.turn_seat(PLUGIN, cfg, OPP, SPORT)   # TurnSeat: its own process) when the
@@ -415,8 +465,8 @@ class CurlingMatch(MatchBase):
             self.g.deliver = make_deliver(cfg)
             self.g.L["seed"] = int(cfg.seed)                 # the execution noise of both teams
             hammer = practice.get("hammer_end_1")            # practice: who has the hammer, if the player chose
-            self.g.hammer = self.hammer1 = (match_hammer(cfg) if hammer is None     # D6: the coin toss for end 1
-                                            else 0 if hammer == "you" else 1)
+            self.g.hammer = self.hammer1 = (match_hammer(cfg, self.seat_named) if hammer is None   # D6: the coin
+                                            else 0 if hammer == "you" else 1)                     # toss for end 1
             self.g.run_to_decision()                         # the scripted team's stones before the player's first
             self.team = {cfg.seats[0]: 0}
             self.sides = [cfg.side_of(cfg.seats[0]), OPP]
@@ -435,7 +485,8 @@ class CurlingMatch(MatchBase):
         team = self.__dict__.setdefault("team", {self.cfg.seats[0]: 0})   # also before the player's first stone
         team.setdefault(OPP, 1)
         return {"state": {**self.observe(OPP), "your_turn": True,
-                          "practice_player": {"mode": "strong", "truth": practice_player_truth(self.g, 1)}}}
+                          "practice_player": {"mode": "strong",
+                                              "truth": practice_player_truth(self.g, 1, self.colour)}}}
 
     def platform_turn_seats(self):
         """core/platform_seat.py TurnSeats: the scripted team's platform seat, when it has one."""
@@ -563,7 +614,7 @@ class CurlingMatch(MatchBase):
         log = g.log
         mine = [i for i, r in enumerate(log) if r["team"] == t and "pass" not in r]
         since = log[mine[-1]:] if mine else log
-        out = {"score": {"you": g.score[t], "opponent": g.score[1 - t]}, "your_colour": COLOUR[t],
+        out = {"score": {"you": g.score[t], "opponent": g.score[1 - t]}, "your_colour": self.colour[t],
                "regulation_ends": C.N_ENDS, "ends_so_far": [self.end_summary(e, seat) for e in g.ends],
                "throws_since_your_last": [self.heard(r, seat) for r in since],
                "your_last_delivery": self.delivery_summary(t)}
@@ -576,7 +627,7 @@ class CurlingMatch(MatchBase):
                                            "opponent": sum(1 for s in g.sheet.stones if s["team"] != t)}})
         pr = (self.cfg.params or {}).get("practice") or {}
         if pr.get("opponent") == "practice_player" and seat != pr.get("seat"):     # the practice player's own seat
-            out["practice_player"] = {"mode": pr["mode"], **({"truth": practice_player_truth(g, t)}
+            out["practice_player"] = {"mode": pr["mode"], **({"truth": practice_player_truth(g, t, self.colour)}
                                                              if pr["mode"] == "strong" else {})}
         return out
 
@@ -610,9 +661,26 @@ class CurlingMatch(MatchBase):
         return [c for c in CAMERAS if c["name"] == "house"] + [render.head_camera()]
 
     def render_state(self, stones=None):
-        """The stones (unused ones wait off the sheet) and the robot ready in the hack (render.state)."""
-        return render.state([(s["id"], s.get("team"), s["x"], s["y"], s["a"])
+        """The stones (unused ones wait off the sheet) and the robot ready in the hack (render.state). SEATVAR (seat_side
+        B): every stone drawn in the other colour's slot (the seat's stones red, the scripted team's yellow)."""
+        sid = (lambda i: (i + C.N_STONES) % (2 * C.N_STONES)) if self.flip else (lambda i: i)
+        return render.state([(sid(s["id"]), s.get("team"), s["x"], s["y"], s["a"])
                              for s in (self.g.sheet.stones if stones is None else stones)])
+
+    def _swap_slots(self, st):
+        """SEATVAR (seat_side B): a render state with the yellow and red stone slots exchanged (the replay video's
+        frames, render.Recorder's states, drawn as the players see the colours); unused slots stay where they wait."""
+        if not self.flip or st is None:
+            return st
+        n, out = C.N_STONES, dict(st)
+        pos, quat = list(st["mocap_pos"]), list(st["mocap_quat"])
+        for i in range(2 * n):
+            j = (i + n) % (2 * n)
+            off = st["mocap_pos"][j] == render.OFF_SHEET(j)
+            pos[i] = render.OFF_SHEET(i) if off else st["mocap_pos"][j]
+            quat[i] = st["mocap_quat"][j]
+        out["mocap_pos"], out["mocap_quat"] = pos, quat
+        return out
 
     def spectator_frames(self):
         """Extra frames of the replay video (core 0.2.29; never the match): every throw since the last call, its
@@ -630,8 +698,8 @@ class CurlingMatch(MatchBase):
                 if twin.state_sha() == g.state_sha():
                     out = rec.take()
             self._rec = render.Recorder(g, make_deliver(self.cfg))
-            return [st for _kind, st, _info in out if st is not None]
-        return [st for _kind, st, _info in self._rec.take() if st is not None]
+            return [self._swap_slots(st) for _kind, st, _info in out if st is not None]
+        return [self._swap_slots(st) for _kind, st, _info in self._rec.take() if st is not None]
 
     def reply_views(self, seat, cmd, info):
         """The house camera right after the throw came to rest, before the next stone (curling-3): in the match format
@@ -660,6 +728,9 @@ class CurlingMatch(MatchBase):
                        hammer_end_1="you" if self.hammer1 == 0 else "opponent",
                        stone_share=stone_share(g.score[0], g.score[1]),
                        delivery_faults={"you": faults[0], "opponent": faults[1]})
+            if any(k in (self.cfg.params or {}) for k in ("seat_side", "first")):   # SEATVAR runs only
+                out.update(seat_side=self.side, seat_colour=self.colour[0],
+                           first_named=self.side if self.seat_named else D.OTHER[self.side])
         else:
             out.update(n_shots=len(g.decisions), first_player=self.cfg.first, threw_first_in_end_1=g.first,
                        stone_share={"A": stone_share(g.score[0], g.score[1]), "B": stone_share(g.score[1], g.score[0])},
@@ -673,11 +744,12 @@ PRACTICE_OPPONENTS = ("none", "practice_player", "self")
 PP_MODES = ("strong", "l1")             # the practice player's modes (/new scene {"practice_player": MODE}), the first the default
 
 
-def practice_player_truth(g, team: int) -> dict:
+def practice_player_truth(g, team: int, colour: dict | None = None) -> dict:
     """The practice player's own true state (sport.toml [devworld.practice_player] truth_state, mode strong): the
     practice ice's deceleration scale, every stone in play and its own execution scatter's draw for its next throw
     (team: its team; (dv m/s, da deg), the match adds it to that throw's push and angle: Match._noise)."""
-    return {"kd": float(g.kd), "stones": [{"x": float(s["x"]), "y": float(s["y"]), "colour": COLOUR[s["team"]]}
+    colour = colour or COLOUR
+    return {"kd": float(g.kd), "stones": [{"x": float(s["x"]), "y": float(s["y"]), "colour": colour[s["team"]]}
                                           for s in g.sheet.stones], "noise": [float(z) for z in g._noise(team)]}   # sport.toml [devworld] opponents: public content only
                                         # (decided 10-21): the empty sheet, the black-box practice player (its own
                                         # container: practice_player/, [devworld.practice_player]), self-play; never a
@@ -842,9 +914,10 @@ class Curling:
     def spec(self, cfg, seat, m):
         single = len(cfg.side_list()) == 1
         t = 0 if single else D.TEAM[seat]
+        colour = getattr(m, "colour", COLOUR)            # SEATVAR: the seat's colours (seat_side)
         match = {"format": cfg.format, "ends": C.N_ENDS, "max_extra_ends": C.MAX_EXTRA_ENDS,
                  "stones_per_team_per_end": C.N_STONES, "free_guard_zone_stones": C.FGZ_STONES,
-                 "your_colour": COLOUR[t], "opponent_colour": COLOUR[1 - t]}
+                 "your_colour": colour[t], "opponent_colour": colour[1 - t]}
         if single:
             match.update(opponent=("the practice player (a retest-only level)" if isinstance(m.g, RetestMatch) else
                                    "scripted computer team" if m.g.opponent is not None else
