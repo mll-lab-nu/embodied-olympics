@@ -239,7 +239,38 @@ def table_spec() -> dict:
             "head_string_y": round(E8.HEAD_STRING_Y, 4)}
 
 
-def breaker(cfg) -> str:
+SIDES_AB = ("A", "B")
+
+
+def seat_side(cfg) -> str:
+    """Format eightball (SEATVAR 11-11): the duel side the seat plays, run parameter `seat_side` (RO_PARAMS {"seat_side":
+    "A" | "B"}): A (the default, as before: player 0 of the duel) or B (player 1, as seat B of the duel); the scripted
+    opponent is the other player. The two players of a rack differ in nothing a player observes: the same robot, the
+    same start (headcam.HOME) and table frame, the rack drawn from the seed, the execution scatter drawn per shot number
+    (eightball.scatter), every text relative (you / opponent). So the world keeps the seat as its player 0 and the
+    scripted opponent as player 1 (their roles: the opponent's planner and draws are keyed by its role), and the side
+    is recorded only (final.json seat_side). Who breaks is the run parameter `first` (match_first)."""
+    v = str((cfg.params or {}).get("seat_side") or "A").strip().upper()
+    if v not in SIDES_AB:
+        raise ValueError(f"seat_side must be A or B, not {v!r}")
+    return v
+
+
+def match_first(cfg, me: str) -> bool:
+    """Format eightball (SEATVAR 11-11): run parameter `first` (RO_PARAMS {"first": "A" | "B"}), the side named for the
+    coin toss of the break, the duel's meaning of FIRST_PLAYER ([formats.duel] first, breaker: the named side breaks when
+    the toss falls 0, the other side when it falls 1); none: the seat's own side, as before. Returns whether the seat's
+    side is the named one."""
+    v = (cfg.params or {}).get("first")
+    if v in (None, ""):
+        return True
+    v = str(v).strip().upper()
+    if v not in SIDES_AB:
+        raise ValueError(f"first must be A or B, not {v!r}")
+    return v == me
+
+
+def breaker(cfg, seat_named: bool = True) -> str:
     """The side that breaks (duel: a seat; eightball: the player's seat or OPP). A coin toss drawn from the seed decides it (core.rng stream "coin_toss"; deviation
     D9: replaces the lag of WPA 1.2 / 4.1, whose winner chooses who breaks): FIRST_PLAYER (cfg.first) breaks when it
     falls 0, the other seat when it falls 1. The toss depends on the seed only, so the two first orders of a seed are
@@ -250,6 +281,8 @@ def breaker(cfg) -> str:
     level 2 the opponent, so the break's edge was part of the difference between the levels)."""
     toss = int(stream(cfg, "coin_toss").integers(2))
     if len(cfg.side_list()) == 1:
+        if not seat_named:                   # SEATVAR (11-11): run parameter `first` names the opponent's side
+            return OPP if toss == 0 else cfg.seats[0]
         return cfg.seats[0] if toss == 0 else OPP
     first = cfg.first if cfg.first in cfg.seats else cfg.seats[0]
     return first if toss == 0 else D.OTHER[first]
@@ -512,6 +545,10 @@ class BilliardsMatch(MatchBase, PlatformStrokes):
         self.link = None                                     # the scripted opponent's parity link (eightball)
         self.single = len(cfg.side_list()) == 1
         self.practice = dict((cfg.params or {}).get("practice") or {})   # a practice world (Billiards.practice_config)
+        self.side, self.seat_named = "A", True               # SEATVAR (11-11): eightball with a level only (below)
+        if (self.practice or not self.single) and any((cfg.params or {}).get(k) not in (None, "", "A", "a")
+                                                      for k in ("seat_side", "first")):
+            raise ValueError("seat_side / first B: format eightball with an opponent level only")
         if self.single and self.practice.get("opponent") == "none":     # practice: no opponent, its turns pass
             self.g = E8.Game(int(cfg.seed), 0)
             self.g.execute = self.execute
@@ -521,7 +558,9 @@ class BilliardsMatch(MatchBase, PlatformStrokes):
             level = int(cfg.level or 1)
             if level not in opponent_levels() and level not in RETEST_LEVELS:
                 raise ValueError(f"opponent level must be one of {sorted(opponent_levels())}")
-            g = E8.Game(int(cfg.seed), 0 if breaker(cfg) != OPP else 1)
+            self.side = seat_side(cfg)                       # SEATVAR (11-11): recorded only (seat_side)
+            self.seat_named = match_first(cfg, self.side)    # the side named for the break's coin toss
+            g = E8.Game(int(cfg.seed), 0 if breaker(cfg, self.seat_named) != OPP else 1)
             g.execute = self.execute
             self.mt = SeatMatch.__new__(SeatMatch)           # eightball.Match with the guarded game
             self.mt.seat = self.pseat = platform_seat.turn_seat(PLUGIN, cfg, OPP, SPORT, PLATFORM_REPLY_S)
@@ -829,6 +868,9 @@ class BilliardsMatch(MatchBase, PlatformStrokes):
             out.update(first_player=self.cfg.first, n_shots=g.k,
                        balls_left={s: self.d.balls_left(s) for s in D.SIDES},
                        ball_share={s: self.ball_share(i) for i, s in enumerate(D.SIDES)})
+        if self.single and any(k in (self.cfg.params or {}) for k in ("seat_side", "first")):   # SEATVAR runs only
+            out.update(seat_side=self.side, first_named=self.side if self.seat_named else
+                       {"A": "B", "B": "A"}[self.side])
         out["physics_retries"] = sum(1 for s in g.shots if s.get("physics_retry"))
         out["physics_voids"] = sum(1 for s in g.shots if s.get("void"))
         return out
@@ -1255,7 +1297,9 @@ class Billiards:
                                         "detector) and strokes at the table it perceives"),
                          breaker="you" if m.g.breaker == 0 else "opponent",
                          first_player_rule="a coin toss drawn from the seed decides who breaks (it replaces the lag of "
-                                           "WPA 1.2): you if it falls 0, else the scripted opponent")
+                                           "WPA 1.2): " + ("you if it falls 0, else the scripted opponent"
+                                                           if getattr(m, "seat_named", True) else
+                                                           "the scripted opponent if it falls 0, else you"))
         else:
             match.update(first_player=cfg.first, breaker=m.d.first,
                          coin_toss="FIRST_PLAYER breaks" if m.d.first == cfg.first else "the other player breaks",
