@@ -5,7 +5,9 @@ the open board go to the shoot-out) on the framework side, and the review window
   - schedule.params.draws = allowed: the round robins (fresh and persistent) plan fixtures that allow a draw, the
     sealed fixture says draws: true (in its digest), a ledger replay keeps it; decided / absent: no fixture does;
   - eo comp check: draws allowed needs a round robin, Tasks with a draw point (TaskSpec scoring.draws) and an
-    aggregation that counts a draw; a bad value is an error;
+    aggregation that counts a draw; a bad value is an error; a round robin whose Tasks all have a draw point must
+    state draws (absent: an error, a warning for a ledger already opened; decided: a warning); eo comp define
+    allows draws for such a round robin unless told otherwise;
   - the Runner's fixture: make(draws=True) for a Task with a draw point, refused for one without; RO_DRAWS=1 in the
     world's environment;
   - the Judge: a legacy final.json decided "draw" ranks both sides first (no winner), reward draw 1; the Competition's
@@ -73,7 +75,7 @@ class Plan(unittest.TestCase):
             rows = schedule.get(strat).plan(schedule.Context(comp=comp, tasks=tasks, entrants=comp.entrant_names))
             self.assertTrue(rows and all(r.draws for r in rows))
             self.assertTrue(all(r.as_event()["draws"] is True for r in rows))
-        for draws in (None, "decided"):
+        for draws in ("decided",):                              # absent: refused (Check below)
             comp = self.rr(draws=draws)
             rep, tasks = check(comp, self.cat)
             self.assertTrue(rep.ok, rep.as_dict())
@@ -104,6 +106,79 @@ class Plan(unittest.TestCase):
 
 
 class Check(unittest.TestCase):
+    def test_a_round_robin_of_drawable_tasks_must_state_its_draws(self):
+        """A round robin whose Tasks can all end in a draw, with schedule.params.draws left out, settled every level
+        match by the later tiebreaks (football: the shoot-out; ten level round-robin matches of an official release
+        were won on penalties that way, where the sport's own round-robin rule says draw): an error for every round
+        robin (fresh, persistent, round robin then knockout); draws = decided written down: a warning; allowed: clean;
+        Tasks without a draw point: nothing to state."""
+        cat, refs, comps = catalog(True)
+        pers = refs["football-demo-engineer-persistent"]
+        cases = (("demo-duel-rr", refs["football-demo-engineer"]), ("demo-duel-rrp", pers), ("demo-duel-rrko", pers))
+        for cid, ref in cases:
+            with self.subTest(cid):
+                comp = H.comp(comps[cid], tasks=[ref], schedule__params__draws=None)
+                rep, _ = check(comp, cat)
+                self.assertFalse(rep.ok, rep.as_dict())
+                self.assertTrue(any("schedule.params.draws is not set" in e for e in rep.errors), rep.errors)
+                rep = validate.check(comp, *[{r["key"]: cat.task(r) for r in comp.task_refs},
+                                             {e["entrant"]: cat.entry(e["entry"]) for e in comp.entrants}],
+                                     schema=False, opened=True)            # a ledger opened before: cannot change
+                self.assertTrue(rep.ok, rep.errors)
+                self.assertTrue(any("no fixture allows one" in w for w in rep.warnings), rep.warnings)
+                comp = H.comp(comps[cid], tasks=[ref], schedule__params__draws="decided")
+                rep, _ = check(comp, cat)
+                self.assertTrue(rep.ok, rep.as_dict())
+                self.assertTrue(any("no fixture allows one" in w for w in rep.warnings), rep.warnings)
+                comp = H.comp(comps[cid], tasks=[ref], schedule__params__draws="allowed")
+                rep, _ = check(comp, cat)
+                self.assertTrue(rep.ok, rep.as_dict())
+                self.assertFalse(any("no fixture allows one" in w for w in rep.warnings), rep.warnings)
+        cat0, refs0, comps0 = catalog(False)
+        for draws in (None, "decided"):
+            comp = H.comp(comps0["demo-duel-rr"], tasks=[refs0["football-demo-engineer"]],
+                          schedule__params__draws=draws)
+            rep, _ = check(comp, cat0)
+            self.assertTrue(rep.ok, rep.as_dict())
+            self.assertFalse(any("draws" in w for w in rep.warnings), rep.warnings)
+
+    def test_the_driver_refuses_to_plan_an_unstated_round_robin(self):
+        cat, refs, comps = catalog(True)
+        comp = H.comp(comps["demo-duel-rr"], tasks=[refs["football-demo-engineer"]], schedule__params__draws=None)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(model.CompetitionError):
+                H.driver(tmp, comp, cat).plan()
+
+    def test_define_allows_draws_for_a_drawable_round_robin(self):
+        """`eo comp define` without --draws: allowed for a round robin of a Task with a draw point (both boards), the
+        knockout still decided; --draws decided is written down (and warned about); a Task without a draw point and
+        a solo board state nothing."""
+        from framework.competition import define  # noqa: PLC0415
+        cat, refs, _ = catalog(True)
+        ents = [cat.entry({"entry": e["entry_id"]}) for e in dryrun.demo_entries().values()][:4]
+        fresh = cat.task(refs["football-demo-engineer"]["ref"])
+        pers = cat.task(refs["football-demo-engineer-persistent"]["ref"])
+        seeds = "indices:" + ",".join(str(i) for i in range(10))
+        for board, task, kw in (("arena", fresh, {}), ("persistent", pers, {"matches": 3}),
+                                ("persistent", pers, {"fmt": "rr+ko"})):
+            with self.subTest(board=board, **{k: str(v) for k, v in kw.items()}):
+                rec = define.define(board=board, task=task, entrants=ents, comp_id="draws-demo", season="s", seeds=seeds, **kw)
+                self.assertEqual(rec["schedule"]["params"]["draws"], "allowed")
+                comp = model.Competition(rec)
+                rep = validate.check(comp, {task.key: task}, {e.entrant: e for e in ents}, schema=False)
+                self.assertTrue(rep.ok, rep.errors)
+                rec = define.define(board=board, task=task, entrants=ents, comp_id="draws-demo", season="s", seeds=seeds,
+                                    draws="decided", **kw)
+                self.assertEqual(rec["schedule"]["params"]["draws"], "decided")
+                rep = validate.check(model.Competition(rec), {task.key: task}, {e.entrant: e for e in ents},
+                                     schema=False)
+                self.assertTrue(rep.ok, rep.errors)
+                self.assertTrue(any("no fixture allows one" in w for w in rep.warnings), rep.warnings)
+        cat0, refs0, _ = catalog(False)
+        plain = cat0.task(refs0["football-demo-engineer"]["ref"])
+        rec = define.define(board="arena", task=plain, entrants=ents, comp_id="draws-demo", season="s", seeds="indices:1")
+        self.assertNotIn("draws", rec["schedule"]["params"])
+
     def test_a_task_without_a_draw_point(self):
         cat, refs, comps = catalog(False)
         comp = H.comp(comps["demo-duel-rr"], tasks=[refs["football-demo-engineer"]], schedule__params__draws="allowed")
