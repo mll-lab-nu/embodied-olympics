@@ -1066,6 +1066,40 @@ def test_engref_receives_serves_with_short_swings():
         assert g.falls[0] == 0 and st0["z"] > 0.6
 
 
+def test_a_net_or_floor_contact_in_the_hits_own_step_is_judged():
+    """A shot that meets the net, or the floor, within the same 10 ms control step as its hit (a net shot struck at
+    the tape, a pick-up just above the floor) ends the rally there: the hitter's fault. Before badminton-g1-17 the
+    referee took the step's hit and dropped its net / floor event; the shuttle was dead, nobody could play it, and
+    6 s later the point went to the HITTER ("did not play the shuttle within 6 s")."""
+    def play(state, events):
+        g = M.G1Match(first=0, modes=("falcon", "falcon"))
+        while g.k < g.leg["ready"] + 5:
+            g.step()
+        if state == "tossed":
+            g.leg.update(state="tossed", last_k=g.k)
+        else:
+            g.leg.update(state="rally", turn=1, last_hitter=0, last_k=g.k, delivered_k=g.k)
+        g.sh.events = [dict(e, k=g.k) for e in events]
+        g._referee()
+        return g
+    serve = {"kind": "hit", "side": 0, "pos": [0.3, -0.4, 0.9], "v_out": [0.0, 6.0, 2.0], "speed": 6.3,
+             "racket_speed": 5.0, "offcentre": 0.0, "m_eff": 0.1}
+    shot = {"kind": "hit", "side": 1, "pos": [0.2, -0.2, 1.2], "v_out": [0.0, 8.0, 0.5], "speed": 8.0,
+            "racket_speed": 6.0, "offcentre": 0.0, "m_eff": 0.1}
+    net = {"kind": "net", "x": 0.1, "z": 1.3, "outside": False}
+    g = play("tossed", [serve, net])                                   # the serve into the net in its own step
+    p = g.points[-1]
+    assert p["how"].startswith("serve_fault:net") and p["winner"] == 1 and p["fault"] == 0, p
+    g = play("rally", [shot, net])                                     # side 1's shot into the net in its own step
+    p = g.points[-1]
+    assert "hit the net" in p["how"] and p["winner"] == 0 and p["fault"] == 1, p
+    g = play("rally", [shot, {"kind": "land", "x": -0.2, "y": 0.3}])   # onto side 1's own half (A's frame y > 0)
+    p = g.points[-1]
+    assert "own half" in p["how"] and p["winner"] == 0 and p["fault"] == 1, p
+    g = play("rally", [shot])                                          # a hit alone: the rally goes on
+    assert not g.points and g.leg["state"] == "rally" and g.leg["turn"] == 0
+
+
 def test_match_ends_at_its_400th_hit_within_the_rally():
     """badminton-g1-7 (OURGAPS 11-03): the match's MAX_HITS-th hit ends the rally at once (a let) and the match with
     it, so a rally has a finite length ([termination] max_unit_sim_s); a hit before it lets the rally go on."""

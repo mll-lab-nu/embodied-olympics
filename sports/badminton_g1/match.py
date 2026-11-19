@@ -452,13 +452,17 @@ class G1Match:
                 if body is not None and body["k"] >= hit["k"]:
                     state = "served"
                     return touched()
-                return self._hit_cap()
-            if body is not None:
+                self._hit_cap()
+                if leg["state"] == "done" or (net is None and land is None):
+                    return
+                state = "served"                   # the serve's own net or floor contact in the same step: below
+            elif body is not None:
                 return touched()
-            if land is not None or net is not None or self.k - leg["last_k"] >= LEG_STEPS:
+            elif land is not None or net is not None or self.k - leg["last_k"] >= LEG_STEPS:
                 return self._end_point(receiver, "serve_fault:missed: the server missed the shuttle (Law 9.1.8)",
                                        fault=server)
-            return
+            else:
+                return
         h, t = leg["last_hitter"], leg["turn"]
         serve = state == "served"
         if hit is not None and hit["side"] == t:
@@ -468,7 +472,10 @@ class G1Match:
             if body is not None and body["k"] >= hit["k"]:
                 state = "rally"
                 return touched()
-            return self._hit_cap()
+            self._hit_cap()
+            if leg["state"] == "done" or (net is None and land is None):
+                return
+            h, t, serve = t, h, False              # the shot's own net or floor contact in the same step: below
         if body is not None:
             return touched()
         if net is not None:
