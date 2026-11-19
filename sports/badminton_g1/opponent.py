@@ -151,8 +151,10 @@ class Eyes:
     robot's true positions in its frame), delivered by the PlatformLink at the seat's camera latency; rays with the
     detector's noise (seeded by the snapshot's step: a replay never needs them, it applies the recorded commands)."""
 
-    def __init__(self, seed, side):
+    def __init__(self, seed, side, role=None):
         self.seed, self.side = int(seed), int(side)
+        self.role = self.side if role is None else int(role)   # SEATVAR: the random streams' key (the side it plays
+        #                                                        in the match format's default arrangement: robot B)
         self.last = None
 
     def snapshot(self, g, k):
@@ -172,7 +174,7 @@ class Eyes:
         """[(origin, direction)] of the cork in this snapshot's cameras (0, 1 or 2 rays)."""
         if snap is None or snap.get("p") is None:
             return []
-        rng = np.random.default_rng([self.seed, 11, self.side, int(snap["k"])])
+        rng = np.random.default_rng([self.seed, 11, self.role, int(snap["k"])])
         out = []
         q = np.linspace(0.0, 1.0, len(EYE_QU))
         for cam in snap["cams"]:
@@ -186,7 +188,7 @@ class Eyes:
     def other(self, snap):
         if snap is None:
             return None
-        rng = np.random.default_rng([self.seed, 13, self.side, int(snap["k"])])
+        rng = np.random.default_rng([self.seed, 13, self.role, int(snap["k"])])
         return (np.asarray(snap["other"], float) + rng.normal(0.0, EYE_OTHER, 2)).tolist()
 
 
@@ -526,10 +528,11 @@ class Opponent:
     each command carrying its decision step (the core holds it until decided + L)."""
 
     def __init__(self, style: str, seed: int, side: int = 1, court: C.Court = C.COURT, timing=None,
-                 sense: str = "camera", lead: int | None = None):
+                 sense: str = "camera", lead: int | None = None, role=None):
         from core import parity
         self.brain = Brain(style, court)
         self.style, self.seed, self.side, self.court = style, int(seed), side, court
+        self.role = side if role is None else int(role)   # SEATVAR: its random streams' key (default: its side)
         self.timing = timing or parity.SeatTiming(plan=SKILL_L, camera=CAMERA_LAT, state=0)
         self.lead = max(self.timing.lead(), int(lead or 0))   # never sooner than the seat's L; at the joint layer
         # (L = 0) its decisions still take the skill layer's L to plan (a handicap: core/parity.py)
@@ -537,7 +540,7 @@ class Opponent:
         self.link.model("state", "its own robot as Match.observe gives a seat; what it heard, the serve's phase")
         self.link.model("camera", "a geometric model of the seat's head cameras (poses, field of view, the detector's "
                                   "edge and size limits and pixel noise; no occlusion) fit by the seat's Tracker")
-        self.eyes = Eyes(seed, side)
+        self.eyes = Eyes(seed, side, self.role)
         self.sense_mode = sense                         # "camera" (official) or "truth" (diagnostics)
         self.jobs: list[dict] = []
         self.n_jobs = 0
@@ -639,7 +642,7 @@ class Opponent:
         cam_k = self.view["k"] if self.view is not None else None
         job = {"id": self._id(), "kind": kind, "k": k, "k_eff": k + self.lead + (SERVE_SLACK if kind == "serve" else 0),
                "style": self.style,
-               "scale": self.court.scale, "net": self.court.NET_TOP, "seed": [self.seed, self.side, self.n_jobs],
+               "scale": self.court.scale, "net": self.court.NET_TOP, "seed": [self.seed, self.role, self.n_jobs],
                "snap": g.worlds[self.side].snapshot(), "fut": None, "result": None,
                "info_steps": {"state": k, **({"camera": cam_k} if kind == "return" and cam_k is not None else {})},
                **kw}
@@ -933,9 +936,11 @@ class PartnerOpponent:
     practice world: core/practice.py RTPracticePlayer).
     `match` gives partner_view / partner_spec / partner_parse and `reviewed` for its side (Match: robot B)."""
 
-    def __init__(self, level: int, seed: int, match, side: int = 1, timing=None):
+    def __init__(self, level: int, seed: int, match, side: int = 1, timing=None, role=None):
         from core import parity
         self.level, self.seed, self.side, self.m = int(level), int(seed), side, match
+        self.role = side if role is None else int(role)   # SEATVAR: its random streams' key and its player's seat
+        #                                                   letter (default: its side)
         self.camera = self.level in CAMERA_LEVELS and ENGINEER_LEVELS_READ == "camera"
         self.ref, self.policy, self.attrs = CAMERA_LEVELS[self.level] if self.level in CAMERA_LEVELS else \
             WEAK_LEVELS[self.level] if self.level in WEAK_LEVELS else \
@@ -952,7 +957,7 @@ class PartnerOpponent:
                                      "truth_state)")
         self.timed = self.camera or self.timing.lead() == 0
         self.fit_frames = FIT_FRAMES
-        self.eyes = Eyes(seed, side) if self.camera else None
+        self.eyes = Eyes(seed, side, self.role) if self.camera else None
         self.view = None                        # the newest delivered camera snapshot
         self.shot_k = None
         self.obs: list = []                     # (k, origin, direction) since the shot
@@ -974,7 +979,7 @@ class PartnerOpponent:
     # the player
     def _begin_inline(self):
         if self.player is None:
-            self.player = _partner_make(self.ref, self.m.partner_spec(), "B" if self.side else "A", self.seed,
+            self.player = _partner_make(self.ref, self.m.partner_spec(), "B" if self.role else "A", self.seed,
                                         self.policy, self.camera, self.attrs)
             self.every = max(1, int(round(float(getattr(self.player, "every_s", 0.02)) / W.DT)))
 
@@ -986,7 +991,7 @@ class PartnerOpponent:
         ctx = mp.get_context("spawn")
         self.conn, child = ctx.Pipe()
         self.proc = ctx.Process(target=_partner_proc, args=(child, self.ref, self.m.partner_spec(),
-                                                            "B" if self.side else "A", self.seed, self.policy,
+                                                            "B" if self.role else "A", self.seed, self.policy,
                                                             self.camera, self.attrs),
                                 daemon=True, name="practice-player" if not self.camera else "opponent-player")
         self.proc.start()
