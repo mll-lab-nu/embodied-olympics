@@ -201,6 +201,22 @@ PP_PLATFORM_LEVELS = tuple(int(x) for x in PP_DECL.get("platform_levels") or ())
 PP_EVERY = int(PP_DECL.get("every") or 5)
 
 
+# SEATVAR-HSL (11-11): format match_b = format match with the seat on team B and the scripted team (a level L1-L3,
+# or the practice player at a retest-only platform level) on team A; the world, referee, cameras, levels and timing are
+# format match's. MATCH_FORMATS: the formats with one seat (side) against the scripted team of a level.
+MATCH_FORMATS = ("match", "match_b")
+# SEATVAR-TURN (11-11): format team_match_b = format team_match with the three seats on team B (B1 the goalkeeper, each
+# in team B's own frame, as the team duel's seats B1-B3) and the scripted team of the level on team A; scripted_team()
+# below gives the scripted team's world team for it (A), as for match_b
+
+
+def scripted_team(cfg) -> str:
+    """The world team the scripted team plays: the team that has no seat in a one-side format (match, team_match: B;
+    match_b: A); B in every other configuration (a duel or a team format has no scripted team)."""
+    own = {str(s)[0] for s in (cfg.seats or ())}
+    return S.OTHER[own.pop()] if len(own) == 1 and len(set(cfg.side_of(s) for s in cfg.seats)) == 1 else "B"
+
+
 def pp_platform_level(cfg) -> bool:
     """Does the match's level name a retest-only platform level (the practice player as team B)?"""
     lv = getattr(cfg, "level", None)
@@ -244,7 +260,7 @@ def head_mount(m, c: int, robot: str) -> dict:
                           "the head joints (robot.head)"}
 
 
-DECENTRAL_FORMATS = ("team", "team_match")   # the one-seat-per-robot formats, both levels (2026-10-22): no exact
+DECENTRAL_FORMATS = ("team", "team_match", "team_match_b")   # SEATVAR-TURN 11-11: team_match_b   # the one-seat-per-robot formats, both levels (2026-10-22): no exact
                                     # pose; the coach formats (match, duel) keep exact self-localization (D14)
 ODO = dict(scale_sd=0.03, yaw_scale_sd=0.02, gyro_bias_sd=0.005, teleport_m=0.08)
 
@@ -315,8 +331,9 @@ class SoccerMatch(MatchBase):
         # its default mode, in format match only and only as its platform seat (never a duel, a practice world or the
         # world's own coach)
         self.pp_mode = None
+        self.opp = scripted_team(cfg)        # the scripted team's world team (B; A in format match_b)
         if pp_platform_level(cfg):
-            if getattr(cfg, "format", None) != "match" or pr or not self.single:
+            if getattr(cfg, "format", None) not in MATCH_FORMATS or pr or not self.single:
                 raise ValueError(f"level {cfg.level} (the practice player as the platform's opponent, a retest-only "
                                  "level) is played in format match only")
             if not getattr(cfg, "platform_seat", None):
@@ -335,7 +352,7 @@ class SoccerMatch(MatchBase):
         self.levels = {s: (cfg.action_level or "high") for s in cfg.seats}
         self.levels.update(pr.get("levels") or {})
         if self.pp_mode:
-            self.levels["B"] = "high"                     # the practice player's level (its acts: SoccerMatch.apply)
+            self.levels[self.opp] = "high"                # the practice player's level (its acts: SoccerMatch.apply)
         joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
         # core 0.5.6 (core/platform_seat.py): with MatchConfig.platform_seat the scripted team
         # plays as a player seat: its coach decides in a process of its own (Soccer.platform_program, coach.CoachProgram)
@@ -346,15 +363,15 @@ class SoccerMatch(MatchBase):
         # nat gait, the official levels' walking skill; 10-30 approved it for the practice player, kept off then
         # only because the camera practice team needed the camera head hold); where the gait is not in the tree (an
         # Engineer seat's own /opt/practice: weights isolation) it stays on Loco
-        nat = {"B": "own"} if pr.get("opponent") == "practice_player" and pr.get("mode", PRACTICE_DEFAULT) in NAT_MODES \
+        nat = {self.opp: "own"} if pr.get("opponent") == "practice_player" and pr.get("mode", PRACTICE_DEFAULT) in NAT_MODES \
             and S.SCRIPTED_GAIT == "nat" and _has_nat_gait() else None
         gv = PRACTICE_GAIT.get(pr.get("mode", PRACTICE_DEFAULT)) if nat else None
         if gv and _has_nat_gait(gv):
-            nat = {"B": "own@" + gv}
-        self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent and not self.pp_mode
+            nat = {self.opp: "own@" + gv}
+        self.w = S.World(scripted={self.opp: self.level} if self.single and not self.no_opponent and not self.pp_mode
                          else None,
                          seed=int(cfg.seed), first_kickoff=self.first, joint=joint, nat_gait=nat,
-                         absent=("B",) if self.no_opponent else (), remote=("B",) if self.seat_mode else ())
+                         absent=(self.opp,) if self.no_opponent else (), remote=(self.opp,) if self.seat_mode else ())
         # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a level
         # full time ends the match as a draw, no shoot-out (HSL Law 14's shoot-out stays for every other fixture)
         self.w.draws = bool(getattr(cfg, "draws", None))
@@ -452,8 +469,8 @@ class SoccerMatch(MatchBase):
         if self.pp_mode:
             return self.pp_view(k)
         import coach as _coach
-        c = self.w.coaches["B"]
-        return _coach.snapshot(self.w, "B", c.lv["every"])
+        c = self.w.coaches[self.opp]
+        return _coach.snapshot(self.w, self.opp, c.lv["every"])
 
     def pp_view(self, k):
         """soccer-rc-24: what the practice player sees at step k, as a practice world gives it (core/practice.py
@@ -467,10 +484,10 @@ class SoccerMatch(MatchBase):
         from core.observe import filter_fields
         if getattr(self, "_pp_allowed", None) is None:
             self._pp_allowed = _spec.whitelist(DECL)
-        state, _ = filter_fields(self.observe("B"), self._pp_allowed)
-        state = {"seat": "B", "phase": "running", "done": False, "world": "running", "step": int(k),
+        state, _ = filter_fields(self.observe(self.opp), self._pp_allowed)
+        state = {"seat": self.opp, "phase": "running", "done": False, "world": "running", "step": int(k),
                  "t_sim": k * self.dt, **state}
-        state["referee"] = dict(state.get("referee") or {}, practice_truth=practice_player_truth(w, "B"))
+        state["referee"] = dict(state.get("referee") or {}, practice_truth=practice_player_truth(w, self.opp))
         view = {"state": state, "observation": {}}
         if not getattr(self, "_pp_spec_sent", False):
             view["spec"] = self.pp_spec()
@@ -484,7 +501,7 @@ class SoccerMatch(MatchBase):
         from core.local import seat_spec
         cfg = dataclasses.replace(self.cfg, format="duel", seats=("A", "B"), sides=None, level=None,
                                   action_level="high")
-        sp = seat_spec(SPORT, cfg, "B", m=self, plugin=os.path.join(HERE, "plugin.py"))
+        sp = seat_spec(SPORT, cfg, self.opp, m=self, plugin=os.path.join(HERE, "plugin.py"))
         sp["practice_player"] = {"mode": self.pp_mode}
         return sp
 
@@ -501,11 +518,11 @@ class SoccerMatch(MatchBase):
             from core.sport import parse_action
             refused = dict(self.refused)
             try:
-                c = parse_action(RobotLayer(), "B", cmd, self, {})
+                c = parse_action(RobotLayer(), self.opp, cmd, self, {})
             except Refused as e:
                 self.refused = refused                    # team B is no seat of the match: no seat's count
                 return {"rejected": str(e)}
-            return self.apply("B", c)
+            return self.apply(self.opp, c)
         if seat == OPP and self.seat_mode:
             if w.stopped or w.done:
                 return {"rejected": "the world is stopped"}
@@ -873,9 +890,9 @@ class Soccer:
         the match's level (as World builds it: coach.make_coach) at the seat's camera latency (core/parity.py); at a
         retest-only platform level (soccer-rc-24) the practice player (PracticePlayerProgram)."""
         if pp_platform_level(cfg):
-            return PracticePlayerProgram(int(cfg.seed))
+            return PracticePlayerProgram(int(cfg.seed), scripted_team(cfg))
         import coach as _coach
-        return _coach.CoachProgram("B", int(cfg.level or 1), parity.seat_timing(cfg, DECL).latency("camera"))
+        return _coach.CoachProgram(scripted_team(cfg), int(cfg.level or 1), parity.seat_timing(cfg, DECL).latency("camera"))
 
     def action_layer(self, level):
         if level == "high":
@@ -900,7 +917,7 @@ class Soccer:
 
     def practice_config(self, cfg, seat, opponent, seed, scene):
         import dataclasses
-        if cfg.format not in ("match", "duel", "team_match", "team"):  # a seat of a format
+        if cfg.format not in ("match", "match_b", "duel", "team_match", "team_match_b", "team"):  # a seat of a format
             raise Refused(f"no practice worlds for the {cfg.format} format")   # with one seat per robot gets all three
                                                                                # robots of team A (its side's, in A's frame)
         seed = int(seed)
@@ -1326,7 +1343,7 @@ class PracticePlayerProgram:
     view carries: PRACTICE_DEFAULT) as the platform seat's program at a retest-only platform level: each view of
     SoccerMatch.pp_view in, its act body (one robot's command, or none) out as the command."""
 
-    def __init__(self, seed: int):
+    def __init__(self, seed: int, team: str = "B"):
         import sys
         d = os.path.join(HERE, "practice_player")      # in the simulator directory for the retest levels only
         if not os.path.isfile(os.path.join(d, "team.py")):
@@ -1334,13 +1351,13 @@ class PracticePlayerProgram:
                                "levels need the simulator directory tools/sportlib.py assembles for them")
         if d not in sys.path:
             sys.path.insert(0, d)
-        self.seed, self.p = int(seed), None
+        self.seed, self.p, self.team = int(seed), None, team
 
     def decide(self, job):
         view = job["obs"]
         if self.p is None:
             import team as _pp_team                   # practice_player/team.py
-            self.p = _pp_team.Practice(view["spec"], "B", self.seed)
+            self.p = _pp_team.Practice(view["spec"], self.team, self.seed)
         body = self.p.act({"state": view["state"], "observation": view.get("observation") or {}})
         return {"commands": [body] if body else []}
 
