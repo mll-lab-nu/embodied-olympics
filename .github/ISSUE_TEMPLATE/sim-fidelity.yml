@@ -1,0 +1,59 @@
+name: Simulation or rule problem
+description: A result that comes from a hole in the simulation or the rules, or something a program is given that a real robot would lack.
+labels: ["sim-fidelity", "status: suspect"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Two principles: keep the simulation as close to the real world as we can, and let programs win by real ability.
+        One problem per issue. Write for a public reader: no private links.
+  - type: dropdown
+    id: sport
+    attributes:
+      label: Sport
+      options:
+        - 100 m sprint
+        - 110 m hurdles
+        - javelin
+        - stunt car
+        - badminton
+        - table tennis
+        - curling
+        - billiards
+        - tennis
+        - soccer HSL
+        - soccer HSL Team
+        - soccer SSL
+        - 3x3 basketball
+        - American football
+        - baseball
+        - beach volleyball
+        - drone racing
+        - full-size racing
+        - core (all sports)
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: What happens
+      description: What a program can do or is given, and how that differs from the real sport.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Which match and time, or which file and line. What the video or the data shows.
+    validations:
+      required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: How it was verified
+      description: The check you ran (a scripted reproduction, a replay, a measurement) and its result. Leave empty if not yet verified.
+  - type: textarea
+    id: fix
+    attributes:
+      label: Proposed fix
+      description: Optional. What to change, and how to show the fix works.
