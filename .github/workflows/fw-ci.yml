@@ -1,5 +1,5 @@
 # fw CI on the self-hosted runners labelled eo-ci (one per host; tools/ci/runner/setup.sh): every pull request into
-# main or fw-v2 and every push to them runs the jobs of fw-ci-jobs.yml in the tier the change needs (tools/ci/scope.py:
+# main, fw-v2 or a development branch dev/* (the next version is collected there and merged into main at release) and every push to them runs the jobs of fw-ci-jobs.yml in the tier the change needs (tools/ci/scope.py:
 # docs, code, sport, shared; a push whose tree a pull request run already tested runs nothing again,
 # tools/ci/already_tested.py). A manual run (workflow_dispatch) runs everything. The full run of every golden case and
 # every sport's tests is fw-full.yml (the label full-ci, nightly, a release tag).
@@ -8,9 +8,9 @@
 name: fw-ci
 on:
   pull_request:
-    branches: [main, fw-v2]
+    branches: [main, fw-v2, 'dev/**']
   push:
-    branches: [main, fw-v2]
+    branches: [main, fw-v2, 'dev/**']
   workflow_dispatch:
 permissions:
   contents: read
