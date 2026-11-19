@@ -65,11 +65,11 @@ RETEST_LEVELS = tuple(int(x) for x in ((spec_mod.load(HERE).get("devworld") or {
                       .get("platform_levels") or ())   # format match's retest-only levels (tools/sportlib.retest_levels;
                                         # as PR #665 does): never offered to a seat; the red team is then the
                                         # practice player (RetestMatch), except the scripted retest-only levels:
-SCRIPTED_RETEST_LEVELS = {13: 3}        # curling_g1-18: retest level -> the level a seat is told (spec opponent_level);
-                                        # 13 = level 3 as evaluated before revision 17 (README.md, "Retest-only levels"):
-                                        # the scripted team (curling_opponent.LEVELS[13]), never a practice or official
-                                        # opponent; the seat is told level 3, as it was in the matches it replays
-REVISION = "curling_g1-18"              # v0.2 sport revision (18: retest-only level 13; 17: the level ladder, one knob; 1: clone of curling-4; 2: the G1's delivery, two action
+SCRIPTED_RETEST_LEVELS = {11: 1, 13: 3}  # curling_g1-18: retest level -> the level a seat is told (spec opponent_level);
+                                        # 11 / 13 = level 1 / 3 as evaluated before revision 17 (README.md, "Retest-only
+                                        # levels"): the scripted team (curling_opponent.LEVELS[11 | 13]), never a practice
+                                        # or official opponent; the seat is told level 1 / 3, as in the matches they replay
+REVISION = "curling_g1-18"              # v0.2 sport revision (18: retest-only levels 11 and 13; 17: the level ladder, one knob; 1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
                                         # control, no skill in the loop; 6: the privileged level 4, the rules

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """curling_g1's retest-only level 21 (as badminton_g1 #665): in format match the red team is the practice
 player (plugin.RetestMatch: practice_player/ Player, mode strong, its own true state); never a level a seat is offered;
-refused in the duel. curling_g1-18: the scripted retest-only level 13 (level 3 as evaluated before revision 17).
+refused in the duel. curling_g1-18: the scripted retest-only levels 11 and 13 (levels 1 and 3 as evaluated before revision 17).
 python3 sports/curling_g1/tests/test_retest_level.py"""
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def cfg(seed, fmt="match", level=21):
 
 
 def test_declared_and_never_offered():
-    assert P.RETEST_LEVELS == (21, 13)
+    assert P.RETEST_LEVELS == (21, 11, 13)
     for lv in P.RETEST_LEVELS:
         assert lv not in DECL["formats"]["match"]["levels"], lv
         assert lv not in DECL["official"]["levels"], lv
@@ -77,6 +77,17 @@ def test_level_13_is_curling_g1_16s_level_3():
     except ValueError:
         return
     raise AssertionError("a duel at level 13 was built")
+
+
+def test_level_11_is_curling_g1_16s_level_1():
+    """Level 11 (curling_g1-18, re-test only): curling_g1-16's level 1 verbatim (the situation planner one ply deep),
+    played by the scripted team; the seat is told level 1."""
+    import curling_opponent as O
+    assert O.LEVELS[11] == {"seed": 7202, "guards": True, "lookahead": True, "plies": 1, "top": 3, "reply": "greedy",
+                            "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1}
+    m = P.CurlingMatch(cfg(9101, level=11))
+    assert not isinstance(m.g, P.RetestMatch) and m.g.level == 11
+    assert P.SPORT.spec(m.cfg, "A", m)["match"]["opponent_level"] == 1
 
 
 def test_official_levels_unchanged():

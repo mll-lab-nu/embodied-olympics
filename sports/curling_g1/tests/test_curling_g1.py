@@ -873,7 +873,7 @@ def test_scripted_levels():
     import time
     import numpy as np
     import curling_opponent as O
-    assert sorted(O.LEVELS) == [1, 2, 3, 13]                     # 13: retest-only (curling_g1-18, test_retest_level.py)
+    assert sorted(O.LEVELS) == [1, 2, 3, 11, 13]                 # 11, 13: retest-only (curling_g1-18, test_retest_level.py)
     for lv in (1, 2, 3):
         assert not {"speed", "angle_deg"} & set(O.LEVELS[lv]), lv
     for lv in (1, 2, 3):                                         # one search, one knob (curling_g1-17)

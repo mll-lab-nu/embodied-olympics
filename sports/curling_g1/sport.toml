@@ -466,11 +466,11 @@ files = ["curling.py"]                # the sport's public ice and rules (shared
 looks = 1                             # it asks for no extra view (the house camera is in every observation)
 timeout_s = 40                        # its act on an HPC cluster core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s
 resources = { cpus = 1, memory = "1g", pids = 64 }
-platform_levels = [21, 13]            # retest-only levels of format match (tools/sportlib.retest_levels; as
+platform_levels = [21, 11, 13]        # retest-only levels of format match (tools/sportlib.retest_levels; as
                                       # badminton_g1 #665): never offered to a seat (not in [formats.match] or
                                       # [official] levels); the platform's growth re-test sets them (RCB_LEVEL). 21: the
-                                      # red team is this practice player in mode strong (plugin.RetestMatch); 13
-                                      # (curling_g1-18): a scripted retest-only level (README.md, "Retest-only levels")
+                                      # red team is this practice player in mode strong (plugin.RetestMatch); 11, 13
+                                      # (curling_g1-18): scripted retest-only levels (README.md, "Retest-only levels")
 strength = "screen/practice_player_strength.py (curling_g1-16, 2026-11-06, HPC cluster CPU cores, seeds 9001-9040, the low level). Mode strong (default: its own scatter's draw cancelled), on seat A against the scripted team in the match format (reading its truth there too): it won 39 of 40 against level 1, 38 of 40 against level 2 and 22 of 40 against level 3 (README.md, Level ladder). Earlier (2026-11-03, levels then numbered 2-4): 129 of 200 against today's level 3 (593:384 points) and 95 of 100 against today's level 2, and the low tasks' oracle (the platform's reference program) won 5 of 100 against it in the practice world (practice seeds 1-100, each throwing first in end 1 in half of them; 149:441 points). Mode l1 (2026-11-02, seeds 1-40): 26 of 40 against the warm-up level of then (168:134), 7 of 40 against today's level 1 (135:207), 15 of 40 against today's level 2 (148:166); the oracle won 32 of 40 against it (216:102). For comparison (2026-11-06) the oracle won 28 of 40 against level 1, 24 of 40 against level 2 and 5 of 40 against level 3. Its act on an HPC cluster core: strong mean 4.4 s, at most 18.2 s; l1 mean 1.8 s, at most 9.8 s"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls

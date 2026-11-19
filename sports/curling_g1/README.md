@@ -113,8 +113,8 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
   seat has no GPU; the training kit stays and runs on the CPU, lib/curling_gpu.py, toolkit 1.4.1); the duel,
   persistent, added for the Championship (`curling_g1-duel-engineer-persistent-standard`, the duel's seed
   set); D13 states the game clock and core's wall-clock watchdog; CP2 names the two cameras.
-- curling_g1-18: a retest-only scripted level 13, level 3 as evaluated before revision 17 ("Retest-only levels"
-  below). Levels 1-3, the practice player, the duel and every task's play are curling_g1-17's unchanged.
+- curling_g1-18: retest-only scripted levels 11 and 13, levels 1 and 3 as evaluated before revision 17
+  ("Retest-only levels" below). Levels 1-3, the practice player, the duel and every task's play are curling_g1-17's unchanged.
 - curling_g1-17 (2026-11-13, the level ladder fix, LADDERFIX-CURLING; review handoff `screening/ladderfix_1113/curling/`):
   the frozen model-built programs scored the same share against levels 1 and 2 (drop 0.001, 95 % CI -0.036 to 0.042)
   and against level 3 and the practice player, although the levels beat each other head to head: the entrants' score
@@ -153,17 +153,20 @@ BLACKBOX: the seats' practice trees carry sport.toml, so it names no detail of h
 
 ## Retest-only levels
 
-Format match takes two levels that are never offered to a seat (`sport.toml [devworld.practice_player]
+Format match takes three levels that are never offered to a seat (`sport.toml [devworld.practice_player]
 platform_levels`; not in `[formats.match]` or `[official]` levels, no hidden seed cells); only the growth re-test
 sets them (`RCB_LEVEL`):
 
 - **21**: the practice player (mode strong) as the red team (`plugin.RetestMatch`).
+- **11**: level 1 as evaluated before revision 17; re-test only, never a practice or official opponent. It is
+  curling_g1-16's level 1 verbatim (`curling_opponent.LEVELS[11]`): the situation planner one ply deep at the
+  player's execution error. The seat is told `opponent_level` 1, as it was in the matches it replays.
 - **13**: level 3 as evaluated before revision 17; reads the player's deliver commands; re-test only, never a
   practice or official opponent. It is curling_g1-16's level 3 verbatim (`curling_opponent.LEVELS[13]`): the deep
   search with its own execution scatter's draw cancelled (D11) that also reads the player's issued deliver commands
   and, after 5 of the player's stones, answers only in the spins the player uses. It exists so that the Checkpoint
   Evaluation rows played against curling_g1-16's level 3 can be replayed; the seat is told `opponent_level` 3, as it
-  was in those matches (`plugin.SCRIPTED_RETEST_LEVELS`). The match's records (final.json `level`) say 13.
+  was in those matches (`plugin.SCRIPTED_RETEST_LEVELS`). The match's records (final.json `level`) say 11 or 13.
 
 ## Level ladder (curling_g1-17, 2026-11-13)
 
