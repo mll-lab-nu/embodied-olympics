@@ -6,6 +6,9 @@
 # at most SPORT_TEST_TIMEOUT seconds (default 1200; the container's own timeout, the client's 60 s more). Containers
 # are named eo-stest-[$RO_CI_TAG-]... (golden_cleanup.sh removes a job's own).
 #     tools/ci/runner/sport_tests.sh [--only a,b]
+# EO_STEST_JOBS files at a time (default 3; each container has 4 CPUs): fw-ci.yml's sport-test time is then about the
+# longest file or a third of the sum, not the sum (one file at a time, 72 of 80 minutes of a shard before 11-19). The
+# output of each file is printed in one block after it ends.
 # Until 10-31 no CI job ran these files: tools/check stage 2 runs only the [[exploits]] tests, and only by hand. Two
 # soccer_hsl tests failed on main after #489 (implicit PD damping; a third until c7eb737f0) without any check turning
 # red (TESTFIX3).
@@ -66,16 +69,17 @@ while [ $# -gt 0 ]; do
   case "$1" in --only) only=",$2,"; shift 2 ;; *) shift ;; esac
 done
 tag="${RO_CI_TAG:+$RO_CI_TAG-}"
-fail=0 n=0
 # The client's `timeout` alone leaves the container running when this script is killed (once two tools/check
 # containers ran on 22 h / 36 h after their parent was gone): the test also runs under the container's own `timeout`
-# (+ 60 s), and the current container is removed on exit, SIGTERM or SIGINT.
+# (+ 60 s), and every container this script started is removed on exit, SIGTERM or SIGINT (names in $work/names).
 limit="${SPORT_TEST_TIMEOUT:-1200}"
-name=""
-cleanup() { if [ -n "$name" ]; then docker rm -f "$name" >/dev/null 2>&1; fi; name=""; }
+work="$(mktemp -d)"
+cleanup() { [ -f "$work/names" ] && while read -r n; do docker rm -f "$n" >/dev/null 2>&1; done < "$work/names"; rm -rf "$work"; }
 trap 'cleanup' EXIT
 trap 'cleanup; exit 143' TERM
 trap 'cleanup; exit 130' INT
+fail=0 n=0
+: > "$work/jobs"
 for s in $(printf '%s\n' "${!FILES[@]}" | sort); do
   [ -n "$only" ] && [[ "$only" != *",$s,"* ]] && continue
   img="$("$py" -c 'import sys; sys.path.insert(0, "tools"); import sportlib; print(sportlib.image(sys.argv[1]))' "$s")" || {
@@ -91,18 +95,34 @@ for s in $(printf '%s\n' "${!FILES[@]}" | sort); do
   for f in ${FILES[$s]}; do
     n=$((n + 1))
     name="eo-stest-${tag}${s}-$(basename "$f" .py)-$$"
-    echo "::group::sport tests $s $f"
-    if timeout -k 30 "$((limit + 60))" docker run --rm --name "$name" --network none --cpus 4 "${lim[@]}" \
+    echo "$name" >> "$work/names"
+    # line n of $work/jobs: n, sport, file, then the docker run argv, each word followed by \x1f
+    printf '%s\t%s\t%s\t' "$n" "$s" "$f" >> "$work/jobs"
+    printf '%s\x1f' timeout -k 30 "$((limit + 60))" docker run --rm --name "$name" --network none --cpus 4 "${lim[@]}" \
         --user "$(id -u):$(id -g)" -e HOME=/tmp -e MUJOCO_GL=osmesa -e PYOPENGL_PLATFORM=osmesa \
         -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH="/w:/w/sports/$s$simpath" -v "$PWD:/w:ro" "${sim[@]}" \
         -w "/w/sports/$s" "$img" \
-        timeout -k 30 "$limit" python3 /w/tools/ci/sport_test_runner.py "$f" --skip "${SKIP[$s:$f]:-}"; then
-      echo "::endgroup::"
-    else
-      echo "::endgroup::"; echo "::error::FAILED: sports/$s/$f"; fail=1
-    fi
-    cleanup
+        timeout -k 30 "$limit" python3 /w/tools/ci/sport_test_runner.py "$f" --skip "${SKIP[$s:$f]:-}" >> "$work/jobs"
+    printf '\n' >> "$work/jobs"
   done
 done
+one() {   # job number $1 (line $1 of $work/jobs): run it, keep its output, exit code and seconds
+  local id s f rest
+  IFS=$'\t' read -r id s f rest < <(sed -n "${1}p" "$work/jobs")
+  IFS=$'\x1f' read -r -a argv <<< "$rest"      # every word ends with \x1f (an empty --skip value too)
+  local t0=$SECONDS
+  "${argv[@]}" > "$work/$id.log" 2>&1; echo $? > "$work/$id.rc"
+  echo "$((SECONDS - t0))" > "$work/$id.s"
+}
+export -f one
+export work
+[ "$n" -gt 0 ] && seq 1 "$n" | xargs -r -P "${EO_STEST_JOBS:-3}" -I{} bash -c 'one {}'
+while IFS=$'\t' read -r id s f _; do
+  [ -n "$id" ] || continue
+  echo "::group::sport tests $s $f ($(cat "$work/$id.s" 2>/dev/null || echo '?') s)"
+  cat "$work/$id.log" 2>/dev/null
+  echo "::endgroup::"
+  [ "$(cat "$work/$id.rc" 2>/dev/null)" = 0 ] || { echo "::error::FAILED: sports/$s/$f"; fail=1; }
+done < "$work/jobs"
 echo "sport tests: $n file(s), $([ $fail = 0 ] && echo all passed || echo FAILURES)"
 exit $fail

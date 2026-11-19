@@ -7,6 +7,26 @@ golden replays, the core tests and the conformance cases need docker, the pinned
 The scripts here are generic. Everything that names one installation (the repository the runner serves, host names,
 runner directories, crontab lines) stays outside the repository, in a small site file of `KEY=VALUE` lines.
 
+## What runs when
+
+`fw-ci.yml` calls the jobs of `fw-ci-jobs.yml` on every pull request and push; `tools/ci/scope.py` picks the tier:
+
+| Tier | When | Runs |
+|---|---|---|
+| docs | only prose (`*.md`, `docs/`, issue forms) | static (repository-wide checks) |
+| code | framework, players, tools, competitions | static, the unit tests the change reaches (`testmap.py`); a generator change also every world smoke |
+| sport | `sports/<sport>/` | the above, plus each touched sport's own tests, world smoke and golden replays (every case but `[long]` in `golden_tiers.toml`) |
+| shared | core, bodies, renderers, the kit, the images, the toolchain, the CI itself | static, unit tests, core tests, every world smoke, the representative golden subset (`[representative]`: one fast case per physics family); no sport tests |
+| full | `fw-full.yml`: label `full-ci` on a pull request, nightly on main when it moved, a `v*` tag, a manual run | every golden case, every sport's tests, all core and unit tests |
+
+`tiers.py plan` splits the sport work into at most three `sports (i)` shards by the measured seconds in
+`golden_tiers.toml` (refresh them when cases change; `tiers.py check` lists what has no time). Required checks of main:
+`ci / unit` and `ci / golden`. Light jobs (scope, static, unit-tests) start at once inside `limit.sh` caps; heavy
+steps (core tests, sport tests, world smoke, golden replays) go through `heavy.sh`: a 1-minute load below 40 and one
+heavy step per host at a time (a lock file), so several runner instances on one host never run two heavy steps at once.
+A release: run `gh workflow run fw-full --ref <branch>` on the release commit and tag it after that run passed (the
+tag's own full run then finds it and does nothing again).
+
 ## Set up a runner host
 
 Requirements: Linux x64, docker + docker compose v2, `uv` (the CI venv, `venv.sh`, is Python 3.12 built with uv), the
@@ -50,5 +70,6 @@ that push starts `fw-nightly.yml`. Run it from a crontab line on one host:
 | `core_tests.sh`, `sport_tests.sh`, `world_smoke.sh` | the simulator tests in the sim images |
 | `golden.sh`, `golden_cleanup.sh` | the golden replays (sharded) |
 | `conformance.sh` | the framework conformance cases (`tools/conformance.py`) |
-| `limit.sh`, `wait_load.sh` | cap a step's resources; wait for a quiet shared host |
+| `limit.sh`, `wait_load.sh`, `heavy.sh` | cap a step's resources; wait for a quiet shared host; one heavy step per host |
+| `tiers.py`, `golden_tiers.toml` | the golden cases of each tier and the shard plan |
 | `venv.sh` | the CI venv (`requirements.txt`), cached under `$EO_CI_CACHE` (default `~/.cache/eo-ci`) |

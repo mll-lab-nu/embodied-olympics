@@ -1,8 +1,12 @@
+# The static checks and the unit tests without a simulator on a GitHub-hosted runner: the check a pull request from a
+# fork gets (fw-ci runs no job of a fork on the self-hosted runners). A pull request from a branch of this repository
+# skips it: fw-ci's jobs static and unit-tests run the same checks and a superset of these tests on every such pull
+# request and push (tools/ci/test_testmap.py checks that every test below is in fw-ci's unit list). A manual run
+# (workflow_dispatch) runs it on any branch.
 name: static-checks
 on:
   pull_request:
-  push:
-    branches: [main, fw-v1]           # fw-v1: the framework refactor's integration base (PRs of any base run anyway)
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -10,6 +14,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,70 @@
+# Golden replay tiers of fw-ci (tools/ci/runner/tiers.py). Seconds: the median replay time of each case on the lab CI hosts
+# (fw-ci pull request runs, 2026-11-06 to 2026-11-19); a case not listed counts DEFAULT_CASE_S. Refresh after a golden
+# case is added or becomes much slower: python3 tools/ci/runner/tiers.py check lists cases without a time.
+
+default_case_s = 60
+default_tests_s = 240
+smoke_s_per_sport = 6        # the world-builds smoke, 4 sports at a time (about 90 s for every sport)
+shard_target_s = 900         # a shard gets about this much replay and test time; at most max_shards shards
+max_shards = 3
+
+# Cases a pull request defers to the full run (median over 600 s); a sport keeps at least its fastest case.
+[long]
+billiards_g1 = ["eightball-L3-s1"]   # median 936 s, max 1219 s
+
+# The representative subset a shared change (core/, bodies/, renderers/, the kit, the images, the CI) replays: one fast
+# case per physics family. Every other case runs in the full run (nightly, the label full-ci, a manual run, release).
+[representative]
+hello = ["duel-high-s1-A", "duel-low-s2-B", "duel-random-s3-A", "solo-high-s1"]  # the core's reference sport (every case; seconds) (4 s)
+javelin = ["solo-s1"]                                                   # Unitree G1, joint arbiter and servo; a released rigid body in wind (9 s)
+athletics = ["110mh-duel-low-random-s1-A"]                              # Unitree G1 legs, walking and running contact; hinged hurdles (3 s)
+tabletennis_g1 = ["match-low-s1-L1"]                                    # Unitree G1 open control (implicit PD); ball spin and bounce (31 s)
+tennis_g1 = ["match-low-s1-L1"]                                         # Unitree G1 with a racket tool and the optional walker; ball beside the physics (20 s)
+badminton_g1 = ["match-ref-s1"]                                         # G1 lockstep models; a point-mass shuttle with drag (13 s)
+beachvolleyball = ["duel-low-random-s2-B"]                              # four G1 with the walking policy; ball outside MuJoCo in wind (16 s)
+basketball3x3 = ["team-random-s2-B"]                                    # six G1, many contacts (ring, backboard, robot x robot) (28 s)
+amfootball = ["duel-ref-s1-A"]                                          # Booster T1 vendor bodies, platform PD behind action latency (64 s)
+soccer_ssl = ["duel-s1-A-reference"]                                    # planar SSL robots (PlanarBase servo, kicker, dribbler) (356 s)
+drone = ["duel-low-random-s4"]                                          # quadrotor with rotor model, wind and gusts (6 s)
+racing_full = ["time_trial-random-s2"]                                  # car on ray-cast suspension with a tyre model (4 s)
+stuntcar = ["trick-random-low-L1-s1"]                                   # thruster car: tank, valves, nozzles (6 s)
+curling_g1 = ["match-L1-s7212"]                                         # G1 slide delivery, then an external ice model (37 s)
+billiards_g1 = ["duel-s1-A"]                                            # G1 cue stroke, then an external table engine (99 s)
+
+# Each sport's own tests (tools/ci/runner/sport_tests.sh): the sum of its files' median seconds, one file at a time.
+[tests_s]
+amfootball = 264
+athletics = 111
+badminton_g1 = 4
+baseball = 635
+basketball3x3 = 329
+beachvolleyball = 275
+billiards_g1 = 1170
+curling_g1 = 716
+drone = 3
+javelin = 230
+racing_full = 125
+soccer_hsl = 419
+soccer_ssl = 4
+stuntcar = 3
+tabletennis_g1 = 64
+tennis_g1 = 239
+
+[case_s]
+amfootball = { "duel-ref-s1-A" = 64, "match-L2-stand-s202" = 111 }
+athletics = { "100m-duel-high-random-s2-B" = 4, "100m-high-reference-s1" = 21, "110mh-duel-low-random-s1-A" = 3 }
+badminton_g1 = { "duel-idle-s1-A" = 22, "match-ref-s1" = 13 }
+baseball = { "match-random-L2-s1" = 232 }
+basketball3x3 = { "duel-ref-s1-A" = 99, "match-ref-L1-s1-A" = 112, "team-random-s2-B" = 28 }
+beachvolleyball = { "duel-high-s1-A" = 57, "duel-low-random-s2-B" = 16, "duel-random-s3-A" = 19, "match-high-s1" = 28, "match-high-s3" = 28, "match-low-s2" = 35, "team-high-s1-A" = 54 }
+billiards_g1 = { "duel-s1-A" = 99, "eightball-L1-s2" = 293, "eightball-L3-s1" = 936 }
+curling_g1 = { "duel-low-s2-A" = 40, "duel-random-s3-A" = 43, "duel-s1-A" = 52, "duel-s5-B" = 41, "match-L1-s7212" = 37, "match-L2-s7303" = 41, "match-L3-s7424" = 54, "match-low-L2-s7313" = 40 }
+drone = { "duel-high-ref-random-s5" = 26, "duel-low-random-s4" = 6, "heat-high-ref-s3" = 134, "match-high-ref-s1" = 37, "match-low-l3-rl-random-s2" = 2, "match-low-random-s3" = 7, "race-high-ref-random-s2" = 190, "racing-high-random-s1" = 36, "racing-low-random-s2" = 2 }
+hello = { "duel-high-s1-A" = 1, "duel-low-s2-B" = 1, "duel-random-s3-A" = 1, "solo-high-s1" = 1 }
+javelin = { "solo-high-s1" = 9, "solo-random-s3" = 9, "solo-s1" = 9, "solo-s2" = 8 }
+racing_full = { "passing-ref-s1" = 8, "time_trial-random-s2" = 4 }
+soccer_hsl = { "duel-ref-s1-A" = 318, "match-L1-s101" = 259 }
+soccer_ssl = { "duel-s1-A-reference" = 356, "match-L2-s1-reference" = 428 }
+stuntcar = { "distanceflight-ref-low-L2-s1" = 19, "trick-random-low-L1-s1" = 6, "trick-ref-low-L1-s1" = 13, "trickopen-ref-low-L2-s1" = 14 }
+tabletennis_g1 = { "duel-low-s1-A" = 84, "match-low-s1-L1" = 31, "match-low-s2-L3" = 58 }
+tennis_g1 = { "match-low-s1-L1" = 20 }

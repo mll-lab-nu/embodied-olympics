@@ -276,8 +276,8 @@ class AlreadyTested(unittest.TestCase):
     def fake(conclusions, run_head=None, jobs=None):
         def get(path, token):
             if "/jobs" in path:
-                return {"jobs": [{"name": n, "conclusion": c} for n, c in (jobs or {"unit": "success",
-                                                                                    "golden": "success"}).items()]}
+                return {"jobs": [{"name": n, "conclusion": c} for n, c in (jobs or {"ci / unit": "success",
+                                                                                    "ci / golden": "success"}).items()]}
             return {"workflow_runs": [{"id": 7 + i, "head_sha": run_head, "event": "pull_request", "conclusion": c}
                                       for i, c in enumerate(conclusions)]}
         return get
@@ -290,8 +290,9 @@ class AlreadyTested(unittest.TestCase):
 
     def test_no_passed_run(self):
         m = self.merge()
-        for conc, jobs in ((["failure"], None), ([], None), (["success"], {"unit": "success", "golden": "failure"}),
-                           (["success"], {"unit": "success"})):
+        for conc, jobs in ((["failure"], None), ([], None),
+                           (["success"], {"ci / unit": "success", "ci / golden": "failure"}),
+                           (["success"], {"ci / unit": "success"})):
             with self.subTest(conc=conc, jobs=jobs):
                 r = already_tested.check(self.main0, m, "o/r", "tok", self.fake(conc, self.head, jobs))
                 self.assertFalse(r["tested"], r)

@@ -44,7 +44,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # a change here runs every unit test and every core test (shared code runs everything)
 SHARED_PREFIXES = ("framework/", "core/", "bodies/", "renderers/", "sports/_kit/", "tools/ci/runner/")
 SHARED_FILES = frozenset({"tools/generate.py", "tools/gen_package.py", "tools/sportlib.py", "tools/ci/testmap.py",
-                          "tools/ci/scope.py", ".github/workflows/fw-ci.yml"})
+                          "tools/ci/scope.py", ".github/workflows/fw-ci.yml", ".github/workflows/fw-ci-jobs.yml",
+                          ".github/workflows/fw-full.yml"})
 
 # unit.sh's explicit list (the framework packages' tests come first, then the per-task copies check, then these)
 UNIT_FILES = (
@@ -53,7 +54,7 @@ UNIT_FILES = (
     "tools/olympiad/test_sol_route.py", "tools/olympiad/test_codex_sub.py", "tools/olympiad/test_harbor_guard.py",
     "tools/olympiad/test_run_plan.py", "tools/ci/test_robot_limits.py", "tools/ci/test_hidden_seeds.py",
     "tools/ci/test_agent_cap.py",
-    "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/ci/test_public_clean.py",
+    "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/ci/test_tiers.py", "tools/ci/test_public_clean.py",
     "tools/ci/test_check_env_doc.py", "tools/tests/test_golden.py",
     "tools/tests/test_play_local.py",
     "tools/tests/test_check.py",
@@ -406,7 +407,7 @@ def shared(path: str) -> bool:
 # sim image, Dockerfiles and locks, the core tests themselves - core/tests/ is under core/ - and the CI itself)
 CORE_ALL_PREFIXES = ("core/", "bodies/", "renderers/", "tools/images/", "tools/ci/runner/")
 CORE_ALL_FILES = frozenset({"tools/ci/testmap.py", "tools/ci/scope.py", ".github/workflows/fw-ci.yml",
-                            ".dockerignore"})
+                            ".github/workflows/fw-ci-jobs.yml", ".github/workflows/fw-full.yml", ".dockerignore"})
 
 
 def core_all(path: str, cls: str, why: str) -> bool:

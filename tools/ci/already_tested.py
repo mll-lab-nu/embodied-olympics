@@ -10,8 +10,9 @@ must hold, else the push runs as before (any doubt: run):
   1. AFTER is a merge commit with exactly two parents, its first parent is BEFORE (the push added this one merge);
   2. BEFORE is an ancestor of the second parent H (the PR head contained main);
   3. AFTER's tree is H's tree (git rev-parse AFTER^{tree} == H^{tree});
-  4. fw-ci has a completed pull_request run with head_sha H and conclusion success, whose jobs `unit` and `golden`
-     both succeeded (GitHub API, the job's GITHUB_TOKEN with actions: read).
+  4. fw-ci has a completed pull_request run with head_sha H and conclusion success, whose jobs `ci / unit` and
+     `ci / golden` (fw-ci.yml's job `ci` calls fw-ci-jobs.yml) both succeeded (GitHub API, the job's GITHUB_TOKEN
+     with actions: read).
 Exit 0 always (the answer is in the JSON); GITHUB_REPOSITORY and GITHUB_TOKEN come from the environment.
 """
 from __future__ import annotations
@@ -26,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = "fw-ci.yml"
-REQUIRED_JOBS = ("unit", "golden")
+REQUIRED_JOBS = ("ci / unit", "ci / golden")       # the summaries of fw-ci-jobs.yml, called as job `ci`
 
 
 def git(*a: str) -> subprocess.CompletedProcess:

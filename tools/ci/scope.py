@@ -32,6 +32,17 @@ Each changed path (added, deleted or modified; renames count as a delete and an 
 The result: golden = "all" if any path is `all`, else the sorted `sport` set; smoke = golden, or "all" with a
 `generator` path; text_only = no path is `all`, `sport`, `generator` or `code`. When unsure, a path goes up (sport -> all, text -> code). The paths of a sport's generated outputs are
 mapped by generated_sport (also used by tools/ci/check-pr-scope.sh).
+
+Tiers (output `tier`; tools/ci/runner/tiers.py turns them into the jobs of fw-ci.yml):
+  docs    text only: the static checks
+  code    code without a world: static, the unit tests testmap.py picks (a generator change: every world smoke too)
+  sport   the touched sports: static, unit tests, and each touched sport's own tests, world smoke and golden replays
+          (golden_mode=pr: every case but the long ones, tools/ci/runner/golden_tiers.toml [long])
+  shared  a path of class `all`: static and unit tests as picked, the core tests, every sport's world smoke and the
+          representative golden subset (golden_mode=rep: one fast case per physics family); no sport tests
+  full    everything (no base: a manual, nightly or release run, or --full: the pull request label full-ci):
+          every golden case, every sport's tests, all core and unit tests
+  none    a push whose tree a pull request run already tested
 """
 from __future__ import annotations
 
@@ -50,9 +61,9 @@ PROSE_KEYS = frozenset({"note", "notes", "open_note", "read_first", "text", "tit
 ALL_PREFIXES = ("core/", "bodies/", "renderers/", "sports/_kit/", "framework/skilleval/", "tools/images/",
                 "tools/ci/runner/")
 ALL_FILES = frozenset({"tools/golden.py", "tools/sportlib.py", "tools/docker_limits.py", "tools/ci/scope.py",
-                       "tools/ci/testmap.py", "tools/ci/already_tested.py",
+                       "tools/ci/testmap.py", "tools/ci/already_tested.py", ".github/workflows/fw-full.yml",
                        "players/metering/think_proxy.py", "tools/olympiad/broadcast/broadcast_log.py",
-                       ".github/workflows/fw-ci.yml", ".dockerignore"})
+                       ".github/workflows/fw-ci.yml", ".github/workflows/fw-ci-jobs.yml", ".dockerignore"})
 TOOLCHAIN = re.compile(r"(^|/)(Dockerfile[^/]*|requirements[^/]*\.txt|[^/]*\.lock|pyproject\.toml|setup\.py|setup\.cfg"
                        r"|\.python-version|constraints[^/]*\.txt)$")
 # the generator: what it copies into a sport's simulator and seat (code: no golden; the world smoke of every sport)
@@ -60,7 +71,8 @@ GENERATOR_PREFIXES = ("framework/task/",)
 GENERATOR_FILES = frozenset({"tools/generate.py", "tools/gen_package.py"})
 CODE_PREFIXES = ("framework/", "players/", "tools/", "competitions/", ".github/")
 CODE_FILES = frozenset({".gitignore", ".env.example", "eo"})          # eo: the framework CLI launcher
-TEXT_TOP = frozenset({"LICENSE", "NOTICE"})
+TEXT_TOP = frozenset({"LICENSE", "NOTICE", "mkdocs.yml", ".readthedocs.yaml", "CITATION.cff"})
+TEXT_PREFIXES = (".github/ISSUE_TEMPLATE/", ".github/PULL_REQUEST_TEMPLATE")   # forms for people, read by no code
 
 GENERATED_TASK = re.compile(r"tasks/([a-z0-9_]+)-")                        # sport names may hold "_" (soccer_hsl)
 PLUGIN_FACTS = re.compile(r"framework/task/plugin_facts/([a-z0-9_]+)\.json$")
@@ -80,7 +92,8 @@ def is_generated(path: str) -> bool:
 
 def is_text(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
-    return path.endswith(".md") or name.startswith("README") or path.startswith("docs/") or path in TEXT_TOP
+    return (path.endswith(".md") or name.startswith("README") or path.startswith("docs/") or path in TEXT_TOP
+            or path.startswith(TEXT_PREFIXES))
 
 
 def strip_prose(v):
@@ -153,7 +166,11 @@ def scope(changes: list[tuple[str, str | None, str | None]], tests: bool = True)
         reasons.append(f"{path}: {cls}{' ' + sport if sport and cls != 'generated' else ''} ({why})")
     golden = "all" if golden_all else sorted(sports)
     smoke = "all" if golden_all or smoke_all else sorted(sports)
+    tier = "shared" if golden_all else "sport" if sports else "docs" if text_only else "code"
     res = {"text_only": text_only, "golden": golden, "smoke": smoke, "static": static_scope(classified),
+           "tier": tier, "golden_mode": "rep" if tier == "shared" else "pr",
+           # a shared change runs no sport's own tests (the full run does); a sport change runs its own
+           "sport_tests": [] if tier == "shared" else sorted(sports),
            "reasons": reasons, "files": len(changes)}
     if tests:
         import testmap                           # here: tools/ci/check-pr-scope.sh imports this file on python 3.10
@@ -198,10 +215,10 @@ def git_changes(base: str, head: str) -> list[tuple[str, str | None, str | None]
 
 
 EVERYTHING = {"text_only": False, "golden": "all", "smoke": "all", "static": "all", "unit_tests": "all",
-              "core_tests": "all"}
+              "core_tests": "all", "tier": "full", "golden_mode": "full", "sport_tests": "all"}
 # a push whose tree a pull request's fw-ci run already tested (tools/ci/already_tested.py): nothing to run again
 NOTHING = {"text_only": False, "golden": [], "smoke": [], "static": [], "unit_tests": [], "core_tests": [],
-           "tested": True}
+           "tier": "none", "golden_mode": "pr", "sport_tests": [], "tested": True}
 
 
 def resolve(base: str, head: str) -> tuple[dict | None, str]:
@@ -227,9 +244,12 @@ def main(argv: list[str]) -> int:
                     "unit_tests=, unit_any=, core_tests=, core_any=, tested= to this file ($GITHUB_OUTPUT)")
     ap.add_argument("--tested", metavar="WHY", help="this push's tree was already tested (tools/ci/already_tested.py): "
                     "nothing runs")
+    ap.add_argument("--full", metavar="WHY", help="run everything (the pull request label full-ci)")
     a = ap.parse_args(argv)
     if a.tested:
         res = {**NOTHING, "reasons": [a.tested], "files": 0}
+    elif a.full:
+        res = {**EVERYTHING, "reasons": [a.full], "files": 0}
     else:
         res, _ = resolve(a.base, a.head)
         if res is None:
@@ -238,7 +258,8 @@ def main(argv: list[str]) -> int:
     g, sm, st, ut, ct = res["golden"], res["smoke"], res["static"], res["unit_tests"], res["core_tests"]
     print(f"scope: text_only={str(res['text_only']).lower()} golden={_list(g) or '(none)'} "
           f"smoke={_list(sm) or '(none)'} static={_list(st) or '(repository checks only)'} "
-          f"unit tests={ut if ut == 'all' else len(ut)} core tests={ct if ct == 'all' else len(ct)}"
+          f"unit tests={ut if ut == 'all' else len(ut)} core tests={ct if ct == 'all' else len(ct)} "
+          f"tier={res['tier']} golden mode={res['golden_mode']} sport tests={_list(res['sport_tests']) or '(none)'}"
           f"{' (already tested)' if res.get('tested') else ''} ({res['files']} file(s))", file=sys.stderr)
     if a.github_output:
         with open(a.github_output, "a") as f:
@@ -252,6 +273,9 @@ def main(argv: list[str]) -> int:
                 f.write(f"{kind}_tests={json.dumps(v, separators=(',', ':'))}\n")
                 f.write(f"{kind}_any={str(v == 'all' or bool(v)).lower()}\n")
             f.write(f"tested={str(bool(res.get('tested'))).lower()}\n")
+            stt = res["sport_tests"]
+            f.write(f"tier={res['tier']}\ngolden_mode={res['golden_mode']}\nsport_tests={_list(stt)}\n"
+                    f"sport_tests_any={str(stt == 'all' or bool(stt)).lower()}\n")
     return 0
 
 
