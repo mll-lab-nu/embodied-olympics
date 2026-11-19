@@ -182,10 +182,12 @@ def test_plan_of_a_persistent_series_pairs_each_match_once():
         assert sorted({(j["run"], j["sides"]["A"]["cp"], j["sides"]["B"]["cp"]) for j in jobs}) == sorted(
             (str(runs[m - 1]), f"final:{m}", f"final:{m}") for m in (1, 3, 5, 6))
         assert len(jobs) == 4 * 2
-        # a side that is no line (a built-in) keeps its match entry
+        # a side that is no line keeps its match: a model side its own frozen programs of that match (never its live
+        # entry: a re-test calls no model), a built-in side its entry
         one = P.plan({"tree": td, "lines": [side[0]]}, _cfg(), seeds=[9101])
         assert one[0]["sides"]["B"]["line"] is None
-        assert one[0]["sides"]["B"]["seats"] == {s: {"entry": "model-y@v1"} for s in SIDES["B"]}
+        assert one[0]["sides"]["B"]["seats"] == {s: {"run": str(runs[0]), "seat": s, "which": "final"}
+                                                 for s in SIDES["B"]}
 
 
 # ------------------------------------------------------------------------------- the fixture and the runner

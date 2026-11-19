@@ -9,7 +9,8 @@ an older tree. It adapts the tree's machinery for a CPU-only cluster re-test wit
 
   * the snapshot store: the one controllers/summary.json records when it exists here, else the collected copy next to
     the runs (<line>/_controllers);
-  * the seats: no GPU, --seat-cpus CPUs (and --seat-mem-gb); the world / platform seat sizes when given; the platform
+  * the seats: no GPU (unless the job's seat_gpus: retest.toml seat.gpus > 0 keeps the task's GPU seats, on a site
+    with a [gpu] table), --seat-cpus CPUs (and --seat-mem-gb); the world / platform seat sizes when given; the platform
     seat's CPUs reach the world as RCB_PLATFORM_CPUS=last:N (a Slurm cgroup's CPU list is renumbered inside the world
     container);
   * concurrency between jobs sharing one entries directory: snapshot builds, SIF conversions and SIF verifications are
@@ -43,6 +44,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import threading
 import os
 import re
 import shutil
@@ -122,7 +124,26 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
                     return again
         return st
     asite.Scheduler.state = state_held
-    aplan.gpus_of = lambda svc: (0, "")
+    if not a.seat_gpus:                         # a CPU re-test (the default); seat_gpus > 0: the task's GPU seats stay
+        aplan.gpus_of = lambda svc: (0, "")
+    if a.seat_mem_gb:                           # the seat's memory: the plan takes it from the compose file's mem_limit
+        _lc = aplan.load_compose
+
+        def load_compose_seat_mem(path):
+            comp = _lc(path)
+            for sv in (comp.get("services") or {}).values():   # the seat services are the ones the Task builds
+                if sv.get("build") and sv.get("mem_limit"):
+                    sv["mem_limit"] = f"{int(a.seat_mem_gb)}g"
+            svs = comp.get("services") or {}        # the practice service idles in a re-test (a frozen program never practises)
+            for nm, sv in svs.items():
+                if nm == "practice" or nm.startswith("practice_") and not nm.startswith("practice_player"):
+                    if sv.get("mem_limit"):
+                        sv["mem_limit"] = "3g"
+            wm = (job or {}).get("world_mem_gb")
+            if wm and ((comp.get("services") or {}).get("sim") or {}).get("mem_limit"):
+                comp["services"]["sim"]["mem_limit"] = f"{int(wm)}g"
+            return comp
+        aplan.load_compose = load_compose_seat_mem
     # the job's own world variables (a drill: RCB_DRILL / RCB_DRILL_CASE) reach the world even where the task's compose
     # file does not declare them (the apptainer plan passes the world only its compose environment, substituted)
     extra = sorted(k for k in ((job or {}).get("env") or {}) if k not in ("RCB_LEVEL",))
@@ -148,18 +169,24 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
 
     def resolve_cpu(ref, *k, **kw):
         t = _resolve(ref, *k, **kw)
-        t.per_seat = dict(t.per_seat, gpus=0, cpus=a.seat_cpus)
+        t.per_seat = dict(t.per_seat, gpus=min(int(t.per_seat.get("gpus") or 0), a.seat_gpus), cpus=a.seat_cpus)
         if a.seat_mem_gb:
             t.per_seat["memory"] = int(a.seat_mem_gb * 2 ** 30)
-        t.gpu_seats = []
+        if not a.seat_gpus:
+            t.gpu_seats = []
         if a.platform_cpus:
             m = (t.taskspec or {}).get("machine") or {}
             if (m.get("platform_seat") or {}).get("vcpu"):
                 m["platform_seat"] = dict(m["platform_seat"], vcpu=a.platform_cpus)
         if a.world_cpus:
             t.world = dict(t.world, cpus=a.world_cpus)
+        if (job or {}).get("world_image"):          # a retest-only level that needs another world image (the task's own image plus a
+            t.images = dict(t.images or {}, official_runtime=job["world_image"])   # held-out opponent's program): recorded in the result
         return t
     tasks.resolve = resolve_cpu
+    if (job or {}).get("world_image"):
+        abk.ApptainerBackend._check_lock = lambda self, h: None
+        rec["world_image"] = job["world_image"]
 
     lock = _locked(edir / ".build.lock")
     _ce = replay.controller_entry
@@ -183,10 +210,48 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
     replay.controller_entry = lock(entry_checked)
 
     _sd = replay.solution_dir
+    SEAT_ALIAS = """# the growth re-test's seat alias: a frozen program that names the seat it had in its match (B) plays in the
+# re-test task's one seat (A): ro_client.Seat gets the re-test's seat name. Nothing else changes; the program's files are as stored.
+import builtins, os
+_map = dict(x.split("=", 1) for x in os.environ.get("RO_RETEST_SEAT_MAP", "").split(",") if "=" in x)
+_imp = builtins.__import__
+_done = set()
+def _patch(m):
+    cls = getattr(m, "Seat", None)
+    if cls is None or id(m) in _done:
+        return
+    _done.add(id(m))
+    init = cls.__init__
+    def __init__(self, base, seat=None, *a, **k):
+        return init(self, base, _map.get(seat, seat), *a, **k)
+    cls.__init__ = __init__
+def __import__(name, *a, **k):
+    m = _imp(name, *a, **k)
+    if name.split(".")[0] == "ro_client":
+        import sys
+        if "ro_client" in sys.modules:
+            _patch(sys.modules["ro_client"])
+    return m
+builtins.__import__ = __import__
+"""
 
     def solution_with_dirs(entry, task):
         sol = _sd(entry, task)
         launch = canon.read_json(sol / "launch.json") or {}
+        me = (job or {}).get("plays_as") or "A"
+        was = (((entry.record.get("harness") or {}).get("args") or {}).get("controller") or {}).get("seat")
+        if job and job.get("kind") != "team" and was and was != me and not launch.get("seat_alias"):
+            (sol / "seat_alias").mkdir(exist_ok=True)
+            (sol / "seat_alias" / "sitecustomize.py").write_text(SEAT_ALIAS)
+            for pr in launch.get("procs") or []:
+                ev = dict(pr.get("env") or {})
+                ev["PYTHONPATH"] = "/solution/seat_alias" + (":" + ev["PYTHONPATH"] if ev.get("PYTHONPATH") else "")
+                ev["RO_RETEST_SEAT_MAP"] = f"{was}={me}"
+                ev["SEAT"] = me
+                pr["env"] = ev
+            launch["seat_alias"] = {was: me}
+            canon.write_json(sol / "launch.json", launch)
+            rec["seat_alias"] = {was: me}
         want = set()
         for pth in launch.get("state_dropped") or {}:
             par = Path(pth).parent
@@ -262,6 +327,26 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
         dk.ensure_image = lambda ref, log=print: _ident(ref) and None
         dk.build_image = lambda ctx, tag, dockerfile="Dockerfile", log=print: (_ident(tag), tag)[1]
         rec["docker_map"] = sorted(dmap)
+        from framework.run import fingerprint as fpm  # noqa: PLC0415
+        from framework.task import images as timg  # noqa: PLC0415
+        byid = {v["id"]: v for v in dmap.values()}
+
+        def inspect_map(ref):                       # the Runner's start check of the Task's pinned images
+            v = dmap.get(ref) or byid.get(ref)
+            return {"Id": v["id"], "RepoDigests": v.get("repo_digests") or []} if v else None
+        timg.docker_inspect = inspect_map
+        timg.verify_local.__defaults__ = (inspect_map,)
+        fpm.container_runtime = lambda: "none (images from a docker map)"
+
+    tl = os.environ.get("EO_GROWTH_TIME_LIMITS") or str(Path(a.entries_dir).parents[1] / "time_limits.json")
+    if job and os.path.isfile(tl):
+        # the scheduler's time limit of this re-test (minutes per sport, the operator's file: $EO_GROWTH_TIME_LIMITS or <work>/time_limits.json): a short limit starts sooner
+        # on a busy cluster (backfill) and bounds the job; a sport not listed keeps the site's
+        lims = json.loads(Path(tl).read_text())
+        lim = lims.get(str(job.get("sport")))
+        if lim:
+            abk.ApptainerBackend._job_time = lambda self, task, wall_cap_s: float(lim) * 60
+            rec["time_limit_min"] = lim
 
     if a.keep_root:
         import shlex  # noqa: PLC0415
@@ -390,6 +475,88 @@ def seat_entries(job: dict, tv, entries_dir: str, rec: dict) -> dict:
     return ents
 
 
+IDLE_PROBE = r"""
+import os, json, socket, http.client, sys
+me, mode, reason = sys.argv[1], sys.argv[2], sys.argv[3]
+raw = next((v for k, v in os.environ.items() if k.endswith("SEAT_HOSTS")), "")
+pairs = dict(x.replace(":", "=", 1).split("=", 1) for x in raw.replace(";", ",").split(",") if x.strip() and ("=" in x or ":" in x))
+host = pairs.get(me)
+addr = socket.gethostbyname(host) if host else "127.0.0.1"
+port = int(os.environ.get("RCB_PORT") or 8000)
+c = http.client.HTTPConnection("127.0.0.1", port, timeout=20, source_address=(addr, 0))
+if mode == "status":
+    c.request("GET", f"/{me}/status")
+else:
+    c.request("POST", f"/{me}/resign", body=json.dumps({"confirm": True, "reason": reason}), headers={"Content-Type": "application/json"})
+r = c.getresponse(); b = r.read().decode()
+try:
+    d = json.loads(b)
+except ValueError:
+    d = {"raw": b[:300]}
+st = d.get("state") or d.get("now") or {}
+print(json.dumps({"code": r.status, "addr": addr, "your_turn": st.get("your_turn"), "phase": st.get("phase"), "done": st.get("done"), "accepted": d.get("accepted"), "error": d.get("error")}))
+"""
+
+
+def idle_cap_watch(runs_dir: str, fid: str, me: str, cap_s: float, stop, rec: dict, poll_s: float = 30.0) -> None:
+    """Re-test rule (Chi 11-07): a seat on its turn with no action for cap_s loses (it resigns through the world's own seat
+    endpoint, called from inside the world over the management channel's exec); the official matches are untouched. Only
+    for the turn sports named in EO_RETEST_IDLE_SPORTS. Writes rec["idle_cap"]."""
+    import glob, shlex, time as _t                               # noqa: E401
+    n = 0
+    while not stop.wait(poll_s):
+        runs = sorted(glob.glob(f"{runs_dir}/{fid}_run-*"), key=os.path.getmtime)
+        if not runs:
+            continue
+        R = Path(runs[-1]); ep = R / "world_data" / "episode.jsonl"
+        if not ep.is_file():
+            continue
+        last = None; start = None; over = False
+        try:
+            for ln in ep.read_text(errors="replace").splitlines():
+                try:
+                    e = json.loads(ln)
+                except ValueError:
+                    continue
+                ev = e.get("ev")
+                if ev == "match_start":
+                    start = float(e.get("ts") or 0)
+                elif ev == "act_received" and e.get("seat") == me:
+                    last = float(e.get("ts") or 0)
+                elif ev in ("match_end", "over", "final", "resign", "forfeit"):
+                    over = True
+        except OSError:
+            continue
+        ref = last or start
+        if over or not ref or _t.time() - ref < cap_s:
+            continue
+
+        def exec_world(mode):
+            nonlocal n
+            n += 1
+            cid = f"idle-{int(_t.time() * 1000)}-{n}"
+            cmd = "python3 -c " + shlex.quote(IDLE_PROBE) + " " + " ".join(shlex.quote(x) for x in (me, mode, f"re-test idle cap: no action for {int(cap_s)} s on its turn (rule 11-07)"))
+            (R / "mgmt").mkdir(exist_ok=True)
+            tmp = R / "mgmt" / f".{cid}.tmp"; tmp.write_text(json.dumps({"op": "exec", "cmd": cmd, "id": cid}))
+            tmp.replace(R / "mgmt" / f"cmd-{int(_t.time() * 1000)}-{n:04d}.json")
+            for _ in range(60):
+                o = R / "mgmt" / f"out-{cid}.json"
+                if o.is_file():
+                    try:
+                        out = json.loads(o.read_text())
+                        return json.loads((out.get("stdout") or "").strip().splitlines()[-1])
+                    except (ValueError, IndexError):
+                        return {"error": (o.read_text())[:300]}
+                _t.sleep(2)
+            return {"error": "no reply from the management channel"}
+        stt = exec_world("status")
+        rec.setdefault("idle_cap_checks", []).append({"at": _t.time(), "idle_s": round(_t.time() - ref), **{k: stt.get(k) for k in ("code", "your_turn", "phase", "done", "error")}})
+        if stt.get("your_turn") and not stt.get("done") and stt.get("phase") == "play":
+            rs = exec_world("resign")
+            rec["idle_cap"] = {"cap_s": cap_s, "idle_s": round(_t.time() - ref), "last_act_ts": last, "resign": rs, "at": _t.time()}
+            return
+
+
 def fixture_of(job: dict, tv, ents: dict, rec: dict, platform_cpus=None) -> dict:
     """The re-test match's ad-hoc fixture: the job's seed (a public dev seed as is, any other as the recorded seed
     override), its level and world variables, one execution (no automatic rerun)."""
@@ -443,6 +610,7 @@ def main(argv=None) -> int:
     for k in ("seat_cpus", "seat_mem_gb", "world_cpus", "platform_cpus"):
         setattr(a, k, job.get(k))
     a.seat_cpus = int(a.seat_cpus or 8)
+    a.seat_gpus = int(job.get("seat_gpus") or 0)     # retest.toml seat.gpus: the re-test keeps the seat's GPU
     for k in ("runs_dir", "entries_dir", "out", "site") + (("docker_map",) if a.docker_map else ()):
         setattr(a, k, str(Path(getattr(a, k)).resolve()))
     if a.ledger:
@@ -471,9 +639,23 @@ def main(argv=None) -> int:
             rec["fixture"] = fixture.get("fixture_id") if isinstance(fixture, dict) else None
         else:
             b = replay._backend("apptainer", a.site, a.scheduler)
+            cf = Path(a.entries_dir).parents[1] / "constraints.json"   # the operator's file: a sport's node constraint overrides the site's
+            if cf.is_file() and (json.loads(cf.read_text()).get(str(job.get("sport"))) is not None):
+                b.site.slurm["sbatch_extra"] = [x for x in (b.site.slurm.get("sbatch_extra") or []) if not x.startswith("--constraint")] + \
+                    [f"--constraint={json.loads(cf.read_text())[str(job.get('sport'))]}"]
             r = runner.Runner(b, options={"grace_s": a.grace, "series_feed": "off",   # a re-test: no series
                                           **({"seat_env": cut} if cut else {})})
-            last = r.run(fixture, hooks={})[-1]
+            idle_sports = {x for x in os.environ.get("EO_RETEST_IDLE_SPORTS", "curling_g1,billiards_g1").split(",") if x}
+            stop_idle = threading.Event()
+            if job.get("sport") in idle_sports and getattr(b, "site", None) is not None and not b.site.ssh:
+                fid = fixture.get("fixture_id") if isinstance(fixture, dict) else None
+                if fid:
+                    threading.Thread(target=idle_cap_watch, daemon=True, args=(b.site.runs_dir(), fid, me,
+                                     float(os.environ.get("EO_RETEST_IDLE_CAP_S", "600")), stop_idle, rec)).start()
+            try:
+                last = r.run(fixture, hooks={})[-1]
+            finally:
+                stop_idle.set()
             rd = runner.runs_root() / last["fixture"]["id"] / f"run-{last['attempt']}"
             fin = canon.read_json(rd / "world" / "final.json", {}) or {}
             v = canon.read_json(rd / "verdict.json", {}) or {}
@@ -494,12 +676,14 @@ def main(argv=None) -> int:
             rec["episode_zst"] = ep_zst
             rec["valid_waived"] = bool(fin.get("scores")) and last["state"] == "judged" and all(
                 c == "under_resourced" or (c == "evidence_missing" and ep_zst and "missing episode" in n)
+                or (c == "resigned" and rec.get("idle_cap"))       # the re-test idle cap (Chi 11-07): a loss, measured
+                or (c == "image_mismatch" and job.get("world_image"))
                 or (c == "render_deadline_miss" and float((fin.get("integrity") or {}).get(
                     "render_miss_fraction") or 1) <= float(job.get("render_miss_ok", 0.05)))
                 for c, n in notes)
             for s in ents:
                 st = (fin.get("seats") or {}).get(s) or {}
-                rec["seats"][s].update(joined=(fin.get("joined") or {}).get(s), applied=st.get("applied"),
+                rec["seats"][s].update(joined=(fin.get("joined") or {}).get(s), applied=st.get("applied", st.get("n_act")),   # a turn sport counts n_act
                                        observations=st.get("observations"), refused=st.get("refused"),
                                        gateway_requests=replay.replay_gateway(rd, s))
             if job["kind"] == "team":
@@ -521,6 +705,7 @@ def main(argv=None) -> int:
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     # tmp + rename, as queue.write_res (not imported: this script runs against another tree's framework/): `eo growth
     # status` / `collect` may read res/ while the queue still runs
+    rec.update(slimmed=True, slim_pending=True)     # a feeder still running old code must not slim this Run: slim_keep below decides (status tool)
     tmp = Path(a.out).with_name(Path(a.out).name + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1, sort_keys=True, default=str))
     os.replace(tmp, a.out)

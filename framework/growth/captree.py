@@ -28,6 +28,8 @@ def _cmp(v, op, value) -> bool:
 def node_status(n: dict, rows: list, summ: dict, cfg: dict) -> dict:
     op, value = n.get("op", ">="), n.get("value")
     src = n.get("source")
+    if n.get("metric_error"):                   # a node whose metric reads the wrong field: no judgement, listed for the owner
+        return {"status": UNAVAILABLE, "why": f"metric error: {n['metric_error']}"}
     if value is None:
         return {"status": UNAVAILABLE, "why": "no pass line"}
     if src == "record":
