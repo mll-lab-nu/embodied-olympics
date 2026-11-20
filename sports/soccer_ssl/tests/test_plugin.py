@@ -440,7 +440,7 @@ def test_round_robin_draw_and_playoff_shootout():
 def test_exploit_substitution_rules():
     """E10: after a card any robot may be named (taken off at once); otherwise only from the substitution area; a
     robot comes back only when the team is below the allowed number, brought back by the platform for every team alike
-    (soccer_ssl-16): substitute(to = on) is answered "automatic" and brings nobody back sooner."""
+    (soccer_ssl-17): substitute(to = on) is answered "automatic" and brings nobody back sooner."""
     m, layer = build("duel")
     w, ref = m.w, m.w.referee
     assert (

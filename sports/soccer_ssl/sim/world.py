@@ -166,7 +166,7 @@ def park_pose(team, number):
     return (x, PARK_Y, math.pi / 2)
 
 
-# where a returning robot enters (soccer_ssl-16, S11): its team's substitution area (§9.1.2: the field margin within
+# where a returning robot enters (soccer_ssl-17, S11): its team's substitution area (§9.1.2: the field margin within
 # 1 m of the halfway line), own half, the first free spot from 0.3 m out; free as the league's simulation controller
 # judges it (ssl-simulation-controller handler_robot_count.go isFreeOfObstacles: no robot within 0.2 m), and the ball
 # at least the stop distance away (§5.1.1, 0.5 m), so a robot never enters on the ball or inside another robot
@@ -463,8 +463,8 @@ class World:
     def _substitute(self, rid, to) -> dict:
         """the robot handler (§5.5.1, §9.2, S11): off = after a card, while the team has too many robots on the field,
         any robot named is taken off; otherwise from the substitution area only. on = nothing (status "automatic",
-        soccer_ssl-16): the platform brings robots back for both teams alike (Referee._auto_returns); up to
-        soccer_ssl-15 `on` put the robot back at once, with no wait, a right only a team with a program had."""
+        soccer_ssl-17): the platform brings robots back for both teams alike (Referee._auto_returns); up to
+        soccer_ssl-14 `on` put the robot back at once, with no wait, a right only a team with a program had."""
         team, number = rid
         res = dict(type="skill", robot=f"{team}{number}", skill="substitute", to=to, t=round(float(self.data.time), 4))
         ref = self.referee

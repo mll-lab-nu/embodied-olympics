@@ -385,7 +385,7 @@ def test_goal_substitution_area_does_not_count():
 
 # ------------------------------------------------------------------------------------------------ robots coming back
 def returns(w, team=None):
-    """the platform's returns (soccer_ssl-16): ROBOT_SUBSTITUTED_IN by the platform, of one team or both."""
+    """the platform's returns (soccer_ssl-17): ROBOT_SUBSTITUTED_IN by the platform, of one team or both."""
     return [e for e in events(w, "ROBOT_SUBSTITUTED_IN") if e.get("by") == "platform" and team in (None, e["team"])]
 
 
@@ -397,8 +397,8 @@ def in_sub_area(w, rid):
 
 def test_card_robot_returns_for_both_teams_when_the_card_expires():
     """§5.5.1: a yellow card costs a robot for 120 s of playing time, then the team plays with all its robots again.
-    The platform's robot handler brings the robot back for both teams alike (soccer_ssl-16, S11), as the league's
-    simulation controller does (handler_robot_count.go). Up to soccer_ssl-15 only the robot handler's substitute(on)
+    The platform's robot handler brings the robot back for both teams alike (soccer_ssl-17, S11), as the league's
+    simulation controller does (handler_robot_count.go). Up to soccer_ssl-14 only the robot handler's substitute(on)
     brought it back, so the scripted levels and the practice player, which have none, lost a robot for the rest of the
     match with every card the referee served."""
     setup()
@@ -458,7 +458,7 @@ def test_return_waits_as_the_league_simulation_controller():
 def test_return_enters_a_free_spot_of_the_substitution_area():
     """the returning robot never enters on the ball or inside another robot (the league's controller: a spot free of
     robots within 0.2 m; here also the ball 0.5 m away, the stop distance), always inside its substitution area
-    (§9.1.2: within 1 m of the halfway line); with no free spot it waits. Up to soccer_ssl-15 the entry spot only
+    (§9.1.2: within 1 m of the halfway line); with no free spot it waits. Up to soccer_ssl-14 the entry spot only
     avoided robots, went up to 3.05 m from the halfway line and took the last spot when all were taken."""
     from sim.world import ENTRY_X, SUB_Y, entry_pose
     setup()
@@ -505,9 +505,9 @@ def test_red_card_robot_never_returns():
 
 
 def test_substitute_on_brings_nobody_back_early():
-    """both teams have the same rights (soccer_ssl-16): the robot handler's substitute(to = on) is answered "automatic"
+    """both teams have the same rights (soccer_ssl-17): the robot handler's substitute(to = on) is answered "automatic"
     and changes nothing; the robot comes back when the platform returns it, as for a team without a program. Up to
-    soccer_ssl-15 `on` put the robot back at once, at any moment, a right the scripted levels and the practice player
+    soccer_ssl-14 `on` put the robot back at once, at any moment, a right the scripted levels and the practice player
     did not have."""
     setup()
     w = world()
@@ -554,7 +554,7 @@ def test_substitution_behind_own_goal_is_no_transport():
     """a robot taken off in the goal substitution area behind its own goal (§9.2) comes back at the halfway line only
     after the platform's 3 s wait, about as late as it could drive there (at most 0.2 s sooner on the longest such
     path, from rest to rest at the robot's limits) and a robot short meanwhile: no transport across the field. Up to
-    soccer_ssl-15 substitute(on) put it at the halfway line in the next control step."""
+    soccer_ssl-14 substitute(on) put it at the halfway line in the next control step."""
     setup()
     w = world()
     r = w.referee

@@ -665,7 +665,7 @@ def _pushed_carrier(mode, push_s=3.0):
 def test_pushing_is_called_by_default():
     """soccer_ssl-17: pushing (§8.4.1.2) is called by default with the TIGERs AutoReferee's PushingDetector (the
     opponent moved more than 0.2 m within 0.7 rad of the direction from the pusher to it), the stand-in for the human
-    referee who calls pushing in real matches. Up to soccer_ssl-16 the default (gc) never called it."""
+    referee who calls pushing in real matches. Up to soccer_ssl-14 the default (gc) never called it."""
     from sim.referee import RULE_DEFAULTS
     assert RULE_DEFAULTS["pushing"] == "autoref" and world().referee.rules["pushing"] == "autoref"
     w = _push_world(None)
@@ -677,7 +677,7 @@ def test_pushed_ball_carrier_is_not_called_for_dribbling():
     """§8.4.1.8 with §8.4.1.2 (soccer_ssl-17): an opponent pushing the ball carrier from behind moves it with the ball;
     that travel is not the carrier's dribbling. By default the pusher is called (BOT_PUSHED_BOT), never the carrier;
     with pushing not judged (pushing=off) a carrier pushed well over 1 m is still not called for excessive dribbling. Up to
-    soccer_ssl-16 the carrier was called once pushed 1 m, the pusher never."""
+    soccer_ssl-14 the carrier was called once pushed 1 m, the pusher never."""
     w, x0 = _pushed_carrier(None)
     f = events(w, "BOT_PUSHED_BOT")
     assert f and f[0]["team"] == "yellow" and f[0]["victim"] == "blue2", f
@@ -944,7 +944,7 @@ def test_substitution_out_only_from_substitution_area():
     assert w.substitute_out("blue", 2) == "ok" and not w.on_field[B2]
     R = w.referee
     assert w.execute("blue", 2, "substitute", {"to": "on"})["status"] == "automatic" and not w.on_field[B2]
-    w.return_robot(B2, (-0.5, -3.1, 0.0))  # back on (the platform's return, soccer_ssl-16: tests/test_division_a.py)
+    w.return_robot(B2, (-0.5, -3.1, 0.0))  # back on (the platform's return, soccer_ssl-17: tests/test_division_a.py)
     w.step()
     for _ in range(3):
         R.foul("TEST_FOUL", "blue", None)

@@ -60,7 +60,7 @@ EARLY_END_GOALS = 10  # §4.4.3
 FOULS_PER_YELLOW = 3  # §8.4
 YELLOW_S = 120.0  # §5.5.1 (playing time)
 CARD_REMOVE_S = 10.0  # §5.5.1, appendix "Overview of Timings"
-# the robot handler's return of a robot (soccer_ssl-16, S11): the platform brings a team's robot back for every team
+# the robot handler's return of a robot (soccer_ssl-17, S11): the platform brings a team's robot back for every team
 # alike, as the league's simulation controller handles the robot count (ssl-simulation-controller handler_robot_count.go)
 RETURN_WAIT_S = 3.0  # the team must have had fewer robots than allowed for 3 s
 RETURN_GAP_S = 0.5  # at most one robot every 0.5 s
@@ -648,7 +648,7 @@ class Referee:
         opponents) does not count: it is added to the spell's excluded travel, and the spell's distance is measured
         from its start less that travel (never more than the plain distance, _dribbled). Kinematics cannot tell a
         push from an opponent following in contact; the PushingDetector cannot either, and calls both pushing. The carrier's own travel (sideways, or ahead of an opponent that only
-        follows without contact) still counts. Up to soccer_ssl-16 a carrier pushed from behind was called for
+        follows without contact) still counts. Up to soccer_ssl-14 a carrier pushed from behind was called for
         excessive dribbling once the pusher had moved it 1 m, and the pusher was never called."""
         prev, self.ctrl_ball = self.ctrl_ball, (bx, by)
         if prev is None or not self.dribble:
@@ -1912,14 +1912,14 @@ class Referee:
 
     def _auto_returns(self, bx, by):
         """§5.5.1: once a yellow card has expired the team may play with the robot again. The platform's robot handler
-        brings it back for every team alike (soccer_ssl-16, S11), as the league's simulation controller does for the
+        brings it back for every team alike (soccer_ssl-17, S11), as the league's simulation controller does for the
         simulated teams of the league's own simulated competitions (handler_robot_count.go): once the team has had
         fewer robots present than allowed for RETURN_WAIT_S (present: on the field or in its goal substitution area;
         the controller counts every robot it sees, and a robot a team parked there drives back out itself), in STOP at
         once, in any other state only with the ball at least RETURN_BALL_X from the halfway line; one robot at a time,
         at least RETURN_GAP_S apart; the team's lowest-numbered robot off the field; on a free spot of its
         substitution area (world.entry_pose), else not yet. A red card lowers the allowance for good, so its robot
-        never returns. Up to soccer_ssl-15 only the robot handler's substitute(to = on) brought a robot back, at any
+        never returns. Up to soccer_ssl-14 only the robot handler's substitute(to = on) brought a robot back, at any
         moment: the scripted levels and the practice player (TIGERs Sumatra), which have no robot handler, lost a
         robot for the rest of the match with every card the referee served."""
         if not self.auto_return or self.stage not in ("FIRST_HALF", "SECOND_HALF"):

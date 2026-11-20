@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:14e4a4b70806c96a36997c8afb2cd061aebb3b282462446939f428593c34b053",
+   "digest": "sha256:e029ebbd51d06c8c8f8e4b0c34e1709844bf508a807ab3ff613c5f9fc9088622",
    "in": "official_runtime",
    "ref": "eo-host@0.5.40"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:08286f80c8fae63ebf7d6a2397252e3a8ba47439d33d6156916f2af435627525",
+   "digest": "sha256:5ed091e9180c02acfbfb27647c39901e238df8d5b477b5dcc1ca7b398d8a5c17",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-17"
   },
@@ -33,26 +33,26 @@
    "ref": "renderers@0.5.40"
   },
   "robot_assets": {
-   "digest": "sha256:4710a7ce0abd4d7f09e86a808b5ad9935e7eef11125f5b8485ef826a5ee821be",
+   "digest": "sha256:8ffef8f3ed1ddd4d88c869e1c0577011685093e982cfbc0ada2afe52c2437dab",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:8560e3849c1cf8785512ff6ceefcc18bc998e18d3918efb7c5680e551fe7246b",
+   "digest": "sha256:edaa0d0c265a92acd1298dbe094dd481088f38be94638f57d62460eab34ad615",
    "in": "seat_runtime",
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9e03542c8fb51cb6baae05cdc28eb394499801362594eca19ae257d517fd692e",
+   "digest": "sha256:c9ade683fa363ea1b65944be9abd114377c8c4dd1ac5ea848466431c4e40639a",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:9e41fa449724b8a5acc65836eb265f173c373c141ef2acf9cc052fa7d67cf1b7",
+   "digest": "sha256:4c9f255b4d5ab728ed00449c34a40fa370edb48c7df3bbb1c0e61902b8ca3d31",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-17"
   },
   "world_plugin": {
-   "digest": "sha256:9422ed7cf748affbc2c21dde4c0601199220050da59dbcf1b9af02a6e58ae033",
+   "digest": "sha256:0223b97ac7c0d05cd8ac2c8be8d55ed5b2a3fe374e08384b9617bd4b08805a7a",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-17"
   }
@@ -122,7 +122,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-athlete-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:0202d3a0b3d6d7d76fe447a80a1651968b5fe396bd76fa94a73a2b1992802e05",
+   "source": "sha256:49a7bce46ad0ef07c1ffde8f60258421769ac8a4109b40d075dd009380bd3d98",
    "stale": null
   },
   "resolver": "framework.task.lock",

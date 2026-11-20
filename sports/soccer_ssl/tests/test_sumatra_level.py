@@ -97,9 +97,9 @@ def _match(level, seat):
 
 
 def test_platform_team_gets_its_card_robot_back_at_every_level_in_either_colour():
-    """soccer_ssl-16 (S11): when a yellow card expires the platform brings the robot back for both teams alike, as the
+    """soccer_ssl-17 (S11): when a yellow card expires the platform brings the robot back for both teams alike, as the
     league's simulation controller does: the scripted levels 1-3 and the practice player (level 4, TIGERs Sumatra),
-    which have no robot handler, as yellow (seat A) and as blue (seat B). Up to soccer_ssl-15 nothing brought their
+    which have no robot handler, as yellow (seat A) and as blue (seat B). Up to soccer_ssl-14 nothing brought their
     robot back: every card the referee served cost them a robot for the rest of the match (a first fix covered
     Sumatra as yellow only)."""
     for level, seat in ((1, "A"), (2, "B"), (3, "A"), (4, "A"), (4, "B")):

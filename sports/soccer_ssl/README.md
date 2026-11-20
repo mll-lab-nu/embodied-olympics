@@ -97,7 +97,7 @@ The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat 
   than 1.5 m/s (a crash, §8.4.2.3: the faster robot). Each is a foul; every third foul of a team is a yellow card (one
   robot fewer for 120 s of playing time), a third card while two yellow cards are active is red (one robot fewer for
   the rest of the match). When a yellow card has expired the platform brings the team's robot back, for both teams
-  alike, as the league's simulation controller does (soccer_ssl-16, S11): after the team has been short for 3 s, in a
+  alike, as the league's simulation controller does (soccer_ssl-17, S11): after the team has been short for 3 s, in a
   stop at once, otherwise once the ball is at least 2 m from the halfway line, on a free spot of the team's
   substitution area by the halfway line, one robot at a time; a red card's robot never returns. Before, only the
   robot handler's `substitute` (on) brought a robot back, at once, so the scripted levels and the practice player
