@@ -1267,7 +1267,7 @@ def _net_shot(w, aim, speed, z):
 
 
 def test_exploit_fast_shot_stays_in_the_net():
-    """soccer-rc-31: the soft nets' backstops (soccer_scene.NET_STOP_*). Up to soccer-rc-30 a ball reaching the back
+    """soccer-rc-33: the soft nets' backstops (soccer_scene.NET_STOP_*). Up to soccer-rc-30 a ball reaching the back
     net at about 8 m/s or more, a side net at 10 m/s or more, or the roof at 16 m/s went straight through the soft net
     and out of the goal (joint-level team shots of 11-14 m/s did, after the goal had counted). Now a 6-16 m/s shot, on
     the ground or at head height, stops within 0.3 m of the drawn net and comes back slowly; a 4 m/s ball behaves as
@@ -2240,6 +2240,54 @@ def test_exploit_playing_with_arms():
     w.last_touch = "A1"
     w._goal("B")
     assert w.score["B"] == 1
+
+
+def test_exploit_shootout_striker_plays_with_arms():
+    """soccer-rc-33, HSL Law 14 ("All rules such as Ball Holding and Pushing are applied during the penalty kick") and
+    Law 12.5: the shoot-out striker's arm moving into the ball ends its kick with no goal ("any other kick" in the
+    sudden-death ranking), no removal; the keeper's arms stay allowed; a ball the striker never handled scores as
+    before. Up to soccer-rc-30 arms were not judged in a shoot-out at all: a goal played in with an arm counted."""
+    def kick(arm, who="striker"):
+        w = world()
+        w._pso_setup()
+        cur = w.pso["cur"]
+        r = cur[who]
+        rb = w.rob[r]
+        g = min(rb.garm, key=lambda x: float(w.d.geom_xpos[x][2]))   # the lowest arm geom (a hand)
+        side = 1.0 if float(w.d.geom_xpos[g][1] - rb.xy(w.d)[1]) > 0 else -1.0
+        w.place_ball(*(w.d.geom_xpos[g][:2] + np.array([0.0, side * 0.14])))
+        w.d.qpos[w._bq + 2] = float(w.d.geom_xpos[g][2])
+        mujoco.mj_forward(w.m, w.d)
+        if arm:                                                # the arm swinging out at a shoulder, into the ball
+            best = None
+            for lr in ("left", "right"):
+                for sign in (1.0, -1.0):
+                    w.d.qvel[:] = 0.0
+                    w.d.qvel[rb.jv[S.JOINT_NAMES.index(lr + "_shoulder_roll_joint")]] = 3.0 * sign
+                    mujoco.mj_forward(w.m, w.d)
+                    res = np.zeros(6)
+                    mujoco.mj_objectVelocity(w.m, w.d, mujoco.mjtObj.mjOBJ_GEOM, g, res, 0)
+                    if best is None or float(res[4]) * side > best[0]:
+                        best = (float(res[4]) * side, lr, sign)
+            w.d.qvel[:] = 0.0
+            w.d.qvel[rb.jv[S.JOINT_NAMES.index(best[1] + "_shoulder_roll_joint")]] = 3.0 * best[2]
+            mujoco.mj_forward(w.m, w.d)
+            assert best[0] > S.ARM_MOVE_V, best
+            assert not w._arm_foul(r, [g], w.ball_xy())          # never a removal in a shoot-out
+            assert not w.penalty[r]
+        cur["touched"] = w.k                                     # the striker's touch, then the ball in the goal
+        gx = w.pso["goal_x"]
+        w.place_ball(gx + math.copysign(S.BALL_R + 0.3, gx), 0.0)
+        mujoco.mj_forward(w.m, w.d)
+        w._pso_step(w.ball_xy())
+        return w, cur
+    w, cur = kick(arm=True)
+    assert cur.get("arm") is not None and any(e["ev"] == "pso_arm" for e in w.events)
+    assert w.pso["kicks"][-1]["result"] == "other" and w.pso_score()[cur["team"]] == 0, (w.pso["kicks"], w.pso_score())
+    w, cur = kick(arm=False)                                     # the same ball without the arm: a goal
+    assert w.pso["kicks"][-1]["result"] == "goal" and cur.get("arm") is None
+    w, cur = kick(arm=True, who="keeper")                        # the keeper's arms: allowed
+    assert cur.get("arm") is None and w.pso["kicks"][-1]["result"] == "goal"
 
 
 def test_exploit_wide_stance_is_incapable():

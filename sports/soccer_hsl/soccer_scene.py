@@ -142,7 +142,7 @@ NET_SOLREF = (0.05, 2.0)
 NET_SOLIMP = (0.3, 0.9, 0.03, 0.5, 2.0)
 NET_FRICTION = (0.8, 0.005, 0.0001)
 NET_T = 0.04                        # half the collision thickness
-# The nets' backstop (soccer-rc-31): a fast ball went straight through the soft boxes (a ball at 12 m/s covers 0.6 m in
+# The nets' backstop (soccer-rc-33): a fast ball went straight through the soft boxes (a ball at 12 m/s covers 0.6 m in
 # the 50 ms time constant: back net held up to about 6-8 m/s, side nets up to 8, the roof up to 14; the official team
 # matches' 11-14 m/s shots left through the back net after the goal had counted). Behind each soft box a stiff,
 # overdamped box that only the ball touches (contype 0, conaffinity 1: no robot, the floor or the posts) catches what the
