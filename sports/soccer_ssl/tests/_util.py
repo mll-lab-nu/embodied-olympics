@@ -36,7 +36,9 @@ def place(w, rid, x, y, yaw=0.0):
 
 
 def sideline(w, keep=()):
-    """take every robot not in `keep` off the field (parked outside the walls, out of the way)."""
+    """take every robot not in `keep` off the field (parked outside the walls, out of the way): a test scene, so the
+    platform's return of robots to a team that has fewer than allowed (soccer_ssl-16) is switched off."""
+    w.referee.auto_return = False
     for rid in w.ids:
         if rid not in keep:
             w.remove_robot(rid)

@@ -79,6 +79,54 @@ def test_bridge_sends_robot_control_as_it_is():
     assert LL.is_robot_control(rc)
 
 
+def _match(level, seat):
+    """a match of one seat (A: the platform's team is yellow; B: blue) against the platform's team at `level`: 1-3
+    the scripted levels, 4 the practice player TIGERs Sumatra as the official one builds it (platform seat), Sumatra
+    itself not started: its program runs in the platform seat's own process, so here its team sends nothing (as
+    Sumatra, it never asks for a substitution: it has no team client). Outside the Sumatra image `available()` is
+    stubbed for the build only."""
+    S = load_plugin(PLUGIN)
+    from opponents import sumatra as SB
+    avail = SB.available
+    SB.available = lambda: True
+    try:
+        return S.build(MatchConfig(sport="soccer_ssl", format="match", seats=(seat,), seed=1, level=level,
+                                   platform_seat={"cpus": 8, "mode": "process"} if level == 4 else None))
+    finally:
+        SB.available = avail
+
+
+def test_platform_team_gets_its_card_robot_back_at_every_level_in_either_colour():
+    """soccer_ssl-16 (S11): when a yellow card expires the platform brings the robot back for both teams alike, as the
+    league's simulation controller does: the scripted levels 1-3 and the practice player (level 4, TIGERs Sumatra),
+    which have no robot handler, as yellow (seat A) and as blue (seat B). Up to soccer_ssl-15 nothing brought their
+    robot back: every card the referee served cost them a robot for the rest of the match (a first fix covered
+    Sumatra as yellow only)."""
+    for level, seat in ((1, "A"), (2, "B"), (3, "A"), (4, "A"), (4, "B")):
+        m = _match(level, seat)
+        w, R = m.w, m.w.referee
+        team = m.opp_team
+        assert team == ("yellow" if seat == "A" else "blue")
+        R.card(team, "yellow", reason="TEST", offender=(team, 5))
+        assert w.execute(team, 5, "substitute", {"to": "off"})["status"] == "ok"   # (the referee's 10 s, shortened)
+        R.yellow[team] = []                                  # the card expired
+        R.card_t[team] = []
+        w.ball.place(3.5 * R.sign(team), 1.0, 0.0215)       # play on in the half the platform's team attacks
+        w.mj.mj_forward(w.model, w.data)
+        R.force("RUNNING", ball=w.ball.pos)
+        back = False
+        for _ in range(600):                                 # 6 s of play
+            m.step()
+            if w.on_field[(team, 5)]:
+                back = True
+                break
+        assert back, (level, seat, R.state, [e["type"] for e in R.events[-5:]])
+        e = [e for e in R.events if e["type"] == "ROBOT_SUBSTITUTED_IN"][-1]
+        assert e["team"] == team and e.get("by") == "platform", e
+        assert R.count_on_field(team) + sum(R.in_goal_sub_area(r) for r in w.ids if r[0] == team and w.on_field[r]) \
+            == R.allowed(team) == 11
+
+
 def test_dribbler_speed_is_tigers_surface_speed():
     """Sumatra fills the protocol's dribbler_speed (rpm) with TIGERs' firmware unit, the bar's surface speed in m/s
     (KickerDribblerCommands; dribblerSpecs defaultSpeed 3.0): the bridge converts it to our 14 mm bar's rpm."""

@@ -377,7 +377,8 @@ def _build():
             "to": {
                 "type": "enum",
                 "values": ["off", "on"],
-                "doc": "off: take the robot off the field; on: put an off-field robot back on",
+                "doc": "off: take the robot off the field; on: answered automatic, nothing happens (the platform "
+                "brings robots back, below)",
             }
         },
         "rules": "rulebook §5.5.1, §9.2, deviation S11. OFF: while your team has more robots on the field than it is "
@@ -392,10 +393,14 @@ def _build():
         )
         + ") with the ball at least 0.5 m away. If you name none within 10 s of a card, the referee "
         "takes one off (the card's last offender, else your highest-numbered field robot) and play goes on with a force "
-        "start. ON: when your team has fewer robots on the field than allowed (a card expired) and it is not the "
-        "shoot-out, the robot enters at rest in the field margin of its own half next to the halfway line.",
-        "feedback": "reply: status ok | not_in_substitution_area | too_many_robots | already_on_field | "
-        "already_off_field | shootout; event ROBOT_SUBSTITUTED_OUT / ROBOT_SUBSTITUTED_IN",
+        "start. ON: robots come back by the platform's robot handler, for both teams alike, as the league's simulation "
+        "controller does (deviation S11): once your team has had fewer robots present than allowed (a card expired) for "
+        "3 s, in a stop at once, otherwise when the ball is at least 2 m from the halfway line, your lowest-numbered "
+        "robot off the field enters at rest in your substitution area (the field margin of your own half within 1 m of "
+        "the halfway line, a spot with no robot within 0.2 m and the ball 0.5 m away), one robot at a time; a red "
+        "card's robot never comes back. `on` itself is answered automatic and changes nothing.",
+        "feedback": "reply: status ok | not_in_substitution_area | already_off_field (off); automatic | "
+        "already_on_field (on); event ROBOT_SUBSTITUTED_OUT / ROBOT_SUBSTITUTED_IN (by = platform for a return)",
     }
 
     BATCH = {

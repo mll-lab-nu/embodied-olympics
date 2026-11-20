@@ -89,15 +89,20 @@ The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat 
   time `t` and arrival velocity `v_end`; optional cruise speed limit `max_speed`, 0.1-3 m/s, omitted: the robot's full
   3 m/s; optional `avoid`, circles `[x, y(, r)]` the robot goes around along their tangents: the player's own
   positions, the controller still reads no ball and no other robot), `kick` (speed, flat or chip, now or armed for a time: it fires when the ball
-  blocks the robot's break beam), `dribble` (bar speed), `substitute` (off / on: the robot handler), `batch` (several
+  blocks the robot's break beam), `dribble` (bar speed), `substitute` (off: the robot handler; on is answered `automatic`: robots come back by the platform, below), `batch` (several
   robots at one boundary, up to 11 commands). A command takes effect at the next 10 ms control step; the reply carries its status
   (`ok`, `late` with the planned `eta`, `clipped`, `kicker_not_ready` with `wait_s` ...).
 - **Speed and contact.** Play has no speed limit. The referee calls two speed rules, as the SSL automatic referee
   does: a robot faster than 1.5 m/s in the STOP state (§8.4.3.2, after a 2 s grace) and a collision closing faster
   than 1.5 m/s (a crash, §8.4.2.3: the faster robot). Each is a foul; every third foul of a team is a yellow card (one
   robot fewer for 120 s of playing time), a third card while two yellow cards are active is red (one robot fewer for
-  the rest of the match). The platform does not slow robots down or steer them around other robots; `max_speed` and
-  `avoid` are the move's options for that.
+  the rest of the match). When a yellow card has expired the platform brings the team's robot back, for both teams
+  alike, as the league's simulation controller does (soccer_ssl-16, S11): after the team has been short for 3 s, in a
+  stop at once, otherwise once the ball is at least 2 m from the halfway line, on a free spot of the team's
+  substitution area by the halfway line, one robot at a time; a red card's robot never returns. Before, only the
+  robot handler's `substitute` (on) brought a robot back, at once, so the scripted levels and the practice player
+  (no robot handler) lost a robot for the rest of the match with every card the referee served. The platform does
+  not slow robots down or steer them around other robots; `max_speed` and `avoid` are the move's options for that.
 - **Possession (soccer_ssl-9).** Nobody may sit on the ball. Dribbling ends after 1 m (§8.4.1.8); a ball that moves
   less than 0.1 m for 5 s stops the game for no progress (force start, §8.1); in the stop every robot keeps 0.5 m
   from the ball, and robots still closer when the stop ends are moved away by the robot handler with one foul for
