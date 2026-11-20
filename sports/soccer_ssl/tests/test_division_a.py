@@ -239,6 +239,75 @@ def test_placement_needs_robots_away():
     assert run_until(w, lambda w: bool(events(w, "PLACEMENT_SUCCEEDED")), 1.0)
 
 
+# soccer_ssl-18: the placement counts on the ball the cameras see (the AutoReferee's camera-tracked ball)
+def _hide_ball(w, hidden=True):
+    """no camera detects the ball from the next frame on (SSL-Vision's missed detections at 100 %): a ball the cameras
+    cannot see, as under a placer's body; hidden=False: seen again (0 % missed)."""
+    w.ssl_vision.R["missing_ball_detections"] = 1.0 if hidden else 0.0
+
+
+def _seen_world():
+    setup()
+    w = world(ssl_vision=True)
+    assert w.referee.camera_ball
+    sideline(w, keep=(B2,))
+    place(w, B2, -3.0, -3.0)
+    ball(w, 2.0, -3.0)
+    return w
+
+
+def test_placement_with_a_hidden_ball_waits_until_the_cameras_see_it():
+    """soccer_ssl-18 (§5.2, TIGERs BallPlacementSucceededDetector on the camera-tracked ball): a ball at the position,
+    still, robots away, but hidden from every camera does not count; once the cameras show it, the placement succeeds
+    after 0.2 s of frames delivered to the players (the 40 ms vision delay on top), not before."""
+    w = _seen_world()
+    _placing(w, "blue", (3.0, 1.0))
+    _hide_ball(w)
+    ball(w, 3.05, 1.02)
+    assert not run_until(w, lambda w: bool(events(w, "PLACEMENT_SUCCEEDED")), 4.0)
+    assert w.referee.state == "BALL_PLACEMENT"
+    _hide_ball(w, False)
+    t0 = w.referee.t
+    assert run_until(w, lambda w: bool(events(w, "PLACEMENT_SUCCEEDED")), 1.0)
+    dt = w.referee.t - t0
+    assert R.PLACEMENT_SEEN_S + 0.04 - 1e-6 <= dt <= R.PLACEMENT_SEEN_S + 0.1, dt
+    assert run_until(w, lambda w: w.referee.state == "FREE_KICK", 0.3) and w.referee.for_team == "blue"
+
+
+def test_placement_with_a_visible_ball_succeeds_as_before():
+    """soccer_ssl-18: a ball the cameras see all along succeeds at the same control step as without SSL-Vision (the
+    0.2 s of sightings are long done when the 2 s minimum ends): at most PLACEMENT_SEEN_S later in any case."""
+    t_ok = {}
+    for vision in (False, True):
+        setup()
+        w = world(ssl_vision=vision)
+        sideline(w, keep=(B2,))
+        place(w, B2, -3.0, -3.0)
+        ball(w, 2.0, -3.0)
+        _placing(w, "blue", (3.0, 1.0))
+        t0 = w.referee.placement_t0
+        ball(w, 3.05, 1.02)
+        assert run_until(w, lambda w: bool(events(w, "PLACEMENT_SUCCEEDED")), 3.0), vision
+        t_ok[vision] = w.referee.t - t0
+    assert t_ok[False] <= t_ok[True] <= t_ok[False] + R.PLACEMENT_SEEN_S, t_ok
+    assert t_ok[True] == t_ok[False], t_ok
+
+
+def test_placement_with_a_ball_hidden_throughout_fails_as_before():
+    """soccer_ssl-18: a ball that stays hidden from the cameras never counts: after 30 s the placement fails as any
+    failed placement does (counter + 1, the free kick to the other team, which places next)."""
+    w = _seen_world()
+    _placing(w, "blue", (3.0, 1.0))
+    _hide_ball(w)
+    ball(w, 3.0, 1.0)
+    assert run_until(w, lambda w: bool(events(w, "PLACEMENT_FAILED")), 30.5)
+    r = w.referee
+    assert not events(w, "PLACEMENT_SUCCEEDED")
+    assert r.placement_failures["blue"] == 1 and r.next_cmd == ("FREE_KICK", "yellow")
+    assert run_until(w, lambda w: w.referee.state == "BALL_PLACEMENT", 1.5)
+    assert r.placement_team == "yellow"
+
+
 def test_placement_failure_other_team_then_referee():
     """§5.2 / appendix A: after 30 s the placement fails (counter + 1); the ball left the field, so the free kick goes
     to the other team, which places next; when it fails too, the referee places and play goes on."""

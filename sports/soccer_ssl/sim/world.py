@@ -367,6 +367,7 @@ class World:
 
             self.ssl_vision = Vision(RNG.stream(cfg, "vision"), proc=vision_proc)
             self.ssl_vision.capture(self)
+            self.referee.camera_ball = True  # soccer_ssl-18: a placement counts on the ball the cameras see
 
     # ------------------------------------------------------------------------------------------------ robots
     def _reset_robot(self, rid, pose):
@@ -776,6 +777,8 @@ class World:
             crashes=crashes,
             pairs=pairs,
         )
+        if self.ssl_vision is not None and self.referee.state == "BALL_PLACEMENT":
+            snap["ball_frames"] = self._delivered_ball_frames()
         actions = self.referee.update(snap)
         if actions:
             self._act(actions)
@@ -790,6 +793,21 @@ class World:
             self.ssl_vision.capture(self)
         if len(self.qpos_hist) > self.vision_delay + self.vision_period:
             del self.qpos_hist[0]
+
+    def _delivered_ball_frames(self):
+        """soccer_ssl-18: the SSL-Vision frames delivered to the players at this control step (captured DELAY_STEPS
+        before), as [(t_capture, [(x, y) of each ball detection of the four cameras])] (the referee judges a ball
+        placement on the ball the cameras see, Referee._placement_seen). Reads only: the same packets the players
+        get."""
+        v = self.ssl_vision
+        kd = self.k - v.delay
+        v._resolve(kd)
+        out = []
+        for kc, pk in v.frames:
+            if kc == kd:
+                balls = [(b["x"] / 1000.0, b["y"] / 1000.0) for p in pk for b in p["detection"]["balls"]]
+                out.append((pk[0]["detection"]["t_capture"] if pk else kc * 0.01, balls))
+        return out
 
     def _goal_chain_step(self):
         """the ball and the referee's touches of this control step into the goal chains (sim/goal_chain.py); reads

@@ -540,9 +540,10 @@ def test_referee_options():
     """the referee options (parse_rules): defaults, a spec string, a bad value refused."""
     from sim.referee import RULE_DEFAULTS, parse_rules
 
-    assert parse_rules(None) == RULE_DEFAULTS == {"crash": "gc", "pushing": "autoref", "ball_holding": "on"}   # -17
+    assert parse_rules(None) == RULE_DEFAULTS == {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # -18
     assert parse_rules("crash=gc,pushing=gc")["crash"] == "gc"
     assert parse_rules("crash=autoref, pushing=off") == {"crash": "autoref", "pushing": "off", "ball_holding": "on"}
+    assert parse_rules("pushing=autoref") == {"crash": "gc", "pushing": "autoref", "ball_holding": "on"}  # switched on
     try:
         parse_rules("crash=never")
     except ValueError:
@@ -639,7 +640,7 @@ def test_pushing_autoref_and_off_options():
     assert not events(w, "BOT_PUSHED_BOT")
 
 
-# ------------------------------------------------------------------------------------------------ pushing (soccer_ssl-17)
+# ------------------------------------------------------------------------------------- pushing (soccer_ssl-17, -18)
 def _pushed_carrier(mode, push_s=3.0):
     """blue 2 holds the ball on its dribbler and gives way; yellow 2 drives into its back at 0.5 m/s for push_s."""
     w = world()
@@ -662,31 +663,40 @@ def _pushed_carrier(mode, push_s=3.0):
     return w, x0
 
 
-def test_pushing_is_called_by_default():
-    """soccer_ssl-17: pushing (§8.4.1.2) is called by default with the TIGERs AutoReferee's PushingDetector (the
-    opponent moved more than 0.2 m within 0.7 rad of the direction from the pusher to it), the stand-in for the human
-    referee who calls pushing in real matches. Up to soccer_ssl-14 the default (gc) never called it."""
-    from sim.referee import RULE_DEFAULTS
-    assert RULE_DEFAULTS["pushing"] == "autoref" and world().referee.rules["pushing"] == "autoref"
+def test_pushing_is_not_called_by_default():
+    """soccer_ssl-18: pushing (§8.4.1.2) is not called by default (gc, as the league judges by default: the TIGERs
+    AutoReferee ships its PushingDetector switched off and ER-Force's autoref has no pushing rule); contact is
+    governed by the crash rule. soccer_ssl-17 called it by default (autoref). A match configuration that switches it
+    on (pushing=autoref, the plugin's RCB_SSL_REFEREE_RULES) still calls the same push."""
+    from sim.referee import RULE_DEFAULTS, parse_rules
+    assert RULE_DEFAULTS["pushing"] == "gc" and world().referee.rules["pushing"] == "gc"
     w = _push_world(None)
+    pb, _ = w.robot_pose(Y2)
+    assert pb[0] > 0.181 + 0.3, pb                                          # the opponent was pushed well over 0.2 m
+    assert not events(w, "BOT_PUSHED_BOT"), events(w, "BOT_PUSHED_BOT")
+    w = _push_world(parse_rules("pushing=autoref")["pushing"])
     f = events(w, "BOT_PUSHED_BOT")
     assert f and f[0]["team"] == "blue" and f[0]["victim"] == "yellow2" and f[0]["judge"] == "autoref", f
 
 
 def test_pushed_ball_carrier_is_not_called_for_dribbling():
-    """§8.4.1.8 with §8.4.1.2 (soccer_ssl-17): an opponent pushing the ball carrier from behind moves it with the ball;
-    that travel is not the carrier's dribbling. By default the pusher is called (BOT_PUSHED_BOT), never the carrier;
-    with pushing not judged (pushing=off) a carrier pushed well over 1 m is still not called for excessive dribbling. Up to
-    soccer_ssl-14 the carrier was called once pushed 1 m, the pusher never."""
-    w, x0 = _pushed_carrier(None)
+    """§8.4.1.8 with §8.4.1.2 (soccer_ssl-17, kept in -18): an opponent pushing the ball carrier from behind moves it
+    with the ball; that travel is not the carrier's dribbling, under every pushing option. By default (soccer_ssl-18:
+    pushing not called) and with pushing=off, a carrier pushed well over 1 m is called for nothing and nobody is
+    called (the push is detected for the exemption only); with pushing=autoref the pusher is called (BOT_PUSHED_BOT),
+    never the carrier. Up to soccer_ssl-14 the carrier was called once pushed 1 m, the pusher never."""
+    for mode in (None, "off", "gc"):
+        w, x0 = _pushed_carrier(mode, push_s=7.0)
+        assert w.referee.rules["pushing"] == (mode or "gc")
+        assert w.ball.pos[0] - x0 > 1.2, (mode, w.ball.pos, x0)            # pushed with the ball well over 1 m
+        assert not events(w, "BOT_DRIBBLED_BALL_TOO_FAR"), (mode, events(w, "BOT_DRIBBLED_BALL_TOO_FAR"))
+        assert not events(w, "BOT_PUSHED_BOT"), (mode, events(w, "BOT_PUSHED_BOT"))
+        assert B2 in w.referee.dribble                                     # one unbroken spell
+        assert np.hypot(*w.referee.dribble_ex[B2]) > 1.0, mode
+    w, x0 = _pushed_carrier("autoref")
     f = events(w, "BOT_PUSHED_BOT")
     assert f and f[0]["team"] == "yellow" and f[0]["victim"] == "blue2", f
     assert not events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
-    w, x0 = _pushed_carrier("off", push_s=7.0)
-    assert w.ball.pos[0] - x0 > 1.2, (w.ball.pos, x0)                      # pushed with the ball well over 1 m
-    assert not events(w, "BOT_DRIBBLED_BALL_TOO_FAR"), events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
-    assert B2 in w.referee.dribble                                         # one unbroken spell
-    assert np.hypot(*w.referee.dribble_ex[B2]) > 1.0
 
 
 def test_unpushed_carrier_with_an_opponent_close_behind_is_called():
@@ -708,26 +718,33 @@ def test_unpushed_carrier_with_an_opponent_close_behind_is_called():
 
 def test_fair_challenge_for_the_ball_is_no_push():
     """a duel for a loose ball (§8.4.1.2 NOTE: robots pushing with similar force are not at fault): two robots meet at
-    the ball from opposite sides at 0.6 m/s and press on it for 2 s; no pushing call, no crash, by default."""
-    w = world()
-    only(w, B2, Y2)
-    place(w, B2, -0.6, 0.5, 0.0)
-    place(w, Y2, 0.6, 0.5, math.pi)
-    ball(w, 0.0, 0.5)
-    running(w)
-    run(w, 3.0, Carrot(w, B2, 1, 0, 0.6), Carrot(w, Y2, -1, 0, 0.6))
-    assert not events(w, "BOT_PUSHED_BOT", "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN"), events(w, "BOT_PUSHED_BOT")
-    pb, _ = w.robot_pose(B2)
-    py, _ = w.robot_pose(Y2)
-    assert py[0] - pb[0] < 0.3, (pb, py)                                   # they did meet at the ball
+    the ball from opposite sides at 0.6 m/s and press on it for 2 s; no pushing call, no crash, by default and with
+    pushing switched on (pushing=autoref)."""
+    for mode in (None, "autoref"):
+        w = world()
+        if mode is not None:
+            w.referee.rules["pushing"] = mode
+        only(w, B2, Y2)
+        place(w, B2, -0.6, 0.5, 0.0)
+        place(w, Y2, 0.6, 0.5, math.pi)
+        ball(w, 0.0, 0.5)
+        running(w)
+        run(w, 3.0, Carrot(w, B2, 1, 0, 0.6), Carrot(w, Y2, -1, 0, 0.6))
+        f = events(w, "BOT_PUSHED_BOT", "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")
+        assert not f, (mode, f)
+        pb, _ = w.robot_pose(B2)
+        py, _ = w.robot_pose(Y2)
+        assert py[0] - pb[0] < 0.3, (pb, py)                               # they did meet at the ball
 
 
 def test_contact_with_a_defender_in_its_area_is_no_push_unless_pushed_in():
     """the PushingDetector's defense-area clause needs travel here (§8.4.1.2: both robots travel; soccer_ssl-17): an
     attacker pressing on a defender that holds its spot inside its own defense area is not called (the detector
     called it at once, 0 m: 13 of the 29 calls of the golden matches); pushing a defender from outside into its
-    defense area is called even under 0.2 m."""
+    defense area is called even under 0.2 m. (pushing=autoref: the option that calls pushing; soccer_ssl-18 does not
+    call it by default.)"""
     w = world()
+    w.referee.rules["pushing"] = "autoref"
     only(w, B2, Y2)
     da = w.referee.own_da("blue")
     bx = da[1] - 0.3
@@ -739,6 +756,7 @@ def test_contact_with_a_defender_in_its_area_is_no_push_unless_pushed_in():
     assert w.referee.push_first, "no contact"                               # (they are in contact)
     assert not events(w, "BOT_PUSHED_BOT"), events(w, "BOT_PUSHED_BOT")
     w = world()
+    w.referee.rules["pushing"] = "autoref"
     only(w, B2, Y2)
     bx = da[1] + 0.09 + 0.05
     place(w, B2, bx, 0.0, 0.0)
