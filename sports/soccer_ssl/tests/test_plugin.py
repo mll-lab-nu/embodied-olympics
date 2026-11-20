@@ -439,7 +439,8 @@ def test_round_robin_draw_and_playoff_shootout():
 
 def test_exploit_substitution_rules():
     """E10: after a card any robot may be named (taken off at once); otherwise only from the substitution area; a
-    robot comes back only when the team is below the allowed number."""
+    robot comes back only when the team is below the allowed number, brought back by the platform for every team alike
+    (soccer_ssl-17): substitute(to = on) is answered "automatic" and brings nobody back sooner."""
     m, layer = build("duel")
     w, ref = m.w, m.w.referee
     assert (
@@ -452,11 +453,16 @@ def test_exploit_substitution_rules():
     r = act(m, layer, "A", {"type": "substitute", "entity": "3", "to": "off"})
     assert r["status"] == "ok" and not w.on_field[("blue", 3)], r
     m.step()
-    assert act(m, layer, "A", {"type": "substitute", "entity": "3", "to": "on"})["status"] == "too_many_robots"
+    assert act(m, layer, "A", {"type": "substitute", "entity": "3", "to": "on"})["status"] == "automatic"
     assert "remove_robot_within_s" not in m.observe("A")["referee"]
     ref.yellow["blue"] = []
+    w.ball.place(3.0, 1.0, 0.0215)                        # play on, the ball 3 m from the halfway line
+    w.mj.mj_forward(w.model, w.data)
+    ref.force("RUNNING", ball=w.ball.pos)
     m.step()
-    assert act(m, layer, "A", {"type": "substitute", "entity": "3", "to": "on"})["status"] == "ok"
+    assert act(m, layer, "A", {"type": "substitute", "entity": "3", "to": "on"})["status"] == "automatic"
+    assert not w.on_field[("blue", 3)]
+    steps(m, 300)
     assert w.on_field[("blue", 3)]
     m.step()
     ev = [e["kind"] for e in m.observe("A")["events"]]

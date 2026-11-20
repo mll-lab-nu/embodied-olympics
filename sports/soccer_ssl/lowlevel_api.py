@@ -57,7 +57,8 @@ kick, dribbler).
 The robot handler's substitution is no radio command (in SSL a team asks the game controller, ssl-game-controller
 TeamToController.substitute_bot, and a human handler lifts the robot): it stays its own request
 {"type": "substitute", "entity": "N", "to": "off" | "on"} (skill_api.SUBSTITUTE). The rules need it: after a yellow
-or red card the team takes a robot off (rulebook §5.5.1, §9.2, S11), and only this brings it back on.
+or red card the team takes a robot off (rulebook §5.5.1, §9.2, S11). Robots come back by the platform's robot handler
+for both teams alike (S11, soccer_ssl-17), as the league's simulation controller does; `on` is answered automatic.
 """
 
 from __future__ import annotations

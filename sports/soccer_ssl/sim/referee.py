@@ -60,6 +60,11 @@ EARLY_END_GOALS = 10  # §4.4.3
 FOULS_PER_YELLOW = 3  # §8.4
 YELLOW_S = 120.0  # §5.5.1 (playing time)
 CARD_REMOVE_S = 10.0  # §5.5.1, appendix "Overview of Timings"
+# the robot handler's return of a robot (soccer_ssl-17, S11): the platform brings a team's robot back for every team
+# alike, as the league's simulation controller handles the robot count (ssl-simulation-controller handler_robot_count.go)
+RETURN_WAIT_S = 3.0  # the team must have had fewer robots than allowed for 3 s
+RETURN_GAP_S = 0.5  # at most one robot every 0.5 s
+RETURN_BALL_X = 2.0  # outside STOP only with the ball at least 2 m from the halfway line
 PENALTY_BEHIND = 1.0  # §5.3.5: other robots 1 m behind the ball
 SHOOTOUT_KICKS = 5  # §10
 PREP_S = 2.0  # GC config PreparationTimeBeforeResume (2 s) and §5.2 "not earlier than 2 s"
@@ -132,10 +137,13 @@ GC_SIMILAR_LOC = 0.5  # similarLocationTolerance
 GC_AUTOREFS = 2  # TIGERs and ER-Force: a majority needs both
 RULE_OPTIONS = {"crash": ("platform", "autoref", "gc"), "pushing": ("platform", "autoref", "off", "gc"),
                 "ball_holding": ("on", "off")}
-RULE_DEFAULTS = {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # soccer_ssl-10a: crash and
-# pushing as real matches judge them (the game controller's majority of the two auto-referees; RoboCup 2025 Division A:
-# 0 pushing and 0 drawn-crash calls in 17 matches); with the platform's own definitions (S1) TIGERs Sumatra against
-# itself drew 12.7 crash calls per team and 10 min of play, with gc 4.2 (TIGERs in 2025: 1.7, the other teams 8.3)
+RULE_DEFAULTS = {"crash": "gc", "pushing": "autoref", "ball_holding": "on"}   # soccer_ssl-10a: crashes as
+# real matches judge them (the game controller's majority of the two auto-referees; RoboCup 2025 Division A: 0
+# drawn-crash calls in 17 matches); with the platform's own definitions (S1) TIGERs Sumatra against itself drew 12.7
+# crash calls per team and 10 min of play, with gc 4.2 (TIGERs in 2025: 1.7, the other teams 8.3). soccer_ssl-17:
+# pushing is called by default with the TIGERs AutoReferee's PushingDetector (autoref), the stand-in for the human
+# referee who calls pushing in real matches (no auto-referee proposes it there, so the majority rule gc never called
+# it: 0 pushing calls in 37 recorded official matches)
 
 RUNNING_STATES = ("RUNNING", "KICKOFF", "FREE_KICK", "PENALTY")  # §4.4.1: the clock runs
 STOPPING = True
@@ -164,8 +172,9 @@ def parse_rules(spec) -> dict:
     at the physical contact, velocities just before it), autoref (TIGERs AutoReferee BotCollisionDetector alone) or gc
     (as real matches decide it: the TIGERs and the ER-Force auto-referee each propose, the game controller accepts a
     call only when both propose a similar one within 1 s, 1 s after the first proposal); pushing: platform (S1's
-    measurable definition), autoref (TIGERs AutoReferee PushingDetector, off by default in the AutoReferee), off (not
-    judged: the human referee's call, appendix "Game Events") or gc (the game controller's majority: ER-Force's
+    measurable definition), autoref (TIGERs AutoReferee PushingDetector, off by default in the AutoReferee; this
+    referee's default since soccer_ssl-17, standing in for the human referee), off (not judged: the human referee's
+    call, appendix "Game Events") or gc (the game controller's majority: ER-Force's
     autoref has no pushing rule, so no push is ever called, as off); ball_holding: on (S1's measurable definition) or
     off (not judged: the human referee's call; no auto-referee has a detector)."""
     out = dict(RULE_DEFAULTS)
@@ -263,6 +272,10 @@ class Referee:
         self.remove_deadline = {t: None for t in TEAMS}
         self.card_t = {t: [] for t in TEAMS}  # the game time of each card (its robot may stay CARD_REMOVE_S)
         self.card_offender = {t: None for t in TEAMS}
+        self.auto_return = True  # _auto_returns on (a match, a practice world); tests whose scenes take robots out of
+        # play (tests/_util.py sideline) switch it off
+        self.return_since = {t: None for t in TEAMS}  # _auto_returns: since when the team has had too few robots
+        self.return_last = -1e9  # _auto_returns: the game time of the last return
         self.on_field: dict = {}
         self.events: list = []
         self.winner = None
@@ -275,6 +288,8 @@ class Referee:
         self.prev_speed = 0.0
         self.crossed_half_since_touch = False
         self.dribble = {}  # rid -> start ball xy
+        self.dribble_ex = {}  # rid -> [x, y]: the ball's travel during the spell while an opponent pushed (soccer_ssl-17)
+        self.ctrl_ball = None  # the ball's (x, y) at the previous control step (_dribble_pushed)
         self.kicker = None
         self.kicker_watch = False  # double touch watch (§8.2)
         self.restart_pos = None
@@ -498,6 +513,7 @@ class Referee:
         if self.state in RUNNING_STATES:
             self.play_time += dt
         self._expire_cards()
+        self._dribble_pushed(bx, by, bz)
         self._control_step(bx, by, bz)
         return self.actions
 
@@ -564,6 +580,7 @@ class Referee:
         self.crossed_half_since_touch = False
         if rid not in self.dribble:
             self.dribble[rid] = (x, y)
+            self.dribble_ex[rid] = [0.0, 0.0]
         st = self.state
         r = self.robots[rid]
         if self.penalty is not None and st == "PENALTY":
@@ -595,9 +612,11 @@ class Referee:
                 self._touching and {t for t, _ in self._touching} == set(TEAMS)
             ):
                 self.nonstop("ATTACKER_TOUCHED_BALL_IN_DEFENSE_AREA", team, rid)
-            # excessive dribbling (§8.4.1.8)
+            # excessive dribbling (§8.4.1.8): the straight distance from the spell's start, less the travel an opponent
+            # pushed the carrier (soccer_ssl-17, _dribble_pushed)
             sx, sy = self.dribble[rid]
-            if math.hypot(x - sx, y - sy) > DRIBBLE_MAX:
+            if self._dribbled(rid, x, y) > DRIBBLE_MAX:
+                ex, ey = self.dribble_ex.get(rid, (0.0, 0.0))
                 self.stopping_foul(
                     "BOT_DRIBBLED_BALL_TOO_FAR",
                     team,
@@ -605,9 +624,62 @@ class Referee:
                     (sx, sy),
                     start=[round(sx, 3), round(sy, 3)],
                     end=[round(x, 3), round(y, 3)],
+                    pushed_m=round(math.hypot(ex, ey), 3),
                 )
                 return True
         return False
+
+    def _dribbled(self, rid, x, y) -> float:
+        """§8.4.1.8: how far robot rid has dribbled the ball now at (x, y): the straight distance from where its spell
+        began, less the ball's travel while an opponent pushed the carrier (soccer_ssl-17, _dribble_pushed), never
+        more than the straight distance itself (a push only takes distance away: a carrier pushed back and then
+        dribbling forward is measured from where its spell began, as before)."""
+        sx, sy = self.dribble[rid]
+        ex, ey = self.dribble_ex.get(rid, (0.0, 0.0))
+        return min(math.hypot(x - sx, y - sy), math.hypot(x - sx - ex, y - sy - ey))
+
+    def _dribble_pushed(self, bx, by, bz):
+        """soccer_ssl-17 (§8.4.1.8 with §8.4.1.2): the rulebook's dribbling is the carrier's own: "a robot must not
+        dribble the ball further than 1 m". Distance the carrier gains because an opponent pushes it is not its own
+        dribbling. Once per control step, for each robot in a dribbling spell: an opponent pushes it when the two
+        touch (centres within 2 R + 10 mm, the AutoReferee's PushingDetector test) or touch the ball together (the
+        auto-referee's touch test: a push through the ball); of the ball's travel since the previous control step the
+        part along the direction from that opponent to the carrier (when positive; the largest over the pushing
+        opponents) does not count: it is added to the spell's excluded travel, and the spell's distance is measured
+        from its start less that travel (never more than the plain distance, _dribbled). Kinematics cannot tell a
+        push from an opponent following in contact; the PushingDetector cannot either, and calls both pushing. The carrier's own travel (sideways, or ahead of an opponent that only
+        follows without contact) still counts. Up to soccer_ssl-14 a carrier pushed from behind was called for
+        excessive dribbling once the pusher had moved it 1 m, and the pusher was never called."""
+        prev, self.ctrl_ball = self.ctrl_ball, (bx, by)
+        if prev is None or not self.dribble:
+            return
+        dx, dy = bx - prev[0], by - prev[1]
+        if dx == 0.0 and dy == 0.0:
+            return
+        on = dict(self._robots_on())
+        lim = 2 * F.ROBOT_R + PUSH_AR_MARGIN
+        vx, vy = float(self.ball[3]), float(self.ball[4])
+        for rid in list(self.dribble):
+            r = on.get(rid)
+            if r is None:
+                continue
+            best, ux, uy = 0.0, 0.0, 0.0
+            carrier_on_ball = touching(r[0], r[1], bx, by, bz, vx, vy)
+            for q, o in on.items():
+                if q[0] == rid[0]:
+                    continue
+                d = math.hypot(r[0] - o[0], r[1] - o[1])
+                if d >= 1.0 or d == 0.0:
+                    continue
+                if d < lim or (carrier_on_ball and touching(o[0], o[1], bx, by, bz, vx, vy)):
+                    u = ((r[0] - o[0]) / d, (r[1] - o[1]) / d)    # from the opponent to the carrier
+                    along = dx * u[0] + dy * u[1]
+                    if along > best:
+                        best, ux, uy = along, u[0], u[1]
+            if best > 0.0:
+                ex = self.dribble_ex.setdefault(rid, [0.0, 0.0])
+                ex[0] += best * ux
+                ex[1] += best * uy
 
     def _double_touch(self, rid):
         """§8.2: the kicker touched the ball again: stop, free kick for the other team where the kick was taken (TIGERs
@@ -802,8 +874,10 @@ class Referee:
         leave pushing to the human referee), once per control step while the game runs: a robot and an opponent
         touch (centres within 2 R + 10 mm, or both touch the ball by the auto-referee's touch test); from their
         positions when the contact began, the opponent moved more than 0.2 m, within 0.7 rad of the direction from
-        the robot to it, or into its own defense area (+ R): the robot pushed it (stopping foul); the same pair not
-        again within 2 s. (The detector also pairs two robots of one team that both touch the ball; only opponents
+        the robot to it, or from outside into its own defense area (+ R): the robot pushed it (stopping foul); the
+        same pair not again within 2 s. (The detector also calls a contact whose opponent merely stands in its
+        defense area, without travel; the rulebook's push needs travel, so that case is not called here,
+        soccer_ssl-17.) (The detector also pairs two robots of one team that both touch the ball; only opponents
         are paired here: the rule is about an opponent robot.)"""
         self.push_recent = {k: t0 for k, t0 in self.push_recent.items() if self.t - t0 <= PUSH_AR_COOLDOWN_S}
         on = dict(self._robots_on())
@@ -831,7 +905,12 @@ class Referee:
                 ang = abs(math.atan2(px * my - py * mx, px * mx + py * my))
                 if ang > PUSH_AR_ANGLE:
                     continue
-            into_da = F.dist_to_rect(ex, ey, self.own_da(c[0])) < F.ROBOT_R
+            # into its own defense area: the PushingDetector calls a contact whose victim ends inside its defense area
+            # (+ R) whatever it travelled, so merely touching a defender that stands there was a push (13 of 29 calls
+            # in the two golden matches, all of 0 m); the rulebook's push needs both robots to travel (§8.4.1.2), so
+            # here the victim must have been pushed in from outside (soccer_ssl-17)
+            da = self.own_da(c[0])
+            into_da = F.dist_to_rect(ex, ey, da) < F.ROBOT_R <= F.dist_to_rect(cx0, cy0, da)
             if dist > PUSH_AR_DIST or into_da:
                 del self.push_first[(a, c)]
                 self.push_recent[(a, c)] = self.t
@@ -981,6 +1060,7 @@ class Referee:
             self._push_autoref(bx, by, bz)
         st = self.state
         self._card_removals()
+        self._auto_returns(bx, by)
         if self.stage == "POST_GAME":
             return
         if st == "STOP":
@@ -1710,7 +1790,7 @@ class Referee:
             if rid != p["kicker"]:
                 return self._penalty_result(False, "ATTACKER_INTERFERED")
             sx, sy = self.dribble[rid]  # §5.3.5: excessive dribbling still applies
-            if math.hypot(x - sx, y - sy) > DRIBBLE_MAX:
+            if self._dribbled(rid, x, y) > DRIBBLE_MAX:
                 self.foul("BOT_DRIBBLED_BALL_TOO_FAR", kt, rid, start=[round(sx, 3), round(sy, 3)])
                 return self._penalty_result(False, "BOT_DRIBBLED_BALL_TOO_FAR")
             return False
@@ -1830,8 +1910,45 @@ class Referee:
         in_area = (abs(r[1]) + F.ROBOT_R > F.HALF_W and abs(r[0]) <= 1.0) or self.in_goal_sub_area(rid)
         return in_area and math.hypot(r[0] - self.ball[0], r[1] - self.ball[1]) >= 0.5
 
-    def can_substitute_in(self, team):
-        return self.count_on_field(team) < self.allowed(team) and self.stage != "SHOOTOUT"
+    def _auto_returns(self, bx, by):
+        """§5.5.1: once a yellow card has expired the team may play with the robot again. The platform's robot handler
+        brings it back for every team alike (soccer_ssl-17, S11), as the league's simulation controller does for the
+        simulated teams of the league's own simulated competitions (handler_robot_count.go): once the team has had
+        fewer robots present than allowed for RETURN_WAIT_S (present: on the field or in its goal substitution area;
+        the controller counts every robot it sees, and a robot a team parked there drives back out itself), in STOP at
+        once, in any other state only with the ball at least RETURN_BALL_X from the halfway line; one robot at a time,
+        at least RETURN_GAP_S apart; the team's lowest-numbered robot off the field; on a free spot of its
+        substitution area (world.entry_pose), else not yet. A red card lowers the allowance for good, so its robot
+        never returns. Up to soccer_ssl-14 only the robot handler's substitute(to = on) brought a robot back, at any
+        moment: the scripted levels and the practice player (TIGERs Sumatra), which have no robot handler, lost a
+        robot for the rest of the match with every card the referee served."""
+        if not self.auto_return or self.stage not in ("FIRST_HALF", "SECOND_HALF"):
+            return
+        from .world import entry_pose  # noqa: PLC0415
+
+        for team in TEAMS:
+            off = sorted(rid for rid, on in self.on_field.items() if rid[0] == team and not on)
+            present = sum(1 for rid, on in self.on_field.items() if rid[0] == team and on)
+            if not off or present >= self.allowed(team):
+                self.return_since[team] = None
+                continue
+            if self.return_since[team] is None:
+                self.return_since[team] = self.t
+            if self.t - self.return_since[team] < RETURN_WAIT_S - 1e-9 or self.t - self.return_last < RETURN_GAP_S - 1e-9:
+                continue
+            if self.state != "STOP" and abs(bx) < RETURN_BALL_X:
+                continue
+            robots = [r[:2] for q, r in self.robots.items() if self.on_field.get(q, True)]
+            pose = entry_pose(team, self.half, robots, (bx, by))
+            if pose is None:  # no free spot: the league's controller adds no robot then; tried again next step
+                continue
+            rid = min(off, key=lambda r: r[1])
+            self.actions.append(("return_robot", rid, pose))
+            self.on_field[rid] = True
+            self.robots[rid] = (float(pose[0]), float(pose[1]), float(pose[2]), 0.0, 0.0, 0.0)
+            self.return_since[team] = None
+            self.return_last = self.t
+            self.event("ROBOT_SUBSTITUTED_IN", team, rid, by="platform", x=round(float(pose[0]), 3))
 
     # ------------------------------------------------------------------------------------------------ halves
     def _end_half(self):

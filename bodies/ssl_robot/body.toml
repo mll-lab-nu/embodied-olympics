@@ -9,7 +9,7 @@
 [body]
 name = "ssl_robot"
 title = "RoboCup SSL robot (after TIGERs Mannheim v2020)"
-revision = "ssl-4"                     # bump on any change that alters play (ssl-4, 10-28: braking and a sideways part together within 5.9 m/s^2, one grip; ssl-3, 10-26: acceleration 4.7, braking 5.9 m/s^2, S19)
+revision = "ssl-5"                     # bump on any change that alters play (ssl-5: a ball-only collision core behind the dribbler cover, so a fast rising ball can no longer lodge inside the robot; robots and every other contact unchanged; ssl-4, 10-28: braking and a sideways part together within 5.9 m/s^2, one grip; ssl-3, 10-26: acceleration 4.7, braking 5.9 m/s^2, S19)
 kind = "planar"                        # a planar base (x, y, yaw: bodies/servo.py PlanarBase), a kicker, a dribbler
 model = "model.xml"                    # tools/make_model.py (one robot alone; mount() builds the same into a scene)
 license = "MIT (the repository's LICENSE; bodies/ssl_robot/LICENSE): model and code are our own, written from the published dimensions (S1-S7); no team's CAD"

@@ -166,6 +166,29 @@ def park_pose(team, number):
     return (x, PARK_Y, math.pi / 2)
 
 
+# where a returning robot enters (soccer_ssl-17, S11): its team's substitution area (§9.1.2: the field margin within
+# 1 m of the halfway line), own half, the first free spot from 0.3 m out; free as the league's simulation controller
+# judges it (ssl-simulation-controller handler_robot_count.go isFreeOfObstacles: no robot within 0.2 m), and the ball
+# at least the stop distance away (§5.1.1, 0.5 m), so a robot never enters on the ball or inside another robot
+ENTRY_X = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 0.2, 0.1)
+ENTRY_ROBOT_CLEAR = 0.2
+ENTRY_BALL_CLEAR = 0.5
+
+
+def entry_pose(team, half, robots, ball):
+    """The pose where the team's returning robot enters, or None when no spot of its substitution area is free (the
+    return then waits, as the league's controller adds no robot without a free spot). robots: the (x, y) of every
+    robot on the field (both teams); ball: the ball's (x, y)."""
+    s = attack_sign(team, min(half, 2))
+    for d in ENTRY_X:
+        x = -s * d
+        if all(math.hypot(x - o[0], SUB_Y - o[1]) >= ENTRY_ROBOT_CLEAR for o in robots) and math.hypot(
+            x - ball[0], SUB_Y - ball[1]
+        ) >= ENTRY_BALL_CLEAR:
+            return (x, SUB_Y, math.pi / 2)
+    return None
+
+
 def hget(h, key, default=None):
     """a mount handle's field: line A's Handles dataclass or the stub's dict."""
     if isinstance(h, dict):
@@ -401,25 +424,6 @@ class World:
         self.mj.mj_forward(self.model, self.data)
         return "ok"
 
-    def substitute_in(self, team, number) -> str:
-        rid = (team, int(number))
-        if self.on_field[rid]:
-            return "already_on_field"
-        self.referee.on_field = dict(self.on_field)
-        if not self.referee.can_substitute_in(team):
-            return "too_many_robots"
-        s = attack_sign(team, min(self.referee.half, 2))
-        others = [self.robot_pose(r)[0] for r in self.ids if self.on_field[r]]
-        for k in range(12):
-            x = -s * (0.3 + 0.25 * k)
-            if all(math.hypot(x - o[0], SUB_Y - o[1]) > 0.2 for o in others):
-                break
-        self.return_robot(rid, (x, SUB_Y, math.pi / 2))
-        self.referee.on_field[rid] = True
-        self.referee.event("ROBOT_SUBSTITUTED_IN", team, rid)
-        self.mj.mj_forward(self.model, self.data)
-        return "ok"
-
     # ------------------------------------------------------------------------------------------------ skills
     def apply(self, team, number, skill, args=None) -> dict:
         """A skill command for robot (team, number) in the team's frame (interfaces v1 §2; proposal §5.1):
@@ -458,7 +462,9 @@ class World:
 
     def _substitute(self, rid, to) -> dict:
         """the robot handler (§5.5.1, §9.2, S11): off = after a card, while the team has too many robots on the field,
-        any robot named is taken off; otherwise from the substitution area only. on = back on the field."""
+        any robot named is taken off; otherwise from the substitution area only. on = nothing (status "automatic",
+        soccer_ssl-17): the platform brings robots back for both teams alike (Referee._auto_returns); up to
+        soccer_ssl-14 `on` put the robot back at once, with no wait, a right only a team with a program had."""
         team, number = rid
         res = dict(type="skill", robot=f"{team}{number}", skill="substitute", to=to, t=round(float(self.data.time), 4))
         ref = self.referee
@@ -475,10 +481,7 @@ class World:
             else:
                 res["status"] = self.substitute_out(team, number)
         elif to == "on":
-            if ref.stage == "SHOOTOUT":
-                res["status"] = "shootout"
-            else:
-                res["status"] = self.substitute_in(team, number)
+            res["status"] = "already_on_field" if self.on_field[rid] else "automatic"
         else:
             res["status"] = "refused"
         self.events.append(res)

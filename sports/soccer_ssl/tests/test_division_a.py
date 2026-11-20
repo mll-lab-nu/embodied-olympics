@@ -383,6 +383,202 @@ def test_goal_substitution_area_does_not_count():
     assert w.execute("blue", 7, "substitute", {"to": "off"})["status"] == "ok"
 
 
+# ------------------------------------------------------------------------------------------------ robots coming back
+def returns(w, team=None):
+    """the platform's returns (soccer_ssl-17): ROBOT_SUBSTITUTED_IN by the platform, of one team or both."""
+    return [e for e in events(w, "ROBOT_SUBSTITUTED_IN") if e.get("by") == "platform" and team in (None, e["team"])]
+
+
+def in_sub_area(w, rid):
+    """§9.1.2: the robot in its team's substitution area: the field margin within 1 m of the halfway line, own half."""
+    (x, y, _), _ = w.robot_pose(rid)
+    return abs(x) <= 1.0 + 1e-6 and abs(y) > F.HALF_W and x * w.referee.sign(rid[0]) < 0
+
+
+def test_card_robot_returns_for_both_teams_when_the_card_expires():
+    """§5.5.1: a yellow card costs a robot for 120 s of playing time, then the team plays with all its robots again.
+    The platform's robot handler brings the robot back for both teams alike (soccer_ssl-17, S11), as the league's
+    simulation controller does (handler_robot_count.go). Up to soccer_ssl-14 only the robot handler's substitute(on)
+    brought it back, so the scripted levels and the practice player, which have none, lost a robot for the rest of the
+    match with every card the referee served."""
+    setup()
+    w = world()
+    r = w.referee
+    running(w, 3.0, 1.0)
+    for team in ("yellow", "blue"):
+        r.card(team, "yellow", reason="TEST", offender=(team, 5))
+    run(w, 11.0)                                           # neither team takes a robot off: the referee does (S11)
+    assert sorted(e["robot"] for e in events(w, "ROBOT_REMOVED")) == ["blue5", "yellow5"]
+    assert r.count_on_field("yellow") == r.count_on_field("blue") == 10
+    run(w, 4.0)
+    assert not returns(w), "a robot came back while its card was running"
+    for team in ("yellow", "blue"):                        # the cards' 120 s of playing time, shortened: both expire
+        r.yellow[team] = [r.play_time + 0.5]
+    running(w, 3.0, 1.0)
+    run(w, 5.0)
+    assert events(w, "YELLOW_CARD_EXPIRED") and r.allowed("yellow") == r.allowed("blue") == 11
+    for team in ("yellow", "blue"):
+        assert r.count_on_field(team) == 11 and w.on_field[(team, 5)], (team, returns(w))
+        assert [e["robot"] for e in returns(w, team)] == [f"{team}5"]
+        assert in_sub_area(w, (team, 5)), w.robot_pose((team, 5))
+    t = sorted(e["t"] for e in returns(w))
+    assert t[1] - t[0] >= R.RETURN_GAP_S - 1e-6, t      # one robot at a time
+
+
+def test_return_waits_as_the_league_simulation_controller():
+    """the moment (handler_robot_count.go): once the team has been short for 3 s; in STOP at once, in any other state
+    only with the ball at least 2 m from the halfway line."""
+    setup()
+    w = world()
+    r = w.referee
+    np_s, R.NO_PROGRESS_S = R.NO_PROGRESS_S, 60.0           # (no no-progress stop while the ball rests)
+    try:
+        running(w, 0.5, 1.0)
+        w.remove_robot(("yellow", 4))                       # the team is one short (as after an expired card)
+        t0 = w.referee.t
+        for _ in range(500):                                # 5 s with the ball near the halfway line, the game running
+            w.step()
+            assert r.state == "RUNNING", r.state
+        assert not w.on_field[("yellow", 4)], "returned with the ball within 2 m of the halfway line"
+        running(w, -2.5, 1.0)
+        w.step()
+        assert w.on_field[("yellow", 4)], "not returned with the ball 2.5 m from the halfway line"
+        assert returns(w)[-1]["t"] - t0 >= 3.0 - 1e-6
+        running(w, 0.5, 1.0)                                # the ball near the halfway line, but a stop: 3 s, then
+        w.remove_robot(("blue", 4))                         # at once
+        stop_for(w, ("FORCE_START", None), (0.5, 1.0), ball_left=False)
+        t1 = r.t
+        assert not run_until(w, lambda w: w.on_field[("blue", 4)], 2.9)
+        assert run_until(w, lambda w: w.on_field[("blue", 4)], 0.3)   # the ball 0.5 m from the halfway line
+        assert returns(w, "blue")[-1]["t"] - t1 >= 3.0 - 1e-6
+    finally:
+        R.NO_PROGRESS_S = np_s
+
+
+def test_return_enters_a_free_spot_of_the_substitution_area():
+    """the returning robot never enters on the ball or inside another robot (the league's controller: a spot free of
+    robots within 0.2 m; here also the ball 0.5 m away, the stop distance), always inside its substitution area
+    (§9.1.2: within 1 m of the halfway line); with no free spot it waits. Up to soccer_ssl-14 the entry spot only
+    avoided robots, went up to 3.05 m from the halfway line and took the last spot when all were taken."""
+    from sim.world import ENTRY_X, SUB_Y, entry_pose
+    setup()
+    assert entry_pose("blue", 1, [], (0.0, 0.0)) == (-0.3, SUB_Y, math.pi / 2)   # blue defends -x in the first half
+    assert entry_pose("blue", 1, [(-0.35, SUB_Y)], (0.0, 0.0))[0] == -0.6                # robots: 0.2 m clear
+    assert entry_pose("blue", 1, [], (-0.35, SUB_Y))[0] == -0.9                 # the ball: 0.5 m clear
+    assert entry_pose("blue", 1, [(-d, SUB_Y) for d in ENTRY_X], (0.0, 0.0)) is None
+    assert entry_pose("yellow", 1, [], (0.0, 0.0))[0] == 0.3 and entry_pose("blue", 2, [], (0.0, 0.0))[0] == 0.3
+    assert all(0.0 < d <= 1.0 for d in ENTRY_X)
+    w = world()
+    running(w, 3.0, 1.0)
+    w.remove_robot(("blue", 9))
+    blockers = [("blue", 10), ("yellow", 10), ("blue", 5), ("yellow", 9)]
+    for rid, d in zip(blockers, (0.15, 0.45, 0.75, 1.05)):   # every spot of blue's substitution area taken
+        place(w, rid, -d, SUB_Y, math.pi / 2)
+    hold = {rid: w.robot_pose(rid)[0] for rid in blockers}
+
+    def stay(w):
+        for rid, p in hold.items():
+            w.rigs[rid].set_base_target(*p)
+
+    run(w, 5.0, stay)
+    assert not w.on_field[("blue", 9)], "entered although every spot was taken"
+    place(w, ("blue", 5), -3.0, -2.0)                        # the spots 0.7 and 0.8 m are free again
+    hold.pop(("blue", 5))
+    run(w, 0.5, stay)
+    assert w.on_field[("blue", 9)]
+    (x, y, _), _ = w.robot_pose(("blue", 9))
+    assert abs(x + 0.7) < 0.02 and abs(y - SUB_Y) < 0.02, (x, y)
+
+
+def test_red_card_robot_never_returns():
+    """§5.5.2: a red card's robot stays off for the rest of the match: the team's allowance is lower for good."""
+    setup()
+    w = world()
+    r = w.referee
+    running(w, 3.0, 1.0)
+    r.card("blue", "red", reason="TEST", offender=("blue", 5))
+    run(w, 11.0)
+    assert not w.on_field[("blue", 5)] and r.allowed("blue") == 10
+    running(w, 3.0, 1.0)
+    run(w, 6.0)
+    assert not w.on_field[("blue", 5)] and not returns(w) and r.count_on_field("blue") == 10
+
+
+def test_substitute_on_brings_nobody_back_early():
+    """both teams have the same rights (soccer_ssl-17): the robot handler's substitute(to = on) is answered "automatic"
+    and changes nothing; the robot comes back when the platform returns it, as for a team without a program. Up to
+    soccer_ssl-14 `on` put the robot back at once, at any moment, a right the scripted levels and the practice player
+    did not have."""
+    setup()
+    w = world()
+    r = w.referee
+    running(w, 3.0, 1.0)
+    r.card("blue", "yellow", reason="TEST", offender=("blue", 5))
+    assert w.execute("blue", 5, "substitute", {"to": "off"})["status"] == "ok"
+    r.yellow["blue"] = []
+    r.card_t["blue"] = []
+    w.step()
+    res = w.execute("blue", 5, "substitute", {"to": "on"})
+    assert res["status"] == "automatic" and not w.on_field[("blue", 5)], res
+    assert w.execute("blue", 4, "substitute", {"to": "on"})["status"] == "already_on_field"
+    assert not run_until(w, lambda w: w.on_field[("blue", 5)], 2.8)
+    assert run_until(w, lambda w: w.on_field[("blue", 5)], 0.5)
+
+
+def test_robot_parked_in_the_goal_substitution_area_is_not_doubled():
+    """a team may park a carded robot in its goal substitution area (§9.1.1: it does not count) and drive it back out
+    itself; the platform counts it as present (the league's controller counts every robot it sees), so it brings back
+    only a robot that is off the field, never one too many."""
+    setup()
+    w = world()
+    r = w.referee
+    running(w, 3.0, 1.0)
+    r.card("yellow", "yellow", reason="TEST", offender=("yellow", 5))
+    r.card("yellow", "yellow", reason="TEST", offender=("yellow", 6))
+    gx = -r.sign("yellow") * (F.WALL_X - 0.1)
+    place(w, ("yellow", 3), gx, 0.0)                        # the team's own parking of one carded robot
+    run(w, 11.0)                                             # the other one the referee takes off (its last offender)
+    assert not w.on_field[("yellow", 6)] and w.on_field[("yellow", 3)] and r.in_goal_sub_area(("yellow", 3))
+    assert r.count_on_field("yellow") == 9 == r.allowed("yellow")
+    r.yellow["yellow"] = r.yellow["yellow"][1:]              # one card expired: 10 allowed, 10 present (3 parked)
+    running(w, 3.0, 1.0)
+    run(w, 5.0)
+    assert not w.on_field[("yellow", 6)], "brought back while the team's own parked robot can come back itself"
+    r.yellow["yellow"] = []                                  # the other card expired: 11 allowed, 10 present
+    running(w, 3.0, 1.0)
+    run(w, 5.0)
+    assert w.on_field[("yellow", 6)] and not returns(w, "blue")
+
+
+def test_substitution_behind_own_goal_is_no_transport():
+    """a robot taken off in the goal substitution area behind its own goal (§9.2) comes back at the halfway line only
+    after the platform's 3 s wait, about as late as it could drive there (at most 0.2 s sooner on the longest such
+    path, from rest to rest at the robot's limits) and a robot short meanwhile: no transport across the field. Up to
+    soccer_ssl-14 substitute(on) put it at the halfway line in the next control step."""
+    setup()
+    w = world()
+    r = w.referee
+    np_s, R.NO_PROGRESS_S = R.NO_PROGRESS_S, 60.0
+    try:
+        running(w, 3.0, 1.0)
+        gx = -r.sign("blue") * (F.WALL_X - 0.1)
+        place(w, ("blue", 3), gx, 0.0)
+        w.step()
+        t0 = r.t
+        assert w.execute("blue", 3, "substitute", {"to": "off"})["status"] == "ok"
+        assert w.execute("blue", 3, "substitute", {"to": "on"})["status"] == "automatic"
+        assert run_until(w, lambda w: w.on_field[("blue", 3)], 4.0)
+        (x, y, _), _ = w.robot_pose(("blue", 3))
+        dt = r.t - t0
+    finally:
+        R.NO_PROGRESS_S = np_s
+    # the shortest drive from the goal substitution area to the entry spot at the robot's limits (3 m/s, 4.7 m/s^2
+    # accelerating, 5.9 m/s^2 braking), from rest to rest
+    d, v, a, b = math.hypot(x - gx, y), 3.0, 4.7, 5.9
+    drive = v / a + v / b + (d - v * v / (2 * a) - v * v / (2 * b)) / v
+    assert dt >= 3.0 - 1e-6 and dt > drive - 0.2, (dt, drive, d)
+
+
 # ------------------------------------------------------------------------------------------------ the finite bound
 def test_half_game_time_limit():
     """S18: a half ends at the latest at game time 900 s (1800 s for the second), whatever its playing time."""
