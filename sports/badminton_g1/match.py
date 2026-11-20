@@ -6,9 +6,9 @@ practice machine) is not this module's business: it takes low-level commands per
 A point: both robots are placed at their spots (court.spot: their right service courts when the server's score is
 even, Law 10.1), standing; READY_STEPS later the receiver is ready (the feet are taken as they stand then) and the
 server has SERVE_WINDOW_STEPS to toss (undue delay, Law 9.1.1, D6); the serve must be hit by the server's racket below
-SERVE_MAX_Z and upwards (Laws 9.1.6, 9.1) and land in the receiver's diagonal service court; until it is hit both
-robots' feet stay within FOOT_TOL horizontally and FOOT_LIFT vertically of where they stood at the ready step (Law
-9.1.4; both at once: a let). In a rally a racket meets the shuttle only on its own half and only on its turn (rally.py).
+SERVE_MAX_Z and upwards (Laws 9.1.6, 9.1) and land in the receiver's diagonal service court; until it is hit each foot
+of both robots keeps a heel or toe point on the court within FOOT_TOL horizontally of where it was at the ready step
+(sole_fault, Law 9.1.4; both at once: a let). In a rally a racket meets the shuttle only on its own half and only on its turn (rally.py).
 A shot into the net (below its top between the posts), onto the hitter's own half or out loses the point for the
 hitter; a shot landing in is the hitter's point; LEG_STEPS without a hit after a serve or a shot: the side to hit
 loses (it let the shuttle hang). Falls (D10): in a match with a joint-layer
@@ -31,10 +31,32 @@ import world as W
 
 WIN_POINTS, CAP_POINTS = 11, 15
 MAX_HITS, MAX_POINTS = 400, 40
-FOOT_TOL, FOOT_LIFT = 0.03, 0.03               # m: Law 9.1.4 judged on the feet (D4)
+FOOT_TOL, FOOT_LIFT = 0.03, 0.03               # m: Law 9.1.4 judged on the feet (D4; FOOT_LIFT: the ankle rule before -16)
+FOOT_CONTACT = 0.01                            # m: a sole point (badminton-g1-16) this close to the court touches it
 LEG_STEPS = 600                                # 6 s after a toss or a hit without the next hit: the side to hit loses
 CAM_EVERY = 2                                  # the camera history: a snapshot every 20 ms
 HOLD_OFFSET = (-0.25, 0.35, 1.0)               # where the shuttle waits before the toss (the server's frame, from its spot)
+
+def sole_fault(soles0, soles1, tol=FOOT_TOL, contact=FOOT_CONTACT):
+    """Law 9.1.4 (badminton-g1-16): "some part of both feet ... in contact with the surface of the court in a stationary
+    position until the service is delivered". soles0 / soles1: each foot's contact points at the ready step and now
+    (World.soles: rows x, y, z, radius). A foot keeps its place while one of its points touches the court now (within
+    `contact`) and is within `tol` horizontally of where it was at the ready step: rocking onto the heel or the toes,
+    or a heel raise, is no fault; a foot lifted off the court or sliding is, and so is a foot that touches the court
+    nowhere at the ready step itself (judged from that step on). None, or (foot, moved, lifted) for the first foot
+    that kept no part in place: the least horizontal travel and the least height off the court of its points (before
+    badminton-g1-16 the ankle had to stay within 3 cm horizontally and vertically, so a heel or toe raise with the
+    rest of the foot planted was called)."""
+    for name, a, b in zip(("left", "right"), soles0, soles1):
+        if len(a) == 0:                                # no feet in this world (Absent): never a fault
+            continue
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        drift = np.hypot(b[:, 0] - a[:, 0], b[:, 1] - a[:, 1])
+        up = b[:, 2] - b[:, 3]
+        if not np.any((up <= contact) & (drift <= tol)):
+            return name, float(drift.min()), float(max(0.0, up.min()))
+    return None
+
 
 _SPEC = {}
 
@@ -83,6 +105,9 @@ class Absent:
 
     def feet(self):
         return np.zeros((2, 3))
+
+    def soles(self):
+        return [np.zeros((0, 4)), np.zeros((0, 4))]          # no feet on the court: never a fault (sole_fault)
 
     def ground_xy(self, i=0):
         return self.FAR[:2].copy()
@@ -322,6 +347,7 @@ class G1Match:
                 out.append({"kind": "fall", "side": s, "k": self.k})
         if self.k == self.leg["ready"]:
             self.feet0 = [w.feet() for w in self.worlds]
+            self.soles0 = [w.soles() for w in self.worlds]
             self.leg["positions"] = self._positions()
         if self.k % CAM_EVERY == 0:
             self.hist.append(self.snapshot_view())
@@ -337,17 +363,21 @@ class G1Match:
 
     # ------------------------------------------------------------------ the referee
     def _feet(self):
-        """Law 9.1.4 from the ready step until the serve is delivered: the side(s) whose foot moved."""
+        """Law 9.1.4 from the ready step until the serve is delivered: the side(s) with a foot no part of which stayed in
+        contact with the court in a stationary position (sole_fault); feet_max keeps the ankle's horizontal travel."""
         if self.feet0 is None or self.delivered():
             return []
         bad = []
         for s, w in enumerate(self.worlds):
             f, f0 = w.feet(), self.feet0[s]
             moved = float(np.max(np.hypot(*(f[:, :2] - f0[:, :2]).T)))
-            lift = float(np.max(f[:, 2] - f0[:, 2]))
             self.leg["feet_max"][s] = max(self.leg["feet_max"][s], moved)
-            if moved > FOOT_TOL or lift > FOOT_LIFT:
-                bad.append((s, moved, lift))
+            soles0 = getattr(self, "soles0", None)
+            if soles0 is None:
+                continue
+            fault = sole_fault(soles0[s], w.soles())
+            if fault is not None:
+                bad.append((s, *fault))
         return bad
 
     def _positions(self):
@@ -385,10 +415,11 @@ class G1Match:
         if bad:
             if len(bad) == 2:
                 return self._end_point(None, "let: both robots' feet moved before the serve was delivered (Law 14.2.2)")
-            s, moved, lift = bad[0]
+            s, foot, moved, lift = bad[0]
             who = "serve_fault:moved" if s == server else "receive_fault:moved"
-            return self._end_point(1 - s, f"{who}: side {s}'s foot moved {moved * 100:.1f} cm (lifted {lift * 100:.1f} "
-                                          "cm) before the serve was delivered (Law 9.1.4)", fault=s)
+            return self._end_point(1 - s, f"{who}: side {s}'s {foot} foot moved {moved * 100:.1f} cm (lifted "
+                                          f"{lift * 100:.1f} cm): no part of it stayed in place on the court before "
+                                          "the serve was delivered (Law 9.1.4)", fault=s)
         state = leg["state"]
         hit = next((e for e in ev if e["kind"] == "hit"), None)
         net = next((e for e in ev if e["kind"] == "net"), None)
@@ -421,13 +452,17 @@ class G1Match:
                 if body is not None and body["k"] >= hit["k"]:
                     state = "served"
                     return touched()
-                return self._hit_cap()
-            if body is not None:
+                self._hit_cap()
+                if leg["state"] == "done" or (net is None and land is None):
+                    return
+                state = "served"                   # the serve's own net or floor contact in the same step: below
+            elif body is not None:
                 return touched()
-            if land is not None or net is not None or self.k - leg["last_k"] >= LEG_STEPS:
+            elif land is not None or net is not None or self.k - leg["last_k"] >= LEG_STEPS:
                 return self._end_point(receiver, "serve_fault:missed: the server missed the shuttle (Law 9.1.8)",
                                        fault=server)
-            return
+            else:
+                return
         h, t = leg["last_hitter"], leg["turn"]
         serve = state == "served"
         if hit is not None and hit["side"] == t:
@@ -437,7 +472,10 @@ class G1Match:
             if body is not None and body["k"] >= hit["k"]:
                 state = "rally"
                 return touched()
-            return self._hit_cap()
+            self._hit_cap()
+            if leg["state"] == "done" or (net is None and land is None):
+                return
+            h, t, serve = t, h, False              # the shot's own net or floor contact in the same step: below
         if body is not None:
             return touched()
         if net is not None:
