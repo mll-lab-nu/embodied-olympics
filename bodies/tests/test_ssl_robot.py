@@ -562,6 +562,69 @@ def test_kick_deterministic_and_group_equals_rig_path():
     assert np.allclose(out[0][0], out[2][0], atol=1e-9) and out[0][1] == out[2][1]
 
 
+def test_rising_ball_does_not_lodge_in_the_dribbler_cover():
+    """A ball arriving at the front at 6.5-8 m/s and 15-22 deg (a low chip or a kick that rose off a robot) passed the
+    middle of the thin cover over the dribbler opening and stayed inside the chassis at about 0.1 m height, carried for
+    seconds (recorded matches: up to 5.9 s and 3 m). The ball-only core behind the cover pushes it back out (ssl-5)."""
+    for speed, ang in ((6.5, 15), (6.5, 18), (7.0, 15), (8.0, 18)):
+        lab = Lab([("blue_0", "blue", 0, (0.0, 0.0, math.pi))], ball=(-0.3, 0.0, None))
+        a = math.radians(ang)
+        lab.set_ball((-0.3, 0.0, SSL.BALL_R), vel=(speed * math.cos(a), 0.0, speed * math.sin(a)))
+        lab.run(1.5)
+        b = lab.ball_pos()
+        x, y = lab.d.qpos[lab.rigs[0].qadr[0]], lab.d.qpos[lab.rigs[0].qadr[1]]
+        inside = math.hypot(b[0] - x, b[1] - y) < 0.07 and b[2] > 0.05  # the hull radius is 0.09 m
+        assert not inside, (speed, ang, b.tolist())
+
+
+def test_ball_only_core_untouched_in_carpet_level_play():
+    """the ball-only core (ssl-5) touches no ball in carpet-level play, checked at every physics step (not only where
+    the ball ends): balls rolled into the front at 1-8 m/s, straight and off-centre, dribbler off and on; a robot
+    driving onto a resting ball at 3 m/s; a held ball carried and turned, then kicked flat at 8.5 m/s or chipped at
+    5.5 m/s. Only a ball that comes in from above (a chip landing on the robot, the lodging case) reaches it."""
+    import mujoco as mj
+
+    def run(lab, seconds):
+        core = {i for i in range(lab.m.ngeom)
+                if (mj.mj_id2name(lab.m, mj.mjtObj.mjOBJ_GEOM, i) or "").endswith("_hull_core")}
+        ball = mj.mj_name2id(lab.m, mj.mjtObj.mjOBJ_GEOM, "ball")
+        assert core and ball >= 0
+        g, n = SSL.Group(lab.m, lab.rigs), 0
+        for _ in range(int(round(seconds / 0.01))):
+            g.step(lab.d)
+            for _ in range(g.n):
+                g.substep(lab.d)
+                mj.mj_step(lab.m, lab.d)
+                n += sum(1 for k in range(lab.d.ncon)
+                         if ball in (lab.d.contact[k].geom1, lab.d.contact[k].geom2)
+                         and {lab.d.contact[k].geom1, lab.d.contact[k].geom2} & core)
+        return n
+
+    for rpm in (0, 3000):
+        for v in (1.0, 5.0, 8.0):
+            for off in (0.0, 0.03):
+                lab = Lab([("b", "blue", 0, (0, 0, 0))], ball=(1.0, 0.0))
+                lab.rigs[0].dribble(rpm)
+                lab.run(0.2)
+                lab.set_ball((0.6, off, SSL.BALL_R), vel=(-v, 0, 0), spin=(0, -v / SSL.BALL_R, 0))
+                assert run(lab, 1.0) == 0, ("rolled in", rpm, v, off)
+    lab = Lab([("b", "blue", 0, (0, 0, 0))], ball=(1.0, 0.0))
+    lab.rigs[0].dribble(3000)
+    lab.rigs[0].set_base_target(2.0, 0.0, 0.0, v_end=(3.0, 0.0))
+    assert run(lab, 1.5) == 0, "driving onto the ball"
+    for mode, speed in (("flat", 8.5), ("chip", 5.5)):
+        lab = Lab([("b", "blue", 0, (0, 0, 0))], ball=(0.090, 0.0))
+        r = lab.rigs[0]
+        r.dribble(3000)
+        n = run(lab, 0.3)
+        r.set_base_target(0.8, 0.3, 1.0)
+        n += run(lab, 1.5)
+        assert r.state()["ball_in_beam"], mode
+        r.kick(speed, mode)
+        n += run(lab, 1.0)
+        assert n == 0 and np.linalg.norm(lab.ball_vel()) > 1.0, (mode, n)
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in list(globals().items()):

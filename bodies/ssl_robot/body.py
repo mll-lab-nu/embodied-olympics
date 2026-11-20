@@ -39,6 +39,7 @@ from .kicker import Kicker, Part
 from .trajectory import Plan2D
 
 HERE = Path(__file__).resolve().parent
+BALL_ONLY_BIT = 4             # collision bit of the ball-only core (a world's ball accepts it: conaffinity |= 4; ssl-5)
 BALL_R = 0.0215               # the sport's ball (sports/soccer_ssl/sim/ball.py: 43 mm, the rules' 0.043 m, S7 2.2)
 TEAM_RGBA = {"blue": (0.0, 0.25, 1.0, 1.0), "yellow": (1.0, 0.9, 0.0, 1.0)}
 DOT_RGBA = {"P": (1.0, 0.0, 1.0, 1.0), "G": (0.0, 1.0, 0.0, 1.0)}        # pink (magenta), green: S7 figure 6
@@ -225,6 +226,18 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
         g.solref = [-20000.0, -50.0]                          # restitution about 0.6 with the ball (S10)
         g.condim = 3
         hull.append(g.name)
+    # ssl-5: a ball-only core behind the front half of the dribbler cover. The cover (22 mm, thinner than the ball) let a
+    # fast rising ball (6.5-8 m/s, 15-22 deg at the front) pass its middle within a 1 ms step; its back face then
+    # pushed the ball into the main piece and the two held it inside the chassis (official matches: carried 4.0 s and
+    # 5.9 s). The core reaches 3 cm back into the main piece and up to the cover's middle, so a ball that far in is
+    # pushed back out. It collides with the ball only (bit BALL_ONLY_BIT): robots, the carpet and every other contact
+    # are exactly as before.
+    xc_, xf_ = Lg["x_cav"], G["front"]
+    x0_, x1_, z0_, z1_ = xc_ - 0.03, (xc_ + xf_) / 2, G["cavity_top"], G["height"]
+    g = body.add_geom(name=p + "hull_core", type=mj.mjtGeom.mjGEOM_BOX, pos=[(x0_ + x1_) / 2, 0.0, (z0_ + z1_) / 2],
+                      size=[(x1_ - x0_) / 2, G["cavity_half_width"], (z1_ - z0_) / 2], contype=BALL_ONLY_BIT,
+                      conaffinity=BALL_ONLY_BIT, group=3, rgba=[0.3, 0.3, 0.3, 0.0], mass=0.0, density=0.0)
+    g.priority, g.friction, g.solref, g.condim = 2, [0.3, 0.005, 0.0001], [-20000.0, -50.0], 3
     # the kicker (README "Kicker", body.toml [kicker_model]): two solenoid-driven parts on slide joints, each pushed by
     # its coil (a motor actuator on the joint), held at its rear end stop by a return spring (damped end stops: joint
     # limits). The flat kick's plunger: a face square to the heading at the ball's centre height; at rest it is the

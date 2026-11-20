@@ -44,6 +44,7 @@ def scene(robots, ball=(0.3, 0.0), ball_kw=None, decl=None):
         g = bb.add_geom(name="ball", type=mj.mjtGeom.mjGEOM_SPHERE, size=[B["radius"], 0, 0], mass=B["mass"],
                         rgba=[1.0, 0.45, 0.0, 1.0])
         g.friction, g.condim, g.solref, g.priority = B["friction"], B["condim"], B["solref"], B["priority"]
+        g.conaffinity = 1 | SSL.BALL_ONLY_BIT                 # the robots' ball-only core (ssl-5)
         bh = "ball"
     return spec, hs, bh
 
