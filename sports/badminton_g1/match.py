@@ -31,21 +31,21 @@ import world as W
 
 WIN_POINTS, CAP_POINTS = 11, 15
 MAX_HITS, MAX_POINTS = 400, 40
-FOOT_TOL, FOOT_LIFT = 0.03, 0.03               # m: Law 9.1.4 judged on the feet (D4; FOOT_LIFT: the ankle rule before -16)
-FOOT_CONTACT = 0.01                            # m: a sole point (badminton-g1-16) this close to the court touches it
+FOOT_TOL, FOOT_LIFT = 0.03, 0.03               # m: Law 9.1.4 judged on the feet (D4; FOOT_LIFT: the ankle rule before -17)
+FOOT_CONTACT = 0.01                            # m: a sole point (badminton-g1-17) this close to the court touches it
 LEG_STEPS = 600                                # 6 s after a toss or a hit without the next hit: the side to hit loses
 CAM_EVERY = 2                                  # the camera history: a snapshot every 20 ms
 HOLD_OFFSET = (-0.25, 0.35, 1.0)               # where the shuttle waits before the toss (the server's frame, from its spot)
 
 def sole_fault(soles0, soles1, tol=FOOT_TOL, contact=FOOT_CONTACT):
-    """Law 9.1.4 (badminton-g1-16): "some part of both feet ... in contact with the surface of the court in a stationary
+    """Law 9.1.4 (badminton-g1-17): "some part of both feet ... in contact with the surface of the court in a stationary
     position until the service is delivered". soles0 / soles1: each foot's contact points at the ready step and now
     (World.soles: rows x, y, z, radius). A foot keeps its place while one of its points touches the court now (within
     `contact`) and is within `tol` horizontally of where it was at the ready step: rocking onto the heel or the toes,
     or a heel raise, is no fault; a foot lifted off the court or sliding is, and so is a foot that touches the court
     nowhere at the ready step itself (judged from that step on). None, or (foot, moved, lifted) for the first foot
     that kept no part in place: the least horizontal travel and the least height off the court of its points (before
-    badminton-g1-16 the ankle had to stay within 3 cm horizontally and vertically, so a heel or toe raise with the
+    badminton-g1-17 the ankle had to stay within 3 cm horizontally and vertically, so a heel or toe raise with the
     rest of the foot planted was called)."""
     for name, a, b in zip(("left", "right"), soles0, soles1):
         if len(a) == 0:                                # no feet in this world (Absent): never a fault

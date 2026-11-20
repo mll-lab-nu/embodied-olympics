@@ -245,7 +245,7 @@ def test_exploit_serve_rules():
 
 
 def test_a_planted_heel_or_toe_keeps_the_foot_in_place():
-    """Law 9.1.4 (badminton-g1-16): some part of both feet in contact with the court in a stationary position. A heel
+    """Law 9.1.4 (badminton-g1-17): some part of both feet in contact with the court in a stationary position. A heel
     raise or a toe raise with the rest of the sole planted is no fault (the released rule called it whenever the ankle
     rose 3 cm, e.g. a robot toppling over its planted toes); a foot lifted off the court or sliding is."""
     m = SPORT.build(cfg("duel"))

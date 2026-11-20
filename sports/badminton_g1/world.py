@@ -286,7 +286,7 @@ class World:
 
     def soles(self) -> list:
         """Each foot's contact points with the court (left, right): the collision spheres under its sole (heel and
-        toe), rows x, y, z of the centre and the radius (Law 9.1.4 is judged on them: badminton-g1-16)."""
+        toe), rows x, y, z of the centre and the radius (Law 9.1.4 is judged on them: badminton-g1-17)."""
         m, d = self.model, self.data
         if getattr(self, "_soles", None) is None:
             self._soles = []
