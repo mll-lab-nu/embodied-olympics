@@ -523,7 +523,9 @@ def add_commands(p: argparse.ArgumentParser) -> None:
                    help="persistent duel: rr (round_robin_serial@1, --matches rounds) or rr+ko (a single round robin, "
                         "then semi-finals 1v4 2v3, final and bronze: round_robin_knockout_serial@1)")
     q.add_argument("--seat-orders", default="both", choices=("both", "one"))
-    q.add_argument("--draws", default="decided", choices=("allowed", "decided"))
+    q.add_argument("--draws", default=None, choices=("allowed", "decided"),
+                   help="default: allowed for a round robin of a Task with a draw point (the sport's round-robin "
+                        "rule), else decided")
     q.add_argument("--reruns", type=int, default=1, help="reruns after a void Run (max_runs = 1 + reruns)")
     q.add_argument("--concurrency", type=int, default=None)
     q.add_argument("--rule", default=None, help="aggregation rule (default: by the Task's slots)")

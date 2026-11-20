@@ -21,7 +21,8 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
   - the rerun rule and the aggregation rule are known; controls name roles the draft knows;
   - draws (core 0.5.2): schedule.params.draws = allowed only with a strategy that plans such fixtures (the round
     robins), Tasks that can end in a draw (TaskSpec scoring.draws: the sport's draw point) and an aggregation that
-    counts a draw (agg.DRAW_RULES);
+    counts a draw (agg.DRAW_RULES); a round robin whose Tasks all have a draw point must state draws (allowed or
+    decided): left out it is an error, decided is a warning (level matches would be settled by shoot-out or lot);
   - the Entry digests match the Entry records;
   - a declared taxonomy block (taxonomy.py: context, continuity, format, control, structure, ranking, attempts) has
     known values and says what the definition does (its ids, its Task's format, its attempts).
@@ -76,8 +77,10 @@ class Report:
 
 
 def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list | None = None,
-          schema: bool = True) -> Report:
-    """`tasks`: task key -> TaskInfo or None (unknown); `entries`: entrant -> EntryInfo or None."""
+          schema: bool = True, opened: bool = False) -> Report:
+    """`tasks`: task key -> TaskInfo or None (unknown); `entries`: entrant -> EntryInfo or None; `opened`: the
+    definition's ledger is already open (its definition is frozen: rules that would ask for a change of the
+    definition are warnings)."""
     rep = Report()
     rec = comp.rec
     if schema:
@@ -277,6 +280,29 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         if ag.get("rule") in agg.RULES and ag.get("rule") not in agg.DRAW_RULES:
             rep.error(f"schedule.params.draws allowed: aggregate.rule {ag.get('rule')} does not count a draw (one of "
                       f"{', '.join(agg.DRAW_RULES)})")
+    elif strat is not None and strat.draws and tasks:
+        # a round robin of Tasks that can end level, its fixtures decided: every level match is settled by the sport's
+        # later tiebreaks (a shoot-out, a coin toss) and the table counts a full win where the sport's own rules for a
+        # round robin say draw. Left out, the default "decided" did this silently in an official release, so for
+        # Tasks that all have a draw point the choice must be written down: an error when draws is absent (a warning
+        # for a ledger already opened under that definition, which can no longer change), a warning when it says
+        # decided.
+        known = [t for t in tasks.values() if t is not None and t.taskspec]
+        drawable = [t for t in known if t.draw_after]
+        absent = "draws" not in (comp.params or {})
+        if drawable and len(drawable) == len(known) == len(tasks):
+            text = (f"{comp.strategy} plans round-robin fixtures and every Task can end in a draw (TaskSpec "
+                    "scoring.draws), but no fixture allows one: level matches go to the sport's later tiebreaks (a "
+                    "shoot-out or a coin toss) and count as full wins")
+            if absent and not opened:
+                rep.error(f"schedule.params.draws is not set: {text}; write draws: allowed (the sport's round-robin "
+                          "rule), or draws: decided if every level match must have a winner")
+            else:
+                rep.warn(f"schedule.params.draws {'(absent: decided)' if absent else dr}: {text}; set "
+                         "schedule.params.draws = allowed unless that is intended")
+        elif drawable:
+            rep.warn(f"schedule.params.draws {dr}: some of the Tasks can end in a draw and others cannot; every "
+                     "level match of the drawable Tasks goes to the sport's later tiebreaks")
     if ag.get("rule") == "league_table@1":            # the football round robin (league.py, framework/task/season.py)
         from framework.task import season  # noqa: PLC0415
         from framework.competition import league as league_mod  # noqa: PLC0415

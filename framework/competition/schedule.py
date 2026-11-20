@@ -20,10 +20,12 @@ when it can be played (fresh: at once; persistent: after both lines' previous fi
     heats_final@1         a time trial ranks the entrants, snake-seeded heats, the heats' first places fly a final
                           (a multi-entrant race after FAI F9U / MultiGP: 6 entrants -> two heats of 3 -> a final of 4)
 
-Draws (core 0.5.2): params.draws = allowed | decided (default decided). Only the round robins
-(round_robin@1, round_robin_serial@1) may plan fixtures that allow a draw (a football Championship round robin: a
-level match ends as a draw); a playoff or an open board is always decided (the shoot-out). framework/competition/
-validate.py checks the rest (every Task has a draw point, the aggregation counts draws).
+Draws (core 0.5.2): params.draws = allowed | decided (absent = decided). Only the round robins
+(round_robin@1, round_robin_serial@1, the round robin of round_robin_knockout_serial@1) may plan fixtures that allow
+a draw (a football Championship round robin: a level match ends as a draw); a playoff or an open board is always
+decided (the shoot-out). framework/competition/validate.py checks the rest (every Task has a draw point, the
+aggregation counts draws) and refuses a round robin of Tasks that all have a draw point when draws is absent: such a
+definition writes allowed or decided down.
 """
 from __future__ import annotations
 

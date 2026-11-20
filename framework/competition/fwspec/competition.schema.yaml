@@ -142,7 +142,7 @@ properties:
         type: string
         pattern: "^[a-z_]+@[0-9]+$"
         description: "Strategy name and version: open_board, round_robin, grand_prix, etc."
-      params: {type: object, description: "Strategy parameters (pairing, seeds per pair, seat order, who goes first, starting order; draws: allowed | decided, core 0.5.2: whether a single round robin's fixtures may end in a draw, default decided)."}
+      params: {type: object, description: "Strategy parameters (pairing, seeds per pair, seat order, who goes first, starting order; draws: allowed | decided, core 0.5.2: whether a single round robin's fixtures may end in a draw; absent = decided, which eo comp check refuses for a round robin whose Tasks all have a draw point: such a definition states allowed or decided)."}
       concurrency: {type: integer, minimum: 1, description: "At most how many fixtures run at once; under persistent also bound by the work lines running in series."}
   rerun:
     type: object

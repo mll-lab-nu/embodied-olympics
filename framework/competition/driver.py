@@ -121,7 +121,8 @@ class Driver:
         return out
 
     def check(self) -> validate.Report:
-        rep = validate.check(self.comp, self.tasks, self.entry_infos(), entrants=self.entrants())
+        rep = validate.check(self.comp, self.tasks, self.entry_infos(), entrants=self.entrants(),
+                             opened=self.state.competition_id is not None)
         if self.state.competition_digest and self.state.competition_digest != self.comp.digest:
             rep.error("the ledger was opened for another definition of this competition")
         return rep

@@ -9,8 +9,8 @@ choices, so that sixteen sports x two boards are not written by hand.
 Boards (the release formats, decided 10-28 / 11-02; taxonomy context, framework/competition/taxonomy.py: arena =
 open_arena, persistent = olympics_championship, also accepted as --board values, and championship):
     arena       Open Arena. A Task with two entrant sides: round_robin@1, every pair, each seed with the seats swapped
-                (--seat-orders both, A first; football: --seat-orders one --draws allowed, one match per pair with the
-                halves switching ends). A Task with one entrant side: open_board@1, the same seeds for every entrant.
+                (--seat-orders both, A first; football: --seat-orders one, one match per pair with the halves
+                switching ends). A Task with one entrant side: open_board@1, the same seeds for every entrant.
     persistent  Olympics Championship (was the Persistent Championship): one persistent line per entrant (a
                 persistent Task). --format rr+ko (the release's Persistent duel board, EVALOPS 11-03): round_robin_knockout_serial@1, a single round robin
                 in the circle method's rounds (6 entrants: 15 fixtures in 5 rounds), then semi-finals 1v4 and 2v3, a
@@ -29,6 +29,11 @@ open_arena, persistent = olympics_championship, also accepted as --board values,
 Seeds (--seeds): "indices:18,19" (hidden references hidden-pool/<cell>/<i> of the Task's cell), "cell:<cell>/l1;
 indices:18" (a sub-cell), "draw:REVEAL:N" (the committed sha256-rank draw of N distinct seeds, revealed value REVEAL)
 or "dev:1,2" (public dev seeds: an unofficial definition only). Entrants: Entry ids (opus@v1) or eo-entry/1 files.
+
+Draws (--draws): left out, a round robin of a Task with a draw point (TaskSpec scoring.draws: the sport's own rule
+makes a level round-robin match a draw, e.g. football) gets draws: allowed, and any other definition is decided; the
+knockout of rr+ko is always decided. --draws decided for such a Task is written into the definition (the check warns:
+every level match then goes to the sport's shoot-out or lot).
 The definition is checked (framework/competition/validate.py) before it is written; nothing is planned.
 """
 from __future__ import annotations
@@ -92,7 +97,7 @@ def rounds(entrants: list, n: int) -> list:
 
 
 def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, seeds: str | None,
-           matches: int | None = None, seat_orders: str = "both", draws: str = "decided", reruns: int = 1,
+           matches: int | None = None, seat_orders: str = "both", draws: str | None = None, reruns: int = 1,
            concurrency: int | None = None, rule: str | None = None, season: str | None = None,
            title: str | None = None, code: str | None = None, official: bool = True, fmt: str = "rr") -> dict:
     """The eo-competition/1 record. `entrants`: [model.EntryInfo] in order. fmt (persistent duels): rr or rr+ko."""
@@ -108,6 +113,11 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
         raise DefineError(f"entrants repeat: {names}")
     sides = len(task.entrant_sides)
     sd = seeds_spec(seeds, task, official)
+    drawable_rr = sides == 2 and bool(task.draw_after)     # a round robin whose level matches can be draws
+    if draws is None:                                      # the sport's own round-robin rule (see the module text)
+        draws = "allowed" if drawable_rr else "decided"
+    if draws not in schedule.DRAWS:
+        raise DefineError(f"--draws {draws!r}: one of {', '.join(schedule.DRAWS)}")
     params: dict = {"first": task.first_default}
     cont: dict = {"mode": "fresh"}
     if board == "arena":
@@ -169,12 +179,14 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
             cont["persistent"].update(lines="per_entrant_seat", one_seat_per_side=False)
     else:
         raise DefineError("--board: arena or persistent")
-    if draws == "decided":
+    if draws == "decided" and not drawable_rr:            # a drawable round robin states decided (validate.py)
         params.pop("draws", None)
     if board == "persistent" and sides == 1 and not rule:   # a solo series ranks by the mean of its
         rule = task.series_rule or "mean_round@1"          # rounds (was last_round@1, EVALOPS 11-03), or by the rule
                                                            # its Task declares (scoring.series_rule)
-    rule = rule or ("league_table@1" if draws == "allowed" else agg.default_rule(task))
+    from framework.task import season as season_mod  # noqa: PLC0415
+    league = draws == "allowed" and season_mod.league_task(task.taskspec or {})
+    rule = rule or ("league_table@1" if league else agg.default_rule(task))
     primary = {"pairwise_matrix+bradley_terry@1": ("pairwise_matrix", "bradley_terry"),
                "win_rate@1": ("win_rate", "mean_point_share"), "mean_score@1": ("mean_score", None),
                "points_total@1": ("points_table", "bradley_terry"), "league_table@1": ("league_table", None),
