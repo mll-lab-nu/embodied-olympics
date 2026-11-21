@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:09ee7568091717f02d4a5a59a04640a739700e14ecf09498836b223d253bd8d8",
+ "source": "sha256:d7254c0712d582ff2ecaf33fae94fe8e6b2a378653a958466a499f83b7c192ff",
  "sport": "soccer_ssl",
  "tasks": {
   "soccer_ssl-duel-athlete-persistent-standard": {

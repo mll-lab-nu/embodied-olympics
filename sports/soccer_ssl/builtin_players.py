@@ -652,8 +652,6 @@ class TeamBase:
         self.blocked_since: dict = {}    # number -> time since its kick has been blocked by an opponent
         self.ko_aim = None               # this kick-off's (aim, speed, mode)
         self.in_own_da: dict = {}        # number -> time since this field robot has been in its own defense area
-        self.at_ball_since = None        # time since two or more of our robots have been at the loose ball (keep_off_ball)
-        self.at_ball_last = -1e9         # the last time they were (keep_off_ball)
 
     # ------------------------------------------------------------------------------------------------ entry
     def update(self, view: TeamView) -> list:
@@ -687,7 +685,6 @@ class TeamBase:
         elif st in ("PREPARE_PENALTY", "PENALTY"):
             self.penalty()
         self.leave_own_da(st)
-        self.keep_off_ball(st)
         return self.cmds
 
     DA_LINGER_S = 1.0      # s a field robot may stay in its own defense area before it is sent out
@@ -713,41 +710,6 @@ class TeamBase:
             self.cmds = [c for c in self.cmds if not (c[0] == n and c[1] == "move")]
             self.sent_move.pop(n, None)
             self.move(n, q, r.yaw, avoid=False)
-
-    AT_BALL_D = 0.35       # m: a robot this close to the ball (as tracked) is at it (the referee's ring is 0.25 m)
-    AT_BALL_S = 0.3        # s two of our robots may be at the ball together before all but the nearest back off
-    AT_BALL_GAP_S = 0.25   # s the condition may lapse (a tracked ball hidden between two robots jumps) and still count
-    OFF_BALL_D = 0.45      # m from the ball the others back off to
-
-    def keep_off_ball(self, st):
-        """soccer_ssl-19, §8.4.1.3 Ball Holding (the referee calls two robots of a team within 0.25 m of the ball for 1 s
-        while no opponent touches the ball): in play, when two or more of our robots have been within AT_BALL_D of the
-        ball for AT_BALL_S with no opponent on it (two going for the same loose ball), all but the one nearest the
-        ball back off to OFF_BALL_D from it, whatever their play asked for. The condition may lapse for AT_BALL_GAP_S
-        (the tracked ball jumps while the cameras barely see it between two robots)."""
-        b = self.v.ball
-        t = self.v.t
-        near = sorted((dist(r.p, b), n) for n, r in self.v.own.items() if r.on and dist(r.p, b) < self.AT_BALL_D)
-        contested = any(o.on and dist(o.p, b) < ROBOT_R + BALL_R + 0.02 for o in self.v.opp.values())
-        if st != "RUNNING":
-            self.at_ball_since = None
-            return
-        if len(near) < 2 or contested:
-            if t - self.at_ball_last > self.AT_BALL_GAP_S:
-                self.at_ball_since = None
-            return
-        self.at_ball_last = t
-        if self.at_ball_since is None:
-            self.at_ball_since = t
-        if t - self.at_ball_since < self.AT_BALL_S:
-            return
-        for _, n in near[1:]:
-            r = self.v.own[n]
-            ux, uy = unit(r.p[0] - b[0], r.p[1] - b[1])
-            q = (b[0] + ux * self.OFF_BALL_D, b[1] + uy * self.OFF_BALL_D)
-            self.cmds = [c for c in self.cmds if not (c[0] == n and c[1] == "move")]
-            self.sent_move.pop(n, None)
-            self.move(n, q, math.atan2(-uy, -ux), avoid=False)
 
     # ------------------------------------------------------------------------------------------------ skills
     STOP_V = 1.2           # m/s: under the 1.5 m/s of a stop (§5.1.1) with the tracking's overshoot

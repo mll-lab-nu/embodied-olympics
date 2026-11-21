@@ -356,15 +356,16 @@ def _pressed(presser=True):
     return w, bx
 
 
-def test_ball_holding_ring_is_025_m():
-    """soccer_ssl-19, §8.4.1.3 Ball Holding ("Robots must not surround the ball to prevent access by others"; S1
-    measurable: two robots of a team within 0.25 m of the ball for 1 s): two robots 0.20 m from the ball on its flanks
-    are called (up to soccer_ssl-18 the ring was 0.15 m and they were not); control: at 0.26 m, just outside, no call."""
+def test_ball_holding_ring_is_015_m():
+    """§8.4.1.3 Ball Holding (S1 measurable: two robots of a team within 0.15 m of the ball for 1 s, no opponent
+    touching it): two robots 0.20 m from the ball on its flanks are not called (the first -19 build widened the ring to
+    0.25 m and called them; soccer_ssl-19 keeps 0.15 m: TIGERs Sumatra drew 4.5 holding calls a game against the
+    11-18 programs with 0.25 m); control: at 0.13 m they are called."""
     w = _ring(0.20)
+    assert not events(w, "BOT_HELD_BALL_DELIBERATELY"), events(w, "BOT_HELD_BALL_DELIBERATELY")
+    w = _ring(0.13)
     f = events(w, "BOT_HELD_BALL_DELIBERATELY")
     assert f and f[0]["team"] == "blue", f
-    w = _ring(0.26)
-    assert not events(w, "BOT_HELD_BALL_DELIBERATELY"), events(w, "BOT_HELD_BALL_DELIBERATELY")
 
 
 def test_ball_pressed_between_two_defenders_is_not_holding():
@@ -439,8 +440,8 @@ def _hold(w, *spots):
 def test_goal_line_wall_is_called_for_multiple_defenders():
     """soccer_ssl-19, §8.4.1 Multiple Defenders ("Robots other than the keeper must maintain best-effort to fully stay
     outside the own defense area"; infraction = unsporting behaviour, §8.3): field robots that stay on their own goal
-    line (centres on the line, one inside its own goal) are called once they have stayed 2 s, each robot once for its
-    stay: the team's first call a warning, then unsporting behaviour, minor (a yellow card, no foul, the game goes on).
+    line (centres on the line, one inside its own goal) are called once they have stayed 3 s of running play, each
+    robot once for its stay: the team's first call a warning, then unsporting behaviour, minor (a yellow card, no foul, the game goes on).
     Regression: up to soccer_ssl-18 a six-robot goal-line wall was never called (the touch rule needs a robot entirely
     inside)."""
     w = world()
@@ -452,15 +453,15 @@ def test_goal_line_wall_is_called_for_multiple_defenders():
     ball(w, 2.0, 0.0)
     running(w)
     t0 = w.referee.t
-    run(w, 1.9, _hold(w, *spots))
-    assert not events(w, *MD_EVENTS)                                       # the 2 s grace
+    run(w, 2.9, _hold(w, *spots))
+    assert not events(w, *MD_EVENTS)                                       # the 3 s grace
     run(w, 4.6, _hold(w, *spots))
     e = events(w, *MD_EVENTS)
     assert [x["type"] for x in e] == ["MULTIPLE_DEFENDERS_WARNING", "UNSPORTING_BEHAVIOR_MINOR",
                                       "UNSPORTING_BEHAVIOR_MINOR"], e
     assert sorted(x["robot"] for x in e) == ["blue1", "blue2", "blue3"], e
     assert all(x["team"] == "blue" and x["foul"] is False for x in e)
-    assert all(2.0 <= x["t"] - t0 < 2.1 for x in e), e                     # all three when their 2 s are over
+    assert all(3.0 <= x["t"] - t0 < 3.1 for x in e), e                     # all three when their 3 s are over
     cards = events(w, "YELLOW_CARD")
     assert len(cards) == 2 and all(c["reason"] == "UNSPORTING_BEHAVIOR_MINOR" for c in cards), cards
     assert w.referee.fouls["blue"] == 0 and w.referee.state == "RUNNING"
@@ -473,12 +474,12 @@ def test_goal_line_wall_is_called_for_multiple_defenders():
         place(w, rid, x, y, 0.0)
     ball(w, 2.0, 0.0)
     running(w)
-    run(w, 6.5, _hold(w, *spots))
+    run(w, 7.5, _hold(w, *spots))
     assert not events(w, *MD_EVENTS) and not events(w, "YELLOW_CARD")
 
 
 def test_keeper_and_robots_passing_through_are_not_called_for_multiple_defenders():
-    """soccer_ssl-19: the keeper may stay in its defense area; a field robot inside for less than 2 s at a time (it
+    """soccer_ssl-19: the keeper may stay in its defense area; a field robot inside for less than 3 s at a time (it
     passes through), or one that only grazes the area (less than 20 mm inside, the TIGERs AutoReferee's partial margin),
     is not called."""
     w = world()
@@ -491,22 +492,24 @@ def test_keeper_and_robots_passing_through_are_not_called_for_multiple_defenders
     place(w, B1, -F.HALF_L + 0.5, 0.6, 0.0)
     ball(w, 2.0, 0.0)
     running(w)
-    for _ in range(3):                                                    # B1: 1.5 s in, 1 s out, again
-        run(w, 1.5, _hold(w, *keep, (B1, -F.HALF_L + 0.5, 0.6)))
+    for _ in range(3):                                                    # B1: 2.5 s in, 1 s out, again
+        running(w)                                                        # (no no-progress stop with the ball still)
+        run(w, 2.5, _hold(w, *keep, (B1, -F.HALF_L + 0.5, 0.6)))
         place(w, B1, da[1] + 0.5, 0.6, 0.0)
         run(w, 1.0, _hold(w, *keep, (B1, da[1] + 0.5, 0.6)))
         place(w, B1, -F.HALF_L + 0.5, 0.6, 0.0)
     assert not events(w, *MD_EVENTS) and not events(w, "YELLOW_CARD"), events(w, *MD_EVENTS)
-    run(w, 2.2, _hold(w, *keep, (B1, -F.HALF_L + 0.5, 0.6)))             # B1 now stays: it alone is called
+    running(w)
+    run(w, 3.2, _hold(w, *keep, (B1, -F.HALF_L + 0.5, 0.6)))             # B1 now stays: it alone is called
     e = events(w, *MD_EVENTS)
     assert [(x["type"], x["robot"]) for x in e] == [("MULTIPLE_DEFENDERS_WARNING", "blue1")], e
 
 
 def test_multiple_defenders_calls_a_robot_once_per_stay():
     """soccer_ssl-19 (11-21 rule change): a field robot that stays in its own defense area is called once for the stay;
-    it is called again only after it has left the area and come back and stayed 2 s again (the team's first call a
+    it is called again only after it has left the area and come back and stayed 3 s again (the team's first call a
     warning, later ones a yellow card). The first -19 build called the same robot again every 2 s while it stayed (3
-    calls in 6.5 s). Control: back in the area for 1.8 s only, no call."""
+    calls in 6.5 s). Control: back in the area for 2.8 s only, no call."""
     w = world()
     only(w, B1)
     inside, outside = (-F.HALF_L + 0.5, 0.6), (F.defense_area(-1)[1] + 0.5, 0.6)
@@ -518,18 +521,45 @@ def test_multiple_defenders_calls_a_robot_once_per_stay():
     assert [(x["type"], x["robot"]) for x in e] == [("MULTIPLE_DEFENDERS_WARNING", "blue1")], e
     place(w, B1, *outside)                                                # leaves
     run(w, 0.5, _hold(w, (B1, *outside)))
-    place(w, B1, *inside)                                                 # comes back for 1.8 s: no call
-    run(w, 1.8, _hold(w, (B1, *inside)))
+    running(w)                                                            # (no no-progress stop with the ball still)
+    place(w, B1, *inside)                                                 # comes back for 2.8 s: no call
+    run(w, 2.8, _hold(w, (B1, *inside)))
     place(w, B1, *outside)
     run(w, 0.5, _hold(w, (B1, *outside)))
     assert len(events(w, *MD_EVENTS)) == 1, events(w, *MD_EVENTS)
-    place(w, B1, *inside)                                                 # comes back and stays 2.2 s: called again
-    run(w, 2.2, _hold(w, (B1, *inside)))
+    running(w)
+    place(w, B1, *inside)                                                 # comes back and stays 3.2 s: called again
+    run(w, 3.2, _hold(w, (B1, *inside)))
     e = events(w, *MD_EVENTS)
     assert [(x["type"], x["robot"]) for x in e] == [("MULTIPLE_DEFENDERS_WARNING", "blue1"),
                                                     ("UNSPORTING_BEHAVIOR_MINOR", "blue1")], e
     cards = events(w, "YELLOW_CARD")
     assert len(cards) == 1 and cards[0]["reason"] == "UNSPORTING_BEHAVIOR_MINOR", cards
+
+
+def test_multiple_defenders_judges_running_play_only():
+    """soccer_ssl-19 (calibrated on TIGERs Sumatra): staying in the own defense area is judged in running play only; a
+    field robot inside its area through 4.5 s of the other team's free kick (before the ball is in play) is not called,
+    and that time does not count once the game runs (TIGERs Sumatra crosses its own area in stops and set pieces for
+    up to 4.6 s; the first -19 builds judged stops, kick-offs and free kicks too and called it 2.8 times a match).
+    Control: the robot staying on into running play is called after 3 s of it, not before."""
+    w = world()
+    only(w, B1)
+    inside = (-F.HALF_L + 0.5, 0.6)
+    place(w, B1, *inside)
+    ball(w, 2.0, 0.0)
+    R = w.referee
+    R.force("FREE_KICK", "yellow", ball=w.ball.pos)
+    run(w, 4.5, _hold(w, (B1, *inside)))
+    assert R.state == "FREE_KICK", R.state
+    assert not events(w, *MD_EVENTS), events(w, *MD_EVENTS)
+    while R.state != "RUNNING":                                           # the free kick's 5 s run out
+        run(w, 0.01, _hold(w, (B1, *inside)))
+    run(w, 2.9, _hold(w, (B1, *inside)))
+    assert not events(w, *MD_EVENTS), events(w, *MD_EVENTS)               # the free kick's time did not count
+    run(w, 0.2, _hold(w, (B1, *inside)))
+    e = events(w, *MD_EVENTS)
+    assert [(x["type"], x["robot"]) for x in e] == [("MULTIPLE_DEFENDERS_WARNING", "blue1")], e
 
 
 def test_multiple_defenders_touch_counts_a_robot_inside_its_own_goal():
@@ -877,27 +907,24 @@ def test_pushing_is_not_called_by_default():
     assert f and f[0]["team"] == "blue" and f[0]["victim"] == "yellow2" and f[0]["judge"] == "autoref", f
 
 
-def test_pushed_ball_carrier_is_called_for_dribbling():
-    """§8.4.1.8 ("measured linearly from the ball location where the dribbling started"), soccer_ssl-19: the distance
-    is the straight one from the spell's start, as the TIGERs DribblingDetector measures it; a carrier that keeps the
-    ball on its dribbler while an opponent pushes it from behind is called once the ball is 1 m from where the spell
-    began, under every pushing option. This reverses soccer_ssl-17 (d), which took the travel while an opponent
-    touched the carrier off the distance: a carrier with a defender in contact behind it could dribble on without
-    end. With pushing=autoref the pusher is called first (BOT_PUSHED_BOT, a stop). Control: the same push for 2 s, the
-    ball under 1 m from the start, no call."""
-    for mode in (None, "off"):
+def test_pushed_ball_carrier_is_not_called_for_dribbling():
+    """§8.4.1.8 with §8.4.1.2 (soccer_ssl-17, kept in -18): an opponent pushing the ball carrier from behind moves it
+    with the ball; that travel is not the carrier's dribbling, under every pushing option. By default (soccer_ssl-18:
+    pushing not called) and with pushing=off, a carrier pushed well over 1 m is called for nothing and nobody is
+    called (the push is detected for the exemption only); with pushing=autoref the pusher is called (BOT_PUSHED_BOT),
+    never the carrier. Up to soccer_ssl-14 the carrier was called once pushed 1 m, the pusher never."""
+    for mode in (None, "off", "gc"):
         w, x0 = _pushed_carrier(mode, push_s=7.0)
-        f = events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
-        assert f and f[0]["team"] == "blue" and f[0]["robot"] == "blue2", (mode, f, w.ball.pos, x0)
-        assert abs(f[0]["start"][0] - x0) < 0.03, (f, x0)
-        assert math.hypot(f[0]["end"][0] - f[0]["start"][0], f[0]["end"][1] - f[0]["start"][1]) > 1.0, f
+        assert w.referee.rules["pushing"] == (mode or "gc")
+        assert w.ball.pos[0] - x0 > 1.2, (mode, w.ball.pos, x0)            # pushed with the ball well over 1 m
+        assert not events(w, "BOT_DRIBBLED_BALL_TOO_FAR"), (mode, events(w, "BOT_DRIBBLED_BALL_TOO_FAR"))
+        assert not events(w, "BOT_PUSHED_BOT"), (mode, events(w, "BOT_PUSHED_BOT"))
+        assert B2 in w.referee.dribble                                     # one unbroken spell
+        assert np.hypot(*w.referee.dribble_ex[B2]) > 1.0, mode
     w, x0 = _pushed_carrier("autoref")
     f = events(w, "BOT_PUSHED_BOT")
     assert f and f[0]["team"] == "yellow" and f[0]["victim"] == "blue2", f
     assert not events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
-    w, x0 = _pushed_carrier(None, push_s=2.0)
-    assert 0.3 < w.ball.pos[0] - x0 < 0.95, (w.ball.pos, x0)
-    assert not events(w, "BOT_DRIBBLED_BALL_TOO_FAR"), events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
 
 
 def test_unpushed_carrier_with_an_opponent_close_behind_is_called():
@@ -913,7 +940,7 @@ def test_unpushed_carrier_with_an_opponent_close_behind_is_called():
     w.apply("blue", 2, "dribble", dict(rpm=5000))
     run(w, 2.5, Carrot(w, B2, 1, 0, 0.8), Carrot(w, Y2, 1, 0, 0.8))
     f = events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
-    assert f and f[0]["team"] == "blue", f
+    assert f and f[0]["team"] == "blue" and f[0]["pushed_m"] == 0.0, f
     assert not events(w, "BOT_PUSHED_BOT")
 
 
@@ -1131,183 +1158,123 @@ def _penalty_world():
     return w
 
 
-def _penalty_shot(w, *policies):
-    """yellow 1 shoots the penalty into the blue goal (as test_penalty_kick_procedure); policies run every step."""
-    yaw = math.atan2(0.3 - 0.0, -F.HALF_L - 1.5)
-    p, _ = w.robot_pose(Y1)
-    target(w, Y1, p[0], p[1], yaw)
-    run(w, 0.5, *policies)
-    w.apply("yellow", 1, "kick", dict(speed=5.0, armed_for=3.0))
-    run(w, 3.0, Carrot(w, Y1, math.cos(yaw), math.sin(yaw), 0.4, yaw=yaw), *policies)
+def _penalty_events(w):
+    return events(w, "GOAL", "PENALTY_KICK_FAILED", "BOT_DRIBBLED_BALL_TOO_FAR", "BOT_KICKED_BALL_TOO_FAST",
+                  "PENALTY_POSITIONS", "PENALTY_RETAKE", "YELLOW_CARD")
 
 
-PP = "PENALTY_POSITIONS"
-
-
-def _penalty_again(w):
-    """after a retake's stop: the same penalty prepared again with every robot in its legal spot, normal start given."""
+def test_penalty_positions_are_judged_before_the_normal_start_only():
+    """soccer_ssl-19 (as the game controller: positions are checked before the normal start; no auto-referee judges
+    them during the kick): the keeper stepping 0.5 m off its line and a defender 0.5 m behind the ball after the normal
+    start are not called; the kick goes on and times out after 10 s (penalty kick failed, a free kick for the
+    defending team), no retake, no card. The first -19 builds judged positions until the ball was in play and retook
+    the kick (an endless retake loop in shoot-outs against TIGERs Sumatra, whose keeper leaves its line at once).
+    Control: before the normal start a keeper off its line keeps the penalty in its preparation."""
     from sim.world import penalty_formation
 
+    w = world()
     R = w.referee
-    assert R.state == "STOP" and R.next_cmd == ("PENALTY", "yellow"), (R.state, R.next_cmd)
+    R.stop(("PENALTY", "yellow"), F.penalty_mark(-1))
     run(w, 3.1)
-    assert R.state == "PREPARE_PENALTY", R.state
+    assert R.state == "PREPARE_PENALTY"
     for rid, pose in penalty_formation(5, 1, "yellow", (1.5, 0.0)).items():
         place(w, rid, *pose)
-    run(w, 2.2)
-    assert R.state == "PENALTY", R.state
-
-
-def test_penalty_keeper_off_its_line_no_goal_is_retaken():
-    """soccer_ssl-19, §5.3.5 ("The defending keeper has to move to the goal line between the goal posts and keep
-    touching the goal line" ... "When the ball is in play, the defending keeper may move freely again") judged as IFAB
-    Law 14 judges a goalkeeper offence: the keeper stepping 0.5 m forward after the normal start, before the ball is in
-    play, for more than 0.1 s is noted and play goes on; the kick does not score (here: it times out after 10 s), so
-    it is taken again (a stop, then the same penalty), no penalty-kick-failed. Up to the first -19 build the kick was
-    stopped and retaken at once; up to soccer_ssl-18 positions were judged only before the normal start."""
-    w = _penalty_world()
-    R = w.referee
     out = (-F.HALF_L + 0.5, 0.0)
     place(w, B0, *out)
-    run(w, 0.3, _hold(w, (B0, *out)))
-    e = events(w, PP)
-    assert [(x["team"], x["robot"], x["why"], x["consequence"]) for x in e] == \
-        [("blue", "blue0", "KEEPER_OFF_GOAL_LINE", "retake_unless_goal")], e
-    assert R.state == "PENALTY" and R.penalty is not None, R.state                # play on
-    run(w, 10.0, _hold(w, (B0, *out)))
-    r = events(w, "PENALTY_RETAKE")
-    assert r and r[0]["team"] == "yellow" and r[0]["why"] == "TIMEOUT", r
-    assert R.state == "STOP" and R.next_cmd == ("PENALTY", "yellow") and R.penalty is None, (R.state, R.next_cmd)
-    assert not events(w, "GOAL", "PENALTY_KICK_FAILED", "YELLOW_CARD")           # one violation: no card
-
-
-def test_penalty_keeper_off_its_line_goal_stands():
-    """soccer_ssl-19 (IFAB Law 14: a goalkeeper offence and the ball enters the goal: the goal is awarded): the keeper
-    off its line before the ball is in play and the kick scores: the goal stands, no retake."""
+    run(w, 3.0, _hold(w, (B0, *out)))
+    assert R.state == "PREPARE_PENALTY", R.state                      # control: not started with the keeper off
     w = _penalty_world()
     R = w.referee
-    out = (-F.HALF_L + 0.5, -0.7)                                           # off its line, away from the shot
+    spot = (-1.0, 1.0)                                                # blue 1 0.5 m behind the ball (at -1.5, 0)
     place(w, B0, *out)
-    _penalty_shot(w, _hold(w, (B0, *out)))
-    e = events(w, PP)
-    assert [(x["robot"], x["consequence"]) for x in e] == [("blue0", "retake_unless_goal")], e
-    g = events(w, "GOAL")
-    assert g and g[0]["team"] == "yellow" and g[0].get("penalty"), events(w, "GOAL", "PENALTY_KICK_FAILED")
-    assert not events(w, "PENALTY_RETAKE") and R.next_cmd == ("KICKOFF", "blue")
-
-
-def test_penalty_repeated_defending_violation_is_a_yellow_card():
-    """soccer_ssl-19 (IFAB Law 14: a caution for a repeated offence): the defending team's second position violation on
-    the same penalty kick (its retakes counted) gives the robot a yellow card (unsporting behaviour, minor, through the
-    card path), and the kick is taken again. Control: the first violation, no card."""
-    w = _penalty_world()
-    R = w.referee
-    out = (-F.HALF_L + 0.5, 0.0)
-    for k in range(2):
-        place(w, B0, *out)
-        run(w, 10.3, _hold(w, (B0, *out)))
-        assert len(events(w, "PENALTY_RETAKE")) == k + 1, events(w, "PENALTY_RETAKE")
-        cards = events(w, "YELLOW_CARD")
-        if k == 0:
-            assert not cards, cards                                          # the first violation: no card
-            _penalty_again(w)
-    e = events(w, PP)
-    assert [(x["robot"], x["violation"], x["card"]) for x in e] == [("blue0", 1, False), ("blue0", 2, True)], e
-    u = events(w, "UNSPORTING_BEHAVIOR_MINOR")
-    assert [(x["team"], x["robot"]) for x in u] == [("blue", "blue0")], u
-    assert len(cards) == 1 and cards[0]["team"] == "blue" and cards[0]["reason"] == "UNSPORTING_BEHAVIOR_MINOR", cards
-    assert R.allowed("blue") == 4 and R.next_cmd == ("PENALTY", "yellow")
-    assert R.fouls["blue"] == 0
-
-
-def test_penalty_keeper_moving_once_the_ball_is_in_play_is_legal():
-    """controls for the test above: the keeper off its line for 0.05 s (under the 0.1 s grace) and back, then moving
-    off its line once the ball is in play (§5.3.5: it "may move freely again"): no call, the goal counts."""
-    w = _penalty_world()
-    R = w.referee
-    k0, _ = w.robot_pose(B0)
-    place(w, B0, k0[0] + 0.5, k0[1], k0[2])
-    run(w, 0.05, _hold(w, (B0, k0[0] + 0.5, k0[1])))
-    place(w, B0, *k0)
-    run(w, 0.3, _hold(w, (B0, k0[0], k0[1])))
-
-    def keeper_goes(w):                     # off the line (away from the shot) once the ball has moved 0.1 m
-        if math.hypot(w.ball.pos[0] - 1.5, w.ball.pos[1]) > 0.1:
-            target(w, B0, -F.HALF_L + 0.4, -0.7, 0.0)
-
-    _penalty_shot(w, keeper_goes)
-    assert w.robot_pose(B0)[0][0] > -F.HALF_L + F.ROBOT_R                # it did leave its line
-    assert not events(w, PP), events(w, PP)
-    g = events(w, "GOAL")
-    assert g and g[0]["team"] == "yellow" and g[0].get("penalty"), events(w, "GOAL", "PENALTY_KICK_FAILED")
-    assert R.next_cmd == ("KICKOFF", "blue")
-
-
-def test_penalty_attacker_inside_1m_voids_the_goal():
-    """soccer_ssl-19, §5.3.5 ("Throughout the penalty kick procedure, all other robots have to be 1m behind the ball";
-    "A goal is not awarded if: the attacking team violates any rule"): a second attacking robot 0.5 m behind the
-    ball after the normal start: the kick goes on, but its goal does not count (penalty kick failed, a free kick for
-    the defending team). Control: the same robot 1.05 m behind the ball, the goal counts."""
-    for dx, legal in ((0.5, False), (1.05, True)):
-        w = _penalty_world()
-        R = w.referee
-        spot = (1.5 + dx, 1.0)
-        place(w, Y2, *spot, math.pi)
-        _penalty_shot(w, _hold(w, (Y2, *spot)))
-        e, g, f = events(w, PP), events(w, "GOAL"), events(w, "PENALTY_KICK_FAILED")
-        if legal:
-            assert not e and g and g[0]["team"] == "yellow", (dx, e, g, f)
-            continue
-        assert [(x["team"], x["robot"], x["why"], x["consequence"]) for x in e] == \
-            [("yellow", "yellow2", "ATTACKER_TOO_CLOSE", "no_goal")], e
-        assert not g and f and f[0]["why"].startswith("ATTACKER_TOO_CLOSE (GOAL"), (g, f)
-        assert R.next_cmd == ("FREE_KICK", "blue"), R.next_cmd
-
-
-def test_penalty_defender_inside_1m_is_retaken():
-    """soccer_ssl-19, §5.3.5 ("all other robots have to be 1m behind the ball"), judged after the kick (IFAB Law 14): a
-    defending field robot 0.5 m behind the ball after the normal start, before the ball is in play: play goes on; the
-    kick does not score (it times out), so it is taken again."""
-    w = _penalty_world()
-    R = w.referee
-    spot = (2.0, 1.0)
     place(w, B1, *spot)
-    run(w, 0.3, _hold(w, (B1, *spot)))
-    e = events(w, PP)
-    assert [(x["team"], x["robot"], x["why"], x["consequence"]) for x in e] == \
-        [("blue", "blue1", "DEFENDER_TOO_CLOSE", "retake_unless_goal")], e
-    assert R.state == "PENALTY"
-    run(w, 10.0, _hold(w, (B1, *spot)))
-    assert events(w, "PENALTY_RETAKE") and not events(w, "PENALTY_KICK_FAILED")
-    assert R.state == "STOP" and R.next_cmd == ("PENALTY", "yellow")
+    run(w, 10.3, _hold(w, (B0, *out), (B1, *spot)))
+    f = events(w, "PENALTY_KICK_FAILED")
+    assert f and f[0]["why"] == "TIMEOUT", _penalty_events(w)
+    assert not events(w, "PENALTY_POSITIONS", "PENALTY_RETAKE", "YELLOW_CARD"), _penalty_events(w)
+    assert R.next_cmd == ("FREE_KICK", "blue"), R.next_cmd
 
 
-def test_shootout_keeper_off_its_line_retakes_the_attempt():
-    """soccer_ssl-19, §10 (each attempt a penalty kick, §5.3.5) and IFAB Law 14: in the shoot-out the keeper off its
-    line before the ball is in play and the attempt does not score: the same attempt is taken again (not recorded,
-    the same team kicks)."""
-    w = world(half_s=3.0)
-    run(w, 14.0)
-    R = w.referee
-    assert R.stage == "SHOOTOUT", R.stage
-    run(w, 2.2)
-    assert R.state == "PENALTY", R.state
-    kt = R.penalty["team"]
-    dt = "yellow" if kt == "blue" else "blue"
-    s = R.sign(kt)
-    k0, _ = w.robot_pose((dt, 0))
-    out = (k0[0] - s * 0.6, k0[1])
-    place(w, (dt, 0), *out)
-    run(w, 0.3, _hold(w, ((dt, 0), *out)))
-    e = events(w, PP)
-    assert [(x["team"], x["why"], x["consequence"], x["shootout"]) for x in e] == \
-        [(dt, "KEEPER_OFF_GOAL_LINE", "retake_unless_goal", True)], e
-    assert R.state == "PENALTY"
-    run(w, 10.0, _hold(w, ((dt, 0), *out)))
-    r = events(w, "PENALTY_RETAKE")
-    assert r and r[0]["shootout"] is True, r
-    assert not events(w, "SHOOTOUT_KICK") and R.shootout["kicks"] == {"blue": [], "yellow": []}
-    assert R.state == "PREPARE_PENALTY" and R.penalty["team"] == kt and R.penalty["shootout"]
+def _penalty_carry(w, speed=0.6, carry_s=3.5, kick=5.0):
+    """yellow 1 takes the ball on its dribbler and carries it towards the blue goal (aimed 0.35 m off its centre) at
+    `speed` for carry_s, then kicks."""
+    gx, gy = -F.HALF_L, 0.35
+    bx, by = w.ball.pos[0], w.ball.pos[1]
+    yaw = math.atan2(gy - by, gx - bx)
+    p, _ = w.robot_pose(Y1)
+    target(w, Y1, p[0], p[1], yaw)
+    run(w, 0.5)
+    w.apply("yellow", 1, "dribble", dict(rpm=5000))
+    run(w, carry_s, Carrot(w, Y1, math.cos(yaw), math.sin(yaw), speed, yaw=yaw))
+    carried = math.hypot(w.ball.pos[0] - bx, w.ball.pos[1] - by)
+    w.apply("yellow", 1, "kick", dict(speed=kick, armed_for=2.0))
+    run(w, 1.5, Carrot(w, Y1, math.cos(yaw), math.sin(yaw), speed, yaw=yaw))
+    return carried
+
+
+def test_penalty_kicker_may_dribble_more_than_1m():
+    """soccer_ssl-19: no excessive-dribbling call during a penalty kick (the AutoReferee's DribblingDetector runs in
+    RUNNING only, DribblingDetector.java:36; its game state stays PENALTY for the whole kick, GameStateCalculator.java
+    :206; in the 2023-26 Division A logs the kickers that scored dribbled 2.4-5.3 m first): the kicker carries the ball
+    about 1.7 m and scores. Up to the first -19 builds that was a foul and a failed kick. Control
+    (test_excessive_dribbling): the same carry in a running game is called."""
+    w = _penalty_world()
+    carried = _penalty_carry(w)
+    assert carried > 1.3, carried                                     # on the dribbler, well over 1 m
+    g = events(w, "GOAL")
+    assert g and g[0]["team"] == "yellow" and g[0].get("penalty"), _penalty_events(w)
+    assert not events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
+    assert w.referee.next_cmd == ("KICKOFF", "blue")
+
+
+def test_penalty_ball_speed_is_not_called():
+    """soccer_ssl-19: the ball speed is not called during a penalty kick (BallSpeedingDetector.java:35: RUNNING only;
+    the AutoReferee's game state stays PENALTY for the whole kick, GameStateCalculator.java:206): a 7.5 m/s penalty
+    scores. Up to the first -19 builds it was a non-stopping foul and a failed kick. Control
+    (test_ball_speed_over_65_is_a_foul_and_cancels_the_goal): 7.5 m/s in a running game is a foul."""
+    w = _penalty_world()
+    _penalty_shot_at(w, 7.5)
+    g = events(w, "GOAL")
+    assert g and g[0]["team"] == "yellow" and g[0].get("penalty"), _penalty_events(w)
+    assert not events(w, "BOT_KICKED_BALL_TOO_FAST"), _penalty_events(w)
+
+
+def test_penalty_ball_moving_back_is_not_called_and_times_out():
+    """soccer_ssl-19: the ball moving backwards during a penalty kick is not called (no auto-referee detector; it was
+    the platform's S1 reading of §5.3.5 "the ball has to only move towards the opponent goal"): a ball rolling 0.3 m
+    back from the mark is no failed kick; the kick times out after 10 s as before (control: TIMEOUT is kept). Up to
+    the first -19 builds it was BALL_MOVED_BACKWARDS."""
+    w = _penalty_world()
+    bx, by = w.ball.pos[0], w.ball.pos[1]
+    ball(w, bx, by, vel=(0.6, 0.0, 0.0))                              # away from the blue goal (at -x)
+    run(w, 1.5)
+    assert w.ball.pos[0] > bx + 0.2, w.ball.pos
+    assert w.referee.state == "PENALTY" and not events(w, "PENALTY_KICK_FAILED"), _penalty_events(w)
+    run(w, 9.0)
+    f = events(w, "PENALTY_KICK_FAILED")
+    assert f and f[0]["why"] == "TIMEOUT", _penalty_events(w)
+
+
+def _penalty_shot_at(w, speed, aim_y=0.35, run_s=3.0):
+    """yellow 1 turns at the ball towards (-HALF_L, aim_y) and kicks it at `speed` (the mark is 6 m out)."""
+    bx, by = w.ball.pos[0], w.ball.pos[1]
+    yaw = math.atan2(aim_y - by, -F.HALF_L - bx)
+    p, _ = w.robot_pose(Y1)
+    target(w, Y1, p[0], p[1], yaw)
+    run(w, 0.5)
+    w.apply("yellow", 1, "kick", dict(speed=speed, armed_for=3.0))
+    run(w, run_s, Carrot(w, Y1, math.cos(yaw), math.sin(yaw), 0.4, yaw=yaw))
+
+
+def test_penalty_keeper_save_still_ends_the_kick():
+    """control for soccer_ssl-19's penalty changes (kept as the TIGERs PenaltyKickFailedDetector judges it): a shot
+    straight at the keeper that it turns back by more than 90 degrees is a failed kick (KEEPER_SAVED)."""
+    w = _penalty_world()
+    k, _ = w.robot_pose(B0)
+    _penalty_shot_at(w, 5.0, aim_y=k[1], run_s=4.5)
+    f = events(w, "PENALTY_KICK_FAILED")
+    assert f and f[0]["why"] == "KEEPER_SAVED", _penalty_events(w)
+    assert not events(w, "GOAL")
 
 
 def test_cards():

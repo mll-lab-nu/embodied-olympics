@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5b5e23db10bb5d627533d3f76acc8aef73a26af12b473d5757e001c9f2a93b6b",
+   "digest": "sha256:b6a886fc803906eb667e81ed6a0a6b09576a26076af846bf83399a6792b7037d",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-19"
   },
@@ -38,21 +38,21 @@
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:cd2d4d882e1ab7d6ef112bc76824866a0e49bb8517c8f3bc630f9e8864c44f12",
+   "digest": "sha256:3fb495fa9ccd94a65f8e0ef7d2cbf9100edb0e1b4765b2256d0b6006c183e97a",
    "in": "seat_runtime",
    "ref": "soccer-ssl-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:99e096c93d33ead3e218da8d1e4ed409b507d6c4d39f210288e950bb3401f011",
+   "digest": "sha256:39f6a92f291250a5752078d99879cbf62b4e2d98d7c4231bd973499648a79bbf",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:0f75de4c2de98494c0561c24890ae78c7903453504cd8e3c97230e3089c5cf9a",
+   "digest": "sha256:c540cac6d5c7c7f1e053eaa1d0a90f96bb825f8f0b3b382cca7d11b1ada764af",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-19"
   },
   "world_plugin": {
-   "digest": "sha256:1bc103e51a6f324837df2b4ef5d09b4759911ab5c481df296b8c3a73fd5c69c0",
+   "digest": "sha256:71fd107d74b6846c14013cc5d81fc822b8c670af63146c4e13c24c19228f973a",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-19"
   }
@@ -68,7 +68,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:1a6cbb9b1c66bb3217ad9f67995be467240741501d75b997caa6fa1b258ee82f",
+   "digest": "sha256:f99f7d5d682028442a6c4a05d15ce73eeaabb482f14a33a85d8715abb5fbbe93",
    "ref": "private://soccer_ssl/opponent"
   },
   "seed_pool": {
@@ -134,7 +134,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-athlete-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:09ee7568091717f02d4a5a59a04640a739700e14ecf09498836b223d253bd8d8",
+   "source": "sha256:d7254c0712d582ff2ecaf33fae94fe8e6b2a378653a958466a499f83b7c192ff",
    "stale": null
   },
   "resolver": "framework.task.lock",
