@@ -1,0 +1,182 @@
+{
+ "source": "ssl-game-controller v3.20.2 (the binary of the Sumatra image's ssl-game-controller-maven-3.20.2.0 jar) in CI mode, driven by a 20-step script (audit 11-21, /data/user/sslconf_1121/gcdiff); one message per case: the real GC's Referee message at that moment",
+ "messages": [
+  {
+   "case": "A_prepare_kickoff",
+   "t": 3.0,
+   "command": "PREPARE_KICKOFF_BLUE",
+   "next_command": "PREPARE_KICKOFF_YELLOW",
+   "current_action_time_remaining_s": 10.0,
+   "designated_position": {
+    "x": 0.0,
+    "y": 0.0
+   },
+   "game_events": [],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "B_kickoff_start",
+   "t": 5.0,
+   "command": "NORMAL_START",
+   "next_command": null,
+   "current_action_time_remaining_s": 10.0,
+   "designated_position": null,
+   "game_events": [],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "B_kickoff_1s",
+   "t": 6.0,
+   "command": "NORMAL_START",
+   "next_command": null,
+   "current_action_time_remaining_s": 9.0,
+   "designated_position": null,
+   "game_events": [],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "C_stop_ball_left",
+   "t": 19.0,
+   "command": "STOP",
+   "next_command": "DIRECT_FREE_BLUE",
+   "current_action_time_remaining_s": 0.0,
+   "designated_position": {
+    "x": 2000.0,
+    "y": 4300.0
+   },
+   "game_events": [
+    "BALL_LEFT_FIELD_TOUCH_LINE"
+   ],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "D_placement",
+   "t": 19.0,
+   "command": "BALL_PLACEMENT_BLUE",
+   "next_command": "DIRECT_FREE_BLUE",
+   "current_action_time_remaining_s": 30.0,
+   "designated_position": {
+    "x": 2000.0,
+    "y": 4300.0
+   },
+   "game_events": [
+    "BALL_LEFT_FIELD_TOUCH_LINE"
+   ],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "D_placement_1s",
+   "t": 20.0,
+   "command": "BALL_PLACEMENT_BLUE",
+   "next_command": "DIRECT_FREE_BLUE",
+   "current_action_time_remaining_s": 29.0,
+   "designated_position": {
+    "x": 2000.0,
+    "y": 4300.0
+   },
+   "game_events": [
+    "BALL_LEFT_FIELD_TOUCH_LINE"
+   ],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "E_free_kick",
+   "t": 24.0,
+   "command": "DIRECT_FREE_BLUE",
+   "next_command": null,
+   "current_action_time_remaining_s": 5.0,
+   "designated_position": null,
+   "game_events": [],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "E_free_kick_1s",
+   "t": 25.0,
+   "command": "DIRECT_FREE_BLUE",
+   "next_command": null,
+   "current_action_time_remaining_s": 4.0,
+   "designated_position": null,
+   "game_events": [],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "E_free_kick_6s",
+   "t": 30.0,
+   "command": "DIRECT_FREE_BLUE",
+   "next_command": null,
+   "current_action_time_remaining_s": -1.0,
+   "designated_position": null,
+   "game_events": [],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "F_prepare_penalty",
+   "t": 83.0,
+   "command": "PREPARE_PENALTY_BLUE",
+   "next_command": "PREPARE_PENALTY_BLUE",
+   "current_action_time_remaining_s": 10.0,
+   "designated_position": {
+    "x": -2000.0,
+    "y": 0.0
+   },
+   "game_events": [
+    "DEFENDER_IN_DEFENSE_AREA"
+   ],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "F_penalty_start",
+   "t": 85.0,
+   "command": "NORMAL_START",
+   "next_command": null,
+   "current_action_time_remaining_s": 10.0,
+   "designated_position": null,
+   "game_events": [],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "F_penalty_1s",
+   "t": 86.0,
+   "command": "NORMAL_START",
+   "next_command": null,
+   "current_action_time_remaining_s": 9.0,
+   "designated_position": null,
+   "game_events": [],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "G_force_start",
+   "t": 98.0,
+   "command": "FORCE_START",
+   "next_command": null,
+   "current_action_time_remaining_s": 0.0,
+   "designated_position": null,
+   "game_events": [],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  },
+  {
+   "case": "G_force_start_1s",
+   "t": 99.0,
+   "command": "FORCE_START",
+   "next_command": null,
+   "current_action_time_remaining_s": -1.0,
+   "designated_position": null,
+   "game_events": [],
+   "timeouts": 4,
+   "timeout_time": 300000000
+  }
+ ]
+}

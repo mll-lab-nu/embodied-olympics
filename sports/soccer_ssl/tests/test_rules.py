@@ -339,6 +339,21 @@ def test_multiple_defenders_gives_a_penalty_kick():
     assert w.referee.placement == (1.5, 0.0)  # the mark 6 m from the goal at -4.5
 
 
+def test_defender_pushed_into_its_area_gives_no_penalty_kick():
+    """soccer_ssl-19: the touch rule's exemptions of the TIGERs BotInDefenseAreaDetector (defenderIsPushed: an opponent
+    within 2 x 0.09 + 0.01 m of the defender; and two teams touching the ball), which every real call has (the game
+    controller needs both auto-referees for DEFENDER_IN_DEFENSE_AREA): the same touch as above with an attacker
+    against the defender is no penalty kick. Up to soccer_ssl-18 an attacker could win one by pushing a defender in."""
+    w = world()
+    only(w, B1, Y1)
+    place(w, B1, -4.0, 0.0, 0.0)
+    place(w, Y1, -4.0, 0.185, 0.0)
+    ball(w, -3.6, 0.0, vel=(-1.0, 0.0, 0.0))
+    running(w)
+    run(w, 1.0)
+    assert not events(w, "DEFENDER_IN_DEFENSE_AREA"), events(w, "DEFENDER_IN_DEFENSE_AREA")
+
+
 def test_keeper_may_touch_in_own_defense_area():
     """§8.4.1.5: the keeper may."""
     w = world()
@@ -348,6 +363,98 @@ def test_keeper_may_touch_in_own_defense_area():
     running(w)
     run(w, 1.0)
     assert not events(w, "DEFENDER_IN_DEFENSE_AREA") and w.referee.state == "RUNNING"
+
+
+B3 = ("blue", 3)
+MD_EVENTS = ("MULTIPLE_DEFENDERS_WARNING", "UNSPORTING_BEHAVIOR_MINOR")
+
+
+def _hold(w, *spots):
+    """robots hold their spots (position targets each control step)."""
+    def p(_w):
+        for rid, x, y in spots:
+            target(w, rid, x, y, 0.0)
+    return p
+
+
+def test_goal_line_wall_is_called_for_multiple_defenders():
+    """soccer_ssl-19, §8.4.1 Multiple Defenders ("Robots other than the keeper must maintain best-effort to fully stay
+    outside the own defense area"; infraction = unsporting behaviour, §8.3): field robots that stay on their own goal
+    line (centres on the line, one inside its own goal) are called once they have stayed 2 s: the team's first call a
+    warning, then unsporting behaviour, minor (a yellow card, no foul, the game goes on), at most one call per team every
+    2 s, the called robot's clock starting again. Regression: up to soccer_ssl-18 a six-robot goal-line wall was never
+    called (the touch rule needs a robot entirely inside)."""
+    w = world()
+    only(w, B1, B2, B3)
+    gx = -F.HALF_L
+    spots = ((B1, gx + 0.03, 0.8), (B2, gx + 0.03, -0.8), (B3, gx - 0.08, 0.0))   # B3: its centre inside its goal
+    for rid, x, y in spots:
+        place(w, rid, x, y, 0.0)
+    ball(w, 2.0, 0.0)
+    running(w)
+    t0 = w.referee.t
+    run(w, 1.9, _hold(w, *spots))
+    assert not events(w, *MD_EVENTS)                                       # the 2 s grace
+    run(w, 4.6, _hold(w, *spots))
+    e = events(w, *MD_EVENTS)
+    assert [x["type"] for x in e] == ["MULTIPLE_DEFENDERS_WARNING", "UNSPORTING_BEHAVIOR_MINOR",
+                                      "UNSPORTING_BEHAVIOR_MINOR"], e
+    assert [x["robot"] for x in e] == ["blue1", "blue2", "blue3"], e
+    assert all(x["team"] == "blue" and x["foul"] is False for x in e)
+    assert 2.0 <= e[0]["t"] - t0 < 2.1 and all(1.99 < b["t"] - a["t"] < 2.1 for a, b in zip(e, e[1:])), e
+    cards = events(w, "YELLOW_CARD")
+    assert len(cards) == 2 and all(c["reason"] == "UNSPORTING_BEHAVIOR_MINOR" for c in cards), cards
+    assert w.referee.fouls["blue"] == 0 and w.referee.state == "RUNNING"
+    assert not events(w, "DEFENDER_IN_DEFENSE_AREA")
+    # the auto-referees' touch rule alone (defenders=touch, as up to soccer_ssl-18): nobody is called
+    w = world()
+    w.referee.rules["defenders"] = "touch"
+    only(w, B1, B2, B3)
+    for rid, x, y in spots:
+        place(w, rid, x, y, 0.0)
+    ball(w, 2.0, 0.0)
+    running(w)
+    run(w, 6.5, _hold(w, *spots))
+    assert not events(w, *MD_EVENTS) and not events(w, "YELLOW_CARD")
+
+
+def test_keeper_and_robots_passing_through_are_not_called_for_multiple_defenders():
+    """soccer_ssl-19: the keeper may stay in its defense area; a field robot inside for less than 2 s at a time (it
+    passes through), or one that only grazes the area (less than 20 mm inside, the TIGERs AutoReferee's partial margin),
+    is not called."""
+    w = world()
+    only(w, B0, B1, B2)
+    da = F.defense_area(-1)                                               # blue's own area (first half)
+    edge_x = da[1] + F.ROBOT_R - 0.015                                    # B2: 15 mm inside the area's front line
+    keep = ((B0, -F.HALF_L + 0.3, 0.0), (B2, edge_x, -0.5))
+    for rid, x, y in keep:
+        place(w, rid, x, y, 0.0)
+    place(w, B1, -F.HALF_L + 0.5, 0.6, 0.0)
+    ball(w, 2.0, 0.0)
+    running(w)
+    for _ in range(3):                                                    # B1: 1.5 s in, 1 s out, again
+        run(w, 1.5, _hold(w, *keep, (B1, -F.HALF_L + 0.5, 0.6)))
+        place(w, B1, da[1] + 0.5, 0.6, 0.0)
+        run(w, 1.0, _hold(w, *keep, (B1, da[1] + 0.5, 0.6)))
+        place(w, B1, -F.HALF_L + 0.5, 0.6, 0.0)
+    assert not events(w, *MD_EVENTS) and not events(w, "YELLOW_CARD"), events(w, *MD_EVENTS)
+    run(w, 2.2, _hold(w, *keep, (B1, -F.HALF_L + 0.5, 0.6)))             # B1 now stays: it alone is called
+    e = events(w, *MD_EVENTS)
+    assert [(x["type"], x["robot"]) for x in e] == [("MULTIPLE_DEFENDERS_WARNING", "blue1")], e
+
+
+def test_multiple_defenders_touch_counts_a_robot_inside_its_own_goal():
+    """soccer_ssl-19: a field robot whose centre is inside its own goal counts as entirely inside its defense area for
+    the touch rule (§8.4.1: penalty kick for the other team, no foul)."""
+    w = world()
+    only(w, B1)
+    place(w, B1, -F.HALF_L - 0.08, 0.0, 0.0)
+    ball(w, -F.HALF_L + 0.5, 0.0, vel=(-1.0, 0.0, 0.0))
+    running(w)
+    run(w, 1.0)
+    e = events(w, "DEFENDER_IN_DEFENSE_AREA")
+    assert e and e[0]["team"] == "blue" and e[0]["robot"] == "blue1", (e, events(w, "GOAL"))
+    assert w.referee.next_cmd == ("PENALTY", "yellow")
 
 
 def test_attacker_touched_ball_in_opponent_defense_area():
@@ -540,10 +647,12 @@ def test_referee_options():
     """the referee options (parse_rules): defaults, a spec string, a bad value refused."""
     from sim.referee import RULE_DEFAULTS, parse_rules
 
-    assert parse_rules(None) == RULE_DEFAULTS == {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # -18
+    d = {"crash": "gc", "pushing": "gc", "ball_holding": "on", "defenders": "presence"}
+    assert parse_rules(None) == RULE_DEFAULTS == d   # -18; -19: defenders=presence
     assert parse_rules("crash=gc,pushing=gc")["crash"] == "gc"
-    assert parse_rules("crash=autoref, pushing=off") == {"crash": "autoref", "pushing": "off", "ball_holding": "on"}
-    assert parse_rules("pushing=autoref") == {"crash": "gc", "pushing": "autoref", "ball_holding": "on"}  # switched on
+    assert parse_rules("crash=autoref, pushing=off") == dict(d, crash="autoref", pushing="off")
+    assert parse_rules("pushing=autoref") == dict(d, pushing="autoref")  # switched on
+    assert parse_rules("defenders=touch") == dict(d, defenders="touch")  # the touch rule alone (up to -18)
     try:
         parse_rules("crash=never")
     except ValueError:

@@ -79,6 +79,41 @@ def test_bridge_sends_robot_control_as_it_is():
     assert LL.is_robot_control(rc)
 
 
+def test_bridge_sends_the_game_events():
+    """soccer_ssl-19: the Referee message to Sumatra carries the game events as the game controller sends them
+    (GameEvent with type, created_timestamp on the packets' clock, by_team / by_bot), so Sumatra's
+    BestGoalKickRaterCalc.waitTimeToNextValidGoal holds a goal shot for 2 s after its own non-stopping foul (§7); an
+    event the proto does not take is left out (up to soccer_ssl-18 the bridge dropped them all). Needs protobuf."""
+    try:
+        from google.protobuf import json_format  # noqa: F401
+        from opponents import sumatra as SB
+        REF, _, _, _, _ = SB._pb()
+    except ImportError:
+        print("skip: no SSL protobuf modules in this image")
+        return
+    m = _match(4, "A")
+    R = m.w.referee
+    R.force("RUNNING")
+    m.step()
+    R.nonstop("BOT_KICKED_BALL_TOO_FAST", "yellow", ("yellow", 3))
+    m.step()
+    gc = m.gc.message(m.w)
+    gc["game_events"] = gc["game_events"] + [{"type": "NOT_A_GC_EVENT", "created_timestamp": 1}]
+    msg = REF.Referee()
+    msg.ParseFromString(SB.referee_proto(gc))
+    names = REF.Referee.DESCRIPTOR.fields_by_name["game_events"].message_type.enum_types_by_name["Type"]
+    ev = [e for e in msg.game_events if names.values_by_number[e.type].name == "BOT_KICKED_BALL_TOO_FAST"]
+    assert len(ev) == 1 and len(msg.game_events) == 1, msg.game_events
+    assert ev[0].bot_kicked_ball_too_fast.by_bot == 3
+    assert ev[0].created_timestamp == gc["game_events"][0]["created_timestamp"] + int(SB.T_OFFSET_S * 1e6)
+    assert msg.packet_timestamp - ev[0].created_timestamp < 50_000                # 10-20 ms ago on the same clock
+    import importlib.util                                    # the practice player's own copy of the bridge does the same
+    spec = importlib.util.spec_from_file_location("champion_copy", os.path.join(SPORT, "practice_player", "champion.py"))
+    CH = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(CH)
+    assert CH.referee_proto(gc) == SB.referee_proto(gc)
+
+
 def _match(level, seat):
     """a match of one seat (A: the platform's team is yellow; B: blue) against the platform's team at `level`: 1-3
     the scripted levels, 4 the practice player TIGERs Sumatra as the official one builds it (platform seat), Sumatra

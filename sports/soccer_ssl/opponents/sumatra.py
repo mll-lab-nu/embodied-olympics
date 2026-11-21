@@ -175,9 +175,11 @@ def referee_proto(gc: dict) -> bytes:
     """the platform's GC message (plugin.GCState.message: the SSL_Referee fields) as an SSL Referee protobuf."""
     REF, _, _, _, json_format = _pb()
     m = dict(gc)
-    m.pop("game_events", None)           # the platform gives event types only; the SSL GameEvent needs its details
+    events = m.pop("game_events", None) or []   # soccer_ssl-19: GameEvent dicts (plugin.gc_game_event), added below
     if not m.get("next_command") or m["next_command"] not in REF.Referee.Command.keys():
         m.pop("next_command", None)
+    if m.get("designated_position") is None:
+        m.pop("designated_position", None)           # soccer_ssl-19: none in open play, as the GC
     if m.get("stage") not in REF.Referee.Stage.keys():
         m.pop("stage", None)
     if m.get("command") not in REF.Referee.Command.keys():
@@ -191,6 +193,21 @@ def referee_proto(gc: dict) -> bytes:
         m[t] = ti
     msg = json_format.ParseDict(m, REF.Referee(), ignore_unknown_fields=True)
     msg.source_identifier = "eao-platform-gc"
+    for ev in events:                    # as the game controller sends them (Sumatra reads its own non-stopping fouls:
+        if not isinstance(ev, dict):     # BestGoalKickRaterCalc.waitTimeToNextValidGoal holds a goal shot 2 s, §7)
+            continue
+        ge = msg.game_events.add()
+        if ev.get("type") not in ge.DESCRIPTOR.enum_types_by_name["Type"].values_by_name:
+            del msg.game_events[-1]
+            continue
+        try:
+            json_format.ParseDict(dict(ev, created_timestamp=int(ev.get("created_timestamp", 0)) + off), ge,
+                                  ignore_unknown_fields=True)
+            ok = ge.IsInitialized()
+        except Exception:  # noqa: BLE001 (an event this proto does not know is left out)
+            ok = False
+        if not ok:
+            del msg.game_events[-1]
     return msg.SerializeToString()
 
 

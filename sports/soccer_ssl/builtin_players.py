@@ -651,6 +651,7 @@ class TeamBase:
         self.plc = None                  # our ball placement: dict(num, phase, t) (ball_placement)
         self.blocked_since: dict = {}    # number -> time since its kick has been blocked by an opponent
         self.ko_aim = None               # this kick-off's (aim, speed, mode)
+        self.in_own_da: dict = {}        # number -> time since this field robot has been in its own defense area
 
     # ------------------------------------------------------------------------------------------------ entry
     def update(self, view: TeamView) -> list:
@@ -683,7 +684,32 @@ class TeamBase:
                 self.defend_set_piece()
         elif st in ("PREPARE_PENALTY", "PENALTY"):
             self.penalty()
+        self.leave_own_da(st)
         return self.cmds
+
+    DA_LINGER_S = 1.0      # s a field robot may stay in its own defense area before it is sent out
+
+    def leave_own_da(self, st):
+        """soccer_ssl-19, §8.4.1 Multiple Defenders ("robots other than the keeper must maintain best-effort to fully
+        stay outside the own defense area"; the referee calls a field robot that stays in it more than 2 s): a field
+        robot that has been in its own area (more than 2 cm inside, or inside its own goal) for DA_LINGER_S in play, a
+        stop, a kick-off or a free kick drives straight out, whatever its play asked for."""
+        if st not in ("RUNNING", "STOP", "KICKOFF", "FREE_KICK"):
+            self.in_own_da = {}
+            return
+        for n, r in self.v.own.items():
+            inside = r.on and n != KEEPER and (own_da_dist(r.p) < ROBOT_R - 0.02 or
+                                               (r.p[0] < -HALF_L and abs(r.p[1]) <= GOAL_HALF_W))
+            if not inside:
+                self.in_own_da.pop(n, None)
+                continue
+            t0 = self.in_own_da.setdefault(n, self.v.t)
+            if self.v.t - t0 < self.DA_LINGER_S:
+                continue
+            q = push_out_of_own_da((max(r.p[0], -HALF_L + 0.05), r.p[1]), margin=0.15)
+            self.cmds = [c for c in self.cmds if not (c[0] == n and c[1] == "move")]
+            self.sent_move.pop(n, None)
+            self.move(n, q, r.yaw, avoid=False)
 
     # ------------------------------------------------------------------------------------------------ skills
     STOP_V = 1.2           # m/s: under the 1.5 m/s of a stop (§5.1.1) with the tracking's overshoot

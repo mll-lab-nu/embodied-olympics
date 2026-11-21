@@ -40,6 +40,15 @@ DA_TOLERANCE = 0.015  # TIGERs AutoReferee AttackerToDefenseAreaDistanceDetector
 NONSTOP_COOLDOWN_S = 2.0  # TIGERs AutoReferee detectors' cool-down per robot (see Referee.nonstop)
 GRACE_S = 2.0  # §8.4.1.1, §8.4.3.2 grace periods; §8.4.2 / §8.4.3 re-trigger interval
 DA_KEEPOUT = 0.2  # §8.4.1.1: 0.2 m from the opponent defense area in stop / free kick
+# soccer_ssl-19, multiple defenders (§8.4.1 "Robots other than the keeper must maintain best-effort to fully stay outside
+# the own defense area"; Referee._multiple_defenders): a field robot counts as in its own defense area when it is
+# partially inside by more than the TIGERs AutoReferee's partial-violation margin (BotInDefenseAreaDetector
+# partialTouchMargin, 20 mm: its centre closer than 0.09 - 0.02 m to the area) or its centre is inside its own goal;
+# the time an opponent touches it (centres within 2 x 0.09 + 0.01 m, the detector's defenderIsPushed) does not count
+DEF_PARTIAL_TOL = 0.02
+DEF_PUSHED_D = 2 * 0.09 + 0.01
+DEFENDER_STATES = ("RUNNING", "STOP", "FREE_KICK", "KICKOFF")  # not in ball placement (§5.2 lets robots enter), the
+# kick-off and penalty preparations or a penalty (their own positioning rules)
 IN_PLAY_MOVE = 0.05  # §5.4, §8.2: the ball is in play after moving 0.05 m
 KICKOFF_TIMEOUT_S = 10.0  # §5.4: in play 10 s after a kick-off
 FREE_KICK_TIMEOUT_S = 5.0  # §5.4: 5 s (Division A) / 10 s (B); configure()
@@ -142,8 +151,8 @@ GC_PROPOSAL_TIMEOUT_S = 1.0  # AutoRefProposalTimeout: a group takes proposals f
 GC_SIMILAR_LOC = 0.5  # similarLocationTolerance
 GC_AUTOREFS = 2  # TIGERs and ER-Force: a majority needs both
 RULE_OPTIONS = {"crash": ("platform", "autoref", "gc"), "pushing": ("platform", "autoref", "off", "gc"),
-                "ball_holding": ("on", "off")}
-RULE_DEFAULTS = {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # soccer_ssl-10a: crash and
+                "ball_holding": ("on", "off"), "defenders": ("presence", "touch")}
+RULE_DEFAULTS = {"crash": "gc", "pushing": "gc", "ball_holding": "on", "defenders": "presence"}   # soccer_ssl-10a: crash and
 # pushing as real matches judge them (the game controller's majority of the two auto-referees; RoboCup 2025 Division A:
 # 0 pushing and 0 drawn-crash calls in 17 matches); with the platform's own definitions (S1) TIGERs Sumatra against
 # itself drew 12.7 crash calls per team and 10 min of play, with gc 4.2 (TIGERs in 2025: 1.7, the other teams 8.3).
@@ -184,7 +193,9 @@ def parse_rules(spec) -> dict:
     gc (the default: the game controller's majority; ER-Force's autoref has no pushing rule, so no push is ever
     called, as off). Whatever the option, a carrier's travel while an opponent pushes it never counts as its
     dribbling (_dribble_pushed); ball_holding: on (S1's measurable definition) or
-    off (not judged: the human referee's call; no auto-referee has a detector)."""
+    off (not judged: the human referee's call; no auto-referee has a detector); defenders: presence (the default since
+    soccer_ssl-19: a field robot that stays in its own defense area is called, _multiple_defenders, besides the touch
+    rule) or touch (the auto-referees' touch rule alone, as up to soccer_ssl-18)."""
     out = dict(RULE_DEFAULTS)
     if isinstance(spec, str):
         spec = dict(kv.split("=", 1) for kv in spec.replace(" ", "").split(",") if kv)
@@ -338,6 +349,10 @@ class Referee:
         self._touching: set = set()
         self.da_fouls_in_stop = {t: 0 for t in TEAMS}
         self.da_last = {}
+        self.def_in = {}  # soccer_ssl-19 _multiple_defenders: rid -> the time it has stayed in its own defense area
+        self.def_call_t = {t: -1e9 for t in TEAMS}  # the team's last multiple-defenders call
+        self.def_warned = {t: False for t in TEAMS}  # the team has had its warning
+        self.ctrl_dt = 0.01
         self.actions: list = []
 
     # ------------------------------------------------------------------------------------------------ helpers
@@ -515,6 +530,7 @@ class Referee:
             k = int(np.searchsorted(sub_t, tk - 1e-9, side="left")) if len(sub_t) else 0
             touches[min(max(k, 0), len(touches) - 1)].add(rid)
         dt = float(snap.get("dt", 0.01))
+        self.ctrl_dt = dt
         if self.rules["crash"] == "platform":  # (crash=autoref: _crash_autoref once per control step)
             for c in snap.get("crashes", []):
                 self.t = float(c["t"])
@@ -616,8 +632,19 @@ class Referee:
                 ):
                     self._double_touch(rid)
                     return True
-            # multiple defenders (§8.4.1.5): a field robot entirely inside its own defense area touches the ball
-            if rid[1] != KEEPER and F.robot_fully_inside(r[0], r[1], self.own_da(team)):
+            # multiple defenders (§8.4.1.5): a field robot entirely inside its own defense area touches the ball (as both
+            # auto-referees judge it: TIGERs BotInDefenseAreaDetector, ER-Force rules/multipledefender.lua; since
+            # soccer_ssl-19 a robot whose centre is inside its own goal counts as inside too). soccer_ssl-19: not while
+            # robots of both teams touch the ball or an opponent touches the defender (centres within 2 x 0.09 + 0.01
+            # m): the TIGERs detector's exemptions ("two teams fighting for the ball", defenderIsPushed), which every
+            # real call has, as the game controller takes DEFENDER_IN_DEFENSE_AREA only when both auto-referees propose
+            # it (engine/config.go: BEHAVIOR_ACCEPT_MAJORITY); before, an attacker could win a penalty by pushing a
+            # defender into its area
+            if rid[1] != KEEPER and (F.robot_fully_inside(r[0], r[1], self.own_da(team))
+                                     or F.in_own_goal(r[0], r[1], -self.sign(team))) \
+                    and not (self._touching and {t for t, _ in self._touching} == set(TEAMS)) \
+                    and not any(math.hypot(r[0] - q[0], r[1] - q[1]) <= DEF_PUSHED_D
+                                for _, q in self._robots_on(other(team))):
                 self.foul("DEFENDER_IN_DEFENSE_AREA", team, rid, counts=False)
                 self.stop(("PENALTY", other(team)), F.penalty_mark(self.sign(other(team))))
                 return True
@@ -1081,6 +1108,7 @@ class Referee:
         self._auto_returns(bx, by)
         if self.stage == "POST_GAME":
             return
+        self._multiple_defenders(self.ctrl_dt)
         if st == "STOP":
             self._stop_step(bx, by, bz)
         elif st == "BALL_PLACEMENT":
@@ -1534,6 +1562,51 @@ class Referee:
                 if self.da_fouls_in_stop[team] >= 2:
                     self._move_out_of_da_zone(team, rid, r)
                 break
+
+    def _multiple_defenders(self, dt):
+        """soccer_ssl-19, §8.4.1 Multiple Defenders: "Robots other than the keeper must maintain best-effort to fully
+        stay outside the own defense area. Infraction of this rule can be rated as unsporting behavior." The two
+        auto-referees judge only the rule's second sentence, a touch while entirely inside (penalty kick; _touch); the
+        staying is the human referee's call. Judged here: a field robot that has been in its own defense area (more
+        than 20 mm inside, or its centre inside its own goal) for more than 2 s of a running game, stop, kick-off or
+        free kick (the 2 s grace of Robot Too Close To Opponent Defense Area, §8.4.1); time while an opponent touches
+        it does not count. A team's first call is a warning (§4.1.1 Referee: "the usual procedure is to
+        issue a warning on the first occurrence and an Unsporting Behavior on repetition"), every later one unsporting
+        behaviour, minor (§8.3: "For minor infringements, a Yellow Card is adequate"; the game controller's
+        UNSPORTING_BEHAVIOR_MINOR: a yellow card, the game goes on, no foul counted); the robot's clock starts again
+        after its call, and a team is called at most once every 2 s. Up to soccer_ssl-18 only the touch was judged,
+        and a program could keep six robots on its own goal line all match."""
+        if self.rules["defenders"] != "presence" or self.state not in DEFENDER_STATES or self.shootout is not None:
+            self.def_in = {}
+            return
+        prev, self.def_in = self.def_in, {}
+        for team in TEAMS:
+            da, own = self.own_da(team), -self.sign(team)
+            opp = [q for _, q in self._robots_on(other(team))]
+            for rid, r in self._robots_on(team):
+                if rid[1] == KEEPER or self.in_goal_sub_area(rid):
+                    continue
+                if not (F.dist_to_rect(r[0], r[1], da) < F.ROBOT_R - DEF_PARTIAL_TOL or F.in_own_goal(r[0], r[1], own)):
+                    continue
+                pushed = any(math.hypot(r[0] - q[0], r[1] - q[1]) <= DEF_PUSHED_D for q in opp)
+                self.def_in[rid] = prev.get(rid, 0.0) + (0.0 if pushed else dt)
+            due = sorted((rid for rid in self.def_in if rid[0] == team and self.def_in[rid] > GRACE_S),
+                         key=lambda q: (-self.def_in[q], q[1]))
+            if not due or self.t - self.def_call_t[team] < GRACE_S:
+                continue
+            rid = due[0]
+            r = self.robots[rid]
+            kw = dict(foul=False, rule="MULTIPLE_DEFENDERS", inside_s=round(self.def_in[rid], 2),
+                      location=[round(float(r[0]), 3), round(float(r[1]), 3)],
+                      depth=round(F.ROBOT_R - F.dist_to_rect(r[0], r[1], da), 3))
+            self.def_in[rid] = 0.0
+            self.def_call_t[team] = self.t
+            if not self.def_warned[team]:
+                self.def_warned[team] = True
+                self.event("MULTIPLE_DEFENDERS_WARNING", team, rid, **kw)
+            else:
+                self.event("UNSPORTING_BEHAVIOR_MINOR", team, rid, **kw)
+                self.card(team, "yellow", reason="UNSPORTING_BEHAVIOR_MINOR", offender=rid)
 
     def _pushed_towards_da(self, team, r) -> bool:
         """a defender touching the robot (centres within two radii) with the line from it through the robot heading
