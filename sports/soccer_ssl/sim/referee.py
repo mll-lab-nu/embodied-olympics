@@ -2070,6 +2070,7 @@ class Referee:
                 self.actions.append(("remove_robot", rid))
                 self.on_field[rid] = False
         self.penalty = dict(team=team, shootout=True)
+        self.next_cmd = ("PENALTY", team)  # GC change_command.go: in the shoot-out the next command is the next penalty
         mark = F.penalty_mark(self.sign(team))
         self._place_ball(*mark)
         self.set_state("PREPARE_PENALTY", team)

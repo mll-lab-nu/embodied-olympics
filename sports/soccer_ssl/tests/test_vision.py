@@ -277,6 +277,35 @@ def test_gc_message_follows_the_referee():
     assert m.observe("A")["gc"]["designated_position"] == {"x": 1250.0, "y": -500.0}
 
 
+def test_gc_next_command_is_cleared_once_running_and_shootout_names_the_penalty():
+    """ssl-game-controller change_command.go: NextCommand is nil once a running command is issued; in the shoot-out
+    the next command is the next team's penalty. Regression: a regulation free kick's DIRECT_FREE_BLUE stayed in every
+    message through the shoot-out, and Sumatra (yellow) never took its shoot-out kicks (0 of 54, -14 to -18)."""
+    m = build("duel")
+    R = m.w.referee
+    R.stop(("FREE_KICK", "blue"), (0.0, 0.0))
+    m.step()
+    assert m.observe("A")["gc"]["next_command"] == "DIRECT_FREE_BLUE"   # pending during the stop: sent
+    R.force("RUNNING")
+    m.step()
+    assert m.observe("A")["gc"]["next_command"] is None                 # running: the GC has cleared it
+    R.stage, R.half = "SECOND_HALF", 2
+    R._start_shootout()
+    seen = set()
+    for _ in range(3):
+        team = R.penalty["team"]
+        for st in ("PREPARE_PENALTY", "PENALTY"):
+            if st == "PENALTY":
+                R.set_state("PENALTY", team)
+            g = m.observe("A")["gc"]
+            assert g["next_command"] in (None, f"PREPARE_PENALTY_{team.upper()}"), (st, g["next_command"])
+            seen.add(g["next_command"])
+        R._shootout_record(team, False)
+        if R.stage != "SHOOTOUT":
+            break
+    assert not any(str(x).startswith("DIRECT_FREE") for x in seen), seen
+
+
 def test_scripted_levels_see_ssl_vision_as_peers():
     """S20: in the main formats the scripted level gets what a player of its team gets: its own robots (radio feedback; S14: no pose), the
     referee and SSL-Vision's packets from its own noise stream (one per level) - no ball, no opponent truth."""

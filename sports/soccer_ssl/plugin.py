@@ -928,7 +928,13 @@ class GCState:
                 "bot_substitution_allowed": False,
             }
 
-        nc = st.get("next_command")
+        # the GC clears its next command once a running command is issued (ssl-game-controller statemachine
+        # change_command.go: NextCommand = nil when the command IsRunning): sent only while it is pending (stop,
+        # placement, prepare). Before this fix the last free kick's DIRECT_FREE_<team> stayed in every message
+        # through the shoot-out, so Sumatra (GameState.isNextStandardSituationForThem + BallResponsibilityCalc
+        # noOffensiveInterceptorPossible with < 6 robots) gave no robot the ball and never took its shoot-out kick.
+        nc = st.get("next_command") if ref.state in ("STOP", "BALL_PLACEMENT", "PREPARE_KICKOFF", "PREPARE_PENALTY") \
+            else None
         nxt = None
         if nc:
             name, t = nc
