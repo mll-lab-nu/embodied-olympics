@@ -945,6 +945,11 @@ class GCState:
         stage_left = st["time_left"] if ref.stage in ("FIRST_HALF", "SECOND_HALF") else 0.0
         if ref.state == "BALL_PLACEMENT" and st.get("placement_time_left") is not None:
             action_left = st["placement_time_left"]
+        elif ref.state == "PENALTY" and ref.penalty and "t0" in ref.penalty:
+            # GC change_command.go currentActionTimeRemainingForCommand: NORMAL_START -> PrepareTimeout (10 s), counted
+            # down; a penalty taker reads it (Sumatra OneOnOneShooterRole.timeAlmostUp: < 2 s -> shoot at once)
+            from sim.referee import PENALTY_TIMEOUT_S  # noqa: PLC0415
+            action_left = max(0.0, PENALTY_TIMEOUT_S - (ref.t - ref.penalty["t0"]))
         else:
             action_left = 0.0
         px, py = st["placement"]

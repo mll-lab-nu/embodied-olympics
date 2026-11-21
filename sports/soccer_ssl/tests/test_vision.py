@@ -296,8 +296,10 @@ def test_gc_next_command_is_cleared_once_running_and_shootout_names_the_penalty(
         team = R.penalty["team"]
         for st in ("PREPARE_PENALTY", "PENALTY"):
             if st == "PENALTY":
-                R.set_state("PENALTY", team)
+                R._start_penalty(*m.w.ball.pos[:2])
             g = m.observe("A")["gc"]
+            if st == "PENALTY":   # GC: NORMAL_START -> the 10 s prepare timeout, counted down (a taker reads it)
+                assert 9.0 < g["current_action_time_remaining"] / 1e6 <= 10.0, g["current_action_time_remaining"]
             assert g["next_command"] in (None, f"PREPARE_PENALTY_{team.upper()}"), (st, g["next_command"])
             seen.add(g["next_command"])
         R._shootout_record(team, False)
