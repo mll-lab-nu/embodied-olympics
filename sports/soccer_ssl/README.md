@@ -135,9 +135,12 @@ The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat 
 - **Penalty positions after the normal start (soccer_ssl-19).** From the normal start until the ball is in play
   (moved 0.05 m) the keeper must keep touching its goal line and every other robot but the kicker must stay 1 m
   behind the ball (§5.3.5; §10 for the shoot-out), judged as in the preparation, a robot out of position for more
-  than 0.1 s. The keeper off its line or another defending robot closer: the kick is taken again (event
-  `PENALTY_POSITIONS`, consequence `retake`; in the shoot-out the same attempt again; the rulebook names no sanction
-  for the defenders' positions). Another attacking robot closer: the kick goes on, but a goal from it does not count
+  than 0.1 s. The keeper off its line or another defending robot closer: play goes on and the kick is judged after
+  it, as IFAB Law 14 judges a goalkeeper offence: a goal stands; no goal, the kick is taken again (event
+  `PENALTY_POSITIONS`, consequence `retake_unless_goal`, then `PENALTY_RETAKE`; in the shoot-out the same attempt
+  again, not recorded). The defending team's second such violation on the same kick (its retakes counted) gives the
+  robot a yellow card (unsporting behaviour, minor; IFAB Law 14: a caution for a repeated offence). The rulebook
+  names no sanction for the defenders' positions; these follow IFAB Law 14. Another attacking robot closer: the kick goes on, but a goal from it does not count
   (§5.3.5 "A goal is not awarded if: the attacking team violates any rule"; consequence `no_goal`). Up to
   soccer_ssl-18 positions were judged only before the normal start.
 - **Ball holding (soccer_ssl-19).** Two robots of a team within 0.25 m of the ball for 1 s are called for ball

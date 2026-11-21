@@ -1144,11 +1144,27 @@ def _penalty_shot(w, *policies):
 PP = "PENALTY_POSITIONS"
 
 
-def test_penalty_keeper_off_its_line_before_the_kick_is_retaken():
+def _penalty_again(w):
+    """after a retake's stop: the same penalty prepared again with every robot in its legal spot, normal start given."""
+    from sim.world import penalty_formation
+
+    R = w.referee
+    assert R.state == "STOP" and R.next_cmd == ("PENALTY", "yellow"), (R.state, R.next_cmd)
+    run(w, 3.1)
+    assert R.state == "PREPARE_PENALTY", R.state
+    for rid, pose in penalty_formation(5, 1, "yellow", (1.5, 0.0)).items():
+        place(w, rid, *pose)
+    run(w, 2.2)
+    assert R.state == "PENALTY", R.state
+
+
+def test_penalty_keeper_off_its_line_no_goal_is_retaken():
     """soccer_ssl-19, §5.3.5 ("The defending keeper has to move to the goal line between the goal posts and keep
-    touching the goal line" ... "When the ball is in play, the defending keeper may move freely again"): the keeper
-    stepping 0.5 m forward after the normal start, before the ball is in play, for more than 0.1 s: the kick is taken
-    again (a stop, then the same penalty). Up to soccer_ssl-18 positions were judged only before the normal start."""
+    touching the goal line" ... "When the ball is in play, the defending keeper may move freely again") judged as IFAB
+    Law 14 judges a goalkeeper offence: the keeper stepping 0.5 m forward after the normal start, before the ball is in
+    play, for more than 0.1 s is noted and play goes on; the kick does not score (here: it times out after 10 s), so
+    it is taken again (a stop, then the same penalty), no penalty-kick-failed. Up to the first -19 build the kick was
+    stopped and retaken at once; up to soccer_ssl-18 positions were judged only before the normal start."""
     w = _penalty_world()
     R = w.referee
     out = (-F.HALF_L + 0.5, 0.0)
@@ -1156,9 +1172,52 @@ def test_penalty_keeper_off_its_line_before_the_kick_is_retaken():
     run(w, 0.3, _hold(w, (B0, *out)))
     e = events(w, PP)
     assert [(x["team"], x["robot"], x["why"], x["consequence"]) for x in e] == \
-        [("blue", "blue0", "KEEPER_OFF_GOAL_LINE", "retake")], e
+        [("blue", "blue0", "KEEPER_OFF_GOAL_LINE", "retake_unless_goal")], e
+    assert R.state == "PENALTY" and R.penalty is not None, R.state                # play on
+    run(w, 10.0, _hold(w, (B0, *out)))
+    r = events(w, "PENALTY_RETAKE")
+    assert r and r[0]["team"] == "yellow" and r[0]["why"] == "TIMEOUT", r
     assert R.state == "STOP" and R.next_cmd == ("PENALTY", "yellow") and R.penalty is None, (R.state, R.next_cmd)
-    assert not events(w, "GOAL", "PENALTY_KICK_FAILED")
+    assert not events(w, "GOAL", "PENALTY_KICK_FAILED", "YELLOW_CARD")           # one violation: no card
+
+
+def test_penalty_keeper_off_its_line_goal_stands():
+    """soccer_ssl-19 (IFAB Law 14: a goalkeeper offence and the ball enters the goal: the goal is awarded): the keeper
+    off its line before the ball is in play and the kick scores: the goal stands, no retake."""
+    w = _penalty_world()
+    R = w.referee
+    out = (-F.HALF_L + 0.5, -0.7)                                           # off its line, away from the shot
+    place(w, B0, *out)
+    _penalty_shot(w, _hold(w, (B0, *out)))
+    e = events(w, PP)
+    assert [(x["robot"], x["consequence"]) for x in e] == [("blue0", "retake_unless_goal")], e
+    g = events(w, "GOAL")
+    assert g and g[0]["team"] == "yellow" and g[0].get("penalty"), events(w, "GOAL", "PENALTY_KICK_FAILED")
+    assert not events(w, "PENALTY_RETAKE") and R.next_cmd == ("KICKOFF", "blue")
+
+
+def test_penalty_repeated_defending_violation_is_a_yellow_card():
+    """soccer_ssl-19 (IFAB Law 14: a caution for a repeated offence): the defending team's second position violation on
+    the same penalty kick (its retakes counted) gives the robot a yellow card (unsporting behaviour, minor, through the
+    card path), and the kick is taken again. Control: the first violation, no card."""
+    w = _penalty_world()
+    R = w.referee
+    out = (-F.HALF_L + 0.5, 0.0)
+    for k in range(2):
+        place(w, B0, *out)
+        run(w, 10.3, _hold(w, (B0, *out)))
+        assert len(events(w, "PENALTY_RETAKE")) == k + 1, events(w, "PENALTY_RETAKE")
+        cards = events(w, "YELLOW_CARD")
+        if k == 0:
+            assert not cards, cards                                          # the first violation: no card
+            _penalty_again(w)
+    e = events(w, PP)
+    assert [(x["robot"], x["violation"], x["card"]) for x in e] == [("blue0", 1, False), ("blue0", 2, True)], e
+    u = events(w, "UNSPORTING_BEHAVIOR_MINOR")
+    assert [(x["team"], x["robot"]) for x in u] == [("blue", "blue0")], u
+    assert len(cards) == 1 and cards[0]["team"] == "blue" and cards[0]["reason"] == "UNSPORTING_BEHAVIOR_MINOR", cards
+    assert R.allowed("blue") == 4 and R.next_cmd == ("PENALTY", "yellow")
+    assert R.fouls["blue"] == 0
 
 
 def test_penalty_keeper_moving_once_the_ball_is_in_play_is_legal():
@@ -1206,8 +1265,9 @@ def test_penalty_attacker_inside_1m_voids_the_goal():
 
 
 def test_penalty_defender_inside_1m_is_retaken():
-    """soccer_ssl-19, §5.3.5: a defending field robot 0.5 m behind the ball after the normal start, before the ball is
-    in play: the kick is taken again."""
+    """soccer_ssl-19, §5.3.5 ("all other robots have to be 1m behind the ball"), judged after the kick (IFAB Law 14): a
+    defending field robot 0.5 m behind the ball after the normal start, before the ball is in play: play goes on; the
+    kick does not score (it times out), so it is taken again."""
     w = _penalty_world()
     R = w.referee
     spot = (2.0, 1.0)
@@ -1215,13 +1275,17 @@ def test_penalty_defender_inside_1m_is_retaken():
     run(w, 0.3, _hold(w, (B1, *spot)))
     e = events(w, PP)
     assert [(x["team"], x["robot"], x["why"], x["consequence"]) for x in e] == \
-        [("blue", "blue1", "DEFENDER_TOO_CLOSE", "retake")], e
+        [("blue", "blue1", "DEFENDER_TOO_CLOSE", "retake_unless_goal")], e
+    assert R.state == "PENALTY"
+    run(w, 10.0, _hold(w, (B1, *spot)))
+    assert events(w, "PENALTY_RETAKE") and not events(w, "PENALTY_KICK_FAILED")
     assert R.state == "STOP" and R.next_cmd == ("PENALTY", "yellow")
 
 
 def test_shootout_keeper_off_its_line_retakes_the_attempt():
-    """soccer_ssl-19, §10 (each attempt a penalty kick, §5.3.5): in the shoot-out the keeper off its line before the
-    ball is in play: the same attempt is taken again (not recorded, the same team kicks)."""
+    """soccer_ssl-19, §10 (each attempt a penalty kick, §5.3.5) and IFAB Law 14: in the shoot-out the keeper off its
+    line before the ball is in play and the attempt does not score: the same attempt is taken again (not recorded,
+    the same team kicks)."""
     w = world(half_s=3.0)
     run(w, 14.0)
     R = w.referee
@@ -1237,7 +1301,11 @@ def test_shootout_keeper_off_its_line_retakes_the_attempt():
     run(w, 0.3, _hold(w, ((dt, 0), *out)))
     e = events(w, PP)
     assert [(x["team"], x["why"], x["consequence"], x["shootout"]) for x in e] == \
-        [(dt, "KEEPER_OFF_GOAL_LINE", "retake", True)], e
+        [(dt, "KEEPER_OFF_GOAL_LINE", "retake_unless_goal", True)], e
+    assert R.state == "PENALTY"
+    run(w, 10.0, _hold(w, ((dt, 0), *out)))
+    r = events(w, "PENALTY_RETAKE")
+    assert r and r[0]["shootout"] is True, r
     assert not events(w, "SHOOTOUT_KICK") and R.shootout["kicks"] == {"blue": [], "yellow": []}
     assert R.state == "PREPARE_PENALTY" and R.penalty["team"] == kt and R.penalty["shootout"]
 

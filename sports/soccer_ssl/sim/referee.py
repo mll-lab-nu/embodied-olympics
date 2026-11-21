@@ -343,6 +343,7 @@ class Referee:
         self.push_last = {}  # pusher -> t of its last pushing foul
         self.holding = {t: None for t in TEAMS}
         self.penalty = None
+        self.pen_def_viols = 0  # the defending team's position violations on the current penalty kick and its retakes
         self.shootout = None
         self.enforced_prepare = False
         self.ball = np.array([0.0, 0.0, F.BALL_R, 0.0, 0.0, 0.0])
@@ -1082,11 +1083,13 @@ class Referee:
             # S18 (the platform's finite bound): a half whose stoppages ran past its game-time limit ends now
             self.event("HALF_GAME_TIME_LIMIT", half=self.half, play_time=round(self.play_time, 3))
             self.penalty = None
+            self.pen_def_viols = 0
             self._end_half()
         elif self.stage == "SHOOTOUT" and self.t >= MATCH_GAME_LIMIT_S:
             so = self.shootout
             so["coin"] = TEAMS[int(self.rng.integers(2))]
             self.penalty = None
+            self.pen_def_viols = 0
             self.event("MATCH_GAME_TIME_LIMIT")
             self.event("COIN_TOSS", so["coin"])
             self._end_match("SHOOTOUT")
@@ -1895,7 +1898,7 @@ class Referee:
             return self._penalty_result(True, "GOAL")  # §5.3.5: the height limit does not apply
         return self._penalty_result(False, "BALL_LEFT_FIELD")
 
-    def _penalty_positions(self, bx, by) -> bool:
+    def _penalty_positions(self, bx, by):
         """soccer_ssl-19, §5.3.5 Penalty Kick (§10 Shoot-Out: each attempt is a penalty kick; "Other robots are not
         allowed to interfere"): from the normal start until the ball is in play (moved 0.05 m, §5.4) "The defending
         keeper has to move to the goal line between the goal posts and keep touching the goal line" ("When the ball is
@@ -1903,14 +1906,17 @@ class Referee:
         robots have to be 1m behind the ball", the kicker excepted ("One attacking robot is allowed to approach the
         ball"). Judged with the preparation's test (_penalty_check: the keeper's centre within a robot radius of the
         goal line between the posts; the others' centres 1 m behind the ball along the kick direction); a robot is out
-        of position once it has been out for more than 0.1 s in a row. The keeper off its line or another defending
-        robot inside: the kick is taken again (PENALTY_POSITIONS consequence retake; in the shoot-out the same attempt
-        again). Another attacking robot inside: the kick goes on, but a goal from it does not count (§5.3.5 "A goal is
-        not awarded if: the attacking team violates any rule"; consequence no_goal). The rulebook names no sanction for
-        the defending team's positions (its "the defending team commits any foul" awards a goal for the fouls of §8.4);
-        the retake is the platform's (S1). Up to soccer_ssl-18 positions were judged only before the normal start: a
-        keeper could step forward at the normal start and field robots could creep up for the rebound. Returns True when
-        the kick is taken again."""
+        of position once it has been out for more than 0.1 s in a row (event PENALTY_POSITIONS, once per robot and
+        kick). The keeper off its line or another defending robot inside: play on, judged after the kick (as IFAB Law
+        14 for goalkeeper offences): a goal stands; no goal, the kick is taken again (_penalty_result; in the shoot-out
+        the same attempt again, not recorded); the defending team's second such violation on the same kick (its
+        retakes counted) and every later one: a yellow card for the robot (unsporting behaviour, minor; IFAB Law 14:
+        caution for a repeated offence), given when the kick is judged. Another attacking robot inside: the kick goes on,
+        but a goal from it does not count (§5.3.5 "A goal is not awarded if: the attacking team violates any rule";
+        consequence no_goal; no retake). The rulebook names no sanction for the defending team's positions (its "the
+        defending team commits any foul" awards a goal for the fouls of §8.4); play on, retake and caution are the
+        platform's, after IFAB Law 14 (S1). Up to soccer_ssl-18 positions were judged only before the normal start: a
+        keeper could step forward at the normal start and field robots could creep up for the rebound."""
         p = self.penalty
         kt, dt = p["team"], other(p["team"])
         s = self.sign(kt)
@@ -1940,21 +1946,29 @@ class Referee:
             kw = dict(foul=False, why=why, location=[round(float(r[0]), 3), round(float(r[1]), 3)],
                       out_s=round(self.t - t0, 3), shootout=bool(p.get("shootout")))
             if rid[0] == dt:
-                self.event("PENALTY_POSITIONS", dt, rid, consequence="retake", **kw)
-                self._penalty_retake()
-                return True
+                done = p.setdefault("def_out", [])
+                if rid in done:
+                    continue
+                done.append(rid)
+                self.pen_def_viols += 1
+                card = self.pen_def_viols >= 2
+                if card:
+                    p.setdefault("card_due", []).append(rid)
+                self.event("PENALTY_POSITIONS", dt, rid, consequence="retake_unless_goal",
+                           violation=self.pen_def_viols, card=card, **kw)
+                continue
             if p.get("attacker_out") is None:
                 p["attacker_out"] = rid
                 self.event("PENALTY_POSITIONS", kt, rid, consequence="no_goal", **kw)
-        return False
 
-    def _penalty_retake(self):
-        """the same penalty kick again (_penalty_positions): a regular one through a stop with the ball on the mark (the
-        human referee's stop and penalty command), a shoot-out attempt as the shoot-out sets up every attempt
-        (_next_shootout_kick; the attempt is not recorded)."""
-        p = self.penalty
+    def _penalty_retake(self, p, why):
+        """the same penalty kick again (_penalty_result: no goal after a defending position violation): a regular one
+        through a stop with the ball on the mark (the human referee's stop and penalty command), a shoot-out attempt as
+        the shoot-out sets up every attempt (_next_shootout_kick; the attempt is not recorded)."""
         kt = p["team"]
         self.penalty = None
+        self.event("PENALTY_RETAKE", kt, p.get("kicker"), why=why, shootout=bool(p.get("shootout")),
+                   violations=self.pen_def_viols)
         if p.get("shootout"):
             self._next_shootout_kick()
         else:
@@ -1967,8 +1981,8 @@ class Referee:
             sx, sy = p["start"]
             if math.hypot(bx - sx, by - sy) >= IN_PLAY_MOVE:
                 p["in_play"] = True                            # §5.4: in play once it moved 0.05 m
-            elif self._penalty_positions(bx, by):
-                return
+            else:
+                self._penalty_positions(bx, by)
         v = self.ball[3:5]
         if p["keeper_touch"] is not None:
             # §5.3.5: the keeper turned the ball by at least 90 degrees -> no goal
@@ -1991,6 +2005,16 @@ class Referee:
         if goal and p.get("attacker_out") is not None:
             # §5.3.5 "A goal is not awarded if: the attacking team violates any rule" (_penalty_positions)
             goal, why = False, f"ATTACKER_TOO_CLOSE ({why})"
+        for rid in p.get("card_due", []):
+            # a repeated defending position violation on this kick (_penalty_positions; IFAB Law 14: caution)
+            self.event("UNSPORTING_BEHAVIOR_MINOR", rid[0], rid, foul=False, rule="PENALTY_POSITIONS")
+            self.card(rid[0], "yellow", reason="UNSPORTING_BEHAVIOR_MINOR", offender=rid)
+        if not goal and p.get("def_out"):
+            # the defending team was out of position before the ball was in play and the kick did not score: taken
+            # again (IFAB Law 14; _penalty_positions); the attacking team's own violation does not change that
+            self._penalty_retake(p, why)
+            return True
+        self.pen_def_viols = 0
         if p.get("shootout"):
             self.event("SHOOTOUT_KICK", kt, p.get("kicker"), goal=goal, why=why)
             self._shootout_record(kt, goal)
@@ -2220,6 +2244,7 @@ class Referee:
         if ball is not None:
             self.ball = np.array(list(ball[:2]) + [F.BALL_R, 0.0, 0.0, 0.0], float)
         self.penalty = None
+        self.pen_def_viols = 0
         if state == "RUNNING":
             self._begin_running()
             self.kicker, self.kicker_watch = None, False
