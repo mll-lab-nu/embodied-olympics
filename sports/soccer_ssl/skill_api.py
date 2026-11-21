@@ -364,7 +364,8 @@ def _build():
             "with the ball are move + dribble, composed by the player",
             "feedback": "reply: status ok | clipped; state.robots[N]: dribbler_rpm, dribbler_target_rpm, ball_in_beam",
             "rules": "dribbling: the ball may not be carried more than 1 m from where the contact began (rulebook "
-            "§8.4.1.8); two robots of a team within 0.15 m of the ball for 1 s is ball holding (S1)",
+            "§8.4.1.8, the straight distance, also while an opponent pushes the carrier); two robots of a team within "
+            "0.25 m of the ball for 1 s while no opponent touches the ball is ball holding (S1)",
         },
     )
 

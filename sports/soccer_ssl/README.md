@@ -106,10 +106,9 @@ The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat 
 - **Pushing (soccer_ssl-18).** Pushing an opponent (§8.4.1.2) is not called, as in the league's automatic
   refereeing: the TIGERs AutoReferee ships its PushingDetector switched off, ER-Force's autoref has no pushing rule,
   and the game controller accepts an automatic call only when both propose it (human referees called 0-2 pushes per
-  RoboCup in 2022-2025). Contact between robots is governed by the crash rule above. Distance a ball carrier is pushed
-  by an opponent does not count towards its excessive dribbling (§8.4.1.8): only the carrier's own dribbling does
-  (S1, since soccer_ssl-17; up to soccer_ssl-14 a carrier pushed 1 m from behind was called for dribbling). A match
-  configuration can switch pushing calls on (`RCB_SSL_REFEREE_RULES=pushing=autoref`: the PushingDetector, the
+  RoboCup in 2022-2025). Contact between robots is governed by the crash rule above. Since soccer_ssl-19 a ball
+  carrier pushed by an opponent is called for excessive dribbling like any other (see Excessive dribbling below). A
+  match configuration can switch pushing calls on (`RCB_SSL_REFEREE_RULES=pushing=autoref`: the PushingDetector, the
   robot whose opponent it moved more than 0.2 m away from itself, or into its own defense area; a stopping foul);
   soccer_ssl-17 did so by default.
 - **Ball placement on the cameras' ball (soccer_ssl-18).** A robot ball placement (§5.2) counts only once SSL-Vision
@@ -124,10 +123,28 @@ The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat 
   centre is inside its own goal counts as inside. The scripted levels and the reference team drive a field robot
   out after 1 s in their own area. Staying is judged too: a field robot more than 20 mm inside (or inside its
   own goal) for more than 2 s of play, stop, kick-off or free kick is called, the team's first call a warning, every
-  later one a yellow card (no foul, the game goes on), at most one call per team every 2 s; time while an opponent
-  touches the robot does not count, and ball placement, kick-off and penalty preparation, penalties and the shoot-out
+  later one a yellow card (no foul, the game goes on), each robot once per stay: it is called again only after it
+  has left the area and come back and stayed 2 s again; time while an opponent touches the robot does not count, and ball placement, kick-off and penalty preparation, penalties and the shoot-out
   are not judged. Up to soccer_ssl-18 only the touch was called, and a program kept six robots on its own goal line
   for whole matches. `RCB_SSL_REFEREE_RULES=defenders=touch` keeps the old judgement.
+- **Excessive dribbling (soccer_ssl-19).** The dribbled distance is the straight distance from where the ball was
+  when the dribbling began (§8.4.1.8 "measured linearly from the ball location where the dribbling started"), as the
+  TIGERs AutoReferee measures it (`DribblingDetector.java:51, 80-83`, Sumatra 496376d7), also while an opponent
+  pushes the carrier. This reverses soccer_ssl-17 (d), which left out the ball's travel while an opponent touched the
+  carrier: a carrier with an opponent in contact behind it could dribble on without end.
+- **Penalty positions after the normal start (soccer_ssl-19).** From the normal start until the ball is in play
+  (moved 0.05 m) the keeper must keep touching its goal line and every other robot but the kicker must stay 1 m
+  behind the ball (§5.3.5; §10 for the shoot-out), judged as in the preparation, a robot out of position for more
+  than 0.1 s. The keeper off its line or another defending robot closer: the kick is taken again (event
+  `PENALTY_POSITIONS`, consequence `retake`; in the shoot-out the same attempt again; the rulebook names no sanction
+  for the defenders' positions). Another attacking robot closer: the kick goes on, but a goal from it does not count
+  (§5.3.5 "A goal is not awarded if: the attacking team violates any rule"; consequence `no_goal`). Up to
+  soccer_ssl-18 positions were judged only before the normal start.
+- **Ball holding (soccer_ssl-19).** Two robots of a team within 0.25 m of the ball for 1 s are called for ball
+  holding (§8.4.1.3 "Robots must not surround the ball to prevent access by others"; S1), but not while an opponent
+  touches the ball: it has access to it. Up to soccer_ssl-18 the ring was 0.15 m, and an attacker pressing the ball
+  between two defenders side by side earned a foul against them. The scripted levels and the reference team keep a
+  second robot off a loose ball: two of their robots within 0.35 m of it for 0.3 s, all but the nearest back off.
 - **The game controller's message (soccer_ssl-19).** `gc` is what ssl-game-controller v3.20.2 sends: `next_command`
   only while a command is pending (stop, ball placement, kick-off or penalty preparation; in the shoot-out the next
   team's penalty), `current_action_time_remaining` the free kick's 5 s, the kick-off's or penalty's 10 s, counting

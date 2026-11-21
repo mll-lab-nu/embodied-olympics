@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:221e66b68a327d3f4e3eee205b38a91635ceacaa9e70440e605274067171328b",
+   "digest": "sha256:2c0bbf1718582617bf80279d43206ff21e5fa55555ed406bc94a7a8917376615",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-19"
   },
@@ -38,21 +38,21 @@
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:25b4fb6e3d98a008c9a8ba39e6536d4dda763c3a2725c2937617a70cf298d718",
+   "digest": "sha256:c7af31aa6a4698649a7ab506040c1ef51c607876d46743b1d6c8fd022f639f97",
    "in": "seat_runtime",
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:453e813f2fa6b6d0528be4d5d7acc83dbb143fa1b6d98d4131354c63e321a23c",
+   "digest": "sha256:92a255e217c4eca4f84536d4a9eb16caa8056d3406cbeee2db0e4015dcb47145",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:e67444658ba69136d59fab782c38e40dcf5ec07564aa4b6a2793c92ebd10d68f",
+   "digest": "sha256:eb97df4d7bef415ad53c6be1a31f40524627ca3978b51fe7248911f9c3a342ba",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-19"
   },
   "world_plugin": {
-   "digest": "sha256:4ec6af5ea9792a3a2715fd835699c2eb05517ade5de2bd28409620343add3364",
+   "digest": "sha256:f625afef7466fab5840e1085a9f960a6c8bdb21ea7d88c120442c57e21b8ed6f",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-19"
   }
@@ -68,7 +68,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:f99f7d5d682028442a6c4a05d15ce73eeaabb482f14a33a85d8715abb5fbbe93",
+   "digest": "sha256:1a6cbb9b1c66bb3217ad9f67995be467240741501d75b997caa6fa1b258ee82f",
    "ref": "private://soccer_ssl/opponent"
   },
   "seed_pool": {
@@ -134,7 +134,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:f84555edb89a946318e3ed0bbd5c0e8758882dca88cb9c18921220643b1aaab4",
+   "source": "sha256:1050fd9e97053fff83a2e82aedca8c566a674b660335bb780f564d1a81db9f19",
    "stale": null
   },
   "resolver": "framework.task.lock",
