@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:01593f391fd15cbc55669f1b3f30e968f83373df5a0ba4d348b9c9f6e3eaaba4",
+   "digest": "sha256:8cf2d77dbe10c7f1264fc4e364e290b86b17b750569baf42b7fca6a6d9cf10e5",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-19"
   },
   "practice_player": {
-   "digest": "sha256:22522e957b4271fdd86e3c38cd714943c6d35c30ea2b47cf3085622d20251101",
+   "digest": "sha256:d3e9fc5fa37d14ac24ccba6bc2ec8d630f4214722bdf85492d7041c4a5b46035",
    "in": "practice_player_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-19"
   },
@@ -28,7 +28,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "practice_world": {
-   "digest": "sha256:84c66e88e7c9b59366a914f1e8161d15840a8d20b6dc67be750bc9d02c8a5a06",
+   "digest": "sha256:612b6d4ca141a968c3b681c8dd50d7f69d702c5b8dd17ef591882341da46dd74",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-19"
   },
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0828033fe24c430a4be979264e4a294c93a2483958f62c77279878f4229b8b24",
+   "digest": "sha256:881a6e5848401c9349a3843abec156ae9ace5cdb4600c5ea9eb6f08d692749ee",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -62,7 +62,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-19"
   },
   "world_plugin": {
-   "digest": "sha256:ce8ede3059ba839ff5cd02bc56aaca21073940888bee36e80e7b1859be4ee988",
+   "digest": "sha256:9a458c4cb9265e3645ba363b19ecd6cdcd7b56a8fe325e43ad82a61e7c0c2a90",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-19"
   }
@@ -78,7 +78,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:f99f7d5d682028442a6c4a05d15ce73eeaabb482f14a33a85d8715abb5fbbe93",
+   "digest": "sha256:d59da72ddaf594a222d49a7498ea9d09cca7daa53737c73f9ad372eb3e0b3be2",
    "ref": "private://soccer_ssl/opponent"
   },
   "seed_pool": {
@@ -141,7 +141,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:d7a898ddfe05cf59c21c8bf6c860780283b749a1e4249d538ee1b76ec3af4a8e",
+   "source": "sha256:a7b3bd0ec7884045d08af4729aee783bc3f4b263175d9c4ac19f8c877f8bb714",
    "stale": null
   },
   "resolver": "framework.task.lock",

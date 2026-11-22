@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6b041582845028e5647f05a9ea5599a919bf928a70712338b4e936f700dab025",
+   "digest": "sha256:3262c6a8df922e2279ae5ab9f6bfed55f8577b69f34494014f24813dcc6fd56f",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-19"
   },
   "practice_player": {
-   "digest": "sha256:22522e957b4271fdd86e3c38cd714943c6d35c30ea2b47cf3085622d20251101",
+   "digest": "sha256:d3e9fc5fa37d14ac24ccba6bc2ec8d630f4214722bdf85492d7041c4a5b46035",
    "in": "practice_player_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-19"
   },
@@ -28,7 +28,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "practice_world": {
-   "digest": "sha256:f6e932e2cc796545f6fd88417f3cfeec86e56d03a66a4e5f5d2548f00e93bf73",
+   "digest": "sha256:d9c518df9e8ec4217c27823599ad21cf38c7a8cacd6c50bf228c6dc1715b3660",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-19"
   },
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c2cc48fb094c948fea6bb1e2d820efbd8e76ba2da07083f3ca49d1703bf34688",
+   "digest": "sha256:1c01dd1a47db7d1190e766c991da0fb53280e345fd94221ab1047d1abbb3b5ed",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -62,7 +62,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-19"
   },
   "world_plugin": {
-   "digest": "sha256:ce8ede3059ba839ff5cd02bc56aaca21073940888bee36e80e7b1859be4ee988",
+   "digest": "sha256:9a458c4cb9265e3645ba363b19ecd6cdcd7b56a8fe325e43ad82a61e7c0c2a90",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-19"
   }
@@ -78,7 +78,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:f99f7d5d682028442a6c4a05d15ce73eeaabb482f14a33a85d8715abb5fbbe93",
+   "digest": "sha256:d59da72ddaf594a222d49a7498ea9d09cca7daa53737c73f9ad372eb3e0b3be2",
    "ref": "private://soccer_ssl/opponent"
   },
   "seed_pool": {
@@ -141,7 +141,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:d7a898ddfe05cf59c21c8bf6c860780283b749a1e4249d538ee1b76ec3af4a8e",
+   "source": "sha256:a7b3bd0ec7884045d08af4729aee783bc3f4b263175d9c4ac19f8c877f8bb714",
    "stale": null
   },
   "resolver": "framework.task.lock",

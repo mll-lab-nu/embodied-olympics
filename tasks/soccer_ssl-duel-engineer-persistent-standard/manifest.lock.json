@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fdca383c053af6549788f7755305fef9de0f75745ba2309f52186840b20dfc4a",
+   "digest": "sha256:b945ff8b45b7382a8dc468db0bb525175b0539176490fb3a90c5b66e2f589800",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-19"
   },
   "practice_player": {
-   "digest": "sha256:22522e957b4271fdd86e3c38cd714943c6d35c30ea2b47cf3085622d20251101",
+   "digest": "sha256:d3e9fc5fa37d14ac24ccba6bc2ec8d630f4214722bdf85492d7041c4a5b46035",
    "in": "practice_player_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-19"
   },
@@ -28,7 +28,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra"
   },
   "practice_world": {
-   "digest": "sha256:8d4c2b034a2f632a78b66734485f38ddf7f085fdcf3776d58e7e139f7239c5d3",
+   "digest": "sha256:163650d4a77624fc21b5d43de609d3c9ccbda8340a354a84d3b09a218d538d90",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-19"
   },
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ac3c0e345f4b2915519ea446a3fb0936e11772b66681bede385f3de540eb10f2",
+   "digest": "sha256:66c894f0769845386db1c2449b3b3320b722d1c29a0f387c52077bbb40f466a5",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -62,7 +62,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-19"
   },
   "world_plugin": {
-   "digest": "sha256:ce8ede3059ba839ff5cd02bc56aaca21073940888bee36e80e7b1859be4ee988",
+   "digest": "sha256:9a458c4cb9265e3645ba363b19ecd6cdcd7b56a8fe325e43ad82a61e7c0c2a90",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-19"
   }
@@ -129,7 +129,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:d7a898ddfe05cf59c21c8bf6c860780283b749a1e4249d538ee1b76ec3af4a8e",
+   "source": "sha256:a7b3bd0ec7884045d08af4729aee783bc3f4b263175d9c4ac19f8c877f8bb714",
    "stale": null
   },
   "resolver": "framework.task.lock",
