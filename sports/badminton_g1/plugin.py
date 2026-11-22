@@ -1216,7 +1216,10 @@ class BadmintonG1Sport:
                                   "choose_until_s); without a choice it serves first. The choice of ends is not offered: "
                                   "the hall's two halves are identical"}},
             "serve": {"spot_right_court_xy": c.spot(True).tolist(), "spot_left_court_xy": c.spot(False).tolist(),
-                      "feet_tolerance_m": {"horizontal": M.FOOT_TOL, "lift": M.FOOT_LIFT},
+                      "feet_tolerance_m": {"horizontal": M.FOOT_TOL, "sole_contact": M.FOOT_CONTACT,
+                                           "judged_on": "the heel and toe points under each sole: at least one on "
+                                                        "the court, every one on the court within the horizontal "
+                                                        "tolerance of its place (Law 9.1.4)"},
                       "window_s": round(C.SERVE_WINDOW_STEPS * DT, 3), "ready_s": round(C.READY_STEPS * DT, 3),
                       "toss_z_m": list(C.TOSS_Z), "toss_reach_m": C.TOSS_REACH, "toss_height_m": [0.0, C.TOSS_H_MAX],
                       "max_contact_z_m": C.SERVE_MAX_Z},

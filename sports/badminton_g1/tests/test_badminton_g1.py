@@ -244,6 +244,145 @@ def test_exploit_serve_rules():
     assert g.points[0]["how"].startswith("receive_fault:moved") and g.points[0]["winner"] == 1 - recv, g.points[0]
 
 
+def test_a_planted_heel_or_toe_keeps_the_foot_in_place():
+    """Law 9.1.4 (badminton-g1-17): some part of both feet in contact with the court in a stationary position. A heel
+    raise or a toe raise with the rest of the sole planted is no fault (the released rule called it whenever the ankle
+    rose 3 cm, e.g. a robot toppling over its planted toes); a foot lifted off the court or sliding is."""
+    m = SPORT.build(cfg("duel"))
+    w = m.g.worlds[0]
+    s0 = w.soles()
+    assert all(len(f) == 4 for f in s0)                      # heel and toe, two each, under each sole
+    assert all(np.all(f[:, 2] - f[:, 3] <= M.FOOT_CONTACT) for f in s0)      # standing: every point touches
+    ys = [np.argsort(f[:, 1]) for f in s0]                   # the robot faces +y: heel points first, toe points last
+    def raise_part(part, dz):                                # lift the heel (lowest y) or toe (highest y) points by dz
+        out = []
+        for f, o in zip(s0, ys):
+            g = f.copy()
+            idx = o[:2] if part == "heel" else o[2:]
+            g[idx, 2] += dz
+            out.append(g)
+        return out
+    assert M.sole_fault(s0, raise_part("heel", 0.05)) is None          # heel raise 5 cm, toes planted
+    assert M.sole_fault(s0, raise_part("toe", 0.12)) is None           # toes up 12 cm, heels planted
+    lifted = [f + np.array([0.0, 0.0, 0.015, 0.0]) for f in s0]        # the whole foot 1.5 cm off the court
+    assert M.sole_fault(s0, lifted) is not None
+    slid = [f + np.array([0.04, 0.0, 0.0, 0.0]) for f in s0]           # planted but slid 4 cm
+    assert M.sole_fault(s0, slid) is not None
+    one = [s0[0], s0[1] + np.array([0.0, 0.0, 0.05, 0.0])]             # one foot lifted, the other planted
+    assert M.sole_fault(s0, one)[0] == "right"
+
+
+def test_a_foot_off_the_court_at_the_ready_step_is_judged():
+    """Law 9.1.4: both feet in contact with the court from the moment the players are in position (the ready step)
+    until the serve is delivered. A foot that touches the court nowhere at the ready step is a fault, held still or
+    moved (before this check such a foot was skipped and could move freely until the serve, e.g. 1 m towards where
+    the serve will land); a world without feet (Absent) is never one."""
+    m = SPORT.build(cfg("duel"))
+    s0 = m.g.worlds[0].soles()
+    up = [s0[0], s0[1] + np.array([0.0, 0.0, 0.05, 0.0])]             # right foot 5 cm off the court at the ready step
+    assert M.sole_fault(up, up)[0] == "right"                          # held there
+    moved = [up[0], up[1] + np.array([1.0, 0.0, 0.0, 0.0])]            # then moved 1 m
+    assert M.sole_fault(up, moved)[0] == "right"
+    down = [up[0], s0[1] + np.array([1.0, 0.0, 0.0, 0.0])]             # or put down 1 m away
+    assert M.sole_fault(up, down)[0] == "right"
+    assert M.sole_fault(s0, s0) is None                                # both feet standing: no fault
+    ys = [np.argsort(f[:, 1]) for f in s0]                             # heel points first, toe points last
+    def rock(heel_up, toe_up):                                         # heel and toe points this high off the court
+        out = []
+        for f, o in zip(s0, ys):
+            g = f.copy()
+            g[o[:2], 2] = g[o[:2], 3] + heel_up
+            g[o[2:], 2] = g[o[2:], 3] + toe_up
+            out.append(g)
+        return out
+    a, b = rock(0.013, 0.003), rock(0.003, 0.013)                     # rocking a few mm across the contact band:
+    assert M.sole_fault(a, b) is None                                  # the toes touched at the ready step, the heels now
+    empty = M.Absent().soles()
+    assert M.sole_fault(empty, empty) is None
+
+
+def _turn(points, centre, axis, deg):
+    """Points (rows x, y, z, radius) turned by deg about the axis through centre (Rodrigues)."""
+    k = np.asarray(axis, float) / np.linalg.norm(axis)
+    t = math.radians(deg)
+    p = points[:, :3] - centre
+    q = p * math.cos(t) + np.cross(k, p) * math.sin(t) + np.outer(p @ k, k) * (1 - math.cos(t))
+    return np.column_stack([q + centre, points[:, 3]])
+
+
+def test_a_dragged_or_swivelled_sole_is_judged():
+    """Law 9.1.4 (badminton-g1-17): the part of each foot in contact with the court stays STATIONARY until the serve is
+    delivered. Every sole point on the court must stay within FOOT_TOL of its ready-step place, and at least one must
+    be on the court: a sole dragged or swivelled across the court about one planted point is a fault (as a service
+    judge calls a dragged foot), while a heel or toe raise, or a robot toppling forward over its planted toes, is not
+    (the raised points are off the court). Positive controls at 2.9 / 3.1 cm."""
+    import mujoco
+    m = SPORT.build(cfg("duel"))
+    s0 = m.g.worlds[0].soles()
+    o = [np.argsort(f[:, 1]) for f in s0]                    # the robot faces +y: heel points first, toe points last
+    heel = [f[i[:2]] for f, i in zip(s0, o)]
+    toe = [f[i[2:]] for f, i in zip(s0, o)]
+    left_only = lambda g: [g, s0[1]]                         # noqa: E731  (the left foot changed, the right planted)
+    # swivelled 15 deg about its outer toe point (both ends of the foot flat on the court): the far points move 4-5 cm
+    piv = toe[0][np.argmin(toe[0][:, 0]), :3]
+    sw = _turn(s0[0], piv, (0, 0, 1), 15.0)
+    d = np.hypot(*(sw[:, :2] - s0[0][:, :2]).T)
+    assert d.min() < 1e-9 and d.max() > M.FOOT_TOL           # one point stays put (the rule before the tightening passed it)
+    f = M.sole_fault(s0, left_only(sw))
+    assert f is not None and f[0] == "left" and f[1] > M.FOOT_TOL, f
+    # dragged: the heel points slide across the court, the toe points stay
+    def drag(dx):
+        g = s0[0].copy()
+        g[o[0][:2], 0] += dx
+        return left_only(g)
+    assert M.sole_fault(s0, drag(0.04))[0] == "left"
+    assert M.sole_fault(s0, drag(0.029)) is None                 # positive controls: 2.9 cm in, 3.1 cm out
+    f = M.sole_fault(s0, drag(0.031))
+    assert f is not None and f[0] == "left" and abs(f[1] - 0.031) < 1e-6, f
+    slid = lambda dx: [g + np.array([dx, 0.0, 0.0, 0.0]) for g in s0]    # noqa: E731  (the whole feet slide)
+    assert M.sole_fault(s0, slid(0.029)) is None
+    assert M.sole_fault(s0, slid(0.031))[0] == "left"
+    # heel raise: the foot turned about its toe points' axis (the heels rise 6 cm and move 1 cm): no fault
+    ax = toe[0][1, :3] - toe[0][0, :3]
+    up = [_turn(s0[0], toe[0][0, :3], ax, a) for a in (20.0, -20.0)]
+    hr = max(up, key=lambda g: g[o[0][0], 2])                # the sign that lifts the heel
+    assert hr[o[0][0], 2] - s0[0][o[0][0], 2] > 0.05
+    assert M.sole_fault(s0, left_only(hr)) is None
+    # toe raise: the foot turned about its heel points' axis: no fault
+    ax = heel[0][1, :3] - heel[0][0, :3]
+    up = [_turn(s0[0], heel[0][0, :3], ax, a) for a in (15.0, -15.0)]
+    tr = max(up, key=lambda g: g[o[0][3], 2])
+    assert tr[o[0][3], 2] - s0[0][o[0][3], 2] > 0.04
+    assert M.sole_fault(s0, left_only(tr)) is None
+    # toppling forward over the planted toes: both feet turned 45 deg about their toe axes, the heels high and 5 cm on
+    top = []
+    for g, t, i in zip(s0, toe, o):
+        up = [_turn(g, t[0, :3], t[1, :3] - t[0, :3], a) for a in (45.0, -45.0)]
+        top.append(max(up, key=lambda h: h[i[0], 2]))
+    assert all(np.hypot(*(h[i[0], :2] - g[i[0], :2])) > M.FOOT_TOL for h, g, i in zip(top, s0, o))
+    assert M.sole_fault(s0, top) is None
+    # the referee's own path (G1Match._feet, after the ready step): the robot turned 12 deg about its pelvis (its sole
+    # points move 2-4 cm, some of them less than FOOT_TOL) is called; turned 5 deg it is not
+    g = M.G1Match(first=0, modes=("falcon", "falcon"))
+    while g.k <= g.leg["ready"]:
+        g.step()
+    w = g.worlds[0]
+    q0 = w.data.qpos.copy()
+
+    def turned(deg):
+        w.data.qpos[:] = q0
+        h = math.radians(deg) / 2
+        a, b = np.array([math.cos(h), 0.0, 0.0, math.sin(h)]), q0[3:7]     # about z, after the pelvis's orientation
+        w.data.qpos[3:7] = [a[0] * b[0] - a[1:] @ b[1:], *(a[0] * b[1:] + b[0] * a[1:] + np.cross(a[1:], b[1:]))]
+        mujoco.mj_kinematics(w.model, w.data)
+        return g._feet()
+    bad = turned(12.0)
+    dd = np.concatenate([np.hypot(*(b[:, :2] - a[:, :2]).T) for a, b in zip(g.soles0[0], w.soles())])
+    assert dd.min() < M.FOOT_TOL < dd.max(), dd
+    assert [b[0] for b in bad] == [0] and bad[0][2] > M.FOOT_TOL, bad
+    assert turned(5.0) == []
+
+
 def test_exploit_contact_is_physical():
     rng = np.random.default_rng(0)
     for _ in range(200):
@@ -1007,6 +1146,40 @@ def test_engref_receives_serves_with_short_swings():
         assert ref.stats["recv_swings"] == 1 and ref.stats["recv_fallback"] == 0, ref.stats["recv_log"]
         assert won is not None and won["winner"] == 0 and "landed in" in won["how"], (f["cls"], won)
         assert g.falls[0] == 0 and st0["z"] > 0.6
+
+
+def test_a_net_or_floor_contact_in_the_hits_own_step_is_judged():
+    """A shot that meets the net, or the floor, within the same 10 ms control step as its hit (a net shot struck at
+    the tape, a pick-up just above the floor) ends the rally there: the hitter's fault. Before badminton-g1-17 the
+    referee took the step's hit and dropped its net / floor event; the shuttle was dead, nobody could play it, and
+    6 s later the point went to the HITTER ("did not play the shuttle within 6 s")."""
+    def play(state, events):
+        g = M.G1Match(first=0, modes=("falcon", "falcon"))
+        while g.k < g.leg["ready"] + 5:
+            g.step()
+        if state == "tossed":
+            g.leg.update(state="tossed", last_k=g.k)
+        else:
+            g.leg.update(state="rally", turn=1, last_hitter=0, last_k=g.k, delivered_k=g.k)
+        g.sh.events = [dict(e, k=g.k) for e in events]
+        g._referee()
+        return g
+    serve = {"kind": "hit", "side": 0, "pos": [0.3, -0.4, 0.9], "v_out": [0.0, 6.0, 2.0], "speed": 6.3,
+             "racket_speed": 5.0, "offcentre": 0.0, "m_eff": 0.1}
+    shot = {"kind": "hit", "side": 1, "pos": [0.2, -0.2, 1.2], "v_out": [0.0, 8.0, 0.5], "speed": 8.0,
+            "racket_speed": 6.0, "offcentre": 0.0, "m_eff": 0.1}
+    net = {"kind": "net", "x": 0.1, "z": 1.3, "outside": False}
+    g = play("tossed", [serve, net])                                   # the serve into the net in its own step
+    p = g.points[-1]
+    assert p["how"].startswith("serve_fault:net") and p["winner"] == 1 and p["fault"] == 0, p
+    g = play("rally", [shot, net])                                     # side 1's shot into the net in its own step
+    p = g.points[-1]
+    assert "hit the net" in p["how"] and p["winner"] == 0 and p["fault"] == 1, p
+    g = play("rally", [shot, {"kind": "land", "x": -0.2, "y": 0.3}])   # onto side 1's own half (A's frame y > 0)
+    p = g.points[-1]
+    assert "own half" in p["how"] and p["winner"] == 0 and p["fault"] == 1, p
+    g = play("rally", [shot])                                          # a hit alone: the rally goes on
+    assert not g.points and g.leg["state"] == "rally" and g.leg["turn"] == 0
 
 
 def test_match_ends_at_its_400th_hit_within_the_rally():
