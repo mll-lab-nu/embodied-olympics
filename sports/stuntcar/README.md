@@ -18,7 +18,7 @@ axis, so a wobble inside a spin adds none (revision 14). The distance flight (`d
 slopestyle, standard) stay playable as previews without a task. Design, sources and estimates: reader doc `stuntcar`
 (internal design notes); release: internal design notes. Every picture (the driver's camera, the practice and match videos) draws the thrust plumes, sized by
 each nozzle's thrust (revision 24). A jump touches down on the floor, a ramp or the deck: a tyre that brushes a parked vehicle is a crash with that
-vehicle, not a landing (revision 26).
+vehicle, not a landing (revision 29). The label of a jump names its counted rotations (revision 29).
 
 | file | what |
 |---|---|

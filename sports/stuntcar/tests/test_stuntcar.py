@@ -935,6 +935,26 @@ def test_reversal_jumps_are_labelled_as_reversals():
             assert new["points"] > 0 and new["dd_terms"]["reversals"] == S.SCORE["per_reversal"]
 
 
+
+def test_label_names_the_counted_rotations():
+    """stuntcar-27: the display label is built from the counted segments (their rotation projected on the body axes),
+    so it names what was scored. It was built from the body-rate integral, which can end more than 30 deg short of a
+    counted turn when the next rotation tilts the body: a counted 359.6 deg roll + 362.9 deg back flip (integral
+    roll 326.6 deg) read pitch_back_1. The label never scores."""
+    sig = (("pitch", 1, 1),)                                   # trick_difficulty's sig from rot_deg [326.6, 350.4, 68.4]
+    content = dict(segments=[dict(deg=359.6, axis=[1.0, 0.0, 0.0]), dict(deg=362.9, axis=[-0.02, 0.98, 0.2])])
+    assert S.trick_label(sig, content) == "roll_left_1+pitch_back_1"
+    two_rolls = dict(segments=[dict(deg=364.0, axis=[1.0, 0.0, -0.01]), dict(deg=395.7, axis=[-0.03, -1.0, -0.03]),
+                               dict(deg=375.0, axis=[1.0, 0.0, 0.0])])             # roll, front flip, roll
+    assert S.trick_label((("roll", 1, 1), ("pitch", -1, 1)), two_rolls) == "roll_left_2+pitch_front_1"
+    assert S.trick_label(("straight",), dict(segments=[])) == "straight"
+    assert S.trick_label((("roll", 1, 1),), None) == "roll_left_1"                    # no content: the sig as before
+    stop = ((0.0, 0, 0), 0.05)
+    flown = _content([((10.0, 0, 0), 2 * math.pi / 10.0), stop, ((0, 6.0, 0), 2 * math.pi / 6.0)])
+    assert S.trick_label((("roll", 1, 1), ("pitch", 1, 1)), flown) == "roll_left_1+pitch_back_1"
+    rev = _content([((10.0, 0, 0), 2 * math.pi / 10.0), stop, ((-10.0, 0, 0), 2 * math.pi / 10.0)])
+    assert S.trick_label(("straight",), rev) == "roll_reversal(roll_left_1,roll_right_1)"   # reversals as before
+
 def test_exploit_second_link_bonus_once():
     """E19 (stuntcar-20, 11-04): +3.0 once for a jump with two counted links: roll-flip-roll (two axis changes) and
     roll-roll back-flip (a reversal + an axis change) get it; a +1 / -1 / +1 rocking roll (reversals capped at one), a
