@@ -7,7 +7,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the Rules of the RoboCup Small Size League (Division A). Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws.
+- How a match is won: The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death until one team leads after the same number of attempts (§10, IFAB Law 10); only if a software fault left 100 rounds level, a coin toss drawn from the seed (SHOOTOUT_SAFETY_CAP, not from the rulebook); there are no draws.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure

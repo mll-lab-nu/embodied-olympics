@@ -117,6 +117,44 @@ The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat 
   0.2 s (at most one frame missed in a row), as the TIGERs AutoReferee judges the placement on its camera-tracked
   ball. A ball hidden under the placer's body does not count; the placement goes on, with the 30 s limit unchanged.
   Before, the true ball decided, and a free kick could begin before any team saw the ball at the kick point.
+- **Own defense area (soccer_ssl-19).** Robots other than the keeper must stay out of their own defense area (§8.4.1
+  Multiple Defenders: "best-effort to fully stay outside"; an infraction is unsporting behaviour, §8.3). Touching the
+  ball while entirely inside gives the other team a penalty kick, as both auto-referees judge it (not while robots of
+  both teams touch the ball or an opponent touches the defender: the TIGERs AutoReferee's exemptions); a robot whose
+  centre is inside its own goal counts as inside. The scripted levels and the reference team drive a field robot
+  out after 1 s in their own area. Staying is judged too: a field robot more than 20 mm inside (or inside its
+  own goal) for more than 3 s of running play is called, the team's first call a warning, every later one a yellow
+  card (no foul, the game goes on), each robot once per stay: it is called again only after it has left the area and
+  come back and stayed 3 s again; time while an opponent touches the robot does not count, and stops, ball
+  placement, free kicks and kick-offs before the ball is in play, penalties and the shoot-out are not judged (robots
+  reposition then: TIGERs Sumatra crosses its own area in stops for up to 4.6 s; its longest stay in running play in
+  15 recorded games was 2.1 s, so it is never called). Up to soccer_ssl-18 only the touch was called, and a program
+  kept six robots on its own goal line for whole matches. `RCB_SSL_REFEREE_RULES=defenders=touch` keeps the old judgement.
+- **Penalty kick (soccer_ssl-19).** After the normal start a penalty kick is judged as the league's automatic
+  refereeing judges it: the keeper's save (the ball turned by at least 90 degrees after the keeper's touch), the 10 s
+  limit, a goal, the ball leaving the field and crashes end it. The ball moving backwards, excessive dribbling and the
+  ball speed are not called during a penalty: no auto-referee proposes them in the PENALTY state (the TIGERs
+  AutoReferee runs its dribbling and ball-speed detectors in RUNNING only, and its game state stays PENALTY for the
+  whole kick). The positions (keeper on its goal line, the others 1 m behind the ball) are checked before the normal
+  start only, as the game controller does. Up to soccer_ssl-18 the ball moving back more than 5 cm, a dribble over
+  1 m and a kick over 6.5 m/s each ended the kick; in the 2023-26 Division A logs the kickers that scored dribbled
+  2.4-5.3 m first.
+- **Ball holding (soccer_ssl-19).** Two robots of a team within 0.15 m of the ball for 1 s are called for ball
+  holding (§8.4.1.3 "Robots must not surround the ball to prevent access by others"; S1), but not while an opponent
+  touches the ball or has its centre within 0.30 m of it (it is contesting the ball), and the keeper with any part of
+  it inside its own defense area is never one of the holders. The league's automatic refereeing does not call ball
+  holding (it is the human referee's call), and real TIGERs Mannheim drew none in 23 team-games in 2023-26. Up to
+  soccer_ssl-18 an attacker pressing the ball between two defenders side by side earned a foul against them.
+- **The game controller's message (soccer_ssl-19).** `gc` is what ssl-game-controller v3.20.2 sends: `next_command`
+  only while a command is pending (stop, ball placement, kick-off or penalty preparation; in the shoot-out the next
+  team's penalty), `current_action_time_remaining` the free kick's 5 s, the kick-off's or penalty's 10 s, counting
+  down (and below 0 while the game runs on under the same command), 10 s in a preparation, the placement's time left,
+  0 in a stop; `designated_position` only while a command is pending; `game_events` the game controller's game
+  events since the last running command (type,
+  created_timestamp, the event's own message with by_team, by_bot, location). Up to soccer_ssl-18 the last free kick
+  stayed the next command through the shoot-out, the action time was 0 and the Sumatra bridges dropped the game
+  events, so the practice player (TIGERs Sumatra) never took its shoot-out kicks, never delayed a free kick and never
+  held a goal shot after its own non-stopping foul (§7).
 - **Possession (soccer_ssl-9).** Nobody may sit on the ball. Dribbling ends after 1 m (§8.4.1.8); a ball that moves
   less than 0.1 m for 5 s stops the game for no progress (force start, §8.1); in the stop every robot keeps 0.5 m
   from the ball, and robots still closer when the stop ends are moved away by the robot handler with one foul for

@@ -79,6 +79,41 @@ def test_bridge_sends_robot_control_as_it_is():
     assert LL.is_robot_control(rc)
 
 
+def test_bridge_sends_the_game_events():
+    """soccer_ssl-19: the Referee message to Sumatra carries the game events as the game controller sends them
+    (GameEvent with type, created_timestamp on the packets' clock, by_team / by_bot), so Sumatra's
+    BestGoalKickRaterCalc.waitTimeToNextValidGoal holds a goal shot for 2 s after its own non-stopping foul (§7); an
+    event the proto does not take is left out (up to soccer_ssl-18 the bridge dropped them all). Needs protobuf."""
+    try:
+        from google.protobuf import json_format  # noqa: F401
+        from opponents import sumatra as SB
+        REF, _, _, _, _ = SB._pb()
+    except ImportError:
+        print("skip: no SSL protobuf modules in this image")
+        return
+    m = _match(4, "A")
+    R = m.w.referee
+    R.force("RUNNING")
+    m.step()
+    R.nonstop("BOT_KICKED_BALL_TOO_FAST", "yellow", ("yellow", 3))
+    m.step()
+    gc = m.gc.message(m.w)
+    gc["game_events"] = gc["game_events"] + [{"type": "NOT_A_GC_EVENT", "created_timestamp": 1}]
+    msg = REF.Referee()
+    msg.ParseFromString(SB.referee_proto(gc))
+    names = REF.Referee.DESCRIPTOR.fields_by_name["game_events"].message_type.enum_types_by_name["Type"]
+    ev = [e for e in msg.game_events if names.values_by_number[e.type].name == "BOT_KICKED_BALL_TOO_FAST"]
+    assert len(ev) == 1 and len(msg.game_events) == 1, msg.game_events
+    assert ev[0].bot_kicked_ball_too_fast.by_bot == 3
+    assert ev[0].created_timestamp == gc["game_events"][0]["created_timestamp"] + int(SB.T_OFFSET_S * 1e6)
+    assert msg.packet_timestamp - ev[0].created_timestamp < 50_000                # 10-20 ms ago on the same clock
+    import importlib.util                                    # the practice player's own copy of the bridge does the same
+    spec = importlib.util.spec_from_file_location("champion_copy", os.path.join(SPORT, "practice_player", "champion.py"))
+    CH = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(CH)
+    assert CH.referee_proto(gc) == SB.referee_proto(gc)
+
+
 def _match(level, seat):
     """a match of one seat (A: the platform's team is yellow; B: blue) against the platform's team at `level`: 1-3
     the scripted levels, 4 the practice player TIGERs Sumatra as the official one builds it (platform seat), Sumatra
@@ -134,6 +169,45 @@ def test_dribbler_speed_is_tigers_surface_speed():
     assert round(SB.dribbler_rpm(3.0)) == 4093
     assert SB.dribbler_rpm(0.0) == 0.0 and SB.dribbler_rpm(-1.0) == 0.0
     assert round(SB.dribbler_rpm(7.875)) == 10743 and SB.dribbler_rpm(20.0) == SB.RPM_MAX   # TIGERs' max; clipped
+
+
+def _moduli_modules(xml_text):
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(xml_text.split("?>", 1)[1] if xml_text.lstrip().startswith("<?xml") else xml_text)
+    out = {}
+    for m in root.iter("module"):
+        impl = m.findtext("implementation")
+        props = {c.tag: (c.text or "").strip() for c in (m.find("properties") or [])}
+        out[m.get("id")] = (impl.strip() if impl else None, props)
+    return out
+
+
+def test_sumatra_vision_filter_runs_threaded_as_in_the_league():
+    """soccer_ssl-19 (KEEPER, 11-22): both bridges (the level-4 opponent and the champion practice player) start Sumatra
+    with its vision filter as TIGERs run it in the league's simulated tournaments (config/moduli/
+    simulation_protocol.xml: VisionFilterImpl without properties, i.e. useThreads=true: its own processor thread and
+    one world frame every 12.5 ms). With useThreads=false (up to here) Sumatra made a world frame per camera packet,
+    four in a burst every 15 ms, and its simulated bots read half-rebuilt match commands (one-frame dribbler-off
+    commands) so often that its keeper stood 4 s with the ball (KEEPER_HELD_BALL 3-23 a game against walls).
+    Control: the rest of the league's simulation path is kept (SSLVisionCam, SumatraSimBotManager,
+    SimulationControlModule, SIMULATOR environment); in the Sumatra image also against its simulation_protocol.xml."""
+    from opponents import sumatra as SB
+    from practice_player import champion as CH
+    for name, xml in (("opponents/sumatra.py", SB.MODULI), ("practice_player/champion.py", CH.MODULI)):
+        mods = _moduli_modules(xml)
+        impl, props = mods["edu.tigers.sumatra.vision.AVisionFilter"]
+        assert impl == "edu.tigers.sumatra.vision.VisionFilterImpl", (name, impl)
+        assert props.get("useThreads", "true").lower() != "false", (name, props)
+        # control: the league's simulation path is unchanged
+        assert mods["edu.tigers.sumatra.botmanager.BotManager"][0] == "edu.tigers.sumatra.botmanager.sim.SumatraSimBotManager"
+        assert "edu.tigers.sumatra.simulation.SimulationControlModule" in mods
+        assert mods["edu.tigers.sumatra.cam.ACam"][0] == "edu.tigers.sumatra.cam.SSLVisionCam"
+        assert "<environment>SIMULATOR</environment>" in xml
+    ref = os.path.join(SB.SUMATRA_HOME, "config", "moduli", "simulation_protocol.xml")
+    if os.path.isfile(ref):                             # the image: TIGERs' own league configuration
+        league = _moduli_modules(open(ref).read())["edu.tigers.sumatra.vision.AVisionFilter"]
+        assert league[1].get("useThreads", "true").lower() != "false", league
+        assert _moduli_modules(SB.MODULI)["edu.tigers.sumatra.vision.AVisionFilter"][1] == league[1]
 
 
 if __name__ == "__main__":

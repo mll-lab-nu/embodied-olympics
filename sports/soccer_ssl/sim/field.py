@@ -111,6 +111,12 @@ def robot_fully_inside(x: float, y: float, r, radius: float = ROBOT_R) -> bool:
     return r[0] + radius <= x <= r[1] - radius and r[2] + radius <= y <= r[3] - radius
 
 
+def in_own_goal(x: float, y: float, own_goal_sign: int) -> bool:
+    """soccer_ssl-19: a robot's centre behind its own goal line between the posts (inside the goal: up to the goal's
+    back wall), which the multiple-defenders rule (§8.4.1) counts as inside its own defense area."""
+    return HALF_L < x * own_goal_sign <= GOAL_X0 + GOAL_D and abs(y) <= GOAL_W / 2
+
+
 def robot_touches_rect(x: float, y: float, r, radius: float = ROBOT_R) -> bool:
     """partially or fully inside (§8.4.2.1)."""
     return dist_to_rect(x, y, r) <= radius

@@ -60,8 +60,14 @@ BALL_PARAMS = (("accRoll", -450), ("accSlide", -3400), ("chipDampingXYFirstHop",
                ("chipDampingXYOtherHops", 0.88), ("chipDampingZ", 0.54))
 
 MODULI = """<?xml version="1.0" encoding="UTF-8" ?>
-<!-- eao in-world: simulation_match.xml with the vision filter driven by the packets (useThreads false: frames are
-     processed as the packets arrive), no team client (no game controller to connect to), no auto-referee -->
+<!-- eao in-world: the league's simulated-tournament configuration (config/moduli/simulation_protocol.xml: the
+     ssl-simulation-protocol, SumatraSimBotManager, SimulationControlModule) with the vision filter as TIGERs run it
+     (VisionFilterImpl default useThreads=true: its own processor thread and a world frame every publishDt = 12.5 ms);
+     no team client (no game controller to connect to), no auto-referee. soccer_ssl-19 (KEEPER, 11-22): up to here
+     useThreads was false: a world frame and a RobotControl per camera packet (265 a second instead of 80), and
+     Sumatra's keeper waited in KeeperRole.SpinUpState with the ball for 2-4 s (SumatraSimBot's simulated dribble
+     traction must stay STRONG for 0.15 s; one-frame dribbler-off commands restart it), so it chipped too late:
+     KEEPER_HELD_BALL 1.5 a game against Fable's walls (real TIGERs 0.17); threaded 0.42 (keeper/notes 11-22) -->
 <centralSoftware>
     <globalConfiguration><environment>SIMULATOR</environment></globalConfiguration>
     <module id="edu.tigers.sumatra.cam.ACam">
@@ -71,7 +77,6 @@ MODULI = """<?xml version="1.0" encoding="UTF-8" ?>
     <module id="edu.tigers.sumatra.geometry.GeometryUpdater"><dependency>edu.tigers.sumatra.cam.ACam</dependency></module>
     <module id="edu.tigers.sumatra.vision.AVisionFilter">
         <implementation>edu.tigers.sumatra.vision.VisionFilterImpl</implementation>
-        <properties><useThreads>false</useThreads></properties>
         <dependency>edu.tigers.sumatra.referee.AReferee</dependency>
         <dependency>edu.tigers.sumatra.cam.ACam</dependency>
     </module>
@@ -175,9 +180,11 @@ def referee_proto(gc: dict) -> bytes:
     """the platform's GC message (plugin.GCState.message: the SSL_Referee fields) as an SSL Referee protobuf."""
     REF, _, _, _, json_format = _pb()
     m = dict(gc)
-    m.pop("game_events", None)           # the platform gives event types only; the SSL GameEvent needs its details
+    events = m.pop("game_events", None) or []   # soccer_ssl-19: GameEvent dicts (plugin.gc_game_event), added below
     if not m.get("next_command") or m["next_command"] not in REF.Referee.Command.keys():
         m.pop("next_command", None)
+    if m.get("designated_position") is None:
+        m.pop("designated_position", None)           # soccer_ssl-19: none in open play, as the GC
     if m.get("stage") not in REF.Referee.Stage.keys():
         m.pop("stage", None)
     if m.get("command") not in REF.Referee.Command.keys():
@@ -191,6 +198,21 @@ def referee_proto(gc: dict) -> bytes:
         m[t] = ti
     msg = json_format.ParseDict(m, REF.Referee(), ignore_unknown_fields=True)
     msg.source_identifier = "eao-platform-gc"
+    for ev in events:                    # as the game controller sends them (Sumatra reads its own non-stopping fouls:
+        if not isinstance(ev, dict):     # BestGoalKickRaterCalc.waitTimeToNextValidGoal holds a goal shot 2 s, §7)
+            continue
+        ge = msg.game_events.add()
+        if ev.get("type") not in ge.DESCRIPTOR.enum_types_by_name["Type"].values_by_name:
+            del msg.game_events[-1]
+            continue
+        try:
+            json_format.ParseDict(dict(ev, created_timestamp=int(ev.get("created_timestamp", 0)) + off), ge,
+                                  ignore_unknown_fields=True)
+            ok = ge.IsInitialized()
+        except Exception:  # noqa: BLE001 (an event this proto does not know is left out)
+            ok = False
+        if not ok:
+            del msg.game_events[-1]
     return msg.SerializeToString()
 
 

@@ -4,6 +4,7 @@ realism of sim/vision.py (deviation S2). Run: python3 sports/soccer_ssl/tests/te
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import sys
@@ -273,8 +274,218 @@ def test_gc_message_follows_the_referee():
     assert o1["command_counter"] > o0["command_counter"]
     assert o1["command"] in ("NORMAL_START", "STOP", "FORCE_START", "DIRECT_FREE_BLUE", "DIRECT_FREE_YELLOW") or \
         o1["command"].startswith("BALL_PLACEMENT")
-    m.w.referee.placement = (1.25, -0.5)
+    m.w.referee.stop(("FREE_KICK", "blue"), (1.25, -0.5))
+    m.step()
     assert m.observe("A")["gc"]["designated_position"] == {"x": 1250.0, "y": -500.0}
+
+
+def _gc(m):
+    """the GC message as a seat gets it now (GCState.update runs after each world step; the tests that set the
+    referee's state by hand run it themselves)."""
+    m.gc.update(m.w)
+    return m.observe("A")["gc"]
+
+
+def test_gc_next_command_is_cleared_once_running_and_shootout_names_the_penalty():
+    """soccer_ssl-19, ssl-game-controller v3.20.2 statemachine/change_command.go:57-59 (NextCommand = nil once a running
+    command is issued) and :65-72 (in the shoot-out every STOP sets NextCommand = PENALTY for the next team).
+    Regression: a regulation free kick's DIRECT_FREE_<team> stayed in every message through the shoot-out, and Sumatra
+    (GameState.isNextStandardSituationForThem) took the ball for the other team's and never took its kicks."""
+    m = build("duel")
+    R = m.w.referee
+    R.stop(("FREE_KICK", "blue"), (0.0, 0.0))
+    m.step()
+    assert _gc(m)["next_command"] == "DIRECT_FREE_BLUE"                 # pending during the stop: sent
+    R.force("FREE_KICK", "blue")
+    assert _gc(m)["command"] == "DIRECT_FREE_BLUE"
+    assert _gc(m)["next_command"] is None                               # a running command: cleared
+    R.force("RUNNING")
+    m.step()
+    assert _gc(m)["next_command"] is None                               # stays cleared while the game runs
+    R.stage, R.half = "SECOND_HALF", 2
+    R._start_shootout()
+    seen = []
+    for _ in range(4):
+        team = R.penalty["team"]
+        g = _gc(m)
+        assert g["stage"] == "PENALTY_SHOOTOUT" and g["command"] == f"PREPARE_PENALTY_{team.upper()}", g["command"]
+        assert g["next_command"] == f"PREPARE_PENALTY_{team.upper()}", g["next_command"]   # the next penalty
+        seen.append(g["next_command"])
+        R._start_penalty(*m.w.ball.pos[:2])
+        g = _gc(m)
+        assert g["command"] == "NORMAL_START" and g["next_command"] is None, (g["command"], g["next_command"])
+        seen.append(g["next_command"])
+        R._shootout_record(team, False)
+        if R.stage != "SHOOTOUT":
+            break
+    assert {s for s in seen if s} == {"PREPARE_PENALTY_BLUE", "PREPARE_PENALTY_YELLOW"}, seen
+    assert not any(str(x).startswith("DIRECT_FREE") for x in seen), seen
+
+
+def test_gc_action_time_remaining_is_the_game_controllers():
+    """soccer_ssl-19, current_action_time_remaining as ssl-game-controller v3.20.2 sends it (statemachine/
+    change_command.go:89-100 currentActionTimeRemainingForCommand; engine/process_tick.go:25-32, 89-95 the countdown
+    while the command is a running one or BALL_PLACEMENT; config/config.go defaults PrepareTimeout 10 s,
+    FreeKickTimeout A 5 s, BallPlacementTime 30 s): PREPARE_ commands 10 s standing still; a free kick 5 s counting
+    down, below 0 once the game runs on under it; a kick-off's and a penalty's NORMAL_START 10 s counting down; STOP 0;
+    FORCE_START 0 counting down; a placement its time left. Up to soccer_ssl-18 it was 0 except in placement, so
+    Sumatra's penalty taker (OneOnOneShooterRole.timeAlmostUp: < 2 s) shot at once and its free kicks were never
+    delayed (DelayFreeKickCalc)."""
+    m = build("duel")
+    R = m.w.referee
+    s = lambda g: g["current_action_time_remaining"] / 1e6  # noqa: E731
+    g = _gc(m)
+    assert g["command"] == "PREPARE_KICKOFF_BLUE" and s(g) == 10.0, (g["command"], s(g))   # the first kick-off
+    for _ in range(50):
+        m.step()
+    g = _gc(m)
+    if g["command"].startswith("PREPARE_"):
+        assert s(g) == 10.0, s(g)                                        # PREPARE_ does not count down
+    R.stop(("FREE_KICK", "blue"), (0.0, 0.0))
+    m.step()
+    g = _gc(m)
+    assert g["command"] == "STOP" and s(g) == 0.0, (g["command"], s(g))
+    R.force("FREE_KICK", "blue", ball=(1.0, 1.0))
+    g = _gc(m)
+    assert g["command"] == "DIRECT_FREE_BLUE" and 4.9 < s(g) <= 5.0, (g["command"], s(g))
+    for _ in range(100):
+        m.step()
+    g = _gc(m)
+    assert 3.85 < s(g) < 4.05, s(g)                                      # 1 s later, unless the ball was played
+    R._begin_running(hold_until=R.restart_t0 + 5.0)                     # the kick taken: the game runs on, DIRECT stays
+    for _ in range(500):
+        m.step()
+    g = _gc(m)
+    if g["command"] == "DIRECT_FREE_BLUE":
+        assert -1.2 < s(g) < -0.8, s(g)                                  # past 0: the GC keeps counting
+    R.stop(("FORCE_START", None), (0.0, 0.0))
+    m.step()
+    R.force("RUNNING")
+    g = _gc(m)
+    assert g["command"] == "FORCE_START" and -0.05 < s(g) <= 0.0, (g["command"], s(g))
+    for _ in range(100):
+        m.step()
+    g = _gc(m)
+    if g["command"] == "FORCE_START":
+        assert -1.1 < s(g) < -0.9, s(g)
+    R.force("KICKOFF", "yellow", ball=(0.0, 0.0))
+    g = _gc(m)
+    assert g["command"] == "NORMAL_START" and 9.9 < s(g) <= 10.0, (g["command"], s(g))
+    R.force("PREPARE_PENALTY", "blue")
+    R.penalty = dict(team="blue")
+    g = _gc(m)
+    assert g["command"] == "PREPARE_PENALTY_BLUE" and s(g) == 10.0, (g["command"], s(g))
+    R._start_penalty(*m.w.ball.pos[:2])
+    g = _gc(m)
+    assert g["command"] == "NORMAL_START" and 9.9 < s(g) <= 10.0, (g["command"], s(g))
+    for _ in range(100):
+        m.step()
+    g = _gc(m)
+    if R.state == "PENALTY":
+        assert 8.85 < s(g) < 9.05, s(g)                                  # the taker's 10 s, counted down
+
+
+def test_gc_game_events_are_the_game_controllers():
+    """soccer_ssl-19: gc.game_events as ssl-game-controller v3.20.2 sends them (proto/state/ssl_gc_game_event.proto
+    GameEvent: type, created_timestamp in microseconds, the event's own message with by_team / by_bot / location),
+    the events since the last running command (statemachine/change_command.go:53-55: a running command resets them);
+    referee events that are no GC game event (BALL_IN_PLAY, the multiple-defenders warning) are not sent. Up to
+    soccer_ssl-18 it was the types of the newest five referee events, and the Sumatra bridge dropped them, so Sumatra
+    (BestGoalKickRaterCalc.waitTimeToNextValidGoal) never knew of its own non-stopping fouls."""
+    m = build("duel")
+    R = m.w.referee
+    R.force("RUNNING")
+    m.step()
+    R.nonstop("BOT_KICKED_BALL_TOO_FAST", "yellow", ("yellow", 3))
+    t_foul = R.t
+    R.event("MULTIPLE_DEFENDERS_WARNING", "blue", ("blue", 2))
+    m.step()
+    ev = _gc(m)["game_events"]
+    assert all(isinstance(e, dict) for e in ev), ev
+    kick = [e for e in ev if e["type"] == "BOT_KICKED_BALL_TOO_FAST"]
+    assert len(kick) == 1 and kick[0]["bot_kicked_ball_too_fast"]["by_team"] == "YELLOW", ev
+    assert kick[0]["bot_kicked_ball_too_fast"]["by_bot"] == 3
+    assert kick[0]["created_timestamp"] == int(round(t_foul * 1e6))      # the clock of packet_timestamp
+    assert not [e for e in ev if e["type"] in ("MULTIPLE_DEFENDERS_WARNING", "BALL_IN_PLAY")], ev
+    R.stop(("FORCE_START", None), (0.0, 0.0))
+    m.step()
+    assert [e["type"] for e in _gc(m)["game_events"]].count("BOT_KICKED_BALL_TOO_FAST") == 1   # kept in the stop
+    R.force("RUNNING")
+    assert _gc(m)["game_events"] == []                                   # FORCE_START, a running command: cleared
+
+
+def test_gc_messages_match_the_real_game_controller():
+    """soccer_ssl-19: our GC message against the real ssl-game-controller v3.20.2 (its binary in CI mode, driven through
+    the same sequence; tests/data/gc_v3_20_2_reference.json): for each moment the command, next_command,
+    current_action_time_remaining (within 0.06 s), designated_position (absent in open play; the value where both
+    sides set the same point), the game events' types and the team info's timeouts are the real GC's. (The reference's
+    first PREPARE_KICKOFF names its configured first team next, here the kicking team: the GC's initial NextCommand.)"""
+    ref = json.load(open(os.path.join(HERE, "data", "gc_v3_20_2_reference.json")))["messages"]
+    want = {r["case"]: r for r in ref}
+    m = build("duel")
+    R = m.w.referee
+    s = lambda g: g["current_action_time_remaining"] / 1e6  # noqa: E731
+
+    def same(case, g, dp_value=True, next_prefix=False):
+        r = want[case]
+        assert g["command"] == r["command"], (case, g["command"], r["command"])
+        if next_prefix:
+            assert str(g["next_command"]).rsplit("_", 1)[0] == str(r["next_command"]).rsplit("_", 1)[0], (case, g)
+        else:
+            assert g["next_command"] == r["next_command"], (case, g["next_command"], r["next_command"])
+        assert abs(s(g) - r["current_action_time_remaining_s"]) <= 0.06, (case, s(g), r)
+        assert (g["designated_position"] is None) == (r["designated_position"] is None), (case, g["designated_position"])
+        if dp_value and r["designated_position"] is not None:
+            assert g["designated_position"] == r["designated_position"], (case, g["designated_position"])
+        assert [e["type"] for e in g["game_events"]] == r["game_events"], (case, g["game_events"], r["game_events"])
+        for t in ("yellow", "blue"):
+            assert g[t]["timeouts"] == r["timeouts"] and g[t]["timeout_time"] == r["timeout_time"], (case, g[t])
+
+    def steps(n):
+        for _ in range(n):
+            m.step()
+
+    same("A_prepare_kickoff", _gc(m), next_prefix=True)
+    R.force("KICKOFF", "blue", ball=(0.0, 0.0))
+    same("B_kickoff_start", _gc(m))
+    steps(100)
+    same("B_kickoff_1s", _gc(m))
+    R.event("BALL_LEFT_FIELD_TOUCH_LINE", "yellow", ("yellow", 1), location=[2.0, 4.5])
+    R.stop(("FREE_KICK", "blue"), (2.0, 4.3))
+    m.step()
+    same("C_stop_ball_left", _gc(m))
+    for _ in range(300):
+        m.step()
+        if R.state == "BALL_PLACEMENT":
+            break
+    assert R.state == "BALL_PLACEMENT" and R.placement_team == "blue", R.state
+    same("D_placement", _gc(m))
+    steps(100)
+    same("D_placement_1s", _gc(m))
+    R.force("FREE_KICK", "blue", ball=(2.5, -3.9))                   # clear of every robot (no defender too close)
+    same("E_free_kick", _gc(m))
+    steps(100)
+    same("E_free_kick_1s", _gc(m))
+    R._begin_running(hold_until=R.restart_t0 + 5.0)
+    steps(500)
+    same("E_free_kick_6s", _gc(m))
+    R.stop(("PENALTY", "blue"), (-2.0, 0.0))
+    R.event("DEFENDER_IN_DEFENSE_AREA", "yellow", ("yellow", 2), location=[5.5, 0.0])
+    m.step()
+    R.set_state("PREPARE_PENALTY", "blue")
+    R.penalty = dict(team="blue")
+    same("F_prepare_penalty", _gc(m), dp_value=False)                 # (the mark of the GC's field and ours differ)
+    R._start_penalty(*m.w.ball.pos[:2])
+    same("F_penalty_start", _gc(m))
+    steps(100)
+    if R.state == "PENALTY":
+        same("F_penalty_1s", _gc(m))
+    R.stop(("FORCE_START", None), (0.0, 0.0))
+    m.step()
+    R.force("RUNNING")
+    same("G_force_start", _gc(m))
+    steps(100)
+    same("G_force_start_1s", _gc(m))
 
 
 def test_scripted_levels_see_ssl_vision_as_peers():

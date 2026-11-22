@@ -61,6 +61,7 @@ from sim import camera as CAM  # noqa: E402
 from sim import division as DIV  # noqa: E402
 from sim import vision as VIS  # noqa: E402
 from sim import field as F  # noqa: E402
+from sim import referee as RF  # noqa: E402  (its timings, read at run time: configure() sets the division's)
 from sim import world as W  # noqa: E402
 from sim.frames import TEAMS, other, to_team  # noqa: E402
 
@@ -626,7 +627,8 @@ class SSLMatch(MatchBase):
 
     def tiebreaks(self):
         """The referee's decision, named: more goals after two halves (or the early end at 10 goals, §4.4.3) -> the
-        shoot-out (§10: 5 kicks each, then sudden death) -> after 10 rounds a seeded coin toss (S5, the last resort,
+        shoot-out (§10: 5 kicks each, then sudden death until a team leads after the same number of attempts; IFAB
+        Law 10) -> only if 100 rounds stay level (a software fault: event SHOOTOUT_SAFETY_CAP) a seeded coin toss (S5,
         not from the rulebook). A fixture that allows a draw (sport.toml [tiebreaks] draw_after = "goals"): a level
         full time is a draw (no winner, no shoot-out; core/outcome.py decides it)."""
 
@@ -859,17 +861,57 @@ _STAGE = {"FIRST_HALF": "NORMAL_FIRST_HALF", "SECOND_HALF": "NORMAL_SECOND_HALF"
           "POST_GAME": "POST_GAME"}
 
 
+GC_ACTION_MIN_S = 1800.0  # engine/process_tick.go: current_action_time_remaining is held at -30 min at the least
+GC_TIMEOUTS, GC_TIMEOUT_S = 4, 300.0  # config/config.go Normal.Timeouts / TimeoutDuration (what the GC announces)
+# soccer_ssl-19: the referee's events the game controller sends as game events (ssl-game-controller v3.20.2
+# proto/state/ssl_gc_game_event.proto GameEvent.Type; the rest, e.g. BALL_IN_PLAY or the warnings, are platform events)
+GC_GAME_EVENTS = frozenset((
+    "BALL_LEFT_FIELD_TOUCH_LINE", "BALL_LEFT_FIELD_GOAL_LINE", "AIMLESS_KICK", "ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA",
+    "DEFENDER_IN_DEFENSE_AREA", "BOUNDARY_CROSSING", "KEEPER_HELD_BALL", "BOT_DRIBBLED_BALL_TOO_FAR", "BOT_PUSHED_BOT",
+    "BOT_HELD_BALL_DELIBERATELY", "BOT_TIPPED_OVER", "BOT_DROPPED_PARTS", "ATTACKER_TOUCHED_BALL_IN_DEFENSE_AREA",
+    "BOT_KICKED_BALL_TOO_FAST", "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN", "DEFENDER_TOO_CLOSE_TO_KICK_POINT",
+    "BOT_TOO_FAST_IN_STOP", "BOT_INTERFERED_PLACEMENT", "EXCESSIVE_BOT_SUBSTITUTION", "POSSIBLE_GOAL", "GOAL",
+    "INVALID_GOAL", "ATTACKER_DOUBLE_TOUCHED_BALL", "PLACEMENT_SUCCEEDED", "PENALTY_KICK_FAILED", "NO_PROGRESS_IN_GAME",
+    "PLACEMENT_FAILED", "MULTIPLE_CARDS", "MULTIPLE_FOULS", "BOT_SUBSTITUTION", "TOO_MANY_ROBOTS",
+    "UNSPORTING_BEHAVIOR_MINOR", "UNSPORTING_BEHAVIOR_MAJOR"))
+
+
+def gc_game_event(e: dict) -> dict:
+    """one referee event as the game controller's GameEvent (proto JSON names): type, created_timestamp (microseconds,
+    the clock of packet_timestamp) and its own message (the type in lower case) with by_team, by_bot and location
+    (metres, the vision frame) where the event has them; a receiver keeps the fields its message defines."""
+    t = e["type"]
+    body = {}
+    if e.get("team") in TEAMS:
+        body["by_team"] = e["team"].upper()
+    rb = str(e.get("robot") or "")
+    if rb.lstrip("bluyelow").isdigit():
+        body["by_bot"] = int(rb.lstrip("bluyelow"))
+    loc = e.get("location")
+    if isinstance(loc, (list, tuple)) and len(loc) == 2:
+        body["location"] = {"x": round(float(loc[0]), 3), "y": round(float(loc[1]), 3)}
+    if t.startswith("UNSPORTING_BEHAVIOR"):
+        body["reason"] = str(e.get("rule") or e.get("reason") or "")
+    return {"type": t, "created_timestamp": int(round(float(e.get("t", 0.0)) * 1e6)), t.lower(): body}
+
+
 class GCState:
     """The game controller's Referee message (ssl-game-controller, proto/ssl_gc_referee_message.proto SSL_Referee)
     rebuilt from the platform's referee (sim/referee.py) every control step: the command the GC would have sent
     (STOP, BALL_PLACEMENT_<TEAM>, PREPARE_KICKOFF_<TEAM>, PREPARE_PENALTY_<TEAM>, NORMAL_START, DIRECT_FREE_<TEAM>,
     FORCE_START), its counter and time, the next command, the stage, both teams' info, the designated position
     (millimetres, the vision frame), blue_team_on_positive_half, current_action_time_remaining. No halt and no
-    timeouts (S4); game_events: the newest referee events' types (the GC sends structured game events)."""
+    timeouts (S4); game_events: the game events since the last running command (soccer_ssl-19, as the GC: its
+    statemachine/change_command.go clears them when a running command is issued; gc_game_event; up to soccer_ssl-18 the
+    types of the newest five referee events)."""
 
     def __init__(self):
         self.cmd, self.team, self.counter, self.t_cmd = "HALT", None, 0, 0.0
         self.prev_state = None
+        self.deadline = None  # the end of the running restart's action time (game seconds), kept into RUNNING
+        self.events: list = []  # the game events since the last running command (gc_game_event)
+        self.ev_n = 0  # the referee events read so far
+        self.platform_fouls = {t: 0 for t in TEAMS}  # fouls the GC has no event for (ROBOTS_OUT_OF_POSITION, S1)
 
     def _command(self, ref):
         st, ft = ref.state, ref.for_team
@@ -893,17 +935,67 @@ class GCState:
                 else (self.cmd, self.team)
         return (self.cmd, self.team)
 
+    @staticmethod
+    def _restart_deadline(ref):
+        """the end of the action time of the restart in progress, or None: a free kick's FreeKickTimeout (5 s A, 10 s
+        B), a kick-off's or penalty's PrepareTimeout (10 s), from the command (the referee's restart_t0, which a
+        defender too close to the kick point resets, as the GC resets the timer: change_gameevent.go)."""
+        if ref.state == "FREE_KICK":
+            return ref.restart_t0 + RF.FREE_KICK_TIMEOUT_S
+        if ref.state == "KICKOFF":
+            return ref.restart_t0 + RF.KICKOFF_TIMEOUT_S
+        if ref.state == "PENALTY":
+            t0 = (ref.penalty or {}).get("t0", ref.restart_t0)
+            return t0 + RF.PENALTY_TIMEOUT_S
+        return None
+
+    def _action_left(self, ref, st, now) -> float:
+        """current_action_time_remaining as the ssl-game-controller v3.20.2 sends it. On a new command
+        (statemachine/change_command.go currentActionTimeRemainingForCommand): BALL_PLACEMENT the ball-placement time
+        (30 s), DIRECT the free-kick timeout (5 s A / 10 s B), KICKOFF / PENALTY (the PREPARE_ commands) and
+        NORMAL_START the prepare timeout (10 s), any other command (STOP, FORCE_START, HALT) 0. It counts down while
+        the command is a running one (DIRECT, NORMAL_START, FORCE_START) or BALL_PLACEMENT (engine/process_tick.go
+        countCurrentActionTime), on past 0 (to -30 min) while the game runs on under the same command; it stands still
+        in STOP and the PREPARE_ commands. Up to soccer_ssl-18 it was 0 except in ball placement, so the practice
+        player read every free kick's, kick-off's and penalty's time as up at once (Sumatra DelayFreeKickCalc,
+        OneOnOneShooterRole.timeAlmostUp)."""
+        cmd = self.cmd
+        if cmd.startswith("BALL_PLACEMENT"):
+            left = st.get("placement_time_left")
+            return float(left) if left is not None else 0.0
+        if cmd.startswith("PREPARE_"):
+            return RF.PREPARE_MAX_S
+        if cmd.startswith("DIRECT_FREE") or cmd == "NORMAL_START":
+            d = self._restart_deadline(ref)
+            d = self.deadline if d is None else d
+            left = (d - now) if d is not None else 0.0
+        elif cmd == "FORCE_START":
+            left = -(now - self.t_cmd)
+        else:
+            return 0.0
+        return max(left, -GC_ACTION_MIN_S)
+
     def update(self, w):
         ref = w.referee
+        d = self._restart_deadline(ref)
+        if d is not None:
+            self.deadline = d
         key = (ref.state, ref.for_team, ref.stage)
-        if key == self.prev_state:
-            return
-        self.prev_state = key
-        cmd, team = self._command(ref)
-        if cmd != self.cmd:
-            self.cmd, self.team = cmd, team
-            self.counter += 1
-            self.t_cmd = float(w.data.time)
+        if key != self.prev_state:
+            self.prev_state = key
+            cmd, team = self._command(ref)
+            if cmd != self.cmd:
+                self.cmd, self.team = cmd, team
+                self.counter += 1
+                self.t_cmd = float(w.data.time)
+                if cmd in ("NORMAL_START", "FORCE_START") or cmd.startswith("DIRECT_FREE"):
+                    self.events = []  # GC change_command.go: a running command resets the game events
+        new = ref.events[self.ev_n:]
+        self.ev_n = len(ref.events)
+        for e in new:
+            if e.get("type") == "ROBOTS_OUT_OF_POSITION" and e.get("foul") and e.get("team") in TEAMS:
+                self.platform_fouls[e["team"]] += 1
+        self.events.extend(gc_game_event(e) for e in new if e.get("type") in GC_GAME_EVENTS)
 
     def message(self, w) -> dict:
         ref = w.referee
@@ -917,10 +1009,12 @@ class GCState:
                 "red_cards": st["red_cards"][t],
                 "yellow_card_times": [us(x) for x in st["yellow_cards"][t]],
                 "yellow_cards": ref.cards_given[t]["yellow"],
-                "timeouts": 0,
-                "timeout_time": 0,
+                "timeouts": GC_TIMEOUTS,              # soccer_ssl-19: the GC's (none is ever taken here, S4)
+                "timeout_time": us(GC_TIMEOUT_S),
                 "goalkeeper": 0,
-                "foul_counter": st["fouls"][t],
+                # soccer_ssl-19: the GC counts only its own events' fouls (statemachine incrementsFoulCounter), not the
+                # platform's ROBOTS_OUT_OF_POSITION (S1)
+                "foul_counter": max(0, st["fouls"][t] - self.platform_fouls[t]),
                 "ball_placement_failures": st["placement_failures"][t],
                 "can_place_ball": bool(st["robot_placement"]),
                 "max_allowed_bots": st["allowed_robots"][t],
@@ -928,7 +1022,17 @@ class GCState:
                 "bot_substitution_allowed": False,
             }
 
-        nc = st.get("next_command")
+        # the GC clears its next command once a running command is issued (ssl-game-controller statemachine
+        # change_command.go: NextCommand = nil when the command IsRunning): sent only while it is pending (stop,
+        # placement, prepare). Before this fix the last free kick's DIRECT_FREE_<team> stayed in every message
+        # through the shoot-out, so Sumatra (GameState.isNextStandardSituationForThem + BallResponsibilityCalc
+        # noOffensiveInterceptorPossible with < 6 robots) gave no robot the ball and never took its shoot-out kick.
+        pending = ref.state in ("STOP", "BALL_PLACEMENT", "PREPARE_KICKOFF", "PREPARE_PENALTY")
+        nc = st.get("next_command") if pending else None
+        if ref.state in ("PREPARE_KICKOFF", "PREPARE_PENALTY"):
+            # a preparation names its own command next (the GC: a kick-off or penalty stays NextCommand until the
+            # normal start; the first kick-off from the GC's initial NextCommand), whatever stop came before
+            nc = ("KICKOFF" if ref.state == "PREPARE_KICKOFF" else "PENALTY", ref.for_team)
         nxt = None
         if nc:
             name, t = nc
@@ -937,10 +1041,7 @@ class GCState:
                    "FREE_KICK": f"DIRECT_FREE_{T}", "FORCE_START": "FORCE_START"}.get(name, name)
         stage = _STAGE.get(ref.stage, ref.stage)
         stage_left = st["time_left"] if ref.stage in ("FIRST_HALF", "SECOND_HALF") else 0.0
-        if ref.state == "BALL_PLACEMENT" and st.get("placement_time_left") is not None:
-            action_left = st["placement_time_left"]
-        else:
-            action_left = 0.0
+        action_left = self._action_left(ref, st, float(w.data.time))
         px, py = st["placement"]
         return {
             "packet_timestamp": us(float(w.data.time)),
@@ -951,11 +1052,13 @@ class GCState:
             "command_timestamp": us(self.t_cmd),
             "yellow": team_info("yellow"),
             "blue": team_info("blue"),
-            "designated_position": {"x": round(px * 1000.0, 1), "y": round(py * 1000.0, 1)},
+            # soccer_ssl-19: none once a running command is issued (change_command.go:57-58 PlacementPos = nil); up to
+            # soccer_ssl-18 the last placement target stayed in every message of open play
+            "designated_position": {"x": round(px * 1000.0, 1), "y": round(py * 1000.0, 1)} if pending else None,
             "blue_team_on_positive_half": w.sign("blue") < 0,
             "next_command": nxt,
             "current_action_time_remaining": us(action_left),
-            "game_events": [e["type"] for e in ref.events[-5:]],
+            "game_events": [dict(e) for e in self.events],
             "match_type": "FRIENDLY",
         }
 
