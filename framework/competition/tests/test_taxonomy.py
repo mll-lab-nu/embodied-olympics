@@ -48,11 +48,17 @@ def repo_cases() -> list:
 def evalops_cases() -> list:
     """(name, definition, catalog) of the release tooling's definitions. The rehearsal's frozen definitions name each
     Task by its key as the equivalence class while the release registry's records carry key/hex; the catalog copy
-    states the definition's class so the definitions check as they were planned (a catalog fix, never a definition
-    change)."""
+    states the definition's class so the definitions check as they were planned (a catalog fix). One definition
+    change: the football round robins left schedule.params.draws out, which is now refused for Tasks with a draw
+    point; they planned decided fixtures, so the copy writes draws: decided down (a decided fixture carries no draws
+    key: the plan, the fixtures and the ledger events are the same)."""
     data = json.loads(DATA.read_text())
     out = []
     for cid, rec in sorted(data["definitions"].items()):
+        rec = copy.deepcopy(rec)
+        params = (rec.get("schedule") or {}).get("params")
+        if isinstance(params, dict) and rec["schedule"].get("strategy", "").startswith("round_robin"):
+            params.setdefault("draws", "decided")
         recs = copy.deepcopy(data["records"])
         cls = {t["ref"]["release"]: t.get("equivalence_class") for t in rec["tasks"]}
         for r in recs:
