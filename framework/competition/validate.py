@@ -22,7 +22,9 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
   - draws (core 0.5.2): schedule.params.draws = allowed only with a strategy that plans such fixtures (the round
     robins), Tasks that can end in a draw (TaskSpec scoring.draws: the sport's draw point) and an aggregation that
     counts a draw (agg.DRAW_RULES); a round robin whose Tasks all have a draw point must state draws (allowed or
-    decided): left out it is an error, decided is a warning (level matches would be settled by shoot-out or lot);
+    decided): left out it is an error; a stated value that differs from the sport's own rule for a level
+    round-robin match (framework/task/season.py round_robin_draws: football, 3x3 basketball, tennis allowed;
+    American football decided by its overtime) is a warning;
   - the Entry digests match the Entry records;
   - a declared taxonomy block (taxonomy.py: context, continuity, format, control, structure, ranking, attempts) has
     known values and says what the definition does (its ids, its Task's format, its attempts).
@@ -30,6 +32,8 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
 from __future__ import annotations
 
 from . import aggregate as agg, model, records as records_mod, schedule, taxonomy
+from framework.task import season as season_mod
+
 
 def _bytes(v) -> int | None:
     """A common.schema.yaml Size ("20GiB", "512MiB", "20GB", a number of bytes) in bytes; None if unreadable."""
@@ -280,26 +284,37 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         if ag.get("rule") in agg.RULES and ag.get("rule") not in agg.DRAW_RULES:
             rep.error(f"schedule.params.draws allowed: aggregate.rule {ag.get('rule')} does not count a draw (one of "
                       f"{', '.join(agg.DRAW_RULES)})")
+        if strat is not None and strat.draws:          # the sport's own rule (season.round_robin_draws) says decided
+            for key, t in (tasks or {}).items():
+                if t is not None and t.taskspec and t.draw_after:
+                    rule, why = season_mod.round_robin_draws(t.taskspec)
+                    if rule == "decided":
+                        rep.warn(f"schedule.params.draws allowed: Task {key}: {why}; a round-robin draw is looser "
+                                 "than the sport (write draws: decided unless that is intended)")
     elif strat is not None and strat.draws and tasks:
         # a round robin of Tasks that can end level, its fixtures decided: every level match is settled by the sport's
         # later tiebreaks (a shoot-out, a coin toss) and the table counts a full win where the sport's own rules for a
         # round robin say draw. Left out, the default "decided" did this silently in an official release, so for
         # Tasks that all have a draw point the choice must be written down: an error when draws is absent (a warning
         # for a ledger already opened under that definition, which can no longer change), a warning when it says
-        # decided.
+        # decided where the sport's own rule for a level round-robin match is a draw (season.round_robin_draws, Chi
+        # 11-22: follow the real sport; decided is that rule where the sport plays its own overtime).
         known = [t for t in tasks.values() if t is not None and t.taskspec]
         drawable = [t for t in known if t.draw_after]
         absent = "draws" not in (comp.params or {})
         if drawable and len(drawable) == len(known) == len(tasks):
+            rules = {season_mod.round_robin_draws(t.taskspec) for t in drawable}
+            want = "allowed" if any(r == "allowed" for r, _ in rules) else "decided"
+            why = "; ".join(sorted(w for _, w in rules))
             text = (f"{comp.strategy} plans round-robin fixtures and every Task can end in a draw (TaskSpec "
                     "scoring.draws), but no fixture allows one: level matches go to the sport's later tiebreaks (a "
-                    "shoot-out or a coin toss) and count as full wins")
+                    "shoot-out, an overtime or a coin toss) and count as full wins")
             if absent and not opened:
-                rep.error(f"schedule.params.draws is not set: {text}; write draws: allowed (the sport's round-robin "
-                          "rule), or draws: decided if every level match must have a winner")
-            else:
-                rep.warn(f"schedule.params.draws {'(absent: decided)' if absent else dr}: {text}; set "
-                         "schedule.params.draws = allowed unless that is intended")
+                rep.error(f"schedule.params.draws is not set: {text}; write draws: {want} (the sport's own rule: "
+                          f"{why}), or the other value if that is intended")
+            elif want == "allowed":
+                rep.warn(f"schedule.params.draws {'(absent: decided)' if absent else dr}: {text}; the sport's own "
+                         f"rule: {why}; set schedule.params.draws = allowed unless that is intended")
         elif drawable:
             rep.warn(f"schedule.params.draws {dr}: some of the Tasks can end in a draw and others cannot; every "
                      "level match of the drawable Tasks goes to the sport's later tiebreaks")
