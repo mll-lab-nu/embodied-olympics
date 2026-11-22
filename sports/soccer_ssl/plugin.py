@@ -627,7 +627,8 @@ class SSLMatch(MatchBase):
 
     def tiebreaks(self):
         """The referee's decision, named: more goals after two halves (or the early end at 10 goals, §4.4.3) -> the
-        shoot-out (§10: 5 kicks each, then sudden death) -> after 10 rounds a seeded coin toss (S5, the last resort,
+        shoot-out (§10: 5 kicks each, then sudden death until a team leads after the same number of attempts; IFAB
+        Law 10) -> only if 100 rounds stay level (a software fault: event SHOOTOUT_SAFETY_CAP) a seeded coin toss (S5,
         not from the rulebook). A fixture that allows a draw (sport.toml [tiebreaks] draw_after = "goals"): a level
         full time is a draw (no winner, no shoot-out; core/outcome.py decides it)."""
 

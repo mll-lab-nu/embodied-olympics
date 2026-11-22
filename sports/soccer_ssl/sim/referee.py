@@ -97,7 +97,9 @@ NO_PROGRESS_REPEAT = 2  # S21: the same team holding the ball at 2 no-progress s
 NO_PROGRESS_HOLD_DIST = F.ROBOT_R + F.BALL_R + 0.03  # S21: the holder's centre within 0.1415 m of the ball (ESTIMATE)
 HALF_GAME_LIMIT_S = 1500.0  # S18: half n ends at the latest at game time n x 1500 s (300 s playing + 1200 s of stops)
 MATCH_GAME_LIMIT_S = 3600.0  # S18: the shoot-out ends by a seeded coin toss at game time 3600 s at the latest
-SHOOTOUT_MAX_ROUNDS = 10  # S5: §10 note ("after 10 shoot-outs") -> then a seeded coin toss
+SHOOTOUT_SAFETY_ROUNDS = 100  # soccer_ssl-19 (S5): sudden death goes on until a team leads after the same number of
+# attempts (§10; IFAB Law 10 kicks from the penalty mark); only a software fault can leave 100 rounds level: then the
+# event SHOOTOUT_SAFETY_CAP and a seeded coin toss (up to soccer_ssl-18 a coin toss after 10 rounds)
 KEEPER = 0  # interfaces v1 §3: robot 0 is the keeper (§4.3.6)
 
 # §5.2 automatic ball placement (Division A; game controller config ball-placement-*, TIGERs AutoReferee
@@ -2193,8 +2195,13 @@ class Referee:
                 done = True
         elif na == nb and ga != gb:
             done = True  # sudden death round decided
-        if not done and na == nb and na >= SHOOTOUT_MAX_ROUNDS and ga == gb:
+        if not done and na == nb and na >= SHOOTOUT_SAFETY_ROUNDS and ga == gb:
+            # the platform's guard against a software fault, never reached in normal play (S5): §10 ("each team takes
+            # another attempt in the same order as before until the score of the two teams is different") and IFAB Law
+            # 10 (kicks "continue in the same order until one team has scored a goal more than the other from the same
+            # number of kicks") have no limit; the rulebook's note lets the human referee give the teams time instead
             so["coin"] = TEAMS[int(self.rng.integers(2))]
+            self.event("SHOOTOUT_SAFETY_CAP", rounds=na, goals=dict(so["goals"]))
             self.event("COIN_TOSS", so["coin"])
             done = True
         if done:

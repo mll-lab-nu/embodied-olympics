@@ -1138,8 +1138,12 @@ def test_level_full_time_is_a_draw_where_the_fixture_allows_one():
         assert R.shootout is None or not draws
 
 
-def test_shootout_decision_and_coin_toss():
-    """§10: 5 kicks each, stops when a team cannot catch up; sudden death; S5: after 10 rounds a seeded coin toss."""
+def test_shootout_decision_and_sudden_death_without_a_round_limit():
+    """§10 (5 attempts each, stops when a team cannot catch up; then "each team takes another attempt in the same order
+    as before until the score of the two teams is different"; IFAB Law 10, kicks from the penalty mark), soccer_ssl-19:
+    sudden death has no round limit: 15 rounds level go on, and the first round with one goal decides (up to soccer_ssl-18
+    a coin toss after 10 rounds). Control: 100 level rounds (only a software fault gets there) end with the event
+    SHOOTOUT_SAFETY_CAP and the seeded coin toss."""
     w = world()
     R = w.referee
     R.stage, R.half = "SECOND_HALF", 2
@@ -1152,12 +1156,27 @@ def test_shootout_decision_and_coin_toss():
     R = w2.referee
     R.stage, R.half = "SECOND_HALF", 2
     R._start_shootout()
-    for _ in range(10):
-        R._shootout_record("blue", False)
-        if R.stage == "POST_GAME":
-            break
-        R._shootout_record("yellow", False)
-    assert events(w2, "COIN_TOSS") and R.winner in ("blue", "yellow") and R.stage == "POST_GAME"
+    first = R.shootout["order"][0]
+    second = R.shootout["order"][1]
+    for _ in range(15):
+        R._shootout_record(first, False)
+        assert R.stage == "SHOOTOUT"
+        R._shootout_record(second, False)
+    assert R.stage == "SHOOTOUT" and not events(w2, "COIN_TOSS", "SHOOTOUT_SAFETY_CAP"), events(w2, "COIN_TOSS")
+    R._shootout_record(first, False)
+    R._shootout_record(second, True)                                     # round 16: decided by the goal
+    assert R.stage == "POST_GAME" and R.winner == second and not events(w2, "COIN_TOSS")
+    w3 = world(seed=7)
+    R = w3.referee
+    R.stage, R.half = "SECOND_HALF", 2
+    R._start_shootout()
+    first, second = R.shootout["order"]
+    for k in range(100):
+        R._shootout_record(first, True)
+        R._shootout_record(second, True)
+    cap = events(w3, "SHOOTOUT_SAFETY_CAP")
+    assert cap and cap[0]["rounds"] == 100 and events(w3, "COIN_TOSS"), cap
+    assert R.stage == "POST_GAME" and R.winner in ("blue", "yellow")
 
 
 def test_penalty_kick_procedure():
