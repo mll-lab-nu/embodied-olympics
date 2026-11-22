@@ -61,8 +61,14 @@ BALL_PARAMS = (("accRoll", -450), ("accSlide", -3400), ("chipDampingXYFirstHop",
                ("chipDampingXYOtherHops", 0.88), ("chipDampingZ", 0.54))
 
 MODULI = """<?xml version="1.0" encoding="UTF-8" ?>
-<!-- eao in-world: simulation_match.xml with the vision filter driven by the packets (useThreads false: frames are
-     processed as the packets arrive), no team client (no game controller to connect to), no auto-referee -->
+<!-- eao in-world: the league's simulated-tournament configuration (config/moduli/simulation_protocol.xml: the
+     ssl-simulation-protocol, SumatraSimBotManager, SimulationControlModule) with the vision filter as TIGERs run it
+     (VisionFilterImpl default useThreads=true: its own processor thread and a world frame every publishDt = 12.5 ms);
+     no team client (no game controller to connect to), no auto-referee. soccer_ssl-19 (KEEPER, 11-22): up to here
+     useThreads was false: a world frame and a RobotControl per camera packet (265 a second instead of 80), and
+     Sumatra's keeper waited in KeeperRole.SpinUpState with the ball for 2-4 s (SumatraSimBot's simulated dribble
+     traction must stay STRONG for 0.15 s; one-frame dribbler-off commands restart it), so it chipped too late:
+     KEEPER_HELD_BALL 1.5 a game against Fable's walls (real TIGERs 0.17); threaded 0.42 (keeper/notes 11-22) -->
 <centralSoftware>
     <globalConfiguration><environment>SIMULATOR</environment></globalConfiguration>
     <module id="edu.tigers.sumatra.cam.ACam">
@@ -72,7 +78,6 @@ MODULI = """<?xml version="1.0" encoding="UTF-8" ?>
     <module id="edu.tigers.sumatra.geometry.GeometryUpdater"><dependency>edu.tigers.sumatra.cam.ACam</dependency></module>
     <module id="edu.tigers.sumatra.vision.AVisionFilter">
         <implementation>edu.tigers.sumatra.vision.VisionFilterImpl</implementation>
-        <properties><useThreads>false</useThreads></properties>
         <dependency>edu.tigers.sumatra.referee.AReferee</dependency>
         <dependency>edu.tigers.sumatra.cam.ACam</dependency>
     </module>
