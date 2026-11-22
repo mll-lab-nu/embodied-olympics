@@ -111,6 +111,12 @@ TOUCH_FWD_MAX, TOUCH_BWD_MAX, TOUCH_VEL_S = 0.1, 0.01, 0.05  # ... of a segment 
 MAX_ROBOT_HEIGHT = 0.15  # RuleConstraints maxRobotHeight: a ball higher than this touches no robot
 PLACEMENT_EMA_ALPHA = 0.97  # BallPlacementSucceededDetector ballMovingFilterAlpha (one update per control step: ESTIMATE
 PLACEMENT_STILL_DIST = 0.005  # of the AutoReferee's frame rate); the ball is still when its filtered position is < 5 mm away
+# soccer_ssl-18: the AutoReferee judges the placement on its camera-tracked ball, so with SSL-Vision (Division A) a
+# placement succeeds only once the cameras have seen the ball within PLACEMENT_TOL of the position, in frames already
+# delivered to the players, for PLACEMENT_SEEN_S without a gap longer than PLACEMENT_SEEN_GAP_S (one missed 15 ms
+# frame), the last of them within that gap of the newest delivered frame
+PLACEMENT_SEEN_S = 0.2
+PLACEMENT_SEEN_GAP_S = 0.03
 # referee options (Referee.rules; plugin: RCB_SSL_REFEREE_RULES): the two judgements under study
 CRASH_DIST_FACTOR = 1.1  # BotCollisionDetector minDistanceFactor: pairs with centres within 2 R x 1.1
 CRASH_BRAKE_LOOKAHEAD_S = 0.1  # BotCollisionDetector botBrakeLookahead: each speed less accMax x 0.1 s ...
@@ -137,13 +143,14 @@ GC_SIMILAR_LOC = 0.5  # similarLocationTolerance
 GC_AUTOREFS = 2  # TIGERs and ER-Force: a majority needs both
 RULE_OPTIONS = {"crash": ("platform", "autoref", "gc"), "pushing": ("platform", "autoref", "off", "gc"),
                 "ball_holding": ("on", "off")}
-RULE_DEFAULTS = {"crash": "gc", "pushing": "autoref", "ball_holding": "on"}   # soccer_ssl-10a: crashes as
-# real matches judge them (the game controller's majority of the two auto-referees; RoboCup 2025 Division A: 0
-# drawn-crash calls in 17 matches); with the platform's own definitions (S1) TIGERs Sumatra against itself drew 12.7
-# crash calls per team and 10 min of play, with gc 4.2 (TIGERs in 2025: 1.7, the other teams 8.3). soccer_ssl-17:
-# pushing is called by default with the TIGERs AutoReferee's PushingDetector (autoref), the stand-in for the human
-# referee who calls pushing in real matches (no auto-referee proposes it there, so the majority rule gc never called
-# it: 0 pushing calls in 37 recorded official matches)
+RULE_DEFAULTS = {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # soccer_ssl-10a: crash and
+# pushing as real matches judge them (the game controller's majority of the two auto-referees; RoboCup 2025 Division A:
+# 0 pushing and 0 drawn-crash calls in 17 matches); with the platform's own definitions (S1) TIGERs Sumatra against
+# itself drew 12.7 crash calls per team and 10 min of play, with gc 4.2 (TIGERs in 2025: 1.7, the other teams 8.3).
+# soccer_ssl-18: pushing is again not called by default (gc: the TIGERs AutoReferee ships its PushingDetector switched
+# off, ER-Force's autoref has no pushing rule, and the game controller needs both; human referees called 0-2 pushes per
+# RoboCup 2022-2025); contact is judged by the crash rule. soccer_ssl-17 called it with the PushingDetector (autoref):
+# 11.5 calls a match on the practice player. pushing=autoref stays a match option (RCB_SSL_REFEREE_RULES).
 
 RUNNING_STATES = ("RUNNING", "KICKOFF", "FREE_KICK", "PENALTY")  # §4.4.1: the clock runs
 STOPPING = True
@@ -173,9 +180,10 @@ def parse_rules(spec) -> dict:
     (as real matches decide it: the TIGERs and the ER-Force auto-referee each propose, the game controller accepts a
     call only when both propose a similar one within 1 s, 1 s after the first proposal); pushing: platform (S1's
     measurable definition), autoref (TIGERs AutoReferee PushingDetector, off by default in the AutoReferee; this
-    referee's default since soccer_ssl-17, standing in for the human referee), off (not judged: the human referee's
-    call, appendix "Game Events") or gc (the game controller's majority: ER-Force's
-    autoref has no pushing rule, so no push is ever called, as off); ball_holding: on (S1's measurable definition) or
+    referee's default in soccer_ssl-17 only), off (not judged: the human referee's call, appendix "Game Events") or
+    gc (the default: the game controller's majority; ER-Force's autoref has no pushing rule, so no push is ever
+    called, as off). Whatever the option, a carrier's travel while an opponent pushes it never counts as its
+    dribbling (_dribble_pushed); ball_holding: on (S1's measurable definition) or
     off (not judged: the human referee's call; no auto-referee has a detector)."""
     out = dict(RULE_DEFAULTS)
     if isinstance(spec, str):
@@ -290,6 +298,11 @@ class Referee:
         self.dribble = {}  # rid -> start ball xy
         self.dribble_ex = {}  # rid -> [x, y]: the ball's travel during the spell while an opponent pushed (soccer_ssl-17)
         self.ctrl_ball = None  # the ball's (x, y) at the previous control step (_dribble_pushed)
+        # soccer_ssl-18, placement on the cameras' ball (_placement_seen): camera_ball is set by a world with SSL-Vision
+        self.camera_ball = False
+        self.ball_frames = None  # this control step's newly delivered frames: [(t_capture, [(x, y) per ball detection])]
+        self.place_seen = None  # [t_first, t_last]: the current unbroken run of sightings at the placement position
+        self.place_frame_t = None  # t_capture of the newest delivered frame during the placement
         self.kicker = None
         self.kicker_watch = False  # double touch watch (§8.2)
         self.restart_pos = None
@@ -484,7 +497,9 @@ class Referee:
     def update(self, snap: dict) -> list:
         """One control step. snap: t, robots {rid: (x, y, yaw, vx, vy, w)}, on_field {rid: bool}, sub_t (n,),
         ball (n, 6) = x, y, z, vx, vy, vz per physics sub-step, touches [set of rid per sub-step], kicks [(t, rid)],
-        crashes [dict(t, a, b, pa, pb, va, vb)], pairs [set of robot pairs in contact per sub-step].
+        crashes [dict(t, a, b, pa, pb, va, vb)], pairs [set of robot pairs in contact per sub-step]; with SSL-Vision
+        during a ball placement also ball_frames [(t_capture, [(x, y) per ball detection])], the frames delivered to
+        the players at this step (soccer_ssl-18, _placement_seen).
         Returns the actions for the world: ("place_ball", x, y), ("move_robot", rid, pose), ("remove_robot", rid),
         ("return_robot", rid, pose)."""
         self.actions: list = []
@@ -492,6 +507,7 @@ class Referee:
             return self.actions
         self.robots = snap["robots"]
         self.on_field = dict(snap["on_field"])
+        self.ball_frames = snap.get("ball_frames")
         self._nonstop_prev_active, self.nonstop_active = getattr(self, "nonstop_active", set()), set()
         sub_t, ball = snap["sub_t"], snap["ball"]
         touches = [set(s) for s in snap["touches"]]
@@ -649,7 +665,9 @@ class Referee:
         from its start less that travel (never more than the plain distance, _dribbled). Kinematics cannot tell a
         push from an opponent following in contact; the PushingDetector cannot either, and calls both pushing. The carrier's own travel (sideways, or ahead of an opponent that only
         follows without contact) still counts. Up to soccer_ssl-14 a carrier pushed from behind was called for
-        excessive dribbling once the pusher had moved it 1 m, and the pusher was never called."""
+        excessive dribbling once the pusher had moved it 1 m, and the pusher was never called. It runs under every
+        pushing option: with the default (soccer_ssl-18: pushing not called) the push is detected here for the
+        exemption only, and nobody is called for it."""
         prev, self.ctrl_ball = self.ctrl_ball, (bx, by)
         if prev is None or not self.dribble:
             return
@@ -1368,6 +1386,7 @@ class Referee:
         self.interference, self.interference_punished = {}, set()
         self.interference_team_t0 = None
         self.place_ema = (float(bx), float(by))
+        self.place_seen, self.place_frame_t = None, None
         self.event("BALL_PLACEMENT", team, target=[round(v, 3) for v in self.placement],
                    location=[round(bx, 3), round(by, 3)])
 
@@ -1407,6 +1426,7 @@ class Referee:
                     # (internal design notes 1: blocking and stalling drove matches to 1500-1800 s)
                     self._placement_done(team, False, math.hypot(bx - tx, by - ty))
                     return
+        seen = self._placement_seen(tx, ty)
         rem = math.hypot(bx - tx, by - ty)
         # "the ball is stationary" as the TIGERs AutoReferee judges it (BallPlacementSucceededDetector): an exponential
         # moving average of the ball's position (alpha 0.97 per update) less than 5 mm from the ball (before
@@ -1415,7 +1435,7 @@ class Referee:
         a = PLACEMENT_EMA_ALPHA
         self.place_ema = (a * ex + (1.0 - a) * bx, a * ey + (1.0 - a) * by)
         still = math.hypot(self.place_ema[0] - bx, self.place_ema[1] - by) < PLACEMENT_STILL_DIST
-        if self.t - self.placement_t0 > PLACEMENT_MIN_S and rem <= PLACEMENT_TOL and still:
+        if self.t - self.placement_t0 > PLACEMENT_MIN_S and rem <= PLACEMENT_TOL and still and seen:
             own_fk = tuple(self.next_cmd or ()) == ("FREE_KICK", team)
             dmin = F.ROBOT_R + (PLACEMENT_OWN_FK_DIST if own_fk else STOP_BALL_DIST)
             if all(math.hypot(r[0] - bx, r[1] - by) >= dmin for _, r in self._robots_on()):
@@ -1423,6 +1443,28 @@ class Referee:
                 return
         if self.t >= self.placement_deadline:
             self._placement_done(team, False, rem)
+
+    def _placement_seen(self, tx, ty) -> bool:
+        """soccer_ssl-18 (§5.2 as the TIGERs AutoReferee's BallPlacementSucceededDetector judges it, on its
+        camera-tracked ball): with SSL-Vision the placement counts only once the cameras show the ball at the
+        position: in the frames delivered to the players, a ball detection within PLACEMENT_TOL of (tx, ty) in every
+        frame for PLACEMENT_SEEN_S, with no gap longer than PLACEMENT_SEEN_GAP_S between two such frames and none
+        since. Up to soccer_ssl-17 the true ball alone decided: a placer that hid the ball under its body from the
+        overhead cameras got its success, and the free kick began before any team could see the ball there. Without
+        SSL-Vision (camera_ball False) the true ball decides, as before."""
+        if not getattr(self, "camera_ball", False):
+            return True
+        for tc, balls in self.ball_frames or ():
+            self.place_frame_t = tc
+            if any(math.hypot(x - tx, y - ty) <= PLACEMENT_TOL for x, y in balls):
+                s = self.place_seen
+                if s is None or tc - s[1] > PLACEMENT_SEEN_GAP_S + 1e-6:
+                    self.place_seen = [tc, tc]
+                else:
+                    s[1] = tc
+        s = self.place_seen
+        return (s is not None and s[1] - s[0] >= PLACEMENT_SEEN_S - 1e-6
+                and self.place_frame_t - s[1] <= PLACEMENT_SEEN_GAP_S + 1e-6)
 
     def _placement_done(self, team, success, rem):
         el = round(self.t - self.placement_t0, 2)

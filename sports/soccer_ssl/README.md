@@ -103,11 +103,20 @@ The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat 
   robot handler's `substitute` (on) brought a robot back, at once, so the scripted levels and the practice player
   (no robot handler) lost a robot for the rest of the match with every card the referee served. The platform does
   not slow robots down or steer them around other robots; `max_speed` and `avoid` are the move's options for that.
-- **Pushing (soccer_ssl-17).** Pushing an opponent (§8.4.1.2) is called by default, with the TIGERs AutoReferee's
-  PushingDetector standing in for the human referee (the robot whose opponent it moved more than 0.2 m away from
-  itself, or into its own defense area; a stopping foul). Distance a ball carrier is pushed by an opponent does not
-  count towards its excessive dribbling (§8.4.1.8): only the carrier's own dribbling does (S1). Before, pushing was
-  never called and a carrier pushed 1 m from behind was called for dribbling.
+- **Pushing (soccer_ssl-18).** Pushing an opponent (§8.4.1.2) is not called, as in the league's automatic
+  refereeing: the TIGERs AutoReferee ships its PushingDetector switched off, ER-Force's autoref has no pushing rule,
+  and the game controller accepts an automatic call only when both propose it (human referees called 0-2 pushes per
+  RoboCup in 2022-2025). Contact between robots is governed by the crash rule above. Distance a ball carrier is pushed
+  by an opponent does not count towards its excessive dribbling (§8.4.1.8): only the carrier's own dribbling does
+  (S1, since soccer_ssl-17; up to soccer_ssl-14 a carrier pushed 1 m from behind was called for dribbling). A match
+  configuration can switch pushing calls on (`RCB_SSL_REFEREE_RULES=pushing=autoref`: the PushingDetector, the
+  robot whose opponent it moved more than 0.2 m away from itself, or into its own defense area; a stopping foul);
+  soccer_ssl-17 did so by default.
+- **Ball placement on the cameras' ball (soccer_ssl-18).** A robot ball placement (§5.2) counts only once SSL-Vision
+  shows the ball at the position: a ball detection within 0.15 m of it in every frame delivered to the players for
+  0.2 s (at most one frame missed in a row), as the TIGERs AutoReferee judges the placement on its camera-tracked
+  ball. A ball hidden under the placer's body does not count; the placement goes on, with the 30 s limit unchanged.
+  Before, the true ball decided, and a free kick could begin before any team saw the ball at the kick point.
 - **Possession (soccer_ssl-9).** Nobody may sit on the ball. Dribbling ends after 1 m (§8.4.1.8); a ball that moves
   less than 0.1 m for 5 s stops the game for no progress (force start, §8.1); in the stop every robot keeps 0.5 m
   from the ball, and robots still closer when the stop ends are moved away by the robot handler with one foul for
