@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b880955b0bb1abb761dc20c04c06a55c13245f42f7b5235ab6d23a0ba56d6134",
+   "digest": "sha256:6ea9211cefaf3b72f29298779e6eae2c5ec8c2bd41cce49d4a59a6994265d8df",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-17+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-17+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:8d2604d6ae9a2b030475d24856c284814963ef294eb7adaabb82c6f8abc4ec17",
+   "digest": "sha256:2c1b2869569618001a02eaffc9fbca91e5c15f4d6166fdb1c75fcbff5ddd1be2",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-17+core-0.4"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:3e8a423467fce131305ba400540e34ef81cf4c912049d6c4d0e8b892d4d2d5a6",
+   "digest": "sha256:dc0919752c8ec7b40437b72e508346af55c6d5abe0f6455ec9b0ad509e76b202",
    "in": "seat_runtime",
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:95bbf8402127975989c8c29fdf39572018f286d10813cb766b05633a214c7b6a",
+   "digest": "sha256:822e3457248d5276894dbd1719ce70f4c98addae974a1369add6e4e64308d390",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-17+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:7eb6a0ee91bee32f24470b9639803a9d382b6b7dcd3e72c366b035893d7d2ece",
+   "digest": "sha256:4c7b2d35294163337ce4c5123db373905c96f6ecf70bb090c561c019d906992f",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-17+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:31251fb20b32707bf8767f1c21c736fff065fd4851d58d0b30a8731fd05560a2",
+   "digest": "sha256:41426bf7264514a67cff95b94dd4c6505762fc638237c233191d6b7b6a84a6ad",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-17+core-0.4"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "badminton_g1-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:94d89a99a52d22390b86956cd9c834e739990903b6ead428820260bb827ca4f6",
+   "source": "sha256:951cd5c3dc3b8e3bc1d17ebba64dc07cb821f4c29750236999ddf02aa33775bf",
    "stale": null
   },
   "resolver": "framework.task.lock",

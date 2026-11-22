@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1d304729026c8e355f2b1b3ddbe5ca2053c77d6daf6409c6d847792fb4c138b6",
+   "digest": "sha256:71e3132bdce135e882905a92bc448225012ef07645f03ea600c30280d3386da6",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-17+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-17+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:c4485ae2d2e8657ede4100669b6cb676f0110e6e0f747701ab8d6463e3ebd0f1",
+   "digest": "sha256:676dbdfdfbcbf2b7f8fb57972a8369fd8e9cc49d8802c063b24e5654f708929f",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-17+core-0.4"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:2d83a1bf74b7512fe03194180e91040d2812a016eb6c821d63e927812d940403",
+   "digest": "sha256:0218db2f48ad7d023f6b8a1b34a1f916819bcac8b87653306e1e9cb95f933891",
    "in": "seat_runtime",
    "ref": "badminton-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:09b04515b29bc58ff9e6974e8701d6dd9832c5ec5b2c3804f16dd0940a5c9583",
+   "digest": "sha256:46d8e1e95a4f009d63ae68f17cefac7174073f23b59e98babcc12b658a451e0d",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-17+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:1d7d4d6a2955777c828aa95fc93aea1b2428d14878fac056c5933bcb432673c2",
+   "digest": "sha256:3a7808bf4b6f0137a5b64b5da6840293a1377e19347617115f65e367d02af23f",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-17+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:31251fb20b32707bf8767f1c21c736fff065fd4851d58d0b30a8731fd05560a2",
+   "digest": "sha256:41426bf7264514a67cff95b94dd4c6505762fc638237c233191d6b7b6a84a6ad",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-17+core-0.4"
   }
@@ -128,7 +128,7 @@
   },
   "legacy_task_id": "badminton_g1-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:94d89a99a52d22390b86956cd9c834e739990903b6ead428820260bb827ca4f6",
+   "source": "sha256:951cd5c3dc3b8e3bc1d17ebba64dc07cb821f4c29750236999ddf02aa33775bf",
    "stale": null
   },
   "resolver": "framework.task.lock",

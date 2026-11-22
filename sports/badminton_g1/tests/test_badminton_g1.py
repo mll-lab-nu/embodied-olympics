@@ -301,6 +301,88 @@ def test_a_foot_off_the_court_at_the_ready_step_is_judged():
     assert M.sole_fault(empty, empty) is None
 
 
+def _turn(points, centre, axis, deg):
+    """Points (rows x, y, z, radius) turned by deg about the axis through centre (Rodrigues)."""
+    k = np.asarray(axis, float) / np.linalg.norm(axis)
+    t = math.radians(deg)
+    p = points[:, :3] - centre
+    q = p * math.cos(t) + np.cross(k, p) * math.sin(t) + np.outer(p @ k, k) * (1 - math.cos(t))
+    return np.column_stack([q + centre, points[:, 3]])
+
+
+def test_a_dragged_or_swivelled_sole_is_judged():
+    """Law 9.1.4 (badminton-g1-17): the part of each foot in contact with the court stays STATIONARY until the serve is
+    delivered. Every sole point on the court must stay within FOOT_TOL of its ready-step place, and at least one must
+    be on the court: a sole dragged or swivelled across the court about one planted point is a fault (as a service
+    judge calls a dragged foot), while a heel or toe raise, or a robot toppling forward over its planted toes, is not
+    (the raised points are off the court). Positive controls at 2.9 / 3.1 cm."""
+    import mujoco
+    m = SPORT.build(cfg("duel"))
+    s0 = m.g.worlds[0].soles()
+    o = [np.argsort(f[:, 1]) for f in s0]                    # the robot faces +y: heel points first, toe points last
+    heel = [f[i[:2]] for f, i in zip(s0, o)]
+    toe = [f[i[2:]] for f, i in zip(s0, o)]
+    left_only = lambda g: [g, s0[1]]                         # noqa: E731  (the left foot changed, the right planted)
+    # swivelled 15 deg about its outer toe point (both ends of the foot flat on the court): the far points move 4-5 cm
+    piv = toe[0][np.argmin(toe[0][:, 0]), :3]
+    sw = _turn(s0[0], piv, (0, 0, 1), 15.0)
+    d = np.hypot(*(sw[:, :2] - s0[0][:, :2]).T)
+    assert d.min() < 1e-9 and d.max() > M.FOOT_TOL           # one point stays put (the rule before the tightening passed it)
+    f = M.sole_fault(s0, left_only(sw))
+    assert f is not None and f[0] == "left" and f[1] > M.FOOT_TOL, f
+    # dragged: the heel points slide across the court, the toe points stay
+    def drag(dx):
+        g = s0[0].copy()
+        g[o[0][:2], 0] += dx
+        return left_only(g)
+    assert M.sole_fault(s0, drag(0.04))[0] == "left"
+    assert M.sole_fault(s0, drag(0.029)) is None                 # positive controls: 2.9 cm in, 3.1 cm out
+    f = M.sole_fault(s0, drag(0.031))
+    assert f is not None and f[0] == "left" and abs(f[1] - 0.031) < 1e-6, f
+    slid = lambda dx: [g + np.array([dx, 0.0, 0.0, 0.0]) for g in s0]    # noqa: E731  (the whole feet slide)
+    assert M.sole_fault(s0, slid(0.029)) is None
+    assert M.sole_fault(s0, slid(0.031))[0] == "left"
+    # heel raise: the foot turned about its toe points' axis (the heels rise 6 cm and move 1 cm): no fault
+    ax = toe[0][1, :3] - toe[0][0, :3]
+    up = [_turn(s0[0], toe[0][0, :3], ax, a) for a in (20.0, -20.0)]
+    hr = max(up, key=lambda g: g[o[0][0], 2])                # the sign that lifts the heel
+    assert hr[o[0][0], 2] - s0[0][o[0][0], 2] > 0.05
+    assert M.sole_fault(s0, left_only(hr)) is None
+    # toe raise: the foot turned about its heel points' axis: no fault
+    ax = heel[0][1, :3] - heel[0][0, :3]
+    up = [_turn(s0[0], heel[0][0, :3], ax, a) for a in (15.0, -15.0)]
+    tr = max(up, key=lambda g: g[o[0][3], 2])
+    assert tr[o[0][3], 2] - s0[0][o[0][3], 2] > 0.04
+    assert M.sole_fault(s0, left_only(tr)) is None
+    # toppling forward over the planted toes: both feet turned 45 deg about their toe axes, the heels high and 5 cm on
+    top = []
+    for g, t, i in zip(s0, toe, o):
+        up = [_turn(g, t[0, :3], t[1, :3] - t[0, :3], a) for a in (45.0, -45.0)]
+        top.append(max(up, key=lambda h: h[i[0], 2]))
+    assert all(np.hypot(*(h[i[0], :2] - g[i[0], :2])) > M.FOOT_TOL for h, g, i in zip(top, s0, o))
+    assert M.sole_fault(s0, top) is None
+    # the referee's own path (G1Match._feet, after the ready step): the robot turned 12 deg about its pelvis (its sole
+    # points move 2-4 cm, some of them less than FOOT_TOL) is called; turned 5 deg it is not
+    g = M.G1Match(first=0, modes=("falcon", "falcon"))
+    while g.k <= g.leg["ready"]:
+        g.step()
+    w = g.worlds[0]
+    q0 = w.data.qpos.copy()
+
+    def turned(deg):
+        w.data.qpos[:] = q0
+        h = math.radians(deg) / 2
+        a, b = np.array([math.cos(h), 0.0, 0.0, math.sin(h)]), q0[3:7]     # about z, after the pelvis's orientation
+        w.data.qpos[3:7] = [a[0] * b[0] - a[1:] @ b[1:], *(a[0] * b[1:] + b[0] * a[1:] + np.cross(a[1:], b[1:]))]
+        mujoco.mj_kinematics(w.model, w.data)
+        return g._feet()
+    bad = turned(12.0)
+    dd = np.concatenate([np.hypot(*(b[:, :2] - a[:, :2]).T) for a, b in zip(g.soles0[0], w.soles())])
+    assert dd.min() < M.FOOT_TOL < dd.max(), dd
+    assert [b[0] for b in bad] == [0] and bad[0][2] > M.FOOT_TOL, bad
+    assert turned(5.0) == []
+
+
 def test_exploit_contact_is_physical():
     rng = np.random.default_rng(0)
     for _ in range(200):
