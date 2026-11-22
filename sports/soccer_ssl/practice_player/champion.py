@@ -255,18 +255,31 @@ def geometry_proto(geo: dict, field_extra: dict) -> bytes:
 
 # ------------------------------------------------------------------------------------------------ Sumatra itself
 BOT_PARAMS_CHOICES = ("tigers", "ours", "shipped")
+OPP_PARAMS_CHOICES = ("ours", "shipped")
+OPP_PARAMS_DEFAULT = "ours"            # soccer_ssl-19 (PENALTY): as opponents/sumatra.py
+OPP_ENTRY = "Opponent (eao robot)"
 BOT_PARAMS_DEFAULT = "tigers"           # the robot model the held-out level 4 was measured with
 
 
 def config_dir(root: str, colour: str, ports: dict, sync_s: float = SYNC_DEFAULT_S,
-               bot_params: str = BOT_PARAMS_DEFAULT) -> str:
+               bot_params: str = BOT_PARAMS_DEFAULT, opp_params: str = OPP_PARAMS_DEFAULT) -> str:
     """a private copy of Sumatra's config under root: the in-world moduli, the ports, the team it drives, the robot
     parameters and our ball. bot_params (the robot model Sumatra plans with; config/botParamsDatabase.json, entry
     "Simulation" that its simulator mode selects):
         tigers   TIGERs' own entry for the v2020 robot our body copies ("TIGERs v2020": 3.0 m/s, 2.5 m/s^2, braking
                  5.0 m/s^2: what TIGERs run on that robot in real matches, below what the robot can do)
         ours     our robot's limits (body.toml: 3.0, 4.7, 5.9: planning at the physical limit, no reserve)
-        shipped  the "Simulation" entry as TIGERs ship it (3.0, 3.0, 6.0)"""
+        shipped  the "Simulation" entry as TIGERs ship it (3.0, 3.0, 6.0)
+    opp_params (soccer_ssl-19, PENALTY 11-22: the robot model Sumatra predicts the OTHER team's robots with, label
+    OPPONENT; its shot raters (AngleRangeRater / MovingObstacleGen: how far the keeper reaches before the ball arrives),
+    interceptions and the keeper's rambo decision use it):
+        ours     our robot's limits (BOT_PARAMS: 3.0 m/s, 4.7 m/s^2; the rater brakes at accMax): the robots the other
+                 team drives are ours, and our players may drive them at the physical limit. In real matches TIGERs set
+                 this label to the opponent team's own entry (BotParamsManager autoSetOpponent, from the referee's team
+                 name); a simulation never does, so up to here it stayed at the shipped selection
+        shipped  the shipped selection "ZJUNlict" (3.0 m/s, 3.5 m/s^2): Sumatra took our keepers for slower than they
+                 are, shot early from 4-5 m at gaps a 4.7 m/s^2 keeper still reaches (0 of 19 against our keepers in
+                 the 11-22 trial, 53 % against its own 2.5 m/s^2 keeper)"""
     assert bot_params in BOT_PARAMS_CHOICES, bot_params
     d = os.path.join(root, f"sumatra_{colour}")
     shutil.copytree(os.path.join(SUMATRA_HOME, "config"), os.path.join(d, "config"))
@@ -295,6 +308,13 @@ def config_dir(root: str, colour: str, ports: dict, sync_s: float = SYNC_DEFAULT
     elif bot_params == "tigers":
         sim = json.loads(json.dumps(bp["entries"]["TIGERs v2020"]))
     bp["entries"]["Simulation"] = sim
+    assert opp_params in OPP_PARAMS_CHOICES, opp_params
+    if opp_params == "ours":
+        opp = json.loads(json.dumps(bp["entries"].get("Unknown") or {}))
+        for k, v in BOT_PARAMS.items():
+            opp.setdefault(k, {}).update(v)
+        bp["entries"][OPP_ENTRY] = opp
+        bp.setdefault("selectedParams", {})["OPPONENT"] = OPP_ENTRY
     with open(bp_path, "w") as f:
         json.dump(bp, f, indent=2)
     gp = os.path.join(d, "config", "geom.xml")

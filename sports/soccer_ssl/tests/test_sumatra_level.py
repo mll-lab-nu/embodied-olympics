@@ -210,6 +210,72 @@ def test_sumatra_vision_filter_runs_threaded_as_in_the_league():
         assert _moduli_modules(SB.MODULI)["edu.tigers.sumatra.vision.AVisionFilter"][1] == league[1]
 
 
+def _fake_sumatra_home(root):
+    """a minimal Sumatra config tree (the shipped botParamsDatabase.json selection and the entries config_dir reads, a
+    geom.xml with its BallParameters block) for running config_dir outside the Sumatra image."""
+    import json
+    cfg = os.path.join(root, "config")
+    os.makedirs(os.path.join(cfg, "moduli"))
+    lim = lambda v, a, b: {"velMax": v, "accMax": a, "brkMax": b, "velMaxW": 20.0, "accMaxW": 50.0}  # noqa: E731
+    db = {"selectedParams": {"TIGER_V2020": "TIGERs v2020", "OPPONENT": "ZJUNlict", "SIMULATION_YELLOW": "Simulation",
+                             "SIMULATION_BLUE": "Simulation"},
+          "entries": {"TIGERs v2020": {"movementLimits": lim(3.0, 2.5, 5.0)},
+                      "Simulation": {"movementLimits": lim(3.0, 3.0, 6.0)},
+                      "ZJUNlict": {"movementLimits": lim(3.0, 3.5, 6.0)},
+                      "Unknown": {"movementLimits": lim(3.0, 3.0, 3.0),
+                                  "dribblerSpecs": {"defaultSpeed": 3.0, "defaultForce": 3.0}}}}
+    with open(os.path.join(cfg, "botParamsDatabase.json"), "w") as f:
+        json.dump(db, f)
+    with open(os.path.join(cfg, "geom.xml"), "w") as f:
+        f.write("<geom>\n    <BallParameters>\n    </BallParameters>\n</geom>\n")
+    return root
+
+
+def test_sumatra_models_the_other_team_with_our_robot():
+    """soccer_ssl-19 (PENALTY, 11-22): Sumatra predicts the other team's robots with the OPPONENT label of its robot
+    database (AngleRangeRater / MovingObstacleGen: how far a keeper reaches before the shot arrives). In real matches
+    TIGERs set it to the opponent team's entry (BotParamsManager autoSetOpponent); in a simulation it stayed at the
+    shipped selection ZJUNlict (3.5 m/s^2; the rater brakes at accMax too) while our robots accelerate at 4.7 and brake
+    at 5.9: Sumatra shot early from 4-5 m at gaps our keepers still closed (0 of 19 penalty kicks against our keepers).
+    Both bridges now select an entry with our robot's limits for OPPONENT; their own robots keep the 'tigers' model.
+    Control: the 'shipped' choice leaves the shipped selection; the Simulation entry (own robots) is the same in both."""
+    import json
+    import shutil
+    import tempfile
+    from opponents import sumatra as SB
+    from practice_player import champion as CH
+    homes = [None]
+    if os.path.isfile(os.path.join(SB.SUMATRA_HOME, "config", "botParamsDatabase.json")):
+        homes.append(SB.SUMATRA_HOME)                   # the image: Sumatra's own shipped database
+    for mod in (SB, CH):
+        assert mod.OPP_PARAMS_DEFAULT == "ours", mod.__name__
+        for home in homes:
+            tmp = tempfile.mkdtemp(prefix="sb-opp-")
+            keep = mod.SUMATRA_HOME
+            try:
+                mod.SUMATRA_HOME = home or _fake_sumatra_home(os.path.join(tmp, "home"))
+                ports = {"vision": 1, "referee": 2, "team": 3, "control": 4}
+                got = {}
+                for opp in ("ours", "shipped"):
+                    d = mod.config_dir(os.path.join(tmp, opp), "yellow", ports, opp_params=opp)
+                    got[opp] = json.load(open(os.path.join(d, "config", "botParamsDatabase.json")))
+                ours, shipped = got["ours"], got["shipped"]
+                sel = ours["selectedParams"]["OPPONENT"]
+                ml = ours["entries"][sel]["movementLimits"]
+                assert sel == mod.OPP_ENTRY, (mod.__name__, sel)
+                assert (ml["velMax"], ml["accMax"], ml["brkMax"]) == (3.0, 4.7, 5.9), ml
+                assert ml == mod.BOT_PARAMS["movementLimits"]
+                assert ours["entries"][sel]["dimensions"] == mod.BOT_PARAMS["dimensions"]
+                # control: the shipped choice keeps TIGERs' selection; own robots keep their model either way
+                assert shipped["selectedParams"]["OPPONENT"] == "ZJUNlict"
+                assert mod.OPP_ENTRY not in shipped["entries"]
+                assert ours["entries"]["Simulation"] == shipped["entries"]["Simulation"]
+                assert ours["entries"]["Simulation"]["movementLimits"]["accMax"] == 2.5   # 'tigers' (TIGERs v2020)
+            finally:
+                mod.SUMATRA_HOME = keep
+                shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):
