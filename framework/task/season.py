@@ -9,8 +9,6 @@ league_table@1) with the same order.
                                     goes to a shoot-out (sport.toml [tiebreaks] order "goals", then "shootout"), so a
                                     round-robin match can be level after regular time (the football rule of 10-28)
     gait_tiebreak(ts) -> bool       the Engineer track of a legged body: the gait score before lots
-    round_robin_draws(ts) -> (str, str)  the sport's own rule for a level round-robin match: allowed (football; a
-                                    sport whose only later step is the coin toss) or decided (its own overtime)
     legged(body) -> bool            [body] kind legs / legged, or leg joints declared ([limits.leg]: a vendor model)
     order(ts) -> list[str]          the tiebreak order of the standings
     rules_lines(ts) -> list[str]    the standings section ([] for other tasks)
@@ -70,40 +68,6 @@ def tiebreak_order(sport: str) -> list[str]:
 
 def league_sport(sport: str) -> bool:
     return tuple(tiebreak_order(sport)[:2]) == LEAGUE_ORDER
-
-
-# The tiebreak steps that are our last resort, not from the sport's rulebook (sport.toml [tiebreaks] order).
-LAST_RESORT = ("coin_toss", "lot", "lots")
-
-
-def round_robin_draws(ts: dict) -> tuple[str, str]:
-    """The sport's own rule for a level round-robin match (Chi 11-22: follow the real sport): ("allowed" | "decided",
-    why). It is `eo comp define`'s default for schedule.params.draws and what `eo comp check` compares a stated value
-    with. Read from the Task's draw point (TaskSpec scoring.draws.after) and its sport's [tiebreaks] order:
-      - no draw point, or not two entrant sides: decided (nothing to choose);
-      - a league sport (football: "goals" then "shootout"): allowed. A level group-stage or league match is a draw
-        (FIFA / IFAB competition practice); the shoot-out is a knockout procedure;
-      - a tiebreak of the sport's own after the draw point (American football's overtime): decided. The sport plays
-        it in every game, so it settles the level match; the coin toss only if it cannot finish;
-      - only our last resort after the draw point (the coin toss: 3x3 basketball, which plays no overtime, D2;
-        tennis, whose one tie-break game is the match and ends level only at our 10:10 / D8 bounds): allowed, never
-        a coin toss.
-    Applies to new competition definitions; a played match keeps the rule it was played under."""
-    after = (((ts or {}).get("scoring") or {}).get("draws") or {}).get("after")
-    if not after or len(_entrant_sides(ts or {})) != 2:
-        return "decided", "not a round-robin Task with a draw point (two entrant sides, TaskSpec scoring.draws)"
-    sport = str((ts or {}).get("sport") or "")
-    if league_sport(sport):
-        return "allowed", ("football: a level round-robin (group-stage, league) match is a draw (FIFA / IFAB "
-                           "competition practice); the shoot-out is for knockout matches")
-    order = tiebreak_order(sport)
-    later = order[order.index(after) + 1:] if after in order else []
-    real = [s for s in later if s not in LAST_RESORT]
-    if real:
-        return "decided", (f"the sport settles a level match by its own {real[0].replace('_', ' ')} (sport.toml "
-                           f"[tiebreaks] order {order}); the coin toss only if that cannot finish")
-    return "allowed", ("no tiebreak of the sport's own follows a level score (only the last resort, a coin toss "
-                       "not from the rulebook): a level round-robin match is a draw")
 
 
 def league_task(ts: dict) -> bool:

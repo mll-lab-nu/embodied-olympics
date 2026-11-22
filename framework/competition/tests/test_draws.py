@@ -185,28 +185,29 @@ class Check(unittest.TestCase):
 
     def test_per_sport_default_follows_the_real_sport(self):
         """Chi 11-22: the round-robin draws default follows each sport's real rule, read from its draw point and
-        sport.toml [tiebreaks] order (framework/task/season.py round_robin_draws): football (humanoid and wheeled
-        soccer, duel and team) allowed (FIFA / IFAB group stage); 3x3 basketball and tennis allowed (their only step
+        sport.toml [tiebreaks] order (schedule.round_robin_draws): football (humanoid and wheeled soccer, duel and
+        team) allowed (FIFA / IFAB group stage); 3x3 basketball and tennis allowed (their only step
         after a level score is our last-resort coin toss: never a coin toss); American football decided (its own
         NCAA-style overtime, AF-D7). Checked on the generated Tasks of the repository."""
         import json  # noqa: PLC0415
-        from framework.task import season  # noqa: PLC0415
         root = Path(__file__).resolve().parents[3] / "tasks"
         want = {"soccer_hsl-duel-engineer-standard": "allowed", "soccer_hsl-team-engineer-standard": "allowed",
                 "soccer_hsl-duel-engineer-persistent-standard": "allowed",
                 "soccer_hsl-team-engineer-persistent-standard": "allowed",
-                "soccer_ssl-duel-engineer-standard": "allowed", "soccer_ssl-duel-engineer-persistent-standard": "allowed",
+                "soccer_ssl-duel-engineer-standard": "allowed",
+                "soccer_ssl-duel-engineer-persistent-standard": "allowed",
                 "basketball3x3-duel-engineer-standard": "allowed", "tennis_g1-duel-engineer-standard": "allowed",
-                "amfootball-duel-engineer-standard": "decided", "amfootball-duel-engineer-persistent-standard": "decided",
+                "amfootball-duel-engineer-standard": "decided",
+                "amfootball-duel-engineer-persistent-standard": "decided",
                 "amfootball-match-engineer-standard": "decided", "soccer_hsl-match-engineer-standard": "decided"}
         for tid, rule in want.items():
             with self.subTest(tid):
                 f = root / tid / "taskspec.json"
                 if not f.is_file():
                     self.skipTest(f"{tid} not generated")
-                got, why = season.round_robin_draws(json.loads(f.read_text()))
+                got, why = schedule.round_robin_draws(json.loads(f.read_text()))
                 self.assertEqual(got, rule, why)
-        self.assertIn("overtime", season.round_robin_draws(json.loads(
+        self.assertIn("overtime", schedule.round_robin_draws(json.loads(
             (root / "amfootball-duel-engineer-standard" / "taskspec.json").read_text()))[1])
 
     def test_define_and_check_for_a_sport_with_its_own_overtime(self):

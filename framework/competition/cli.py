@@ -525,8 +525,8 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.add_argument("--seat-orders", default="both", choices=("both", "one"))
     q.add_argument("--draws", default=None, choices=("allowed", "decided"),
                    help="default: the sport's own rule for a level round-robin match of a Task with a draw point "
-                        "(framework/task/season.py round_robin_draws: allowed for football, 3x3 basketball and "
-                        "tennis, decided for American football by its overtime), else decided")
+                        "(framework/competition/schedule.py round_robin_draws: allowed for football, 3x3 "
+                        "basketball and tennis, decided for American football by its overtime), else decided")
     q.add_argument("--reruns", type=int, default=1, help="reruns after a void Run (max_runs = 1 + reruns)")
     q.add_argument("--concurrency", type=int, default=None)
     q.add_argument("--rule", default=None, help="aggregation rule (default: by the Task's slots)")

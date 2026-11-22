@@ -23,7 +23,7 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
     robins), Tasks that can end in a draw (TaskSpec scoring.draws: the sport's draw point) and an aggregation that
     counts a draw (agg.DRAW_RULES); a round robin whose Tasks all have a draw point must state draws (allowed or
     decided): left out it is an error; a stated value that differs from the sport's own rule for a level
-    round-robin match (framework/task/season.py round_robin_draws: football, 3x3 basketball, tennis allowed;
+    round-robin match (schedule.py round_robin_draws: football, 3x3 basketball, tennis allowed;
     American football decided by its overtime) is a warning;
   - the Entry digests match the Entry records;
   - a declared taxonomy block (taxonomy.py: context, continuity, format, control, structure, ranking, attempts) has
@@ -32,7 +32,6 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
 from __future__ import annotations
 
 from . import aggregate as agg, model, records as records_mod, schedule, taxonomy
-from framework.task import season as season_mod
 
 
 def _bytes(v) -> int | None:
@@ -284,10 +283,10 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         if ag.get("rule") in agg.RULES and ag.get("rule") not in agg.DRAW_RULES:
             rep.error(f"schedule.params.draws allowed: aggregate.rule {ag.get('rule')} does not count a draw (one of "
                       f"{', '.join(agg.DRAW_RULES)})")
-        if strat is not None and strat.draws:          # the sport's own rule (season.round_robin_draws) says decided
+        if strat is not None and strat.draws:          # the sport's own rule (schedule.round_robin_draws) says decided
             for key, t in (tasks or {}).items():
                 if t is not None and t.taskspec and t.draw_after:
-                    rule, why = season_mod.round_robin_draws(t.taskspec)
+                    rule, why = schedule.round_robin_draws(t.taskspec)
                     if rule == "decided":
                         rep.warn(f"schedule.params.draws allowed: Task {key}: {why}; a round-robin draw is looser "
                                  "than the sport (write draws: decided unless that is intended)")
@@ -297,13 +296,13 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         # round robin say draw. Left out, the default "decided" did this silently in an official release, so for
         # Tasks that all have a draw point the choice must be written down: an error when draws is absent (a warning
         # for a ledger already opened under that definition, which can no longer change), a warning when it says
-        # decided where the sport's own rule for a level round-robin match is a draw (season.round_robin_draws, Chi
+        # decided where the sport's own rule for a level round-robin match is a draw (schedule.round_robin_draws, Chi
         # 11-22: follow the real sport; decided is that rule where the sport plays its own overtime).
         known = [t for t in tasks.values() if t is not None and t.taskspec]
         drawable = [t for t in known if t.draw_after]
         absent = "draws" not in (comp.params or {})
         if drawable and len(drawable) == len(known) == len(tasks):
-            rules = {season_mod.round_robin_draws(t.taskspec) for t in drawable}
+            rules = {schedule.round_robin_draws(t.taskspec) for t in drawable}
             want = "allowed" if any(r == "allowed" for r, _ in rules) else "decided"
             why = "; ".join(sorted(w for _, w in rules))
             text = (f"{comp.strategy} plans round-robin fixtures and every Task can end in a draw (TaskSpec "

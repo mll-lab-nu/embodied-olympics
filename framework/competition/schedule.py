@@ -67,6 +67,42 @@ class StrategyError(ValueError):
 
 
 DRAWS = ("allowed", "decided")
+# The tiebreak steps that are our last resort, not from the sport's rulebook (sport.toml [tiebreaks] order).
+LAST_RESORT = ("coin_toss", "lot", "lots")
+
+
+def round_robin_draws(ts: dict) -> tuple[str, str]:
+    """The sport's own rule for a level round-robin match (Chi 11-22: follow the real sport): ("allowed" | "decided",
+    why). It is `eo comp define`'s default for params.draws and what `eo comp check` compares a stated value with.
+    Read from the Task's draw point (TaskSpec scoring.draws.after) and its sport's [tiebreaks] order
+    (framework/task/season.py):
+      - no draw point, or not two entrant sides: decided (nothing to choose);
+      - a league sport (football: "goals" then "shootout"): allowed. A level group-stage or league match is a draw
+        (FIFA / IFAB competition practice); the shoot-out is a knockout procedure;
+      - a tiebreak of the sport's own after the draw point (American football's overtime): decided. The sport plays
+        it in every game, so it settles the level match; the coin toss only if it cannot finish;
+      - only our last resort after the draw point (the coin toss: 3x3 basketball, which plays no overtime, D2;
+        tennis, whose one tie-break game is the match and ends level only at our 10:10 / D8 bounds): allowed, never
+        a coin toss.
+    Applies to new competition definitions; a played match keeps the rule it was played under."""
+    from framework.task import season  # noqa: PLC0415
+    ts = ts or {}
+    after = ((ts.get("scoring") or {}).get("draws") or {}).get("after")
+    sides = [s for s in (ts.get("slots") or {}).get("sides") or [] if s.get("kind", "entrant") == "entrant"]
+    if not after or len(sides) != 2:
+        return "decided", "not a round-robin Task with a draw point (two entrant sides, TaskSpec scoring.draws)"
+    sport = str(ts.get("sport") or "")
+    if season.league_sport(sport):
+        return "allowed", ("football: a level round-robin (group-stage, league) match is a draw (FIFA / IFAB "
+                           "competition practice); the shoot-out is for knockout matches")
+    order = season.tiebreak_order(sport)
+    later = order[order.index(after) + 1:] if after in order else []
+    real = [s for s in later if s not in LAST_RESORT]
+    if real:
+        return "decided", (f"the sport settles a level match by its own {real[0].replace('_', ' ')} (sport.toml "
+                           f"[tiebreaks] order {order}); the coin toss only if that cannot finish")
+    return "allowed", ("no tiebreak of the sport's own follows a level score (only the last resort, a coin toss "
+                       "not from the rulebook): a level round-robin match is a draw")
 
 
 def draws_allowed(ctx: Context) -> bool:

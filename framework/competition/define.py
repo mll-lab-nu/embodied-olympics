@@ -31,8 +31,8 @@ indices:18" (a sub-cell), "draw:REVEAL:N" (the committed sha256-rank draw of N d
 or "dev:1,2" (public dev seeds: an unofficial definition only). Entrants: Entry ids (opus@v1) or eo-entry/1 files.
 
 Draws (--draws): left out, a round robin of a Task with a draw point (TaskSpec scoring.draws) gets the sport's own
-rule for a level round-robin match (framework/task/season.py round_robin_draws, Chi 11-22: follow the real sport),
-written into the definition: allowed for football (a level group-stage match is a draw) and for a sport whose only
+rule for a level round-robin match (schedule.py round_robin_draws, Chi 11-22: follow the real sport), written into
+the definition: allowed for football (a level group-stage match is a draw) and for a sport whose only
 step after a level score is our last-resort coin toss (3x3 basketball, tennis); decided for a sport that settles a
 level match by its own extra play (American football's overtime). Any other definition is decided; the knockout of
 rr+ko is always decided. An explicit --draws that differs from the sport's rule is written down too (the check
@@ -116,10 +116,9 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
         raise DefineError(f"entrants repeat: {names}")
     sides = len(task.entrant_sides)
     sd = seeds_spec(seeds, task, official)
-    from framework.task import season as season_mod  # noqa: PLC0415
     drawable_rr = sides == 2 and bool(task.draw_after)     # a round robin whose level matches can be draws
     if draws is None:                                      # the sport's own round-robin rule (see the module text)
-        draws = season_mod.round_robin_draws(task.taskspec or {})[0] if drawable_rr else "decided"
+        draws = schedule.round_robin_draws(task.taskspec or {})[0] if drawable_rr else "decided"
     if draws not in schedule.DRAWS:
         raise DefineError(f"--draws {draws!r}: one of {', '.join(schedule.DRAWS)}")
     params: dict = {"first": task.first_default}
@@ -188,6 +187,7 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
     if board == "persistent" and sides == 1 and not rule:   # a solo series ranks by the mean of its
         rule = task.series_rule or "mean_round@1"          # rounds (was last_round@1, EVALOPS 11-03), or by the rule
                                                            # its Task declares (scoring.series_rule)
+    from framework.task import season as season_mod  # noqa: PLC0415
     league = draws == "allowed" and season_mod.league_task(task.taskspec or {})
     rule = rule or ("league_table@1" if league else agg.default_rule(task))
     primary = {"pairwise_matrix+bradley_terry@1": ("pairwise_matrix", "bradley_terry"),
