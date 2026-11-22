@@ -800,7 +800,8 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     over the substantial holds alone), Rm the larger rotation value (rotation + reversal + axis change + combo terms);
 #     shorter or shallower holds have no part (the 11-02 fix stays). A straight hop vs the same hop with a 2 s hold: d 1;
 #     a quadruple roll vs the same with a 2 s hold at 90 deg: w 0.30, novelty 0.75; with a 1 s hold at 75 deg: 0.41
-# The display label (trick_label; signature) is the completed units per body axis (trick_name), except a jump with two
+# The display label (trick_label) is the completed units per body axis (trick_name) of the counted segments' rotation
+# (stuntcar-29; the signature field keeps the body-rate integral's units), except a jump with two
 # counted segments about opposite axes (a reversal in the air): its label is the reversal family with each counted
 # segment in flight order, e.g. roll_reversal(roll_left_1,roll_right_1) for a +1 / -1 roll whose net is 0 (stuntcar-21:
 # was "straight"); it does not score.
@@ -1140,6 +1141,26 @@ def _segment_name(g):
     return f"{ax}_{_SIDE[(ax, 1 if a[k] > 0 else -1)]}_{amount}"
 
 
+def _counted_sig(segments):
+    """stuntcar-29: the label signature of counted segments: per body axis, the signed sum of every segment's rotation
+    projected on that axis (deg x axis component), in completed units (360 deg; yaw 180 deg) within rot_tol_deg, as
+    trick_difficulty's sig; ("straight",) without a completed unit."""
+    tot = [0.0, 0.0, 0.0]
+    for g in segments:
+        for k in range(3):
+            tot[k] += float(g["deg"]) * float(g["axis"][k])
+    sig = []
+    for k, ax in enumerate(AXES):
+        a = abs(tot[k])
+        unit = 180.0 if ax == "yaw" else 360.0
+        n = round(a / unit)
+        if abs(a - n * unit) > SCORE["rot_tol_deg"]:
+            n = int(a // unit)
+        if n > 0:
+            sig.append((ax, 1 if tot[k] > 0 else -1, int(n)))
+    return tuple(sig) if sig else ("straight",)
+
+
 def trick_label(sig, content):
     """The jump's display label (it does not score). The net turns per body axis (trick_name) unless two of the counted
     segments turn about opposite axes (more than axis_change_deg[1] apart, anywhere in the jump): then the net hides
@@ -1150,7 +1171,11 @@ def trick_label(sig, content):
     lim = math.cos(math.radians(SCORE["axis_change_deg"][1]))
     opposite = any(float(np.dot(g0["axis"], g1["axis"])) < lim for i, g0 in enumerate(segs) for g1 in segs[i + 1:])
     if not opposite:
-        return trick_name(sig)
+        # stuntcar-29: the units per body axis of the counted segments (each one's rotation along its axis, projected
+        # on the body axes), so the label names what was scored; the body-rate integral (sig) could end more than
+        # rot_tol_deg short of a counted turn when the next rotation tilts the body (a 360 deg roll + a 363 deg back
+        # flip read pitch_back_1). A jump measured without its content keeps sig
+        return trick_name(_counted_sig(segs)) if content is not None and "segments" in content else trick_name(sig)
     names = [_segment_name(g) for g in segs]
     axes = {n.split("_", 1)[0] for n in names}
     family = f"{axes.pop()}_reversal" if len(axes) == 1 and "combo" not in axes else "reversal"
@@ -1385,8 +1410,11 @@ class Run:
                 j.rot += d.qvel[3:6] * self.m.opt.timestep
 
     def contacts(self):
+        """(tyre, hit): which tyres touch anything (the observation's tyre_contact), and the first parked vehicle the
+        car touches (a hull contact with anything or a tyre on a vehicle), else None. stuntcar-29: self.tyre_ground,
+        which tyres touch the floor, a ramp or the deck (not a vehicle): the referee's touchdown."""
         d = self.d
-        tyre, hit = [False] * 4, None
+        tyre, ground, hit = [False] * 4, [False] * 4, None
         for i in range(d.ncon):
             c = d.contact[i]
             for k, gid in enumerate(self.tyre_gid):
@@ -1395,9 +1423,12 @@ class Run:
                     other = c.geom2 if c.geom1 == gid else c.geom1
                     if other in self.obst_gid:
                         hit = hit or self.m.geom(other).name
+                    else:
+                        ground[k] = True
             if c.geom1 in self.hull_gid or c.geom2 in self.hull_gid:
                 other = c.geom2 if c.geom1 in self.hull_gid else c.geom1
                 hit = hit or (self.m.geom(other).name or f"geom{other}")
+        self.tyre_ground = ground
         return tyre, hit
 
     def _clearance(self, row, over=None):
@@ -1423,7 +1454,8 @@ class Run:
         d, c = self.d, self.c
         t = self.k * DT
         tyre, hit = self.contacts()
-        x, y = float(d.qpos[0]), float(d.qpos[1])
+        ground = self.tyre_ground                       # stuntcar-29: a jump touches down on the floor, a ramp or the
+        x, y = float(d.qpos[0]), float(d.qpos[1])       # deck; a tyre on a parked vehicle is a crash with it (hit)
         R = quat_mat(d.qpos[3:7])
         ji = C.jump_of(c, x)
         lip_x = c["jumps"][ji]["kicker"]["lip"][0]
@@ -1445,11 +1477,11 @@ class Run:
             cur.qs.append(np.array(d.qpos[3:7], dtype=float))
             cur.ws.append(np.array(d.qvel[3:6], dtype=float))
             cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"], cur.over))
-            if (c.get("flat") and any(tyre) and (t - cur.airborne_t < SCORE["jump_min_air_s"]
+            if (c.get("flat") and any(ground) and (t - cur.airborne_t < SCORE["jump_min_air_s"]
                                                  or cur.mt["max_height"] - cur.z0 < SCORE["jump_min_rise_m"])):
                 self.jumps.pop()                         # gen-2 flat formats: a hop shorter than 0.3 s or lower than
                 cur = None                               # 0.5 m (a wheelie / bounce at the start) is not the jump
-            elif any(tyre) and t > cur.airborne_t + 0.2:
+            elif any(ground) and t > cur.airborne_t + 0.2:
                 b = C.slope(c, x)
                 cur.mt.update(touchdown_t=t, touchdown_x=x, touchdown_y=y,
                               touchdown_vn=float(d.qvel[0]) * math.sin(b) + float(d.qvel[2]) * math.cos(b),

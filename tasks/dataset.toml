@@ -243,11 +243,11 @@ digest = "sha256:130c2390864c99713d508b681f5346d4ee68e2f743ecb3fdbbb708fdee08847
 
 [[tasks]]
 name = "robot-coding-bench/stuntcar-trickopen-engineer-persistent-standard"
-digest = "sha256:6cb6bb6fcbecab67e1c7971cc62da0903aea5827e1ec55d9495d3bf6a73f09e8"
+digest = "sha256:fe9a86b7a0a70ce989ddd07622cc4ed727b6887524e8a1c5ff7aa46ab11d7a53"
 
 [[tasks]]
 name = "robot-coding-bench/stuntcar-trickopen-engineer-standard"
-digest = "sha256:0a7ac8d58f308fdbb12e4bf4af2cd13a5d71eb3282e78d315e4535db7df8eca7"
+digest = "sha256:be5a1f39de9cc40b5987c57afb8ef245d0e1d724e4c79f077be84802b5a6cb64"
 
 [[tasks]]
 name = "robot-coding-bench/tennis_g1-duel-engineer-persistent-standard"
