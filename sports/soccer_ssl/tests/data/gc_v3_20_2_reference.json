@@ -1,5 +1,5 @@
 {
- "source": "ssl-game-controller v3.20.2 (the binary of the Sumatra image's ssl-game-controller-maven-3.20.2.0 jar) in CI mode, driven by a 20-step script (audit 11-21, /data/user/sslconf_1121/gcdiff); one message per case: the real GC's Referee message at that moment",
+ "source": "ssl-game-controller v3.20.2 (the binary of the Sumatra image's ssl-game-controller-maven-3.20.2.0 jar) in CI mode, driven by a 20-step script (audit 11-21); one message per case: the real GC's Referee message at that moment",
  "messages": [
   {
    "case": "A_prepare_kickoff",

@@ -384,7 +384,7 @@ def _ring_opp(d_opp, keeper=False, at=(0.0, 0.0)):
 
 
 def test_no_ball_holding_while_an_opponent_is_within_030_m():
-    """soccer_ssl-19 (Chi 11-22): no ball holding while an opponent's centre is within 0.30 m of the ball: it is
+    """soccer_ssl-19: no ball holding while an opponent's centre is within 0.30 m of the ball: it is
     contesting the ball (three-robot scrambles drew most of TIGERs Sumatra's holding calls); up to the first -19 builds
     only an opponent touching the ball exempted it. Control: the opponent 0.40 m away, the two robots are called."""
     w = _ring_opp(0.25)
@@ -397,7 +397,7 @@ def test_no_ball_holding_while_an_opponent_is_within_030_m():
 
 
 def test_keeper_in_its_own_defense_area_is_never_holding():
-    """soccer_ssl-19 (Chi 11-22): the keeper with any part of it inside its own defense area is never one of the two
+    """soccer_ssl-19: the keeper with any part of it inside its own defense area is never one of the two
     holders (it may play the ball there; keeper held ball judges the time): the keeper and a field robot 0.13 m from a
     ball at the corner of the keeper's own area for 1.5 s, no opponent near, are not called; up to the first -19
     builds they were. Control: the same two robots around a ball in midfield are called."""
