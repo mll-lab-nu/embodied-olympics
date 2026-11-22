@@ -436,7 +436,7 @@ text = "flat formats: a hard landing is a crash: a sink at touchdown above 5.0 m
 test = "test_exploit_hard_landing_is_a_crash"
 [[exploits]]
 id = "E24"
-text = "flat formats: a jump touches down on the floor, a ramp or the deck; a tyre that touches a parked vehicle while the car still climbs is a crash with that vehicle, not the jump's touchdown (it was reported as a hard landing with the upward speed as the sink; stuntcar-26)"
+text = "flat formats: a jump touches down on the floor, a ramp or the deck; a tyre that touches a parked vehicle while the car still climbs is a crash with that vehicle, not the jump's touchdown (it was reported as a hard landing with the upward speed as the sink; stuntcar-29)"
 test = "test_exploit_tyre_on_a_vehicle_is_no_touchdown"
 [[exploits]]
 id = "E5"

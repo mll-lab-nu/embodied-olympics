@@ -610,7 +610,7 @@ def test_exploit_hard_landing_is_a_crash():
 
 
 def test_exploit_tyre_on_a_vehicle_is_no_touchdown():
-    """E24 (stuntcar-26): a jump touches down on the floor, a ramp or the deck. A tyre that touches a parked vehicle
+    """E24 (stuntcar-29): a jump touches down on the floor, a ramp or the deck. A tyre that touches a parked vehicle
     while the car still climbs is a crash with that vehicle; it was taken as the jump's touchdown, so the hard-landing
     check read the upward speed as the sink and the run was reported as a "hard landing (sink 6.90 m/s)" at the row.
     The tyre-contact observation is unchanged (a tyre on a vehicle still reads as contact)."""
@@ -937,7 +937,7 @@ def test_reversal_jumps_are_labelled_as_reversals():
 
 
 def test_label_names_the_counted_rotations():
-    """stuntcar-27: the display label is built from the counted segments (their rotation projected on the body axes),
+    """stuntcar-29: the display label is built from the counted segments (their rotation projected on the body axes),
     so it names what was scored. It was built from the body-rate integral, which can end more than 30 deg short of a
     counted turn when the next rotation tilts the body: a counted 359.6 deg roll + 362.9 deg back flip (integral
     roll 326.6 deg) read pitch_back_1. The label never scores."""
