@@ -368,6 +368,49 @@ def test_ball_holding_ring_is_015_m():
     assert f and f[0]["team"] == "blue", f
 
 
+def _ring_opp(d_opp, keeper=False, at=(0.0, 0.0)):
+    """two robots of blue 0.13 m from the resting ball at `at` on its flanks (blue 0 and blue 1 with keeper=True, else
+    blue 1 and blue 2; the keeper on the -y flank) and yellow 1 d_opp from the ball (not touching it) for 1.5 s."""
+    w = world()
+    a, b = (B1, B0) if keeper else (B1, B2)
+    only(w, a, b, Y1)
+    x, y = at
+    place(w, a, x, y + 0.13, -math.pi / 2)
+    place(w, b, x, y - 0.13, math.pi / 2)
+    place(w, Y1, x + d_opp, y, math.pi)
+    running(w, x, y)
+    run(w, 1.5)
+    return w
+
+
+def test_no_ball_holding_while_an_opponent_is_within_030_m():
+    """soccer_ssl-19 (Chi 11-22): no ball holding while an opponent's centre is within 0.30 m of the ball: it is
+    contesting the ball (three-robot scrambles drew most of TIGERs Sumatra's holding calls); up to the first -19 builds
+    only an opponent touching the ball exempted it. Control: the opponent 0.40 m away, the two robots are called."""
+    w = _ring_opp(0.25)
+    assert not events(w, "BOT_HELD_BALL_DELIBERATELY"), events(w, "BOT_HELD_BALL_DELIBERATELY")
+    p, _ = w.robot_pose(Y1)
+    assert math.hypot(p[0] - w.ball.pos[0], p[1] - w.ball.pos[1]) > 0.2, p   # near the ball, not touching it
+    w = _ring_opp(0.40)
+    f = events(w, "BOT_HELD_BALL_DELIBERATELY")
+    assert f and f[0]["team"] == "blue", f
+
+
+def test_keeper_in_its_own_defense_area_is_never_holding():
+    """soccer_ssl-19 (Chi 11-22): the keeper with any part of it inside its own defense area is never one of the two
+    holders (it may play the ball there; keeper held ball judges the time): the keeper and a field robot 0.13 m from a
+    ball at the corner of the keeper's own area for 1.5 s, no opponent near, are not called; up to the first -19
+    builds they were. Control: the same two robots around a ball in midfield are called."""
+    da = F.defense_area(-1)                                              # blue's own area (first half)
+    w = _ring_opp(2.0, keeper=True, at=(da[1] + 0.03, da[3] + 0.03))     # the keeper 3 cm outside the front line
+    k, _ = w.robot_pose(B0)
+    assert F.robot_touches_rect(k[0], k[1], da) and not F.point_in_rect(k[0], k[1], da), k
+    assert not events(w, "BOT_HELD_BALL_DELIBERATELY"), events(w, "BOT_HELD_BALL_DELIBERATELY")
+    w = _ring_opp(2.0, keeper=True, at=(0.0, 0.0))
+    f = events(w, "BOT_HELD_BALL_DELIBERATELY")
+    assert f and f[0]["team"] == "blue", f
+
+
 def test_ball_pressed_between_two_defenders_is_not_holding():
     """soccer_ssl-19, §8.4.1.3: while an opponent touches the ball it has access to it, so the ball is not held: an
     attacker pressing the ball into the gap between two defenders side by side (both within 0.15 m of the ball) for

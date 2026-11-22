@@ -91,6 +91,7 @@ PUSH_DIST = 0.3  # S1: proposal §2.3 S1, both robots travel > 0.3 m towards the
 PUSH_GAP_S = 0.1  # S1: contact gaps up to 0.1 s keep one pushing episode (ESTIMATE)
 HOLD_DIST, HOLD_S = 0.15, 1.0  # S1: ball holding: >= 2 robots of a team within 0.15 m of the ball for 1 s, no opponent
 # touching the ball (ESTIMATE; soccer_ssl-19: the opponent exemption is new, the ring stays 0.15 m; _running_step)
+HOLD_OPP_NEAR = 0.30  # soccer_ssl-19: no ball holding while an opponent's centre is within 0.30 m of the ball
 STOP_MOVE_CLEAR = 0.1  # S1: a robot still too close to the ball when the stop ends is moved 0.1 m beyond the 0.5 m
 NO_PROGRESS_REPEAT = 2  # S21: the same team holding the ball at 2 no-progress stops in a row: free kick to the other team
 NO_PROGRESS_HOLD_DIST = F.ROBOT_R + F.BALL_R + 0.03  # S21: the holder's centre within 0.1415 m of the ball (ESTIMATE)
@@ -1776,15 +1777,23 @@ class Referee:
             self.np_streak = (holder, self.half, n) if holder is not None else None
             return
         # S1 ball holding (§8.4.1.3 "Robots must not surround the ball to prevent access by others"): >= 2 robots of
-        # one team within 0.15 m of the ball for 1 s while no opponent touches the ball (ball_holding=off: not judged,
-        # the human referee's call). soccer_ssl-19: an opponent touching the ball (the physical contact or the
-        # auto-referee's touch test, touching()) has access to it, so the ball is not held: an attacker pressing the
-        # ball between two defenders side by side no longer earns a foul against them
+        # one team within 0.15 m of the ball for 1 s (ball_holding=off: not judged, the human referee's call; no
+        # auto-referee has a detector, and real TIGERs Mannheim drew 0 holding calls in 23 team-games 2023-26).
+        # soccer_ssl-19, three exemptions: an opponent touching the ball (the physical contact or the auto-referee's
+        # touch test, touching()) or with its centre within 0.30 m of it (HOLD_OPP_NEAR) is contesting it, so the ball
+        # is not held from it (an attacker pressing the ball between two defenders side by side no longer earns a
+        # foul against them; scrambles of three robots no longer count); and the keeper with any part of it inside
+        # its own defense area is never one of the holders (the keeper may play the ball there; keeper held ball,
+        # §8.4.1.7, judges the time). On the soccer_ssl-18 stage-A games TIGERs Sumatra drew 1.17 holding calls a game,
+        # with these exemptions 0
         vx, vy = float(self.ball[3]), float(self.ball[4])
         bz = float(self.ball[2])
         for team in TEAMS if self.rules["ball_holding"] == "on" else ():
-            near = [rid for rid, r in self._robots_on(team) if math.hypot(r[0] - bx, r[1] - by) < HOLD_DIST]
+            da = self.own_da(team)
+            near = [rid for rid, r in self._robots_on(team) if math.hypot(r[0] - bx, r[1] - by) < HOLD_DIST
+                    and not (rid[1] == KEEPER and F.robot_touches_rect(r[0], r[1], da))]
             contested = any(rid in self._touching or touching(r[0], r[1], bx, by, bz, vx, vy)
+                            or math.hypot(r[0] - bx, r[1] - by) < HOLD_OPP_NEAR
                             for rid, r in self._robots_on(other(team)))
             if len(near) >= 2 and not contested:
                 if self.holding[team] is None:

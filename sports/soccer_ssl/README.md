@@ -141,8 +141,10 @@ The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat 
   2.4-5.3 m first.
 - **Ball holding (soccer_ssl-19).** Two robots of a team within 0.15 m of the ball for 1 s are called for ball
   holding (§8.4.1.3 "Robots must not surround the ball to prevent access by others"; S1), but not while an opponent
-  touches the ball: it has access to it. Up to soccer_ssl-18 an attacker pressing the ball between two defenders side
-  by side earned a foul against them.
+  touches the ball or has its centre within 0.30 m of it (it is contesting the ball), and the keeper with any part of
+  it inside its own defense area is never one of the holders. The league's automatic refereeing does not call ball
+  holding (it is the human referee's call), and real TIGERs Mannheim drew none in 23 team-games in 2023-26. Up to
+  soccer_ssl-18 an attacker pressing the ball between two defenders side by side earned a foul against them.
 - **The game controller's message (soccer_ssl-19).** `gc` is what ssl-game-controller v3.20.2 sends: `next_command`
   only while a command is pending (stop, ball placement, kick-off or penalty preparation; in the shoot-out the next
   team's penalty), `current_action_time_remaining` the free kick's 5 s, the kick-off's or penalty's 10 s, counting
