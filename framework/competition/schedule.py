@@ -72,7 +72,7 @@ LAST_RESORT = ("coin_toss", "lot", "lots")
 
 
 def round_robin_draws(ts: dict) -> tuple[str, str]:
-    """The sport's own rule for a level round-robin match (Chi 11-22: follow the real sport): ("allowed" | "decided",
+    """The sport's own rule for a level round-robin match (follow the real sport): ("allowed" | "decided",
     why). It is `eo comp define`'s default for params.draws and what `eo comp check` compares a stated value with.
     Read from the Task's draw point (TaskSpec scoring.draws.after) and its sport's [tiebreaks] order
     (framework/task/season.py):

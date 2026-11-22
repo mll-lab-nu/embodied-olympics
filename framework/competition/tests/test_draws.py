@@ -7,7 +7,7 @@ the open board go to the shoot-out) on the framework side, and the review window
   - eo comp check: draws allowed needs a round robin, Tasks with a draw point (TaskSpec scoring.draws) and an
     aggregation that counts a draw; a bad value is an error; a round robin whose Tasks all have a draw point must
     state draws (absent: an error, a warning for a ledger already opened; a value other than the sport's own rule:
-    a warning); eo comp define writes the sport's own rule for such a round robin unless told otherwise (Chi 11-22:
+    a warning); eo comp define writes the sport's own rule for such a round robin unless told otherwise (decision 11-22:
     football, 3x3 basketball, tennis allowed; American football decided by its overtime);
   - the Runner's fixture: make(draws=True) for a Task with a draw point, refused for one without; RO_DRAWS=1 in the
     world's environment;
@@ -184,7 +184,7 @@ class Check(unittest.TestCase):
         self.assertNotIn("draws", rec["schedule"]["params"])
 
     def test_per_sport_default_follows_the_real_sport(self):
-        """Chi 11-22: the round-robin draws default follows each sport's real rule, read from its draw point and
+        """Decision 11-22: the round-robin draws default follows each sport's real rule, read from its draw point and
         sport.toml [tiebreaks] order (schedule.round_robin_draws): football (humanoid and wheeled soccer, duel and
         team) allowed (FIFA / IFAB group stage); 3x3 basketball and tennis allowed (their only step
         after a level score is our last-resort coin toss: never a coin toss); American football decided (its own

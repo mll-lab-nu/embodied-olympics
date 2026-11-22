@@ -296,7 +296,7 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         # round robin say draw. Left out, the default "decided" did this silently in an official release, so for
         # Tasks that all have a draw point the choice must be written down: an error when draws is absent (a warning
         # for a ledger already opened under that definition, which can no longer change), a warning when it says
-        # decided where the sport's own rule for a level round-robin match is a draw (schedule.round_robin_draws, Chi
+        # decided where the sport's own rule for a level round-robin match is a draw (schedule.round_robin_draws,
         # 11-22: follow the real sport; decided is that rule where the sport plays its own overtime).
         known = [t for t in tasks.values() if t is not None and t.taskspec]
         drawable = [t for t in known if t.draw_after]
