@@ -1,6 +1,6 @@
 {
  "schema": "eo-soccer-twin/1",
- "world_revision": "soccer-rc-28",
+ "world_revision": "soccer-rc-33",
  "control_dt": 0.02,
  "physics_dt": 0.005,
  "field": {

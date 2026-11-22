@@ -738,8 +738,8 @@ def test_exploit_mirror_symmetric_world():
     n = 0
     for i in range(m.ngeom):
         name = m.geom(i).name or ""
-        if name.startswith(("post_", "bar_", "net_", "netc_", "board_", "goal_floor_")):
-            if name.startswith(("net_side_", "netc_side_")):
+        if name.startswith(("post_", "bar_", "net_", "netc_", "netstop_", "board_", "goal_floor_")):
+            if name.startswith(("net_side_", "netc_side_", "netstop_side_")):
                 pre, rest = name.split("_side_")
                 other = f"{pre}_side_" + swap[rest[0]] + "_" + str(-int(rest[2:]))
             elif name.startswith("post_"):
@@ -1238,6 +1238,62 @@ def test_getup_hand_over_steps_in_place():
         w.still_k = 0
         w.advance()
     assert w.fallen["A2"] is None
+
+
+def _net_shot(w, aim, speed, z):
+    """The raw physics (the world's rolling resistance, no referee): the ball fired from inside goal B at the back net,
+    a side net or the roof. Returns (how far the ball's surface got past the drawn net, the largest speed back off the
+    net, where the ball is after 3 s)."""
+    m, d = w.m, w.d
+    xb, yo, zt = S.HALF_L + SC.GOAL_D, SC.GOAL_W / 2 + 2 * SC.POST_R, SC.GOAL_H
+    p, u = {"back": ((S.HALF_L + 0.3, 0.0, z), (1.0, 0.0, 0.0)), "side": ((S.HALF_L + 0.5, 0.0, z), (0.0, 1.0, 0.0)),
+            "roof": ((S.HALF_L + 0.2, 0.0, 0.3), (0.5, 0.0, math.sqrt(0.75)))}[aim]
+    w.place_ball(p[0], p[1])
+    d.qpos[w._bq + 2] = p[2]
+    d.qvel[w._bv:w._bv + 3] = [speed * c for c in u]
+    mujoco.mj_forward(m, d)
+    past, back, touched = -9.0, 0.0, False
+    for _ in range(600):
+        w._rolling_resistance()
+        mujoco.mj_step(m, d)
+        x, y, zz = (float(v) for v in d.qpos[w._bq:w._bq + 3])
+        v = d.qvel[w._bv:w._bv + 3]
+        edge = {"back": x + S.BALL_R - xb, "side": abs(y) + S.BALL_R - yo, "roof": zz + S.BALL_R - zt}[aim]
+        past = max(past, edge)
+        touched = touched or edge > 0
+        if touched and edge <= 0:
+            back = max(back, float({"back": -v[0], "side": -math.copysign(1.0, y) * v[1], "roof": 0.0}[aim]))
+    return past, back, d.qpos[w._bq:w._bq + 3].copy()
+
+
+def test_exploit_fast_shot_stays_in_the_net():
+    """soccer-rc-33: the soft nets' backstops (soccer_scene.NET_STOP_*). Up to soccer-rc-30 a ball reaching the back
+    net at about 8 m/s or more, a side net at 10 m/s or more, or the roof at 16 m/s went straight through the soft net
+    and out of the goal (joint-level team shots of 11-14 m/s did, after the goal had counted). Now a 6-16 m/s shot, on
+    the ground or at head height, stops within 0.3 m of the drawn net and comes back slowly; a 4 m/s ball behaves as
+    before (the soft net alone); the backstops touch nothing but the ball, and only where it is no longer in play."""
+    w = world()
+    for r in S.ROBOTS:
+        w._penalize(r, "test", counts=False)                  # off the field: the goal is the ball's alone
+    for aim, zs in (("back", (S.BALL_R, 0.9)), ("side", (S.BALL_R, 0.9)), ("roof", (None,))):
+        for z in zs:
+            for v in (6, 8, 10, 12, 14, 16):
+                past, back, end = _net_shot(w, aim, v, z)
+                assert past < 0.30, (aim, z, v, past)               # before: 3-26 m past the net from 8-10 m/s on
+                assert back < 0.4 * v, (aim, z, v, back)            # the net absorbs the shot
+                assert S.HALF_L - 4.0 < end[0] < S.HALF_L + SC.GOAL_D + 0.3 and abs(end[1]) < S.HALF_W, (aim, v, end)
+    past, back, _ = _net_shot(w, "back", 4, S.BALL_R)
+    assert past < 2 * SC.NET_T, past                            # a slow ball never reaches the backstop
+    stops = [i for i in range(w.m.ngeom) if (w.m.geom(i).name or "").startswith("netstop_")]
+    assert len(stops) == 8
+    for i in stops:                                             # behind the line: a ball touching one is not in play
+        assert abs(float(w.m.geom_pos[i][0])) - float(w.m.geom_size[i][0]) >= S.HALF_L + 2 * S.BALL_R, w.m.geom(i).name
+    assert not w.m.geom_contype[stops].any() and set(w.m.geom_conaffinity[stops]) == {1}
+    ball = w.m.geom("ball").id
+    assert w.m.geom_contype[ball] & 1                           # the ball is the only moving geom with bit 1 (below)
+    for i in range(w.m.ngeom):
+        if int(w.m.geom_bodyid[i]) != 0 and i != ball:
+            assert not (int(w.m.geom_contype[i]) & 1), w.m.geom(i).name
 
 
 def test_exploit_soft_net_and_delayed_reset():
@@ -2184,6 +2240,54 @@ def test_exploit_playing_with_arms():
     w.last_touch = "A1"
     w._goal("B")
     assert w.score["B"] == 1
+
+
+def test_exploit_shootout_striker_plays_with_arms():
+    """soccer-rc-33, HSL Law 14 ("All rules such as Ball Holding and Pushing are applied during the penalty kick") and
+    Law 12.5: the shoot-out striker's arm moving into the ball ends its kick with no goal ("any other kick" in the
+    sudden-death ranking), no removal; the keeper's arms stay allowed; a ball the striker never handled scores as
+    before. Up to soccer-rc-30 arms were not judged in a shoot-out at all: a goal played in with an arm counted."""
+    def kick(arm, who="striker"):
+        w = world()
+        w._pso_setup()
+        cur = w.pso["cur"]
+        r = cur[who]
+        rb = w.rob[r]
+        g = min(rb.garm, key=lambda x: float(w.d.geom_xpos[x][2]))   # the lowest arm geom (a hand)
+        side = 1.0 if float(w.d.geom_xpos[g][1] - rb.xy(w.d)[1]) > 0 else -1.0
+        w.place_ball(*(w.d.geom_xpos[g][:2] + np.array([0.0, side * 0.14])))
+        w.d.qpos[w._bq + 2] = float(w.d.geom_xpos[g][2])
+        mujoco.mj_forward(w.m, w.d)
+        if arm:                                                # the arm swinging out at a shoulder, into the ball
+            best = None
+            for lr in ("left", "right"):
+                for sign in (1.0, -1.0):
+                    w.d.qvel[:] = 0.0
+                    w.d.qvel[rb.jv[S.JOINT_NAMES.index(lr + "_shoulder_roll_joint")]] = 3.0 * sign
+                    mujoco.mj_forward(w.m, w.d)
+                    res = np.zeros(6)
+                    mujoco.mj_objectVelocity(w.m, w.d, mujoco.mjtObj.mjOBJ_GEOM, g, res, 0)
+                    if best is None or float(res[4]) * side > best[0]:
+                        best = (float(res[4]) * side, lr, sign)
+            w.d.qvel[:] = 0.0
+            w.d.qvel[rb.jv[S.JOINT_NAMES.index(best[1] + "_shoulder_roll_joint")]] = 3.0 * best[2]
+            mujoco.mj_forward(w.m, w.d)
+            assert best[0] > S.ARM_MOVE_V, best
+            assert not w._arm_foul(r, [g], w.ball_xy())          # never a removal in a shoot-out
+            assert not w.penalty[r]
+        cur["touched"] = w.k                                     # the striker's touch, then the ball in the goal
+        gx = w.pso["goal_x"]
+        w.place_ball(gx + math.copysign(S.BALL_R + 0.3, gx), 0.0)
+        mujoco.mj_forward(w.m, w.d)
+        w._pso_step(w.ball_xy())
+        return w, cur
+    w, cur = kick(arm=True)
+    assert cur.get("arm") is not None and any(e["ev"] == "pso_arm" for e in w.events)
+    assert w.pso["kicks"][-1]["result"] == "other" and w.pso_score()[cur["team"]] == 0, (w.pso["kicks"], w.pso_score())
+    w, cur = kick(arm=False)                                     # the same ball without the arm: a goal
+    assert w.pso["kicks"][-1]["result"] == "goal" and cur.get("arm") is None
+    w, cur = kick(arm=True, who="keeper")                        # the keeper's arms: allowed
+    assert cur.get("arm") is None and w.pso["kicks"][-1]["result"] == "goal"
 
 
 def test_exploit_wide_stance_is_incapable():
