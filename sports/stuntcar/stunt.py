@@ -1385,8 +1385,11 @@ class Run:
                 j.rot += d.qvel[3:6] * self.m.opt.timestep
 
     def contacts(self):
+        """(tyre, hit): which tyres touch anything (the observation's tyre_contact), and the first parked vehicle the
+        car touches (a hull contact with anything or a tyre on a vehicle), else None. stuntcar-26: self.tyre_ground,
+        which tyres touch the floor, a ramp or the deck (not a vehicle): the referee's touchdown."""
         d = self.d
-        tyre, hit = [False] * 4, None
+        tyre, ground, hit = [False] * 4, [False] * 4, None
         for i in range(d.ncon):
             c = d.contact[i]
             for k, gid in enumerate(self.tyre_gid):
@@ -1395,9 +1398,12 @@ class Run:
                     other = c.geom2 if c.geom1 == gid else c.geom1
                     if other in self.obst_gid:
                         hit = hit or self.m.geom(other).name
+                    else:
+                        ground[k] = True
             if c.geom1 in self.hull_gid or c.geom2 in self.hull_gid:
                 other = c.geom2 if c.geom1 in self.hull_gid else c.geom1
                 hit = hit or (self.m.geom(other).name or f"geom{other}")
+        self.tyre_ground = ground
         return tyre, hit
 
     def _clearance(self, row, over=None):
@@ -1423,7 +1429,8 @@ class Run:
         d, c = self.d, self.c
         t = self.k * DT
         tyre, hit = self.contacts()
-        x, y = float(d.qpos[0]), float(d.qpos[1])
+        ground = self.tyre_ground                       # stuntcar-26: a jump touches down on the floor, a ramp or the
+        x, y = float(d.qpos[0]), float(d.qpos[1])       # deck; a tyre on a parked vehicle is a crash with it (hit)
         R = quat_mat(d.qpos[3:7])
         ji = C.jump_of(c, x)
         lip_x = c["jumps"][ji]["kicker"]["lip"][0]
@@ -1445,11 +1452,11 @@ class Run:
             cur.qs.append(np.array(d.qpos[3:7], dtype=float))
             cur.ws.append(np.array(d.qvel[3:6], dtype=float))
             cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"], cur.over))
-            if (c.get("flat") and any(tyre) and (t - cur.airborne_t < SCORE["jump_min_air_s"]
+            if (c.get("flat") and any(ground) and (t - cur.airborne_t < SCORE["jump_min_air_s"]
                                                  or cur.mt["max_height"] - cur.z0 < SCORE["jump_min_rise_m"])):
                 self.jumps.pop()                         # gen-2 flat formats: a hop shorter than 0.3 s or lower than
                 cur = None                               # 0.5 m (a wheelie / bounce at the start) is not the jump
-            elif any(tyre) and t > cur.airborne_t + 0.2:
+            elif any(ground) and t > cur.airborne_t + 0.2:
                 b = C.slope(c, x)
                 cur.mt.update(touchdown_t=t, touchdown_x=x, touchdown_y=y,
                               touchdown_vn=float(d.qvel[0]) * math.sin(b) + float(d.qvel[2]) * math.cos(b),
