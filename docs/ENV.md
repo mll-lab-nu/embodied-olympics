@@ -400,6 +400,7 @@ Read by tests only.
 | `RCB_SSL_REFEREE_RULES` | empty | Referee options under study (an experiment switch, recorded as an event). | sports/soccer_ssl/plugin.py |
 | `RCB_SSL_VISION_PROC` | `1` | `0`: draw the vision packets on the world thread, not in their own process. | sports/soccer_ssl/plugin.py |
 | `RO_SUMATRA_BOT_PARAMS` | `tigers` | Bot parameter set of the Sumatra practice player: `tigers`, `ours` or `shipped`. | sports/soccer_ssl/opponents/sumatra.py |
+| `RO_SUMATRA_OPP_PARAMS` | `ours` | Robot model the Sumatra practice player predicts the other team's robots with (its OPPONENT label): `ours` (our robot's limits, soccer_ssl-19a) or `shipped` (the shipped selection). | sports/soccer_ssl/opponents/sumatra.py |
 | `RO_SUMATRA_LOG` | `<root>/sumatra.log` | Sumatra's log file. | sports/soccer_ssl/opponents/sumatra.py |
 | `RO_SUMATRA_SYNC_S` | `0.05` | Sumatra's simulation sync delay in seconds. | sports/soccer_ssl/opponents/sumatra.py |
 | `RCB_SSL_SMOKE_HALF_S` | `300` | Smoke test: length of a half in seconds. | sports/soccer_ssl/tests/test_smoke.py |
