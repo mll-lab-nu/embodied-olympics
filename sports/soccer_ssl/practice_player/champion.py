@@ -256,7 +256,7 @@ def geometry_proto(geo: dict, field_extra: dict) -> bytes:
 # ------------------------------------------------------------------------------------------------ Sumatra itself
 BOT_PARAMS_CHOICES = ("tigers", "ours", "shipped")
 OPP_PARAMS_CHOICES = ("ours", "shipped")
-OPP_PARAMS_DEFAULT = "ours"            # soccer_ssl-19 (PENALTY): as opponents/sumatra.py
+OPP_PARAMS_DEFAULT = "ours"            # soccer_ssl-19a: as opponents/sumatra.py
 OPP_ENTRY = "Opponent (eao robot)"
 BOT_PARAMS_DEFAULT = "tigers"           # the robot model the held-out level 4 was measured with
 
@@ -270,7 +270,7 @@ def config_dir(root: str, colour: str, ports: dict, sync_s: float = SYNC_DEFAULT
                  5.0 m/s^2: what TIGERs run on that robot in real matches, below what the robot can do)
         ours     our robot's limits (body.toml: 3.0, 4.7, 5.9: planning at the physical limit, no reserve)
         shipped  the "Simulation" entry as TIGERs ship it (3.0, 3.0, 6.0)
-    opp_params (soccer_ssl-19, PENALTY 11-22: the robot model Sumatra predicts the OTHER team's robots with, label
+    opp_params (soccer_ssl-19a: the robot model Sumatra predicts the OTHER team's robots with, label
     OPPONENT; its shot raters (AngleRangeRater / MovingObstacleGen: how far the keeper reaches before the ball arrives),
     interceptions and the keeper's rambo decision use it):
         ours     our robot's limits (BOT_PARAMS: 3.0 m/s, 4.7 m/s^2; the rater brakes at accMax): the robots the other
