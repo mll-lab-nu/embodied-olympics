@@ -182,11 +182,27 @@ def mapping_of(params, pool_levels: dict, board_elo: dict, slope_ref: float | No
                        slope_rel=getattr(params, "map_slope_rel", 0.4))
 
 
+def _level(v) -> float:
+    return round(float(v), 1)          # board ratings equal to 0.1 Elo form one tied level
+
+
 def neighbours(board_elo: dict, m: str) -> set:
-    """The models directly above and below m on the board (by board rating; ties by name)."""
-    order = sorted(board_elo, key=lambda k: (-round(float(board_elo[k]), 9), k))
-    i = order.index(m)
-    return {order[j] for j in (i - 1, i + 1) if 0 <= j < len(order)}
+    """m's board neighbours, tie-aware (decided 11-23): every other model of m's tied group (equal board rating) and
+    every model of the adjacent distinct board level above and below. Without ties: the models directly above and
+    below."""
+    me = _level(board_elo[m])
+    levels = sorted({_level(v) for v in board_elo.values()})
+    i = levels.index(me)
+    near = {me} | {levels[j] for j in (i - 1, i + 1) if 0 <= j < len(levels)}
+    return {k for k, v in board_elo.items() if k != m and _level(v) in near}
+
+
+def rank_range(board_elo: dict, m: str) -> tuple:
+    """(best, worst) board rank of m among the other models, its tied group sharing a rank range: best = 1 + the
+    others rated above it, worst = 1 + the others rated at or above it."""
+    me = _level(board_elo[m])
+    others = [_level(v) for k, v in board_elo.items() if k != m]
+    return 1 + sum(1 for v in others if v > me), 1 + sum(1 for v in others if v >= me)
 
 
 def first_opponent(board_elo: dict, m: str, target: float, sd: float) -> str:
@@ -205,7 +221,10 @@ def acceptance(board_elo: dict, cases: list, pool_levels: dict, params=None, sha
     board through the other models (fit_mapping on pool_levels without m), ranked among the other models (at their
     board ratings) and given its first opponent (most expected information at the mapped level, sd = sqrt(sd^2 +
     map_sd^2)). Passes when at least `share` of the cases land within one board rank and at least `neighbour` of them
-    meet a board neighbour first."""
+    meet a board neighbour first. Ties (decided 11-23): models with equal board rating form a group with a rank range;
+    a case is within one rank when its placed rank is within one of that range, and a neighbour is any member of its
+    tied group or of the adjacent distinct board level above or below. Only qualified finals are cases (the floor
+    removes the weakest programs, so the test speaks for the range the ladder covers)."""
     if isinstance(cases, dict):
         cases = [{"model": k, "level": v, "sd": 0.0} for k, v in cases.items()]
     rows = []
@@ -222,11 +241,13 @@ def acceptance(board_elo: dict, cases: list, pool_levels: dict, params=None, sha
                          "first": None, "neighbour": False})
             continue
         rank = 1 + sum(1 for v in bo.values() if v > x)
-        brank = 1 + sum(1 for k, v in board_elo.items() if k != m and v > board_elo[m])
+        lo, hi = rank_range(board_elo, m)                         # tied board models share a rank range
+        brank = lo
         sd = (float(c.get("sd") or 0.0) ** 2 + float(mp["map_sd"] or 0.0) ** 2) ** 0.5
         first = first_opponent(board_elo, m, x, max(sd, 1e-6))
         rows.append({"model": m, "placed": round(x, 1), "rank": rank, "board_rank": brank,
-                     "ok": abs(rank - brank) <= 1, "first": first, "neighbour": first in neighbours(board_elo, m),
+                     "ok": lo - 1 <= rank <= hi + 1, "board_rank_range": [lo, hi], "first": first,
+                     "neighbour": first in neighbours(board_elo, m),
                      "mapping": mp["mode"]})
     n = len(rows)
     ok = sum(1 for r in rows if r["ok"])

@@ -8,6 +8,7 @@ it is parsed, so a hidden seed value can never reach a decision or the output).
     python -m tools.openrank audit --history H.json        recompute every scheduled decision; exit 1 on a difference
     python -m tools.openrank rungs --finals F.json                 rung selection: F = [{"model", "programs":
                                    [{"id", "seat", "score" (mean share v the references), "broken", "side_locked",
+                                     "weakest_share" (share v the weakest scripted level: below 0.10 no rung),
                                      "results": [[reference, share], ...] (optional: existing results)}]}]
     python -m tools.openrank ladder-plan --finals F.json [--mirror]  the founding games of the selected rungs and the
                                    references (ordinary rungs), ordered by a joint fit of the existing results (without
@@ -53,6 +54,7 @@ def main(argv=None) -> int:
     ap.add_argument("--games")
     ap.add_argument("--programs")
     ap.add_argument("--references", default="L1,L2,L3,PP")
+    ap.add_argument("--qual-reference", default="L1", help="the sport's weakest scripted level (qualification floor)")
     ap.add_argument("--order")
     ap.add_argument("--reveal")
     ap.add_argument("--cell")
@@ -66,13 +68,15 @@ def main(argv=None) -> int:
     if a.command in ("rungs", "ladder-plan"):
         if not a.finals:
             ap.error("--finals is required")
-        lp = protocol.LadderParams(mirror_colours=a.mirror)
+        lp = protocol.LadderParams(mirror_colours=a.mirror, qual_reference=a.qual_reference)
         sel, chosen, score, existing = {}, [], {}, []
         for m in records.load_json(a.finals):
             progs = [pool.Program(x["id"], m["model"], x.get("source", ""), "final:1", a.board or "", "",
                                   x.get("seat", ""), bool(x.get("side_locked", False))) for x in m["programs"]]
             sc = {x["id"]: x.get("score") for x in m["programs"]}
-            br = {x["id"]: x.get("broken", "") for x in m["programs"]}
+            # qualification floor: "weakest_share" = a final's mean share against the sport's weakest scripted level
+            br = {x["id"]: pool.qualification({"broken": x.get("broken")} if x.get("broken") else None,
+                                              x.get("weakest_share"), lp) for x in m["programs"]}
             sel[m["model"]] = pool.select_rungs(m["model"], progs, sc, br, lp, a.board or "")
             chosen += [p for p in progs if p.id in sel[m["model"]]["rungs"]]
             score.update({k: v for k, v in sc.items() if v is not None})

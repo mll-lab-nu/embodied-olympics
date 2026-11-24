@@ -5,8 +5,9 @@ programs) and the sport's references L1, L2, L3 and the practice player (PP) as 
 pinned rating: future models will beat them all, so they sit at the bottom like any weak program). The scale is set by
 the board: the option-A line over the shared models (seeding.fit_mapping). Ladder ratings stay internal.
 
-RUNG CHOICE (select_rungs). A model's 3 rungs are Episodic finals of the sport: broken ones dropped (never acts /
-crashes / side-confused in its own official seat), then the 2 whose mean score share against the references is
+RUNG CHOICE (select_rungs). A model's 3 rungs are Episodic finals of the sport: unqualified ones dropped (qualification:
+broken = never acts / crashes / side-confused in its own official seat, or below the floor = a mean score share under
+qual_min_share against the sport's weakest scripted level qual_reference), then the 2 whose mean score share against the references is
 closest to the model's median, plus the model's own strongest remaining final (Program.best: it extends the ladder's
 top as models improve), from EXISTING results (the Checkpoint Evaluation replays against the references). The
 references serve here only to pick; selection plays no new game. A model's level for the board mapping is the mean of
@@ -164,6 +165,18 @@ def broken_reason(health: dict | None) -> str:
     for k, why in (("never_acts", BROKEN[0]), ("crashes", BROKEN[1]), ("side_confused", BROKEN[2])):
         if health.get(k):
             return why
+    return ""
+
+
+def qualification(health: dict | None, weakest_share: float | None, params: LadderParams = LadderParams()) -> str:
+    """'' when a final qualifies as a rung candidate, else why not: broken (never acts / crashes / side-confused in
+    its own seat) or below the floor (its mean score share against the sport's weakest scripted level,
+    params.qual_reference, under params.qual_min_share). weakest_share None: not measured yet (no verdict here)."""
+    why = broken_reason(health)
+    if why:
+        return why
+    if weakest_share is not None and float(weakest_share) < params.qual_min_share - 1e-12:
+        return f"below the floor: share v {params.qual_reference} {float(weakest_share):.2f} < {params.qual_min_share:.2f}"
     return ""
 
 

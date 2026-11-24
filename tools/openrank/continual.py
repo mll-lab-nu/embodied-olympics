@@ -224,16 +224,17 @@ def next_for(h: History, e: str, params: Params = protocol.DEFAULT) -> dict:
     for o in el:
         r_o = f.elo(o) if o in f.entrants else 1000.0
         cands.append({"opponent": o, "elo": round(r_o, 1), "info": expected_info(tg["target"], tg["sd"], r_o),
-                      "key": protocol.key(h.sport, e, o, n)})
-    cands.sort(key=lambda c: (-round(c["info"], 12), c["key"]))
+                      "distance": abs(r_o - tg["target"]), "key": protocol.key(h.sport, e, o, n)})
+    # decided 11-23: a newcomer plays one series against each of its 2 nearest Continual models (nearest to its target)
+    cands.sort(key=lambda c: (round(c["distance"], 9), c["key"]))
     sid = f"S{len(series_of(h)) + 1}"
     earlier = sum(1 for x in series_of(h).values() if e in (x["a"], x["b"]))
     return dict(base, kind="series", series=sid, a=e, b=cands[0]["opponent"], k=1,
                 seat_a="A" if earlier % 2 == 0 else "B",
                 hidden_seed=h.next_seed(), workspace="both sides start fresh",
-                reason=f"new series: most expected information (target {tg['target']:.0f} +/- {tg['sd']:.0f})",
+                reason=f"new series: the nearest Continual model not yet met (target {tg['target']:.0f} +/- {tg['sd']:.0f})",
                 target=tg, status=st,
-                candidates=[{k: (round(v, 6) if k == "info" else v) for k, v in c.items() if k != "key"}
+                candidates=[{k: (round(v, 6) if k in ("info", "distance") else v) for k, v in c.items() if k != "key"}
                             for c in cands])
 
 
@@ -300,11 +301,16 @@ def gate_level(h: History, e: str) -> tuple:
 def passes_gate(h: History, e: str, p: ContinualParams) -> dict:
     """Eligibility of a non-founder: Episodic status confirmed (latest Episodic table in the history) and pool level
     at or above the gate. passes: True / False / None (not yet decidable: Episodic not confirmed, or no level)."""
-    row = h.episodic_rows().get(e)
+    rows = h.episodic_rows()
+    row = rows.get(e)
     g = gate_value(h, p)
     if row is None or row.get("status") != "confirmed":
         return {"passes": None, "gate": None if g is None else round(g, 1), "level": None,
                 "why": "waiting for Episodic confirmation (Continual entry comes after the Episodic board)"}
+    rank = episodic_rank(rows, e)
+    if rank is not None and rank > p.entry_top:          # decided 11-23: only the Episodic top models enter
+        return {"passes": False, "gate": None if g is None else round(g, 1), "level": None, "episodic_rank": rank,
+                "why": f"did not enter: Episodic rank {rank} is outside the top {p.entry_top}"}
     lv, src = gate_level(h, e)
     if g is None:
         return {"passes": True, "gate": None, "level": lv, "why": "Episodic confirmed; no gate (the pool has no gate reference)"}
@@ -314,6 +320,24 @@ def passes_gate(h: History, e: str, p: ContinualParams) -> dict:
     return {"passes": ok, "gate": round(g, 1), "level": round(lv, 1),
             "why": f"Episodic confirmed; {src} {lv:.0f} {'>=' if ok else '<'} gate {g:.0f} ({p.gate_reference}"
                    f"{' + %.0f' % p.gate_margin_elo if p.gate_margin_elo else ''})"}
+
+
+def episodic_rank(rows: dict, e: str) -> int | None:
+    """e's rank on the Episodic table as published (1 + the confirmed rows rated higher), None without a rating."""
+    me = rows.get(e) or {}
+    if me.get("elo") is None:
+        return None
+    return 1 + sum(1 for k, r in rows.items() if k != e and r.get("status") == "confirmed" and r.get("elo") is not None
+                   and round(float(r["elo"]), 1) > round(float(me["elo"]), 1))
+
+
+def founding_top(rows: dict, p: ContinualParams = ContinualParams(), board: str = "") -> list:
+    """The Continual founders (decided 11-23): the top `founders_top` confirmed models of the Episodic table as
+    published once pending entrants are confirmed, strongest first (ties: the published key); they play the founding
+    plan (a triangle for 3). Every lower model did not enter."""
+    ok = [e for e, r in rows.items() if r.get("status") == "confirmed" and r.get("elo") is not None]
+    ok.sort(key=lambda e: (-round(float(rows[e]["elo"]), 9), protocol.key(board, "founding", e)))
+    return ok[:p.founders_top]
 
 
 def founding_cohort(levels: dict, gate: float | None, board: str = "") -> list:

@@ -251,8 +251,29 @@ def rung_step(h: History, e: str, params: Params = protocol.DEFAULT) -> dict | N
     if not finals:
         return None
     res = _program_results(h, e, ("checkpoint", "rung"))
-    broken = {pid: pool_mod.broken_reason(r) for pid, r in _health(h, e).items()}
-    qual = [p for p in finals if not broken.get(p.id)]
+    hl = _health(h, e)
+    broken = {p.id: pool_mod.broken_reason(hl.get(p.id)) for p in finals}
+    # qualification floor (decided 11-23): every final that acts and does not crash first plays the sport's weakest
+    # scripted level (qual_reference, rung_games, unless its existing results have them); below qual_min_share it is no
+    # rung candidate (and no acceptance case)
+    wk = pp.qual_reference
+    need_q = []
+    for p in finals:
+        if broken[p.id]:
+            continue
+        n_wk = sum(1 for o, _ in res.get(p.id, []) if o == wk)
+        if n_wk < pp.rung_games and wk in h.pool.ratings:
+            need_q.append({"program": p.id, "phase": "qualification", "opponents": [wk], "games": pp.rung_games,
+                           "regulation_only": [wk] if wk in pp.regulation_only else [], "seat": p.seat})
+    if need_q:
+        return {"phase": "qualification", "programs": need_q,
+                "reason": f"each final that acts first plays {pp.rung_games} games against {wk}, the sport's weakest "
+                          f"scripted level: a share below {pp.qual_min_share:.2f} keeps it off the ladder"}
+    for p in finals:
+        if not broken[p.id]:
+            xs = [s for o, s in res.get(p.id, []) if o == wk]
+            broken[p.id] = pool_mod.qualification(hl.get(p.id), sum(xs) / len(xs) if xs else None, pp)
+    qual = [p for p in finals if not broken[p.id]]
     pred = final_prediction(h, e)
     progs = []
     for p in qual:
@@ -265,7 +286,7 @@ def rung_step(h: History, e: str, params: Params = protocol.DEFAULT) -> dict | N
                           f"rungs nearest its predicted level (at most {pp.entrant_rounds} more rounds); the finals "
                           "are then ranked by these games to choose the rungs"}
     scores = {p.id: pool_mod.program_level(h.pool, res.get(p.id, []), pred) for p in qual}
-    sel = pool_mod.select_rungs(e, finals, scores, broken, pp, h.sport)
+    sel = pool_mod.select_rungs(e, finals, scores, {k: v for k, v in broken.items() if v}, pp, h.sport)
     if not sel["rungs"] or not pp.neighbours:       # the chosen rungs join with their rung-choice games (default)
         return None
     progs = []
