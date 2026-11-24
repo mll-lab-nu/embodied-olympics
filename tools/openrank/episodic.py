@@ -123,12 +123,22 @@ def status_of(h: History, e: str, p: EpisodicParams, f=None) -> dict:
     return out
 
 
+SEED_STAGES = ("seeding", "official")   # replay stages that make the seed level (the seeding programs' offline games;
+                                        # an entrant's earlier official programs in place of seeding)
+
+
 def seed_of(h: History, e: str) -> dict | None:
-    """The seed level of e on the pool scale (None without seeding results)."""
+    """The seed level of e on the pool scale (None without seeding results): the seeding stage only, frozen at e's
+    confirmation. It counts the live seeding results and the offline games of stage "seeding" (or "official")
+    recorded before e's status record; rung-choice and qualification games (stage "rung" / "checkpoint") never feed
+    it, so the rung-choice prediction (final_prediction) does not move while the finals play."""
     if h.pool is None:
         return None
-    res = [(r["rung"], float(r["score"]), 1.0) for r in h.records if r["type"] == "seeding" and r["entrant"] == e]
-    res += [(r["opponent"], float(r["score"]), 1.0) for r in h.records if r["type"] == "replay" and r["entrant"] == e]
+    end = next((i for i, r in enumerate(h.records) if r["type"] == "status" and r.get("entrant") == e), len(h.records))
+    recs = h.records[:end]
+    res = [(r["rung"], float(r["score"]), 1.0) for r in recs if r["type"] == "seeding" and r["entrant"] == e]
+    res += [(r["opponent"], float(r["score"]), 1.0) for r in recs if r["type"] == "replay" and r["entrant"] == e
+            and r.get("stage", "seeding") in SEED_STAGES]
     if not res:
         return None
     lvl, sd = seeding.seed_level(h.pool, res, e)
@@ -224,7 +234,8 @@ def official_finals(h: History, e: str) -> list:
 
 
 def final_prediction(h: History, e: str) -> float:
-    """Where e's Episodic finals start on the ladder: its seed level, else the middle rung (its own model's excluded)."""
+    """Where e's Episodic finals start on the ladder: its seed level (seed_of: the seeding stage, frozen at its
+    confirmation; rung-choice games never move it), else the middle rung (its own model's excluded)."""
     sd = seed_of(h, e)
     if sd is not None:
         return float(sd["level"])

@@ -1005,6 +1005,27 @@ class Decided1123(unittest.TestCase):
                 r["score"] = 0.05
         self.assertIsNone(episodic.rung_step(h, "new"))                      # none qualifies: off the ladder
 
+    def test_rung_choice_prediction_is_frozen_at_confirmation(self):
+        """Rung-choice (and qualification) games never move the prediction they start from: the seed level of the
+        seeding stage, frozen at the entrant's confirmation (the drift seen on a Gemini entrant: every recorded rung
+        batch shifted the prediction and the finals restarted round 0)."""
+        h, elo = episodic_history()
+        drive_episodic(h, elo)
+        h.records = [r for r in h.records if not (r["type"] == "replay" and r.get("stage") == "rung")]
+        before = episodic.final_prediction(h, "new")
+        seed = episodic.seed_of(h, "new")
+        finals = episodic.official_finals(h, "new")
+        for p in finals:                                                    # strong rung-choice results
+            for o in POOL.order()[-4:]:
+                for u in range(2):
+                    h.records.append({"type": "replay", "entrant": "new", "program": p.id, "opponent": o,
+                                      "score": 1.0, "seat": "AB"[u], "unit": f"c{u + 1}", "stage": "rung"})
+        self.assertAlmostEqual(episodic.final_prediction(h, "new"), before, places=9)
+        self.assertEqual(episodic.seed_of(h, "new"), seed)
+        h.records.append({"type": "replay", "entrant": "new", "program": "new@seeding-1@final:1",
+                          "opponent": POOL.order()[0], "score": 0.0, "seat": "A", "unit": "c9", "stage": "seeding"})
+        self.assertEqual(episodic.seed_of(h, "new"), seed)                  # recorded after confirmation: frozen
+
     def test_tie_aware_neighbours_and_acceptance(self):
         b = {"a": 1500.0, "b": 1300.0, "c": 900.0, "d": 900.0, "e": 900.0, "f": 500.0}
         self.assertEqual(seeding.neighbours(b, "a"), {"b"})
