@@ -14,6 +14,9 @@ to find it. Played matches keep the revision they ran on: a rule fix applies to 
 | `v1.0.0` | 2026-11-19 | The paper's code: `v1.0.0-rc6` + full-size racing's seven-car Episodic race (format `race7`, `racing-full-5.6`; the other formats play unchanged) + the Checkpoint Evaluation (re-tests of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, re-test-only levels, the growth runner as it ran) and public-release hygiene. Official levels of badminton (G1) and curling changed for the re-tests (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
 | `v1.0.1` | (this release) | `v1.0.0` + the wheeled soccer (RoboCup SSL) extension: `soccer_ssl-19a` and the Open Ranking Protocol v1.4 (`tools/openrank`, [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)); fixes of other sports made after the paper (below) |
 
+**Next revision batch** (with the next task locks): `bodies/tianji_marvin_pro` (Tianji Marvin Pro, a test-use body
+no sport uses) is removed; it stays in `v1.0.0` and `v1.0.1`, whose task locks name `bodies/__init__.py`.
+
 The release evaluates the **Engineer** track only (the agent builds the robot's control itself; README "Two tracks").
 The Athlete track's tasks are in the repository and run, but no board ranks them.
 
