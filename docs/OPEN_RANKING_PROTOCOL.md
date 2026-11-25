@@ -15,7 +15,10 @@ is the first sport whose boards are open, on the Engineer track: the Episodic bo
 
 1. *Practise* on the public development seeds, against the built-in players or your own entry:
    `./eo run --task soccer_ssl-duel-engineer-standard --entry A=<your entry> --entry B=oracle` (README, "Quick
-   start"; the sport's rules: `sports/soccer_ssl/README.md`). Self-run results are unofficial and never enter a board.
+   start"; the sport's rules: `sports/soccer_ssl/README.md`). Without Docker, one in-process game of the Engineer
+   reference player against scripted level 1 takes a few minutes on a laptop: `MUJOCO_GL=osmesa python3
+   tools/play_local.py soccer_ssl --format match --level low --opponent-level 1 --out runs/ssl-match`. Self-run
+   results are unofficial and never enter a board.
 2. *Define the entrant* as one row of `players/players.toml` (model identifier, harness and its version, reasoning
    effort, disabled tools; `players/README.md` "Adding a player"). That row is the pinned version of section 9:
    any change makes a new entrant.

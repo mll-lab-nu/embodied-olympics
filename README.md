@@ -17,7 +17,8 @@ the result and improves them between points. Only the match result counts.
   engineering tools, and builds the robot's control itself. The published results and boards rank the Engineer
   track only; the Athlete track's tasks are here and run, but are not evaluated.
 - **Reproducible**: every match is logged and replayed bit for bit in a fresh process before it is judged; official
-  matches use hidden seeds, revealed once the results are out, so anyone can replay them.
+  matches use hidden seeds whose salted commitments are published in advance; a sport's seeds are revealed once its
+  board version closes to new entrants, so anyone can then replay its matches.
 
 ## Sports
 
@@ -127,11 +128,11 @@ The full picture (the parts and their contracts, a task's life, tracks, formats,
 - **Official matches use a hidden seed set** per sport, kept outside the repository. Before any match is played, its
   salted commitments are published (`sports/<sport>/seed_commitments.json`, registered in `sport.toml
   [official.hidden_seeds]`). A separate hidden calibration pool is used only to calibrate the practice players.
-- **After an evaluation's results are published, its hidden seeds and salts are published too.** Anyone can check
-  them against the commitments (`python3 tools/seeds.py check SPORT --private FILE`) and replay every official match.
-  Each later official evaluation uses a fresh hidden set.
-- **Open boards** (wheeled soccer): the hidden seed cell of a board that new models keep joining is revealed when
-  that board's rating version closes ([docs/OPEN_RANKING_PROTOCOL.md](docs/OPEN_RANKING_PROTOCOL.md), section 6.3).
+- **A sport's hidden seeds and salts are revealed after that sport's current board version closes to new
+  entrants**; until then the published commitments (the seeds' salted fingerprints) stand. After the reveal anyone
+  can check the seeds against the commitments (`python3 tools/seeds.py check SPORT --private FILE`) and replay every
+  official match of that version; the next board version uses a fresh hidden set
+  ([docs/OPEN_RANKING_PROTOCOL.md](docs/OPEN_RANKING_PROTOCOL.md), section 6.3). No hidden seed is revealed yet.
 - **External teams in the Open Arena** either submit their entry (a `players/players.toml` row or adapter), which we
   run on the official hosts with the hidden seeds for an official result, or run it themselves on public seeds (or
   seeds of their own), which is marked "self-run, unofficial".

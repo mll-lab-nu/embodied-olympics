@@ -51,5 +51,6 @@ Core `0.5.40` in all three. Bold: changed since the column before. What each rev
   the Open Ranking Protocol v1.4 and played on the revision current at the time (new entrants on `soccer_ssl-19a`).
   Each record names its revision; how one board combines them: [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)
   section 8.6.
-- **Hidden seeds** of a board that stays open to new entrants are revealed when that board's rating version closes
-  ([OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 6.3), not with the paper's results.
+- **Hidden seeds**: none is revealed with this release. A sport's hidden seeds are revealed after that sport's
+  current board version closes to new entrants; until then the published commitments (`seed_commitments.json`)
+  stand ([SEEDS.md](SEEDS.md), [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 6.3).

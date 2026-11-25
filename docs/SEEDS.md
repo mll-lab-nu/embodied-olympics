@@ -34,13 +34,15 @@ In plain words:
 
 ## 2. The policy for official evaluations
 
-1. **The seeds are revealed after the results.** Once the results of an official evaluation are published, the
-   hidden seeds and salts used in it are published too: each sport's private set file, `<sport>.hidden_seeds.json`,
-   next to the results. These files never enter this repository (`tools/ci/check-hidden-seeds.sh` refuses any
+1. **The seeds are revealed when the sport's board version closes.** A sport's hidden seeds and salts are revealed
+   after that sport's current board version closes to new entrants (a board stays open while new models can still
+   join it: [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md), section 6.3); until then the published commitments
+   (the seeds' salted fingerprints) stand. The reveal publishes each sport's private set file,
+   `<sport>.hidden_seeds.json`, next to the results. These files never enter this repository (`tools/ci/check-hidden-seeds.sh` refuses any
    private seed set in git). Anyone can then check the revealed set against the commitments registered before the
    matches were played (`sports/<sport>/seed_commitments.json` and `sport.toml [official.hidden_seeds]`) and replay
    every official match ([section 4](#4-reproducing-official-results)).
-2. **Each later official evaluation uses a fresh hidden set.** A revealed set is public from then on and never
+2. **Each later board version uses a fresh hidden set.** A revealed set is public from then on and never
    official again. Before the next evaluation the maintainers generate a new set
    (`tools/seeds.py new SPORT --count N --force` replaces the private file and rewrites the commitments and the
    registration) and commit the new registration as a new sport revision. `tools/seeds.py add SPORT --counts CELL=N`
