@@ -3,7 +3,7 @@
 The quickest look at a sport on a laptop: the same world, action layer, referee and episode log as a live match.
 
     python3 tools/play_local.py SPORT [--format F] [--seed N] [--level high|low] [--players NAME[,NAME...]]
-                                [--out DIR] [--no-render]
+                                [--opponent-level N] [--out DIR] [--no-render]
 
 SPORT is a directory under sports/ (e.g. hello). --players names one built-in player per seat in seat order (the
 sport's Sport.players(); default: its reference, `reference` where it has one). --out keeps the episode
@@ -51,6 +51,8 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--level", default="high", help="action level: high (Athlete) or low (Engineer)")
     ap.add_argument("--players", help="built-in player names, one per seat in seat order")
+    ap.add_argument("--opponent-level", type=int, help="the platform's scripted opponent level in a match format "
+                    "(default: the sport's own default)")
     ap.add_argument("--out", help="keep the episode in this directory")
     ap.add_argument("--no-render", action="store_true", help="no camera images (players that do not look)")
     a = ap.parse_args(argv)
@@ -79,7 +81,7 @@ def main(argv=None) -> int:
     if len(names) != len(seats) or any(n not in table for n in names):
         ap.error(f"--players: {len(seats)} name(s) of {sorted(table)}")
     cfg = MatchConfig(sport=sport.name, format=fmt, seats=seats, seed=a.seed, first=(f.get("first") or [seats[0]])[0],
-                      action_level=a.level, sides=f.get("sides"))
+                      action_level=a.level, sides=f.get("sides"), level=a.opponent_level)
     players = local.make_players(sport, cfg, dict(zip(seats, names)), plugin=plugin)
     r = local.play(sport, cfg, players, data=a.out, render=not a.no_render, plugin=plugin)
     keep = {k: r.get(k) for k in ("scores", "winner", "decided_by", "ranking", "k", "digest") if k in r}

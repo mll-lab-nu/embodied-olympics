@@ -192,7 +192,7 @@ python3 sports/soccer_ssl/tests/test_division_a.py        # in the sim image (mu
 python3 sports/soccer_ssl/tests/test_plugin.py            # the plugin (exploit tests)
 python3 sports/soccer_ssl/tests/test_engineer.py          # the Engineer track's low level
 PYTHON=python3.12 tools/check soccer_ssl --stages 1,2,3
-MUJOCO_GL=osmesa python3 tools/play_local.py soccer_ssl --format match --seed 1 --out runs/ssl-match   # one match, in process
+MUJOCO_GL=osmesa python3 tools/play_local.py soccer_ssl --format match --level low --opponent-level 1 --out runs/ssl-match   # Engineer reference v level 1, in process (minutes)
 python3 tools/generate.py soccer_ssl && (cd tasks && harbor add --scan .)
 ```
 
