@@ -87,6 +87,10 @@ class LadderParams:
     mirror_colours: bool = False         # the runner mirrors colours / team fields for a frozen program in its other
                                          # seat (it always sees itself as its own team); False until implemented:
                                          # a side-locked program then plays only its official seat
+    qual_reference: str = "L1"           # qualification floor: the sport's weakest scripted level (a sport with a lower,
+                                         # retest-only level names it, e.g. badminton L1W) ...
+    qual_min_share: float = 0.10         # ... a final qualifies as a rung candidate only if it acts, does not crash and
+                                         # scores at least this share against it (rung-choice games or existing results)
     fill_broken: bool = False            # a model with fewer qualified finals than rungs_per_model uses only what
                                          # qualifies (1 rung, or none: then it stays off the ladder and out of the
                                          # mapping, still on the board); True: fill up with broken finals (flagged)
@@ -122,7 +126,8 @@ class ContinualParams:
                                          # "late": only the second half counts
     discount: float = 0.5                # a series counts as discount x n_eff matches of information
     min_series: int = 2                  # at least this many series, against different opponents
-    max_series: int = 4                  # at most this many in one rating version (4 x K = 20 matches)
+    max_series: int = 2                  # a newcomer's entry: one series against each of its 2 nearest Continual
+                                         # models (decided 11-23), then confirmed
     rel_width: float = 1.15              # status, as the Episodic board
     map_min_models: int = 4              # Episodic -> Continual mapping: line with at least this many shared models
     map_sd_few: float = 150.0            # Elo: mapping error with fewer shared models (b = 1, shift only)
@@ -131,7 +136,10 @@ class ContinualParams:
     p_sep: float = 0.95
     gate_reference: str = "L1"           # Continual eligibility: Episodic status confirmed and pool level at least
     gate_margin_elo: float = 0.0         # this reference's rating (in the pool version in use) plus this margin
-    founding: str = "cycle"              # founding plan over the founders that pass the gate (continual.founding_plan)
+    founding: str = "cycle"              # founding plan over the founders (continual.founding_plan): a triangle
+    founders_top: int = 3                # founders: the top 3 models of the Episodic board (after pending entrants are
+                                         # confirmed); lower models do not enter ("did not enter")
+    entry_top: int = 4                   # a later model enters once its Episodic rank is within the top 4
     crossplay_checkpoints: tuple = ("kickoff:1", "final:2", "final:{K}")   # {K} = series_len
     crossplay_units: int = 3
 

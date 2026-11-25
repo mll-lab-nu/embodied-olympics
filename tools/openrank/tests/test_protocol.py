@@ -706,11 +706,11 @@ class Continual(unittest.TestCase):
         v = 120.0 ** 2 + mp["map_sd"] ** 2                                      # widened: Episodic sd + mapping
         t = (f.elo("new") / sd0 ** 2 + m / v) / (1 / sd0 ** 2 + 1 / v)
         self.assertAlmostEqual(d["target"]["target"], t, places=6)
-        best = max(d["candidates"], key=lambda c: c["info"])
+        best = min(d["candidates"], key=lambda c: c["distance"])       # its nearest Continual model
         self.assertEqual(d["b"], best["opponent"])
         # a stronger Episodic result points the first series at a stronger opponent
         hi, _ = continual_history(new_row=(1500.0, 120.0, "confirmed", 900.0))
-        lo, _ = continual_history(new_row=(700.0, 120.0, "confirmed", 900.0))
+        lo, _ = continual_history(new_row=(1100.0, 120.0, "confirmed", 900.0))
         fe = continual.board_fit(hi, protocol.ContinualParams())
         self.assertGreater(fe.elo(continual.next_for(hi, "new")["b"]), fe.elo(continual.next_for(lo, "new")["b"]))
 
@@ -968,6 +968,86 @@ class V14(unittest.TestCase):
         d = episodic.next_for(h, "new")
         self.assertEqual(d["kind"], "seeding")
         self.assertEqual(d["regulation_only"], d["opponent"] == "PP")
+
+
+class Decided1123(unittest.TestCase):
+    """Qualification floor, the tie rule of the acceptance test, the Continual founding and entry (decided 11-23)."""
+
+    def test_qualification_floor(self):
+        lp = protocol.LadderParams()
+        self.assertEqual((lp.qual_reference, lp.qual_min_share), ("L1", 0.10))
+        self.assertEqual(pool.qualification(None, 0.25), "")
+        self.assertIn("below the floor", pool.qualification(None, 0.05))
+        self.assertEqual(pool.qualification({"crashes": True}, 0.9), "crashes")
+        self.assertEqual(pool.qualification(None, None), "")              # not measured yet
+        lw = protocol.LadderParams(qual_reference="L1W")
+        self.assertIn("v L1W", pool.qualification(None, 0.0, lw))
+
+    def test_rung_step_qualifies_first_and_drops_floor_finals(self):
+        h, elo = episodic_history()
+        drive_episodic(h, elo)
+        finals = episodic.official_finals(h, "new")
+        h.records = [r for r in h.records if not (r["type"] == "replay" and r.get("stage") == "rung")]
+        st = episodic.rung_step(h, "new")
+        self.assertEqual(st["phase"], "qualification")
+        self.assertEqual(sorted(pr["program"] for pr in st["programs"]), sorted(p.id for p in finals))
+        self.assertTrue(all(pr["opponents"] == ["L1"] for pr in st["programs"]))
+        for i, p in enumerate(finals):                                       # finals[0] at the floor, the rest above it
+            for u in range(2):
+                h.records.append({"type": "replay", "entrant": "new", "program": p.id, "opponent": "L1",
+                                  "score": 0.0 if i == 0 else 0.6, "seat": "AB"[u], "unit": f"c{u + 1}",
+                                  "stage": "rung"})
+        st = episodic.rung_step(h, "new")
+        self.assertEqual(st["phase"], "selection")
+        self.assertNotIn(finals[0].id, [pr["program"] for pr in st["programs"]])
+        for r in h.records:                                                  # every final at the floor: off
+            if r["type"] == "replay" and r.get("opponent") == "L1" and r.get("stage") == "rung":
+                r["score"] = 0.05
+        self.assertIsNone(episodic.rung_step(h, "new"))                      # none qualifies: off the ladder
+
+    def test_rung_choice_prediction_is_frozen_at_confirmation(self):
+        """Rung-choice (and qualification) games never move the prediction they start from: the seed level of the
+        seeding stage, frozen at the entrant's confirmation (the drift seen on a Gemini entrant: every recorded rung
+        batch shifted the prediction and the finals restarted round 0)."""
+        h, elo = episodic_history()
+        drive_episodic(h, elo)
+        h.records = [r for r in h.records if not (r["type"] == "replay" and r.get("stage") == "rung")]
+        before = episodic.final_prediction(h, "new")
+        seed = episodic.seed_of(h, "new")
+        finals = episodic.official_finals(h, "new")
+        for p in finals:                                                    # strong rung-choice results
+            for o in POOL.order()[-4:]:
+                for u in range(2):
+                    h.records.append({"type": "replay", "entrant": "new", "program": p.id, "opponent": o,
+                                      "score": 1.0, "seat": "AB"[u], "unit": f"c{u + 1}", "stage": "rung"})
+        self.assertAlmostEqual(episodic.final_prediction(h, "new"), before, places=9)
+        self.assertEqual(episodic.seed_of(h, "new"), seed)
+        h.records.append({"type": "replay", "entrant": "new", "program": "new@seeding-1@final:1",
+                          "opponent": POOL.order()[0], "score": 0.0, "seat": "A", "unit": "c9", "stage": "seeding"})
+        self.assertEqual(episodic.seed_of(h, "new"), seed)                  # recorded after confirmation: frozen
+
+    def test_tie_aware_neighbours_and_acceptance(self):
+        b = {"a": 1500.0, "b": 1300.0, "c": 900.0, "d": 900.0, "e": 900.0, "f": 500.0}
+        self.assertEqual(seeding.neighbours(b, "a"), {"b"})
+        self.assertEqual(seeding.neighbours(b, "c"), {"d", "e", "b", "f"})      # its tied group + the next levels
+        self.assertEqual(seeding.neighbours(b, "f"), {"c", "d", "e"})
+        self.assertEqual(seeding.rank_range(b, "d"), (3, 5))
+        lv = {k: v / 2 for k, v in b.items()}
+        res = seeding.acceptance(b, [{"model": "c", "level": 445.0, "sd": 0.0}], lv)  # placed below d and e
+        self.assertTrue(res["rows"][0]["ok"])
+        self.assertEqual(res["rows"][0]["board_rank_range"], [3, 5])
+
+    def test_continual_founders_and_entry(self):
+        rows = {f"m{i}": {"elo": 800.0 + 80 * i, "status": "confirmed"} for i in range(6)}
+        rows["p"] = {"elo": 2000.0, "status": "provisional"}
+        self.assertEqual(continual.founding_top(rows), ["m5", "m4", "m3"])
+        self.assertEqual(continual.episodic_rank(rows, "m1"), 5)
+        p = protocol.ContinualParams()
+        self.assertEqual((p.founders_top, p.entry_top, p.max_series), (3, 4, 2))
+        h, _ = continual_history(new_row=(700.0, 120.0, "confirmed", 900.0))   # Episodic rank 7: did not enter
+        d = continual.next_for(h, "new")
+        self.assertEqual(d["kind"], "none")
+        self.assertIn("did not enter", d["reason"])
 
 
 class OwnPrograms(unittest.TestCase):
