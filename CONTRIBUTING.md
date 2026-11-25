@@ -138,8 +138,8 @@ by default), the act's reply `received_step` and `effect_step`. A layer's `delay
 
 Step 6 of the construction process (freeze; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 7): before the
 official matches of a season, the sport owner does three things, in the sport's own PR (the design: "Seeds" and
-"Continuous score" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 3; the seed policy, with the reveal after
-each evaluation and a fresh set for the next: [docs/SEEDS.md](docs/SEEDS.md)).
+"Continuous score" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 3; the seed policy, with the reveal once
+a board version closes and a fresh set for the next: [docs/SEEDS.md](docs/SEEDS.md)).
 
 1. **Declare the continuous score** in `sport.toml [score]`. **One principle for every sport**: one number per side,
    **higher is better, in the same direction as winning**, and a **fixed `forfeit` value** (the worst value the

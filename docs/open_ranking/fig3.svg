@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" width="760" role="img" aria-label="Ladder life cycle" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<rect width="760" height="250" fill="#ffffff"/>
+<defs><marker id="pa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+<g stroke="#444" stroke-width="1.2" fill="none" marker-end="url(#pa)">
+<path d="M150,80 L176,80"/><path d="M326,80 L352,80"/><path d="M502,80 L528,80"/><path d="M640,108 L640,150"/><path d="M570,180 L540,180 L540,112"/>
+</g>
+<g stroke="#444" stroke-width="1.2">
+<rect x="10" y="48" width="140" height="64" rx="6" fill="#f2f2f2"/>
+<rect x="176" y="48" width="150" height="64" rx="6" fill="#f2f2f2"/>
+<rect x="352" y="48" width="150" height="64" rx="6" fill="#e3eefc"/>
+<rect x="528" y="48" width="222" height="60" rx="6" fill="#e2f3e2"/>
+<rect x="570" y="150" width="180" height="70" rx="6" fill="#e3eefc"/>
+<rect x="250" y="150" width="250" height="70" rx="6" fill="#f2f2f2" stroke-dasharray="4 3"/>
+</g>
+<g fill="#111" text-anchor="middle">
+<text x="80" y="70">each model's</text><text x="80" y="86">Episodic finals</text><text x="80" y="102" font-size="11">(one per board match)</text>
+<text x="251" y="70">3 rungs per model</text><text x="251" y="86">drop broken: 2 median</text><text x="251" y="102">+ strongest (0 games)</text>
+<text x="427" y="70">founding round robin (CPU)</text><text x="427" y="86">every pair of rungs from</text><text x="427" y="102">different models: 2 games</text>
+<text x="639" y="72">ladder v1: all rungs by level</text><text x="639" y="88">(L1–L3, practice player too)</text><text x="639" y="102" font-size="11">about 558 games, once; prior 0.05</text>
+<text x="660" y="170">a model is confirmed: its finals</text><text x="660" y="186">play their nearest rungs, 3 join;</text><text x="660" y="202">full refit (minor version)</text>
+<text x="375" y="170">new sport revision: found again (new v1)</text><text x="375" y="188">low rungs far below every board</text><text x="375" y="204">model leave scheduling, kept on record</text>
+</g>
+<text x="380" y="24" text-anchor="middle" fill="#111" font-size="13" font-weight="bold">The ladder: one per sport revision, every rung placed by its games only</text>
+</svg>

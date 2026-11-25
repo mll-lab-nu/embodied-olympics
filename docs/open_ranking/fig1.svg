@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" width="760" role="img" aria-label="Episodic board procedure" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<rect width="760" height="300" fill="#ffffff"/>
+<defs><marker id="ea" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs>
+<g stroke="#444" stroke-width="1.2" fill="none" marker-end="url(#ea)">
+<path d="M118,70 L150,70"/><path d="M288,70 L320,70"/><path d="M458,70 L490,70"/><path d="M560,98 L560,140"/>
+<path d="M490,170 L458,170"/><path d="M320,170 L288,170"/><path d="M219,198 L219,232"/><path d="M150,170 L120,170 L120,98"/><path d="M288,254 L320,254"/>
+</g>
+<g stroke="#444" stroke-width="1.2">
+<rect x="10" y="45" width="108" height="50" rx="6" fill="#f2f2f2"/>
+<rect x="150" y="45" width="138" height="50" rx="6" fill="#fdf0d8"/>
+<rect x="320" y="40" width="138" height="60" rx="6" fill="#e3eefc"/>
+<rect x="490" y="45" width="140" height="50" rx="6" fill="#e3eefc"/>
+<rect x="490" y="140" width="140" height="60" rx="6" fill="#fdf0d8"/>
+<rect x="320" y="145" width="138" height="50" rx="6" fill="#e3eefc"/>
+<path d="M219,140 L288,170 L219,200 L150,170 z" fill="#ffffff"/>
+<rect x="150" y="232" width="138" height="44" rx="6" fill="#e2f3e2"/>
+<rect x="320" y="232" width="170" height="44" rx="6" fill="#e3eefc"/>
+</g>
+<g fill="#111" text-anchor="middle">
+<text x="64" y="66">new entrant</text><text x="64" y="82">(pinned version)</text>
+<text x="219" y="62">Seeding</text><text x="219" y="77">2 live matches v rungs</text><text x="219" y="91" font-size="11">(1st from an external index)</text>
+<text x="389" y="57">~24 games offline (CPU)</text><text x="389" y="72">per seeding program: 4</text><text x="389" y="87">nearest rungs, then more</text>
+<text x="560" y="62">seed level</text><text x="560" y="77">mapped onto the board</text><text x="560" y="91">by the shared-model line</text>
+<text x="560" y="160">official match v the</text><text x="560" y="175">board model with the most</text><text x="560" y="190">expected information</text>
+<text x="389" y="166">refit Bradley-Terry</text><text x="389" y="181">official matches only</text>
+<text x="219" y="166">confirmed?</text><text x="219" y="181" font-size="11">at least 4 etc.</text>
+<text x="219" y="252">rank shown</text><text x="219" y="267">(before: rank range)</text>
+<text x="405" y="250">its 3 rungs join the ladder</text><text x="405" y="266" font-size="11">picked by its finals' games</text>
+<text x="104" y="135" font-size="11" text-anchor="end">no: next match</text>
+<text x="230" y="222" font-size="11" text-anchor="start">yes</text>
+</g>
+<text x="380" y="22" text-anchor="middle" fill="#111" font-size="13" font-weight="bold">Episodic board: one match per pair, each from a fresh workspace</text>
+<text x="640" y="250" fill="#555" font-size="11" text-anchor="middle">orange: the model plays live</text>
+<text x="640" y="266" fill="#555" font-size="11" text-anchor="middle">blue: offline, CPU only</text>
+</svg>
