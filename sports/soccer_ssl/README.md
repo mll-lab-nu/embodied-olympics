@@ -192,10 +192,11 @@ python3 sports/soccer_ssl/tests/test_division_a.py        # in the sim image (mu
 python3 sports/soccer_ssl/tests/test_plugin.py            # the plugin (exploit tests)
 python3 sports/soccer_ssl/tests/test_engineer.py          # the Engineer track's low level
 PYTHON=python3.12 tools/check soccer_ssl --stages 1,2,3
+MUJOCO_GL=osmesa python3 tools/play_local.py soccer_ssl --format match --seed 1 --out runs/ssl-match   # one match, in process
 python3 tools/generate.py soccer_ssl && (cd tasks && harbor add --scan .)
 ```
 
-Known gaps (internal report): `tools/check` stage 1 looks `[body]` up in `bodies/__init__.py BODIES`
+Known gaps: `tools/check` stage 1 looks `[body]` up in `bodies/__init__.py BODIES`
 only (ssl_robot is in `PLANAR`: a shared PR); a full
 in-process match draws about 14000 observations per seat, so stage 2 runs for hours; the two teams' identical images
 are drawn twice (a shared core PR could draw them once per step).

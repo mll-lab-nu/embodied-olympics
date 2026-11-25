@@ -1,0 +1,55 @@
+# Releases and results
+
+Every match record names the code it ran on: the sport's `revision` (`sport.toml`), the core `VERSION`
+(`core/__init__.py`), the Task's release digest (`tasks/<task>/release.json`) and the Entry's `config_version`
+(`players/players.toml`). A result is reproduced on the code that carries those values; the tags below are where
+to find it. Played matches keep the revision they ran on: a rule fix applies to new matches only.
+
+## Tags
+
+| Tag | Date | What it is |
+|---|---|---|
+| `v1.0.0-rc4` | 2026-11-07 | The tree of the official evaluation: the matches of the paper's Episodic and Continual boards, all in real time (1/1) |
+| `v1.0.0-rc6` | 2026-11-07 | `v1.0.0-rc4` + full-size racing `racing-full-5.5` (the six-car race's scoring hook and broadcast view); the full-size racing matches ran on it |
+| `v1.0.0` | 2026-11-19 | The paper's code: `v1.0.0-rc6` + the Checkpoint Evaluation (re-tests of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, re-test-only levels, the growth runner as it ran) and public-release hygiene. Official levels of badminton (G1) and curling changed for the re-tests (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
+| `v1.0.1` | (this release) | `v1.0.0` + the wheeled soccer (RoboCup SSL) extension: `soccer_ssl-19a` and the Open Ranking Protocol v1.4 (`tools/openrank`, [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)); fixes of other sports made after the paper (below) |
+
+The release evaluates the **Engineer** track only (the agent builds the robot's control itself; README "Two tracks").
+The Athlete track's tasks are in the repository and run, but no board ranks them.
+
+## Sport revisions per tag
+
+| Sport | `v1.0.0-rc4` | `v1.0.0` | `v1.0.1` |
+|---|---|---|---|
+| Robot soccer 3 v 3 HSL (duel, team) | soccer-rc-30 | soccer-rc-30 | **soccer-rc-33** |
+| Wheeled robot soccer SSL 11 v 11 | soccer_ssl-14 | soccer_ssl-14 | **soccer_ssl-19a** |
+| Drone racing | drone-race-22 | drone-race-22 | drone-race-22 |
+| Rocket stunt car | stuntcar-24 | stuntcar-24 | **stuntcar-29** |
+| Badminton (G1) | badminton-g1-13 | **badminton-g1-15** | **badminton-g1-17** |
+| Baseball | baseball-g1-15 | baseball-g1-15 | baseball-g1-15 |
+| Javelin | javelin-24 | javelin-24 | javelin-24 |
+| Curling (G1) | curling_g1-16 | **curling_g1-18** | curling_g1-18 |
+| Billiards (G1) | billiards_g1-12 | billiards_g1-12 | billiards_g1-12 |
+| Full-size racing | racing-full-5.3 (`v1.0.0-rc6`: 5.5) | **racing-full-5.6** | racing-full-5.6 |
+| Basketball 3x3 | basketball3x3-low-20 | basketball3x3-low-20 | basketball3x3-low-20 |
+| Tennis (G1) | tennis_g1-11 | tennis_g1-11 | tennis_g1-11 |
+| American football 8 v 8 | amfootball-4 | amfootball-4 | amfootball-4 |
+| Table tennis (G1) | g1tt-13 | g1tt-13 | g1tt-13 |
+| Sprint, hurdles | athletics-12 | athletics-12 | athletics-12 |
+| Beach volleyball | beachvolleyball-35 | beachvolleyball-35 | beachvolleyball-35 |
+
+Core `0.5.40` in all three. Bold: changed since the column before. What each revision changed: the sport's README
+("Revision history") or its `sport.toml` `revision` comment.
+
+## The two result sets
+
+- **The paper's boards** (Episodic and Continual, 18 sports, 7 models): matches on `v1.0.0-rc4` (full-size racing:
+  `v1.0.0-rc6`); the Checkpoint Evaluation on `v1.0.0`. To replay one, check out the tag that carries the match
+  record's revision and follow [SEEDS.md](SEEDS.md) ("reproduce an official result").
+- **The wheeled soccer extension** (the Episodic board open to new models, the Continual board): the paper's
+  soccer_ssl matches keep their results and their revision (`soccer_ssl-14`); every later match is scheduled by
+  the Open Ranking Protocol v1.4 and played on the revision current at the time (new entrants on `soccer_ssl-19a`).
+  Each record names its revision; how one board combines them: [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)
+  section 8.6.
+- **Hidden seeds** of a board that stays open to new entrants are revealed when that board's rating version closes
+  ([OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 6.3), not with the paper's results.
