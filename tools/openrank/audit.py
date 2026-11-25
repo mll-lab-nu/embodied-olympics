@@ -5,6 +5,11 @@ and status records name it as `entrant`). The audit reruns the protocol on recor
 checks that the recorded match is the one the protocol asks for: same kind, same opponent, same seat (and for a series
 the same series id and match number). Records without `decided_at` (founding matches, replays) are data, not
 decisions, and are not checked. Any difference is reported; an empty list means the history is consistent.
+
+A scheduled record may carry "protocol": the protocol version it was decided under (default: the history's). A record
+decided under an earlier version is not recomputed by this version's rules: it is counted apart (`earlier`), never as a
+difference. `summary` gives the counts and the one-line text of `audit --summary`; `check(..., verbose=True)` also
+lists every recomputed decision.
 """
 from __future__ import annotations
 
@@ -18,11 +23,29 @@ def _decide(h: History, n: int, e: str, params):
     return mod.next_for(pre, e, params)
 
 
-def check(h: History, params=protocol.DEFAULT) -> list:
+def decided_under(h: History, r: dict) -> str:
+    """The protocol version a scheduled record was decided under."""
+    return str(r.get("protocol") or h.raw.get("protocol") or protocol.PROTOCOL)
+
+
+def check(h: History, params=protocol.DEFAULT, verbose: bool = False, stats: dict | None = None) -> list:
+    """The differences between the recorded decisions and this protocol's (records decided under this version only).
+    With `stats`, fills in the counts (decisions, checked, earlier by version); with verbose, `stats["checked_list"]`
+    lists every recomputed decision."""
     out = []
+    st = stats if stats is not None else {}
+    st.update({"decisions": 0, "checked": 0, "earlier": {}})
+    if verbose:
+        st["checked_list"] = []
     for i, r in enumerate(h.records):
         if "decided_at" not in r:
             continue
+        st["decisions"] += 1
+        v = decided_under(h, r)
+        if v != protocol.PROTOCOL:
+            st["earlier"][v] = st["earlier"].get(v, 0) + 1
+            continue
+        st["checked"] += 1
         n = int(r["decided_at"])
         t = r["type"]
         e = r.get("for") or r.get("entrant") or r.get("a")
@@ -45,7 +68,25 @@ def check(h: History, params=protocol.DEFAULT) -> list:
             want = (d["kind"], d.get("why"))
         else:
             continue
+        if verbose:
+            st["checked_list"].append({"record": i, "type": t, "for": e, "equal": bool(ok), "protocol_asks": want})
         if not ok:
             out.append({"record": i, "type": t, "for": e, "recorded": {k: r[k] for k in r if k not in ("decided_at",)},
                         "protocol_asks": want, "reason": d.get("reason")})
+    return out
+
+
+def summary(h: History, params=protocol.DEFAULT, verbose: bool = False) -> dict:
+    """The audit as published: counts, the differences, and one line of text."""
+    st: dict = {}
+    diffs = check(h, params, verbose, st)
+    earlier = "; ".join(f"{n} decided under {v}, not recomputed" for v, n in sorted(st["earlier"].items()))
+    line = (f"{h.sport} {h.board} board: {len(h.records)} records, {st['decisions']} scheduled decisions, "
+            f"{st['checked']} recomputed under {protocol.PROTOCOL}: "
+            + (f"{len(diffs)} differ" if diffs else "all equal") + (f"; {earlier}" if earlier else ""))
+    out = {"board": h.board, "sport": h.sport, "records": len(h.records), "decisions": st["decisions"],
+           "recomputed": st["checked"], "equal": st["checked"] - len(diffs), "earlier_protocol": st["earlier"],
+           "differences": diffs, "summary": line}
+    if verbose:
+        out["decisions_recomputed"] = st["checked_list"]
     return out
