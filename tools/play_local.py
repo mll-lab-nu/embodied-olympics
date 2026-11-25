@@ -15,12 +15,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 sys.path.insert(1, str(REPO / "framework"))       # skilleval: the image's /opt/eo-sim/skilleval (two-mode sports)
+# the match's worker processes (core/workers.py: the platform seat's program, renderers) load the sport afresh and
+# need the same two entries (soccer_ssl's skill_api imports skilleval)
+os.environ["PYTHONPATH"] = os.pathsep.join(x for x in (str(REPO), str(REPO / "framework"),
+                                                       os.environ.get("PYTHONPATH")) if x)
 
 from core import local, spec as spec_mod  # noqa: E402
 from core.episode import load_plugin  # noqa: E402
