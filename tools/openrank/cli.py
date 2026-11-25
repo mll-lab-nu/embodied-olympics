@@ -5,7 +5,9 @@ it is parsed, so a hidden seed value can never reach a decision or the output).
     python -m tools.openrank next  --board episodic|continual --sport S --history H.json [--entrant E]
                                    the uniquely defined next match of the board (or of entrant E) and why
     python -m tools.openrank table --history H.json        the board as published (rank only when confirmed)
-    python -m tools.openrank audit --history H.json        recompute every scheduled decision; exit 1 on a difference
+    python -m tools.openrank audit --history H.json [--summary | --verbose]
+                                   recompute every scheduled decision decided under this protocol version (records
+                                   with an earlier "protocol" are counted apart); exit 1 on a difference
     python -m tools.openrank rungs --finals F.json                 rung selection: F = [{"model", "programs":
                                    [{"id", "seat", "score" (mean share v the references), "broken", "side_locked",
                                      "weakest_share" (share v the weakest scripted level: below 0.10 no rung),
@@ -48,6 +50,8 @@ def main(argv=None) -> int:
     ap.add_argument("--finals")
     ap.add_argument("--mirror", action="store_true", help="the runner mirrors colours (LadderParams.mirror_colours)")
     ap.add_argument("--history")
+    ap.add_argument("--summary", action="store_true", help="audit: one line of text")
+    ap.add_argument("--verbose", action="store_true", help="audit: also every recomputed decision")
     ap.add_argument("--board")
     ap.add_argument("--sport")
     ap.add_argument("--entrant")
@@ -115,9 +119,12 @@ def main(argv=None) -> int:
         if a.command == "table":
             _dump({"board": h.board, "sport": h.sport, "rating_version": h.rating_version, "table": mod.table(h)})
             return 0
-        diffs = audit.check(h)
-        _dump({"board": h.board, "sport": h.sport, "records": len(h.records), "differences": diffs})
-        return 1 if diffs else 0
+        res = audit.summary(h, verbose=a.verbose)
+        if a.summary:
+            print(res["summary"])
+        else:
+            _dump(res)
+        return 1 if res["differences"] else 0
     # pool: ladder version 1 from the founding games
     if not (a.games and a.board and a.programs):
         ap.error("--games, --board and --programs are required")

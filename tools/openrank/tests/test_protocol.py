@@ -520,6 +520,27 @@ class Episodic(unittest.TestCase):
         diffs = audit.check(h)
         self.assertTrue(any(d["record"] == i for d in diffs))
 
+    def test_audit_counts_earlier_protocol_records_apart(self):
+        h, elo = episodic_history()
+        drive_episodic(h, elo)
+        i = next(i for i, r in enumerate(h.records) if r["type"] == "official" and r.get("for") == "new")
+        r = h.records[i]
+        other = r["b"] if r["a"] == "new" else r["a"]
+        swap = next(x for x in ("m0", "m1", "m2", "m3", "m4", "m5") if x != other)
+        h.records[i] = dict(r, a="new", b=swap, seat_a="A", protocol="openrank-protocol/1.3")
+        res = audit.summary(h)                           # (later decisions saw the changed record: they may differ)
+        self.assertFalse(any(d["record"] == i for d in res["differences"]))
+        self.assertEqual(res["earlier_protocol"], {"openrank-protocol/1.3": 1})
+        self.assertEqual(res["recomputed"] + 1, res["decisions"])
+        self.assertEqual(res["equal"], res["recomputed"] - len(res["differences"]))
+        self.assertIn("1 decided under openrank-protocol/1.3, not recomputed", res["summary"])
+        self.assertNotIn("\n", res["summary"])
+        h.records[i].pop("protocol")                     # the same record under this version: a difference
+        res = audit.summary(h, verbose=True)
+        self.assertTrue(any(d["record"] == i for d in res["differences"]))
+        self.assertEqual(len(res["decisions_recomputed"]), res["decisions"])
+        self.assertIn(" differ", res["summary"])
+
     def test_seeding_never_enters_the_official_fit(self):
         h, elo = episodic_history()
         drive_episodic(h, elo)
@@ -1163,6 +1184,11 @@ class Cli(unittest.TestCase):
             self.assertEqual(rc, 0)
             rc, out = self.run_cli(["audit", "--history", str(p)])
             self.assertEqual((rc, json.loads(out)["differences"]), (0, []))
+            rc, out = self.run_cli(["audit", "--summary", "--history", str(p)])
+            self.assertEqual((rc, out.count("\n")), (0, 1))
+            self.assertIn("all equal", out)
+            rc, out = self.run_cli(["audit", "--verbose", "--history", str(p)])
+            self.assertIn("decisions_recomputed", json.loads(out))
             with self.assertRaises(SystemExit):
                 with contextlib.redirect_stderr(io.StringIO()):
                     self.run_cli(["next", "--board", "continual", "--history", str(p)])

@@ -12,7 +12,9 @@ seed value can never enter a decision; the history names seeds only by their pub
      "records": [ ... in time order ... ]}
 
 Record types (every record may carry "id"; records the protocol scheduled carry "decided_at" = the number of records
-that existed when the decision was taken, so an audit recomputes the decision from that prefix):
+that existed when the decision was taken, so an audit recomputes the decision from that prefix, and may carry
+"protocol" = the protocol version they were decided under when it is earlier than the history's: the audit counts
+those apart and does not recompute them):
 
     seeding      {"entrant", "rung", "score", "seat"}                            live match v a rung
     replay       {"entrant", "program", "checkpoint", "stage", "opponent", "score", "seat", "unit", "mirror"}
