@@ -1,0 +1,32 @@
+{
+ "equivalence": {
+  "certified_against": [
+   "sha256:a9ddb995cad27d5614b392b69d127ae2c76ff81b0ea0e36a332ddef768767d12"
+  ],
+  "class": "soccer-ssl-duel-engineer-persistent/a9ddb995cad2",
+  "conformance": {
+   "cases": {
+    "duel-s1-A-reference": 103227,
+    "match-L2-s1-reference": 116530
+   },
+   "float_mode": "portable",
+   "note": "world state and every seat's encoded observation equal at every step",
+   "tool": "tools/realtime/replay_identity.py --base"
+  },
+  "golden": {
+   "cases": 2,
+   "identical": 2
+  }
+ },
+ "frozen_at": "2026-11-26T18:14:09Z",
+ "preimage": {
+  "instruction": "sha256:18e45d69848fe08cc41c2cd1e95efd6bf5d73c82faa05c4a3aa8159b5e3fb404",
+  "lock": "sha256:4ac9be89d359ede09050417b26a040036a3d8a4a8858fca9ae34a29907448340",
+  "taskspec": "sha256:ce534f74eb9f1c8120d5a6d144f2d7d408fa0315b71a86ad74e4b15902aaf7e1"
+ },
+ "release": "sha256:0ccac00444698cbb44eed834f25e7ad3a5e775686844155e3b5aa4adf6b34fe0",
+ "schema": "eo-task-release/1",
+ "status": "frozen",
+ "supersedes": "sha256:a9ddb995cad27d5614b392b69d127ae2c76ff81b0ea0e36a332ddef768767d12",
+ "task_key": "soccer-ssl-duel-engineer-persistent"
+}
