@@ -16,7 +16,9 @@ import os
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-W = np.load(os.path.join(HERE, "policy", "g1_running.npz"))
+with np.load(os.path.join(HERE, "policy", "g1_running.npz")) as _z:
+    W = {k: _z[k] for k in _z.files}                    # read once: indexing the NpzFile itself unzips (and CRC-checks)
+                                                        # the array again on every access (8 per policy step)
 MAP = W["map"]                                          # policy index i -> Unitree SDK joint MAP[i]
 KP = W["stiffness"].copy()                              # deploy.yaml: SDK order
 KD = W["damping"].copy()
