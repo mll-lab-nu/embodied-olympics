@@ -1,20 +1,20 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8600c9925457c181a587acc8a1d74bdf908e233aec9b9580b2d07bc7ff6d8a57",
+   "digest": "sha256:69454698b1ebd6dfd038b113bb9d5cbfa146278f079da43cd9a307e0992d7b4a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.40"
+   "ref": "eo-host@0.5.41"
   },
   "judge": {
-   "digest": "sha256:367296bcdaf877e7285414e58560fce6e9bea57421f2c8b62cc6c8a6392d6a55",
+   "digest": "sha256:ae0804b8d55a1f81d919c26b922081d106dd5a58a1a7f63dac40f469d80d1ded",
    "ref": "badminton_g1-judge@badminton-g1-17+core-0.4"
   },
   "official_runtime": {
-   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
-   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+   "digest": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-native"
   },
   "practice": {
-   "digest": "sha256:20e45e689b346dc013281922345f4a0110dd987b827d1dd288121ab5c8457282",
+   "digest": "sha256:6cc0ece0613494aa33c4aa2deab4b2f5fe1f2ad996f021fed952c7a243f1e775",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-17+core-0.4"
   },
@@ -24,17 +24,17 @@
    "ref": "badminton_g1-practice-player@badminton-g1-17+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:bfd97dd6084146f5c62d370875d90100765c6aaa3546db8a638b0421845b47cb",
+   "digest": "sha256:26f2f20de994584a9eb1f21988eca0a90309750dd75fd8b62fb06526678f0787",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-17+core-0.4"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.40"
+   "ref": "renderers@0.5.41"
   },
   "robot_assets": {
-   "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
+   "digest": "sha256:cb7366c716976219107502f7d397d7e0cb66627590b837f4bc8165cd89a54bb2",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f1c8c0cbd06e212018cef601f52c0ab6cd8f6b39e1bcc0cf4768138c550a5703",
+   "digest": "sha256:bace60b3d92f3cfae83c49e5263f00561ae7f956c9f68b3d95bce4d08a302fe7",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-17+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:3a7808bf4b6f0137a5b64b5da6840293a1377e19347617115f65e367d02af23f",
+   "digest": "sha256:fb2dd859349346a87a041fe2ea659b3136b2241a98c65344145b28791f0d8cf4",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-17+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:41426bf7264514a67cff95b94dd4c6505762fc638237c233191d6b7b6a84a6ad",
+   "digest": "sha256:4b1ccdf35ba26120f2f02ad8e39e1d33dfd93a395e8ff8075ab0e5e59f7e04aa",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-17+core-0.4"
   }
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.40",
+  "core": "0.5.41",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
@@ -119,16 +119,13 @@
   "generator": "gen-2",
   "images": {
    "official_runtime": {
-    "repo_digests": [
-     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
-     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
-    ],
-    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+    "repo_digests": [],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0"
    }
   },
   "legacy_task_id": "badminton_g1-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:951cd5c3dc3b8e3bc1d17ebba64dc07cb821f4c29750236999ddf02aa33775bf",
+   "source": "sha256:94d0bbf0c97af4b4e8ae5961ea35fa02a34cf3afc86fdb60e1a1d2ef24c2ca9c",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -1,20 +1,20 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ebdf62e2bf5f7a31cd3296a1e6e13e15ad7913a94ecf0aac4fdc6780ae056e49",
+   "digest": "sha256:11407fb7d2d9578be08438595f55e500e65b98071cebecaa3ac846b076771d1d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.40"
+   "ref": "eo-host@0.5.41"
   },
   "judge": {
-   "digest": "sha256:64dab0c47fa8b69e5dec3048280a84ee026c8e64a0cc389f0c6cbd613381c268",
+   "digest": "sha256:9cd6cf07ef6ac6a2ee8ec1e2242c5bed653fc092068782bd92a8a76267663141",
    "ref": "badminton_g1-judge@badminton-g1-17+core-0.4"
   },
   "official_runtime": {
-   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
-   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+   "digest": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-native"
   },
   "practice": {
-   "digest": "sha256:6ea9211cefaf3b72f29298779e6eae2c5ec8c2bd41cce49d4a59a6994265d8df",
+   "digest": "sha256:1665a8f2a3d617d0bbf100d640ae9d31f73a75b591fc6fe7393aa62fc4c3071b",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-17+core-0.4"
   },
@@ -24,17 +24,17 @@
    "ref": "badminton_g1-practice-player@badminton-g1-17+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:2c1b2869569618001a02eaffc9fbca91e5c15f4d6166fdb1c75fcbff5ddd1be2",
+   "digest": "sha256:42e1c7a46a5c2edea1362b01c69036836b20904e237064543de4a4108cb31a6b",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-17+core-0.4"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.40"
+   "ref": "renderers@0.5.41"
   },
   "robot_assets": {
-   "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
+   "digest": "sha256:cb7366c716976219107502f7d397d7e0cb66627590b837f4bc8165cd89a54bb2",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:822e3457248d5276894dbd1719ce70f4c98addae974a1369add6e4e64308d390",
+   "digest": "sha256:2c9402b39ca56138a5b1495cae54f7ca1e7922266a4fe20cd2ad764fc413b7ea",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-17+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:4c7b2d35294163337ce4c5123db373905c96f6ecf70bb090c561c019d906992f",
+   "digest": "sha256:22bbeb3256e364a7dec0523a51a2ac8e09139a9289b10a46da30d0840b82d811",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-17+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:41426bf7264514a67cff95b94dd4c6505762fc638237c233191d6b7b6a84a6ad",
+   "digest": "sha256:4b1ccdf35ba26120f2f02ad8e39e1d33dfd93a395e8ff8075ab0e5e59f7e04aa",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-17+core-0.4"
   }
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.40",
+  "core": "0.5.41",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
@@ -107,16 +107,13 @@
   "generator": "gen-2",
   "images": {
    "official_runtime": {
-    "repo_digests": [
-     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
-     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
-    ],
-    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+    "repo_digests": [],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0"
    }
   },
   "legacy_task_id": "badminton_g1-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:951cd5c3dc3b8e3bc1d17ebba64dc07cb821f4c29750236999ddf02aa33775bf",
+   "source": "sha256:94d0bbf0c97af4b4e8ae5961ea35fa02a34cf3afc86fdb60e1a1d2ef24c2ca9c",
    "stale": null
   },
   "resolver": "framework.task.lock",

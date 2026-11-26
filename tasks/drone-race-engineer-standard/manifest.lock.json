@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ed10ce0a7e4b186f8cbf0289e43f3f28bb9c80d85c2cc0f71b8934aa345ceb55",
+   "digest": "sha256:1b1159d62d7ab5136ca80148b0f87a3b435f2949d7771d75fd92c1e0652e3816",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.40"
+   "ref": "eo-host@0.5.41"
   },
   "judge": {
-   "digest": "sha256:dc0bb07fe93be237093f49acdbe0e661145048ce11eeda211ec56d52ce582233",
+   "digest": "sha256:7e93aa1c4dd8d272c570224ba8974c35cc895e7e0bbcf61bdeb4503672ce12e7",
    "ref": "drone-judge@drone-race-22+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5f9fd1658261b64fae5a9dd70592bdfe77ffbc50cdb3c49bd19737615b483f15",
+   "digest": "sha256:e93a4722fcd4e46d5f274b440c923c64c174ed577b58c9da21ddaad88052417e",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-22+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-22+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:b885ae9f399d75dba34f78fd1aa92b19b33625d4b98755d4965a02c4c261bc72",
+   "digest": "sha256:91ddb2683bc4d55ca8902a6ef6f71219dedfc55fa4bd24757ca0e7f5db5842f0",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-22+core-0.2"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.40"
+   "ref": "renderers@0.5.41"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e39c232c85cf62f3da4f8b559c679123b24aa98cc1d6ac5178d4c218cab4ce1d",
+   "digest": "sha256:7ae44d9ff3a27097cf10e7e7ef2ee97ec632f4b620774832f7c8c05b7cfa17a5",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "drone-world-decl@drone-race-22+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ffb893913455392361431291a068a128330f518da087b32bfd5a7c97e849680a",
+   "digest": "sha256:15eeead3ce33164bc25a53e105e9371c198323747f5efa222bf44b6e0550b101",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-22+core-0.2"
   }
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.40",
+  "core": "0.5.41",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "drone-race-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:e42b46d4634c0182fc2f5d2fc5d10627b83592456fd3af31c4377341e7661065",
+   "source": "sha256:025f8c1cb8d4d994fd0a2369b9edc3bf74a77995326fc157ec0872bbbc0d9dc2",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -1,20 +1,20 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:fefa780888a6b1fa07e3240879e2844c8b3ebcca63d6b6441dbbc0848ed7b233",
+   "digest": "sha256:d01c34c9977ad6f61de8140f64fa3e17c8d3fc1b3eec5b3d1878aa15c8e371b0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.40"
+   "ref": "eo-host@0.5.41"
   },
   "judge": {
-   "digest": "sha256:d51c1208b2ee03e5e30f8a09b78b40f731ccde4bd5efe0aad2a394efcca4628c",
+   "digest": "sha256:4dd82012e3f32ddc520aacab5b05858d56bba0e9bdce8a2b07623048a3ef4eea",
    "ref": "basketball3x3-judge@basketball3x3-low-20+core-0.5.40"
   },
   "official_runtime": {
-   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
-   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+   "digest": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-native"
   },
   "practice": {
-   "digest": "sha256:b7ea34231d016bd71a5d78825ff70716f3a81c8aaa999b76ac45c5e40251ff1d",
+   "digest": "sha256:2de6f1bffb702b1d25fd19cf987d89eb3e6ff1086285181129120240e48583c4",
    "in": "seat_runtime",
    "ref": "basketball3x3-practice@basketball3x3-low-20+core-0.5.40"
   },
@@ -26,10 +26,10 @@
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.40"
+   "ref": "renderers@0.5.41"
   },
   "robot_assets": {
-   "digest": "sha256:b96f2ba1183eaa46de3837f1720945c96acb91ab45ca0d4003d42a220cc97291",
+   "digest": "sha256:cb7366c716976219107502f7d397d7e0cb66627590b837f4bc8165cd89a54bb2",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,7 +39,7 @@
    "ref": "basketball3x3-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:91e3b6002954aae0cde7baea2948a842cbaf85e90fa01f35991cfcc3f1fe9e2f",
+   "digest": "sha256:384e14180ea18ac6a684eb8546f1480f4e6b00324cb86de51cb1329c146c8987",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "basketball3x3-toolkit@basketball3x3-low-20+core-0.5.40"
   },
   "world_decl": {
-   "digest": "sha256:8e1036bb83ffd3c9b72087ef3c2fb1075b5dde55bf17d17a36e71b082aed2661",
+   "digest": "sha256:2f1a775ec0bd5b02e24c72ef9ad6cc3f0dddbdf145d9a10a060eb655d1557b91",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-20+core-0.5.40"
   },
   "world_plugin": {
-   "digest": "sha256:f2e504461b5bd7c2330cd3de4df76c502a28e91355c1d4a1309e5a13a0db3c2b",
+   "digest": "sha256:1a1d1db40111cd190f0dd52a3bde1529bf339cc04b052abb3250c6239c5bb268",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-20+core-0.5.40"
   }
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.40",
+  "core": "0.5.41",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
@@ -114,16 +114,13 @@
   "generator": "gen-2",
   "images": {
    "official_runtime": {
-    "repo_digests": [
-     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
-     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
-    ],
-    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+    "repo_digests": [],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0"
    }
   },
   "legacy_task_id": "basketball3x3-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:0589c1f1c9a6b3e813307b4d437c025ba91f76464c5a30e9bf2ba6e78a264533",
+   "source": "sha256:8d51f348f1b1052ea779763b0114823af33f847923adb07df0404a35f1c70f3b",
    "stale": null
   },
   "resolver": "framework.task.lock",
