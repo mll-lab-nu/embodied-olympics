@@ -563,7 +563,9 @@ stronger, after the fix it falls back to the reference level); `tools/ci/check-s
 ### E1 Tests and reproducibility
 
 **Rule**
-1. Every sport passes the required stages of `tools/check <sport>`; golden replays are bit-identical; the sport's own
+1. Every sport passes the required stages of `tools/check <sport>`; golden replays are bit-identical (golden replays
+   are recorded in the native float mode on a CPU with AVX-512 and reproduce on such CPUs, the CI hosts; on another CPU
+   `tools/golden.py` reports them as different); the sport's own
    tests run in CI (`FILES` of `tools/ci/runner/sport_tests.sh`, see [UPDATE_v0.1 §1.10](UPDATE_v0.1.md)).
 2. **Hunt exploits yourself before model runs.** For every sport and after every rule or scoring change, use
    many cheap scripted programs on CPU to find ways to score without the target capability, to stop the opponent

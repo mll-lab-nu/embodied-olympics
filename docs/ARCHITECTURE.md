@@ -119,7 +119,8 @@ The framework packages:
 
 **Determinism.** Random numbers come only from the core, by name (`core.rng.stream(cfg, name)`); the state hash
 covers everything that affects the score; float settings are recorded per Run. Every sport carries golden replays
-that must reproduce bit for bit.
+that must reproduce bit for bit. Golden replays are recorded in the native float mode on a CPU with AVX-512 and
+reproduce on such CPUs (the CI hosts); on another CPU `tools/golden.py` reports them as different.
 
 **Seeds.** Public dev seeds are for development. Official matches use a hidden seed set: only its salted commitments
 are in the repository (`sports/<sport>/seed_commitments.json`, `[official.hidden_seeds]`); no record ever carries a

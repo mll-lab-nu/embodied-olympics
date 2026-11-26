@@ -12,7 +12,7 @@ to find it. Played matches keep the revision they ran on: a rule fix applies to 
 | `v1.0.0-rc4` | 2026-11-07 | The tree of the official evaluation: the matches of the paper's Episodic and Continual boards, all in real time (1/1) |
 | `v1.0.0-rc6` | 2026-11-07 | `v1.0.0-rc4` + full-size racing `racing-full-5.5` (the six-car race's scoring hook and broadcast view; play unchanged); the full-size racing matches of the evaluation ran on it |
 | `v1.0.0` | 2026-11-19 | The paper's code: `v1.0.0-rc6` + full-size racing's seven-car Episodic race (format `race7`, `racing-full-5.6`; the other formats play unchanged) + the Checkpoint Evaluation (re-tests of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, re-test-only levels, the growth runner as it ran) and public-release hygiene. Official levels of badminton (G1) and curling changed for the re-tests (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
-| `v1.0.1` | (this release) | `v1.0.0` + the wheeled soccer (RoboCup SSL) extension: `soccer_ssl-19a` and the Open Ranking Protocol v1.4 (`tools/openrank`, [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)); fixes of other sports made after the paper (below) |
+| `v1.0.1` | (this release) | `v1.0.0` + the wheeled soccer (RoboCup SSL) extension: `soccer_ssl-19a` and the Open Ranking Protocol v1.4 (`tools/openrank`, [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)); fixes of other sports made after the paper (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below) |
 
 **Next revision batch** (with the next task locks): `bodies/tianji_marvin_pro` (Tianji Marvin Pro, a test-use body
 no sport uses) is removed; it stays in `v1.0.0` and `v1.0.1`, whose task locks name `bodies/__init__.py`.
@@ -41,8 +41,31 @@ The Athlete track's tasks are in the repository and run, but no board ranks them
 | Sprint, hurdles | athletics-12 | athletics-12 | athletics-12 |
 | Beach volleyball | beachvolleyball-35 | beachvolleyball-35 | beachvolleyball-35 |
 
-Core `0.5.40` in all three. Bold: changed since the column before. What each revision changed: the sport's README
+Core `0.5.40` in `v1.0.0-rc4` and `v1.0.0`, `0.5.41` in `v1.0.1`. Bold: changed since the column before. What each revision changed: the sport's README
 ("Revision history") or its `sport.toml` `revision` comment.
+
+## v1.0.1: real-time speed-up (core 0.5.41)
+
+- **What changed.** A real-time match's replies are composed, encoded, sent and read faster, and soccer_ssl's world
+  step runs mostly in native code; the G1 sports' joint PD step runs in one native call (CHANGELOG.md, 0.5.41). The
+  world image of soccer_ssl and of the G1 sports (table tennis, tennis, beach volleyball, sprint, hurdles, javelin,
+  badminton, baseball, basketball) is `eai-olympiad-native`: `eai-olympiad:0.1.0` plus one layer with the native
+  modules; the other sports keep their images and run the same code on its Python path.
+- **Results are bit-identical** to the previous revision under the same float mode: for every real-time sport the
+  replies are byte-identical and delivered faster; soccer_ssl's world state and every seat's observation are equal at
+  every step of its golden matches (portable float mode; `tools/realtime/release_gate.sh`), and so are every G1
+  sport's golden matches with the native PD step on and off.
+- **More acts per step on fast machines.** A program now gets its reply sooner after each control-step boundary, so on
+  fast machines programs can act more often per control step than under the previous revision, close to one act per
+  10 ms step; on older server CPUs the rate rises the most (frozen-program soccer_ssl duels on an AMD EPYC 7V13: about
+  0.43 acts per step before, about 0.93 after).
+- **Switches.** Each speed-up has an environment switch (`EO_FASTENC`, `EO_FASTDEC`, `EO_KEEPALIVE`, `EO_WIRE`,
+  `EO_NATIVE_TRAJ`, `EO_NATIVE_STEP`, `EO_NATIVE_PD`; docs/ENV.md); with a switch at `0` or a native module
+  missing, the previous path runs. `EO_EARLY_FINISH=1` adds an optional early request-id finish (off by default). final.json `runtime` records what a match ran with.
+- **Played matches** keep their revision and their results and are not re-scored. The paper's boards are reproduced
+  from tag `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`), as the table above maps.
+- **Known limitation:** golden replays reproduce only on CPUs with AVX-512, and portable replays need AVX2 and FMA; the
+  next version records goldens in the portable mode.
 
 ## The two result sets
 
