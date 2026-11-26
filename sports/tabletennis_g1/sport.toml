@@ -15,7 +15,7 @@ revision = "g1tt-13+core-0.5"        # bump on any change that alters play; what
                                       # "Revision history" (this file is in every seat's practice tree, so it names no
                                       # detail of the platform's players: BLACKBOX, 11-04)
 physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: the DeepMind ball and table (system-identified; ITTF restitution), two Unitree G1s of the robot library (bodies/unitree_g1 g1-7 (implicit PD damping): MuJoCo Menagerie's model, Unitree's armature per motor, Unitree's motor torque-speed curves and URDF limits, self-collision pairs, the joint sensors' noise of body.toml [sensing], action latency 0) with the library's paddle re-weighed to a real racket; each robot through bodies/control/opencontrol.py (OpenArbiter, gains 'capped': any non-negative kp / kd, clipped at the simulator's stability bound); no walking policy (the legs are the program's from every point's start)"
-image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+image = "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0"   # eai-olympiad:0.1.0 + the native modules (tools/images/native)
 status = "sport"
 publish = true
 category = "robotics-sports-arena"
