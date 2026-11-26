@@ -6,6 +6,39 @@ versioned separately by the `revision` in its `sport.toml`; match results record
 or score changes" means a match plays, replays and scores exactly as before. Some version numbers were never released
 and are missing.
 
+## 0.5.41
+- Faster replies and a faster step, with the same results. A real-time match's chain from the control-step boundary
+  to the program's next act is shorter, so on fast machines programs get close to one act per 10 ms control step, and
+  older server CPUs come much closer to that. Every change is checked against the previous revision's Python path:
+  replies byte for byte, the objects a program reads equal (types, key order, float bits), the world's state and every
+  seat's observation equal at every step of soccer_ssl's golden matches in the portable float mode
+  (`tools/realtime/replay_identity.py`, `tools/realtime/wire_identity.py`, `tools/realtime/release_gate.sh`).
+- Native modules (`core/native/*.c`, built by `core/native/build.py`, loaded by `core/natives.py`): a reply's seed
+  scrub and JSON encoding in one pass (`_ro_fastenc`), the client's reply reader (`_ro_fastdec`), and for soccer_ssl
+  the move planner (`_ro_traj`) and the physics loop with its step helpers, run with the GIL released
+  (`_ro_sslstep`), and for the G1 sports the library robots' joint PD step in one call (`_ro_pd`,
+  `bodies/control/native_pd.py`; a sport opts in by importing it). A module is loaded only when it was built from the
+  source next to it; without it (another platform, a switch, a stale build) the Python path runs. The sim image
+  `eai-olympiad-native` (`tools/images/native/`: the base image plus one layer with the modules; a module that does not
+  build fails the image) is the world image of soccer_ssl and of the G1 sports that opt in (table tennis, tennis, beach
+  volleyball, sprint, hurdles, javelin, badminton, baseball, basketball); their seat images build `_ro_fastdec`
+  against their own Python.
+- The client keeps one connection per thread to the match service (`Connection: keep-alive`, no Nagle delay); a
+  request without that header is served as before.
+- Observation replies as deltas (`core/wire.py`): a client that asks for them (`X-RO-Wire: 1`) gets only the list items
+  it does not hold yet (soccer_ssl: the vision packets) and rebuilds the full reply; the program sees the same objects
+  as from a plain reply. Raw HTTP and older clients get the plain reply, byte for byte as before.
+- Optional (`EO_EARLY_FINISH=1`, off by default): an act's request id is finished in the lock section that composes its
+  reply, one lock section less (no measured gain on top of the other changes).
+- soccer_ssl's referee checks, event views and the robots' setpoint generator do less repeated work (the same values).
+- final.json `runtime`: the float mode, each native module `native` or `python`, the encoder's and the delta replies'
+  counts, each seat's acts per control step, the host's CPU model. The fingerprint's world probe lists the image's
+  native modules (`natives_installed`).
+- Switches (`0` = off, the previous path): `EO_FASTENC`, `EO_FASTDEC`, `EO_KEEPALIVE`, `EO_WIRE`, `EO_NATIVE_TRAJ`,
+  `EO_NATIVE_STEP`, `EO_NATIVE_PD`; `EO_EARLY_FINISH=1` turns the early request-id finish on; diagnostic: `EO_ACT_TRACE` (docs/ENV.md).
+- No rule, replay or score changes: a match plays and replays exactly as on 0.5.40 under the same float mode. Played
+  matches keep their revision and are not re-scored.
+
 ## 0.5.40
 - A stepped practice world (`/step`) takes the practice player's batch `{"acts": [act, ...]}` (one act per entity), as
   in-process play, the realtime practice world (`/rt`) and the match already did: its acts are queued together, an act

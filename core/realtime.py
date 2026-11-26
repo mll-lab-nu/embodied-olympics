@@ -62,11 +62,13 @@ import time
 import numpy as np
 
 from . import deploys as deploys_mod
+from . import acttrace as _tl                 # act-cycle trace (diagnostic; off unless EO_ACT_TRACE)
 from . import lend as lend_mod
 from . import sources
 from . import spec as spec_mod
 from . import taskspec as taskspec_mod
-from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
+from .acts import ActionQueue, ActPipeline, allow_early_finish, batch_of, current_request, derive_limits, \
+    early_finish_ok
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
 from .http import JsonRaw
@@ -717,6 +719,7 @@ class RealtimeService(Service):
                 raise Refused("an entity appears twice in the batch: one act per entity")
             if not cmds:                        # every act refused: the batch is refused as before (400 / 409)
                 raise Refused(bad[0]["error"], bad[0]["status"])
+        allow_early_finish(not bad)                     # the reply below is returned unchanged
         code, out, admitted = self.act_admit(seat, st, cmds, many is not None, time.monotonic())
         if bad and isinstance(out, dict):
             out = {**out, "results": list(out.get("results") or []) + bad} if "results" in out else \
@@ -758,6 +761,9 @@ class RealtimeService(Service):
             if self.phase != "running" or self.m.unit() != unit:
                 return 409, {"error": "unit ended during response confirmation", "code": "unit_ended"}, False
             r = self.m.k                                # the receive step (core 0.4.0)
+            if _tl.on:
+                _tl.mark("t_adm")
+                _tl.mark("r", r)
             e = r + self.sched_of(seat).lead()          # its effect step: r + L, whatever the seat had seen
             seen = self.seen.get(seat)                  # diagnostics only (the reaction report)
             fl = self.flight[seat]
@@ -828,21 +834,22 @@ class RealtimeService(Service):
             while (any(x["result"] is None and "dropped" not in x for x in items) and self.phase == "running"
                    and self.m.unit() == unit):
                 self.cond.wait(.5)
+            if _tl.on:
+                _tl.mark("t_wake")
             now = self.state(seat)
+            if _tl.on:
+                _tl.mark("t_now")
+            done = None
+            if early_finish_ok() and all(x.get("images") is None for x in items):
+                done = self.act_reply(items, batch, r, e, now)   # finished in this lock section
+                self.pipeline.finish_early(seat, done[1], done[0])
+        if done is not None:
+            return done[1], done[0], True
         if not batch:
             item = items[0]
             if item["result"] is None:
                 return 409, {"error": "unit ended before effect", "code": "unit_ended", "now": now}, True
-            out = {"call": "act", "act_id": item["act_id"], "received_step": r, "effect_step": e,
-                   "took_effect": item["result"], "now": now}
-        else:
-            out = {"call": "act", "received_step": r,
-                   "results": [{"entity": x["entity"], "robot": x["entity"], "act_id": x["act_id"],
-                                "effect_step": e, "took_effect": x["result"]}
-                               if x["result"] is not None else
-                               {"entity": x["entity"], "robot": x["entity"], "act_id": x["act_id"],
-                                "error": "unit ended before effect", "code": "unit_ended"}
-                               for x in items], "now": now}
+        out = self.act_reply(items, batch, r, e, now)[0]
         for item, res in zip(items, out.get("results") or [out]):
             if item.get("images") is not None:          # drawn off the lock: the world runs on
                 try:
@@ -853,6 +860,26 @@ class RealtimeService(Service):
         if batch and not any(x["result"] is not None for x in items):
             return 409, {**out, "error": "unit ended before effect", "code": "unit_ended"}, True
         return 200, out, True
+
+    def act_reply(self, items, batch, r, e, now):
+        """The act reply (before images) -> (reply, code): 200, or 409 when no act of it took effect (a single act:
+        the unit ended before its effect; a batch: every entity's act)."""
+        if not batch:
+            item = items[0]
+            if item["result"] is None:
+                return {"error": "unit ended before effect", "code": "unit_ended", "now": now}, 409
+            return {"call": "act", "act_id": item["act_id"], "received_step": r, "effect_step": e,
+                    "took_effect": item["result"], "now": now}, 200
+        out = {"call": "act", "received_step": r,
+               "results": [{"entity": x["entity"], "robot": x["entity"], "act_id": x["act_id"],
+                            "effect_step": e, "took_effect": x["result"]}
+                           if x["result"] is not None else
+                           {"entity": x["entity"], "robot": x["entity"], "act_id": x["act_id"],
+                            "error": "unit ended before effect", "code": "unit_ended"}
+                           for x in items], "now": now}
+        if not any(x["result"] is not None for x in items):
+            return {**out, "error": "unit ended before effect", "code": "unit_ended"}, 409
+        return out, 200
 
     def apply_now(self, seat, low, act=None):
         """Log and apply one low-level command. An act's row (act = its pending item) also carries `seen`, the step of
@@ -1239,6 +1266,7 @@ class RealtimeService(Service):
                 if delay > 0:
                     time.sleep(min(delay, .02))
                     continue
+                tl_row = None
                 with self.cond:
                     t_lock = time.monotonic()
                     if self.phase != "running":
@@ -1261,6 +1289,8 @@ class RealtimeService(Service):
                     self.lates.append(late)
                     if late > self.late_max:
                         self.late_max = late
+                    if _tl.on:                          # act-cycle trace (diagnostic, EO_ACT_TRACE): the step section's times
+                        tl_row = (self.m.k - 1, due, t_in, t_lock, t_apply, t_step, t_end)
                     slow = self.costs.add(lag=t_in - due, lock=t_lock - t_in, apply=t_apply - t_lock,
                                           step=t_step - t_apply, host=t_end - t_step)
                     if slow or t_in - due > STALL_PROBE_S:   # diagnostics (core 0.4.0): where the world thread's
@@ -1290,6 +1320,8 @@ class RealtimeService(Service):
                     self.cond.notify_all()
                     if self.phase != "running":
                         self.report_now.set()           # core 0.4.0: final.json from the reporter thread
+                if tl_row is not None:
+                    _tl.step(*tl_row, time.monotonic())     # + the time the world let the lock go
         except Exception as exc:  # noqa: BLE001
             self.failure("world", exc)
         finally:

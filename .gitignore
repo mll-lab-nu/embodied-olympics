@@ -30,3 +30,10 @@ build/
 /tasks/*/environment/
 /tasks/*/tests/
 /tasks/*/solution/
+
+# core 0.5.41: the native modules, built per platform (core/native/build.py), never committed
+core/_ro_fastenc*.so
+core/_ro_fastdec*.so
+bodies/ssl_robot/_ro_traj*.so
+bodies/ssl_robot/_ro_sslstep*.so
+bodies/control/_ro_pd*.so

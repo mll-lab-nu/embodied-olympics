@@ -49,12 +49,128 @@ import http.client
 import importlib
 import json
 import os
+import socket
 import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 import uuid
+
+def _load_dec():
+    """core 0.5.41: the native reply reader (core/native/fastdec.c), the same objects as json.loads: through
+    core/natives.py in a working tree, else the seat image's module (installed next to ro_client)."""
+    try:
+        from . import natives  # noqa: PLC0415
+        return natives.load("_ro_fastdec", __package__)
+    except ImportError:          # ro_client.py in a seat image: no core package around it
+        pass
+    if (os.environ.get("EO_FASTDEC") or "").strip() == "0":
+        return None
+    try:
+        import _ro_fastdec as mod  # noqa: PLC0415
+    except ImportError:
+        return None
+    return mod if getattr(mod, "ABI", None) == 1 else None
+
+
+_dec_mod = _load_dec()
+NATIVE_DECODE = _dec_mod is not None
+_dec_loads = getattr(_dec_mod, "loads", None)
+_DecFallback = getattr(_dec_mod, "Fallback", None)
+_dec_clone = getattr(_dec_mod, "clone", None)    # a module built before the wire has no clone (Python's)
+if (os.environ.get("EO_FASTDEC") or "").strip() == "0":
+    _dec_loads = _dec_clone = None
+_WIRE = (os.environ.get("EO_WIRE") or "").strip() != "0"     # ask for delta replies (core/wire.py)
+
+_UA = "Python-urllib/%d.%d" % sys.version_info[:2]      # the header urllib sends (the persistent path sends it too)
+
+
+def _keepalive_target(base: str):
+    """core 0.5.41: (host, port) when this seat's calls may use a persistent connection: plain http, no HTTP proxy
+    for the host (urllib would use it), EO_KEEPALIVE not 0. Else None: urllib, a new connection per call, as before."""
+    if (os.environ.get("EO_KEEPALIVE") or "").strip() == "0":
+        return None
+    try:
+        import urllib.parse  # noqa: PLC0415
+        u = urllib.parse.urlsplit(base)
+        if u.scheme != "http" or not u.hostname:
+            return None
+        if urllib.request.getproxies().get("http") and not urllib.request.proxy_bypass(u.hostname):
+            return None
+        return (u.hostname, u.port or 80)
+    except (ValueError, OSError):
+        return None
+
+
+def reply_loads(data):
+    """json.loads(data): natively when the seat has the module (anything it does not read exactly goes to json)."""
+    if _dec_loads is not None:
+        try:
+            return _dec_loads(data)
+        except _DecFallback:
+            pass
+    return json.loads(data)
+
+
+def _py_clone(x):
+    """A fresh copy of a decoded JSON value: new dicts and lists (same key order), the same str / int / float /
+    bool / None objects (immutable)."""
+    if type(x) is dict:
+        return {k: _py_clone(v) if type(v) in (dict, list) else v for k, v in x.items()}
+    if type(x) is list:
+        return [_py_clone(v) if type(v) in (dict, list) else v for v in x]
+    return x
+
+
+def _clone(x):
+    if _dec_clone is not None:
+        try:
+            return _dec_clone(x)
+        except _DecFallback:
+            pass
+    return _py_clone(x)
+
+
+def _tok_n(tok: str) -> tuple[str, int]:
+    nonce, _, n = str(tok).partition(".")
+    return nonce, int(n) if n.isdigit() else -1
+
+
+def preclone(held) -> dict:
+    """core 0.5.41: fresh copies of every held item, made while the request waits for its reply (the seat is idle then),
+    so the reply's lists are built without copying on the program's path."""
+    return {i: _clone(x) for i, x in held[1].items()} if held else {}
+
+
+def wire_loads(raw, held, pre=None):
+    """core 0.5.41: a wire message (core/wire.py, version 1) -> (the reply, the (token, items) it leaves held). `held`: the
+    (token, {id: item}) the request named (None: nothing); `pre`: preclone(held), made while waiting (else copies
+    are made here). The reply is the object the plain reply decodes to: each declared list rebuilt from fresh copies
+    of the held and the new items, in the world's order. Held items are kept as decoded and never handed out."""
+    w = reply_loads(raw)
+    items = dict(held[1]) if held else {}
+    pre = dict(pre) if pre else {}
+    for i, item in w["new"]:
+        items[i] = item
+        pre[i] = _clone(item)
+    body, keep = w["body"], {}
+    for path, ids in w["refs"]:
+        d = body
+        for key in path[:-1]:
+            d = d[key]
+        out = []
+        for i in ids:
+            x = pre.pop(i, None)
+            if x is None:
+                try:
+                    x = _clone(items[i])
+                except KeyError:    # the world sent a reference this client does not hold: never by construction
+                    raise RuntimeError("wire reply refers to an item the client does not hold") from None
+            out.append(x)
+            keep[i] = items[i]
+        d[path[-1]] = out
+    return body, (w["tok"], keep)
 
 try:                                    # the seat: tools/generate.py ships core/taskspec.py as ro_taskspec next to us
     import ro_taskspec as _taskspec
@@ -591,6 +707,52 @@ class Seat:
         self._pace = _Pace.of(self.base, seat, self.MIN_GAP_S)    # the seat's pacing in this process (core 0.5.4)
         self._pool = None                        # wait=False: the sender threads (made at the first such act)
         self._limits = None                      # /spec request_limits (read once)
+        self._ka = _keepalive_target(self.base)  # (host, port) of a persistent connection, or None
+        self._conns = threading.local()          # one connection per calling thread (wait=False senders too)
+        self._wire = _WIRE                       # ask for delta replies (core/wire.py)
+        self._held = None                        # (token, {id: item}) of the newest wire reply decoded
+
+    def _ka_request(self, ep, data, headers, during=None):
+        """One request on this thread's persistent connection -> (status, reason, body bytes). A connection reused
+        after an idle time may have been closed by the service (its idle timeout): such a request fails before any
+        reply is read and goes once more on a fresh connection (only eps the old path also sends again)."""
+        method = "GET" if data is None else "POST"
+        hdrs = {"Host": f"{self._ka[0]}:{self._ka[1]}", "User-Agent": _UA, "Accept-Encoding": "identity",
+                "Connection": "keep-alive", **headers}
+        if data is not None:
+            hdrs["Content-Length"] = str(len(data))
+        for attempt in (0, 1):
+            conn = getattr(self._conns, "c", None)
+            fresh = conn is None
+            if fresh:
+                conn = http.client.HTTPConnection(self._ka[0], self._ka[1], timeout=self.timeout)
+                try:
+                    conn.connect()
+                    conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                except OSError as exc:
+                    conn.close()
+                    raise urllib.error.URLError(exc) from exc
+                self._conns.c = conn
+            try:
+                conn.request(method, f"/{self.seat}/{ep}", body=data, headers=hdrs)
+                pre = during() if during is not None else None      # work while the world answers
+                r = conn.getresponse()
+                raw = r.read()
+            except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError, http.client.BadStatusLine):
+                conn.close()
+                self._conns.c = None
+                if fresh or attempt:
+                    raise
+                continue                         # a stale idle connection: once more, fresh
+            except BaseException:
+                conn.close()
+                self._conns.c = None
+                raise
+            if r.will_close:
+                conn.close()
+                self._conns.c = None
+            return r.status, r.reason, raw, r.getheader("X-RO-Wire"), pre
+        raise http.client.RemoteDisconnected("unreachable")
 
     def limits(self) -> dict:
         """/spec request_limits of this seat (read once; {} when the service does not say); sets the shared pacing."""
@@ -655,14 +817,32 @@ class Seat:
             slot = self._pace.slot()         # each call takes the seat's next free slot (every Seat of it here)
             self.last = slot
             time.sleep(max(0.0, slot - time.monotonic()))
-            req = urllib.request.Request(f"{self.base}/{self.seat}/{ep}",
-                                         data=None if body is None else json.dumps(body).encode(),
-                                         headers={"Content-Type": "application/json",
-                                                  **(self.ident.headers() if ep in ("act", "ready", "start", "resign")
-                                                     else {})})
+            data = None if body is None else json.dumps(body).encode()
+            hdrs = {"Content-Type": "application/json",
+                    **(self.ident.headers() if ep in ("act", "ready", "start", "resign") else {})}
+            held = self._held                    # what this request says the client holds
+            if self._wire:
+                hdrs["X-RO-Wire"] = "1"
+                if held is not None:
+                    hdrs["X-RO-Wire-Have"] = held[0]
             try:
+                if self._ka is not None and ep not in self.NOT_REPEATED:     # persistent connection
+                    status, reason, raw, wire, pre = self._ka_request(
+                        ep, data, hdrs, (lambda: preclone(held)) if held is not None else None)
+                    if status < 400:
+                        return self._loads(raw, wire, held, pre)
+                    if status == 429 and not raw and i + 1 < tries:         # as urllib's HTTPError below
+                        time.sleep(self.backoff(i))
+                        continue
+                    try:
+                        out = json.loads(raw)
+                    except ValueError:
+                        out = {"error": f"HTTP Error {status}: {reason}"}
+                    out["http_status"] = status
+                    return out
+                req = urllib.request.Request(f"{self.base}/{self.seat}/{ep}", data=data, headers=hdrs)
                 with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                    return json.load(r)
+                    return self._loads(r.read(), r.headers.get("X-RO-Wire"), held)
             except urllib.error.HTTPError as e:
                 raw = e.read()
                 if e.code == 429 and not raw and i + 1 < tries:          # the HTTP layer's limit, not the match's
@@ -689,6 +869,20 @@ class Seat:
                     continue
                 raise
         raise RuntimeError("the match service kept refusing")
+
+    def _loads(self, raw, wire, held, pre=None):
+        """A 2xx reply's object: plain (no wire header) or rebuilt from a wire message (core/wire.py)."""
+        if not wire or wire.strip() != "1":
+            return reply_loads(raw)
+        try:
+            out, new = wire_loads(raw, held, pre)
+        except RuntimeError:
+            self._held = None                # never by construction; the next request names nothing
+            raise
+        cur = self._held                     # keep the newest token of this world (several threads may race: any
+        if cur is None or _tok_n(new[0])[0] != _tok_n(cur[0])[0] or _tok_n(new[0])[1] > _tok_n(cur[0])[1]:
+            self._held = new                 # token the world still knows is a valid one to name)
+        return out
 
     def backoff(self, i: int) -> float:
         """The wait before retry i + 1 of a refused request (core 0.5.4: from one pacing gap, doubling, at most

@@ -197,6 +197,18 @@ ENV: dict = {
     "RO_TEAM_SPACE_UID": Var("deploy", None, "the seats' user id, owner of the team workspace copies (core 0.5.30)"),
     "RO_THINK_RAW": Var("deploy", "", "1: each seat's metering proxy logs its raw model traffic, credentials redacted "
                         "(core 0.5.36, core/launch.py)"),
+    # core 0.5.41: the native modules and the reply path (core/natives.py; "0" = the previous path; docs/ENV.md)
+    **{n: Var("deploy", None, f"core 0.5.41: {d} (0 = the previous path)") for n, d in (
+        ("EO_FASTENC", "the native reply encoder _ro_fastenc"), ("EO_FASTDEC", "the native reply reader _ro_fastdec"),
+        ("EO_NATIVE_TRAJ", "the SSL robot's native move planner _ro_traj"),
+        ("EO_NATIVE_STEP", "the SSL robot world's native physics loop _ro_sslstep"),
+        ("EO_NATIVE_PD", "the library robots' native joint PD step _ro_pd"),
+        ("EO_WIRE", "delta observation replies (core/wire.py)"))},
+    "EO_WIRE_CHECK": Var("deploy", None, "core 0.5.41: 1 = re-encode every delta item at every use and count changes"),
+    "EO_WIRE_LOG": Var("deploy", "0", "core 0.5.41: print the delta replies' counters every N delta replies"),
+    "EO_EARLY_FINISH": Var("deploy", None, "core 0.5.41: 1 = finish an act's request id in its reply's lock section"),
+    "EO_ACT_TRACE": Var("deploy", None, "core 0.5.41: a file for the act cycle's phase trace (diagnostic)"),
+    "EO_NATIVES_REQUIRED": Var("deploy", None, "core 0.5.41: 1 = the native modules' tests fail when one does not load"),
     # the Run's binding of this match (the Fixture, resolved by the Runner)
     "RO_SEED": Var("fixture", "1", "the match seed (a hidden official seed: with RO_SEED_SALT)"),
     "RO_SEED_SALT": Var("fixture", "", "a hidden official seed's salt (core/seeds.py; the sim only)"),

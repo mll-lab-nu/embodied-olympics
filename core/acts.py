@@ -39,6 +39,8 @@ import time
 from collections import OrderedDict
 from dataclasses import dataclass
 
+from . import taskspec
+
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 MAX_IDS = 512                    # request ids kept per seat
 DUPLICATE_WAIT_S = 600.0         # a duplicate waits at most this long for the first request's reply
@@ -383,6 +385,24 @@ def current_request() -> str | None:
     return getattr(_req, "rid", None)
 
 
+# core 0.5.41, off by default (EO_EARLY_FINISH=1 turns it on): an act's request id is finished in the same lock
+# section in which its reply's state is composed (core/realtime.py act_effect), so the reply does not wait for the lock
+# a second time (behind the other seat's reply composition: p50 0.4-0.8 ms on older server CPUs). The stored and
+# returned reply are the same dict the old path stores; any reply the protocol step changes afterwards (refused batch
+# entries, images) takes the old path.
+EARLY_FINISH = (taskspec.setting("EO_EARLY_FINISH") or "").strip() == "1"
+
+
+def allow_early_finish(flag: bool) -> None:
+    """core 0.5.41: the protocol step says whether it returns act_effect's reply unchanged (no refused batch entries)."""
+    _req.early_ok = bool(flag)
+
+
+def early_finish_ok() -> bool:
+    """In the request's thread: may act_effect finish this request's id under its own lock section?"""
+    return EARLY_FINISH and getattr(_req, "rid", None) is not None and getattr(_req, "early_ok", False)
+
+
 class ActPipeline:
     """The match's request entry for /act (realtime and turn-based); the service (core/realtime.py, core/turn.py)
     owns the world, the lock (`cond`), the seats and the records, and gives the pipeline its protocol step
@@ -423,6 +443,10 @@ class ActPipeline:
                                      "request_id": rid}
                     return got[0], {**got[1], "duplicate": True}
         bind_request(rid)
+        _req.early_ok, _req.early = False, None
+        from . import acttrace as _tl               # act-cycle trace (diagnostic; off unless EO_ACT_TRACE)
+        if _tl.on:
+            _tl.mark("t_claim")
         admitted, code, out = False, 500, {"error": "technical failure"}
         try:
             code, out, admitted = svc.act_step(seat, body)
@@ -430,12 +454,27 @@ class ActPipeline:
             code, out = exc.code, {"error": str(exc)}
             raise
         finally:
+            early, _req.early, _req.early_ok = getattr(_req, "early", None), None, False
             bind_request(None)
             if rid is not None:
-                out = {**out, "request_id": rid}
-                with svc.cond:
-                    self.ids[seat].finish(rid, code, out, keep=admitted)
+                if early is not None and early[0] is out and early[1] == code and admitted:
+                    out = early[2]                  # finished under the composing lock section already
+                else:
+                    out = {**out, "request_id": rid}
+                    with svc.cond:
+                        self.ids[seat].finish(rid, code, out, keep=admitted)
         return code, out
+
+    def finish_early(self, seat: str, code: int, out: dict) -> None:
+        """With the service's lock held (core/realtime.py act_effect, early_finish_ok()): finish this thread's
+        request id with the reply `out` (the dict the protocol step returns unchanged); handle() then skips its own
+        lock section and returns the same stored reply."""
+        rid = current_request()
+        if rid is None:
+            return
+        stored = {**out, "request_id": rid}
+        self.ids[seat].finish(rid, code, stored, keep=True)
+        _req.early = (out, code, stored)
 
 
 Scheduler = ActionQueue        # the name before core 0.4.0 ("ActionQueue; no longer a scheduler")
