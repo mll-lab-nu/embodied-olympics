@@ -54,6 +54,18 @@ def pipe(a, b):
     b.close()
 
 
+def nodelay(s):
+    """No Nagle delay on a TCP socket (a no-op on a unix socket): a request and its reply cross a relay as the
+    endpoints wrote them. Without it a kept HTTP connection (core 0.5.41's client) waits for the peer's delayed ACK
+    whenever a reply crosses in more than one piece."""
+    if s.family in (socket.AF_INET, socket.AF_INET6):
+        try:
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+    return s
+
+
 def dial(target):
     kind, _, rest = target.partition(":")
     if kind == "unix":
@@ -63,8 +75,8 @@ def dial(target):
     addr, _, src = rest.partition("@")
     host, _, port = addr.rpartition(":")
     if src:
-        return socket.create_connection((host, int(port)), timeout=30, source_address=(src, 0))
-    return socket.create_connection((host, int(port)), timeout=30)
+        return nodelay(socket.create_connection((host, int(port)), timeout=30, source_address=(src, 0)))
+    return nodelay(socket.create_connection((host, int(port)), timeout=30))
 
 
 def listen(spec):
@@ -93,6 +105,7 @@ def forward(src, dst):
     log(relay="up", listen=src, to=dst)
     while True:
         c, _ = srv.accept()
+        nodelay(c)
 
         def serve(c=c):
             try:
