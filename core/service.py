@@ -158,6 +158,24 @@ def summarize_list(v: list) -> dict:
     return {"n": n, "p50": round(float(np.percentile(x, 50)), 4), "p99": round(float(np.percentile(x, 99)), 4),
             "max": round(float(x.max()), 4), "summary": True}
 
+def _cpu_model() -> str | None:
+    """The CPU model in /proc/cpuinfo (None where there is none), read once (final.json runtime.cpu_model)."""
+    if "cpu" not in _CPU:
+        _CPU["cpu"] = None
+        try:
+            with open("/proc/cpuinfo") as f:
+                for line in f:
+                    if line.startswith("model name"):
+                        _CPU["cpu"] = line.split(":", 1)[1].strip()
+                        break
+        except OSError:
+            pass
+    return _CPU["cpu"]
+
+
+_CPU: dict = {}
+
+
 class Later:
     """A final.json value computed after the service's lock is released (Service.write_final; core 0.4.0): the
     function runs on copies taken under the lock (the reaction report over every command row, percentiles, the
@@ -843,7 +861,19 @@ class Service(Views, PhaseRules):
         why = natives.why()
         if why:
             out["python_path"] = why
+        out.update(self.speed_record())
         return out
+
+    def speed_record(self) -> dict:
+        """With the lock held: final.json runtime's speed facts (core 0.5.41): each seat's acts that took effect per
+        control step since its first one (applied / steps; a real-time world: how often its program acted, 1.0 = every
+        step) and the host's CPU model as the world sees it. Information only."""
+        k, aps = int(getattr(self.m, "k", 0) or 0), {}
+        for s, st in self.seats.items():
+            first, n = st.stats.get("first_act_step"), st.stats.get("applied", 0)
+            if first is not None and k > first:
+                aps[s] = round(n / (k - first), 4)
+        return {"acts_per_step": aps, "cpu_model": _cpu_model()}
 
     def write_final(self):
         """final.json. Core 0.4.0 (the world thread's cost): the record is taken under the lock from cheap copies;

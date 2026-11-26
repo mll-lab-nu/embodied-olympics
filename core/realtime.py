@@ -937,6 +937,8 @@ class RealtimeService(Service):
         if "rejected" in info:
             st.count("rejected")
         st.count("applied")
+        if "first_act_step" not in st.stats:             # final.json runtime.acts_per_step (core/service.py)
+            st.stats["first_act_step"] = self.m.k
         st.sample("act_s", item["result"]["wall_s_after_request"])
         if item["result"].get("late_steps"):                  # core 0.4.0: after its effect step (plan_miss)
             st.count("late_acts")
