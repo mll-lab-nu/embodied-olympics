@@ -42,6 +42,10 @@ import numpy as np
 
 from bodies.control.arbiter import Arbiter
 from bodies.control.opencontrol import OpenArbiter, walker_usage
+try:                                  # the native PD step (bodies/control/native_pd.py; opt-in)
+    from bodies.control import native_pd  # noqa: F401
+except ImportError:
+    pass
 
 import court
 import impact

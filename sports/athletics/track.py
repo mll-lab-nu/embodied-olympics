@@ -43,6 +43,10 @@ _ROOT = os.path.dirname(HERE)                  # sim/ in a task (bodies/ next to
 sys.path.insert(0, _ROOT if os.path.isdir(os.path.join(_ROOT, "bodies")) else os.path.dirname(_ROOT))
 from bodies import load_body  # noqa: E402
 from bodies.control.arbiter import Arbiter  # noqa: E402
+try:                                  # the native PD step (bodies/control/native_pd.py; opt-in)
+    from bodies.control import native_pd  # noqa: F401
+except ImportError:
+    pass
 from bodies.unitree_g1 import body as G1B  # noqa: E402  (the G1's joint names and stand height)
 
 try:

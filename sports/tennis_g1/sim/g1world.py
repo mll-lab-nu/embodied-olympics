@@ -124,6 +124,18 @@ def quat_mul(a, b):
 QZ_PI = np.array([0.0, 0.0, 0.0, 1.0])  # 180 degrees about z
 
 
+def cross3(a, b):
+    """np.cross(a, b), faster for two float64 3-vectors (numpy's own arithmetic, numpy/_core/numeric.py cross: each
+    component a_i b_j - a_j b_i, the products rounded, then the difference; no fused multiply-add): the same bits.
+    Anything else (other shapes, dtypes, lists, broadcasting) goes to np.cross."""
+    if type(a) is np.ndarray and type(b) is np.ndarray and a.shape == (3,) and b.shape == (3,) \
+            and a.dtype == np.float64 and b.dtype == np.float64:
+        a0, a1, a2 = a.tolist()
+        b0, b1, b2 = b.tolist()
+        return np.array([a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0])
+    return np.cross(a, b)
+
+
 def own_quat(side, q):
     q = np.asarray(q, float)
     return quat_mul(QZ_PI, q) if side == "B" else q.copy()
@@ -132,8 +144,8 @@ def own_quat(side, q):
 def qrot(q, v):
     w, x, y, z = q
     qv = np.array([x, y, z])
-    t = 2.0 * np.cross(qv, v)
-    return v + w * t + np.cross(qv, t)
+    t = 2.0 * cross3(qv, v)
+    return v + w * t + cross3(qv, t)
 
 
 def g1_body():
@@ -239,6 +251,10 @@ class Robot:
 
     def __init__(self, W: "World", side: str, mode: str = "walker"):
         from bodies.control.opencontrol import OpenArbiter
+        try:                              # the native PD step (bodies/control/native_pd.py; opt-in)
+            from bodies.control import native_pd  # noqa: F401
+        except ImportError:
+            pass
         m = W.m
         self.W, self.side, self.prefix = W, side, PREFIX[side]
         # mode (tennis_g1-7, B5): "walker" (FALCON on the legs: the platform's robot, the practice player's), "none" (a
@@ -368,7 +384,7 @@ class Robot:
             R = d.xmat[self.hand].reshape(3, 3)
             p = d.xpos[self.hand] + R @ p_loc
             x[0:3] = F
-            x[3:6] = np.cross(p - d.xipos[self.hand], F)
+            x[3:6] = cross3(p - d.xipos[self.hand], F)
             self.impulse = None if left <= 1 else [F, p_loc, left - 1]
 
     def after_substep(self, d):
@@ -406,7 +422,7 @@ class Robot:
         v6 = np.zeros(6)
         mj.mj_objectVelocity(self.W.m, d, mj.mjtObj.mjOBJ_BODY, self.hand, v6, 0)
         # mj_objectVelocity of a body (flg_local 0): [angular, linear at the body's centre of mass xipos]
-        return v6[3:] + np.cross(v6[:3], np.asarray(p, float) - d.xipos[self.hand])
+        return v6[3:] + cross3(v6[:3], np.asarray(p, float) - d.xipos[self.hand])
 
     def effective_mass(self, d, p, n) -> float:
         """The whole robot's effective mass at point p of the racket along unit n: 1 / (n J M^-1 J^T n)."""

@@ -70,6 +70,28 @@ The Runner's binding of one match: seed, first side, opponent codes. Never a tas
 | `RO_RUN_ID` | unset | The Run id for the records. | core/taskspec.py |
 | `RO_DRAWS` | empty | `1`: the fixture allows a draw; empty: every match is decided. | core/taskspec.py |
 
+## Match core: native modules and the reply path (world container and seat)
+
+Core 0.5.41. Each switch turns one speed-up off ("0"); unset = on. Every one gives the same results either way (the
+same reply bytes, the same objects for the program, the same world state at every step); off, or with its native module
+missing or built from another source, the Python path of the previous revision runs, only slower. final.json
+`runtime` records what a match ran with (`natives`, `encoder`, `wire`, `float_mode`).
+
+| Variable | Default | Meaning | Read in |
+|---|---|---|---|
+| `EO_FASTENC` | on | `0`: replies are scrubbed and encoded in Python, not by the native encoder (`_ro_fastenc`). | core/natives.py, core/fastenc.py |
+| `EO_FASTDEC` | on | Seat: `0`: replies are read with `json`, not by the native reader (`_ro_fastdec`). | core/natives.py, core/client.py |
+| `EO_KEEPALIVE` | on | Seat: `0`: a new connection per call, not one kept connection per thread. | core/client.py |
+| `EO_WIRE` | on | `0` at the world or at the seat: plain replies, no delta observation replies (`core/wire.py`). | core/wire.py, core/client.py |
+| `EO_WIRE_CHECK` | unset | `1`: the world re-encodes every delta item at every use and counts changes (a test guard). | core/wire.py |
+| `EO_WIRE_LOG` | `0` | Print the delta replies' counters to stderr every N delta replies. | core/wire.py |
+| `EO_EARLY_FINISH` | off | `1`: an act's request id is finished in the lock section that composes its reply (one lock section less; off by default: no measured gain on top of the other changes). | core/acts.py |
+| `EO_NATIVE_TRAJ` | on | `0`: soccer_ssl's move planner bisection in Python, not in `_ro_traj`. | core/natives.py, bodies/ssl_robot/native.py |
+| `EO_NATIVE_STEP` | on | `0`: soccer_ssl's physics loop and step helpers in Python, not in `_ro_sslstep`. | core/natives.py, bodies/ssl_robot/native.py, bodies/ssl_robot/rows.py, bodies/ssl_robot/body.py, sports/soccer_ssl/sim/world.py |
+| `EO_NATIVE_PD` | on | `0`: the library robots' joint PD step in numpy, not in `_ro_pd` (a sport opts in by importing bodies/control/native_pd.py; native where the module loads). | bodies/control/native_pd.py |
+| `EO_NATIVE_BEAM_CHECK` | unset | `1`: compare every native break-beam ray with MuJoCo's `mj_ray` (a check; slow). | bodies/ssl_robot/body.py |
+| `EO_ACT_TRACE` | unset | A file path: write the act cycle's phase timestamps there (diagnostic; unset = every hook is one flag test). | core/acttrace.py |
+
 ## Match core: deployment (world container)
 
 | Variable | Default | Meaning | Read in |
@@ -182,7 +204,7 @@ The Runner's binding of one match: seed, first side, opponent codes. Never a tas
 | `EO_RUNS_DIR` | `runs/` in the repository | Where the Runner writes Runs. | framework/run/runner.py |
 | `EO_ENTRY_STORE` | `<runs>/_entries` | Where entries (players) are stored. | framework/run/entries.py |
 | `EO_TASK_PATH` | empty | Extra task directories (`os.pathsep`-separated) after `tasks/` and `build/tasks/`. | framework/run/tasks.py |
-| `EO_FLOAT_MODE` | `portable` | The world's float mode (`portable`: bit-identical across CPUs, or `native`). | framework/run/runner.py |
+| `EO_FLOAT_MODE` | `portable` | The world's float mode: `portable` (numpy's AVX-512 kernels off, OpenBLAS on its Haswell kernel; bit-identical on x86-64 CPUs with AVX2 and FMA) or `native` (the host's own kernels; replays bit for bit only on the same CPU model). | framework/run/runner.py |
 | `EO_POST_MATCH_CHECK` | by backend | Where post-match checks run: `inline`, `record` (deferred) or `off`. | framework/run/runner.py |
 | `EO_SAVE_EVERYTHING` | official fixtures only | `0`/`1`: save the seats' file systems and raw model traffic. | framework/run/fullsave.py |
 | `EO_FS_CAPTURE_CAP` | 5 GB | Size cap of one seat's file-system capture (bytes or a size like `2G`). | framework/run/fullsave.py |
@@ -338,6 +360,8 @@ Read by tests only.
 | `EO_TEST_GPU_SIF` | unset (test skipped) | An apptainer image with CUDA for the GPU test. | framework/backends/tests/test_apptainer.py |
 | `EO_TEST_SEAT_IMAGE` | `python:3.12-slim` | Image for the harness exit test (never pulled). | framework/backends/tests/test_harness_exit.py |
 | `RO_TEST_FIXTURE_IMAGES`, `RO_TEST_SPECTATOR_FAIL`, `RO_TEST_SPECTATOR_LOG` | set by the test | Hooks of the spectator video tests. | core/tests/test_core.py |
+| `EO_NATIVES_REQUIRED` | unset | `1` (the CI's core tests in the native sim image): a native module that does not load fails its tests instead of skipping them. | core/natives.py, tools/ci/runner/core_tests.sh |
+| `EO_SRV` | the repository | The tree the SSL robot's native tests import from (a task package's `sim` directory). | sports/soccer_ssl/tests/test_native_rnd.py, sports/soccer_ssl/tests/test_native_rows.py, sports/soccer_ssl/tests/test_native_small.py |
 | `RO_TEST_SECRET` | set by the test | A dummy secret a sport test checks never leaks. | sports/hello/tests/test_hello.py |
 | `RCB_SOCCER_FULLSTATE` | set by the test | Not read by soccer_hsl; a test sets it to check that it has no effect. | sports/soccer_hsl/tests/test_soccer_hsl.py |
 

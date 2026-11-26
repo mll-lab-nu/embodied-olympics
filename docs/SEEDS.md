@@ -129,7 +129,11 @@ docker run --rm --network none --pids-limit 1024 --memory 16g --user "$(id -u):$
 python3 -c 'import json, sys; a, b = (json.load(open(p))["state_sha"] for p in sys.argv[1:]); print("same match" if a == b else "DIFFERENT")' RUN_DIR/world/replay_check.json ep/replay_check.json
 ```
 
-The replay restarts itself under the float settings the match recorded. A heavy sport may need the larger limits of
+The replay restarts itself under the float settings the match recorded. Official matches were played in the portable
+float mode, which gives the same result on every x86-64 CPU with AVX2 and FMA. On a CPU without them, or under an
+emulator that lacks them (some setups for linux/amd64 images on Apple silicon), the replay runs but its state_sha
+differs from the match's: use an x86-64 machine with AVX2 and FMA to verify.
+`grep -o -w -e avx2 -e fma /proc/cpuinfo | sort -u` lists both on a suitable machine. A heavy sport may need the larger limits of
 its `sport.toml [check]` (`pids_limit`, `memory`). For a sport whose Python dependencies are installed locally (the
 example sport `hello`), the replay also runs without Docker:
 `RO_SEED="$SEED" RO_SEED_SALT="$SALT" PYTHONPATH=.:framework:sports/SPORT python3 -m core.episode sports/SPORT/plugin.py ep`.

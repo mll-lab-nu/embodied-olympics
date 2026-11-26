@@ -21,6 +21,10 @@ import os
 from core.sport import Refused
 from core.spec import load
 from bodies import load_body
+try:                                  # the native PD step (bodies/control/native_pd.py; opt-in)
+    from bodies.control import native_pd  # noqa: F401
+except ImportError:
+    pass
 from kit import aero, throwing
 from kit.throwing import library, robot, stand, style, technique
 from skill_api import THROW

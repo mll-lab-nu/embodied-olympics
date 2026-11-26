@@ -14,7 +14,7 @@ revision = "badminton-g1-17+core-0.4"  # bump on any change that alters play; wh
                                       # "Revision history" (the platform's players' details stay out of this file, which
                                       # the seats' practice trees carry: BLACKBOX, 11-04)
 physics = "MuJoCo 3.3.7, 2 ms steps ([timing] physics_dt_s): one model per G1 (bodies/unitree_g1 g1-4: Menagerie's model, Unitree's motor torque-speed curves and URDF limits, the robot library's arbiter and servo, FALCON on the legs at 50 Hz for the skill layer and the platform's robots, every joint the program's at the joint layer (world.JointArbiter), self-collision on), in lockstep; the shuttle a point mass with quadratic drag integrated at 1 ms (two steps per robot step) between them (court.py), its impact with the strings a rigid-body collision against the robot's effective mass (contact.py, rally.py)"
-image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+image = "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0"   # eai-olympiad:0.1.0 + the native modules (tools/images/native)
 status = "sport"
 publish = true
 category = "robotics-sports-arena"

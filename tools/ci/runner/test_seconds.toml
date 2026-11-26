@@ -24,15 +24,20 @@ split = { "core/tests/test_core.py" = 4, "core/tests/test_fw.py" = 2 }
 "core/tests/test_draws.py" = 13
 "core/tests/test_effect_step.py" = 37
 "core/tests/test_evalunit.py" = 20
+"core/tests/test_fastdec.py" = 15
+"core/tests/test_fastenc.py" = 40
 "core/tests/test_floatmode.py" = 3
 "core/tests/test_format_rules.py" = 1
 "core/tests/test_fw.py" = 78
 "core/tests/test_game_fast.py" = 12
 "core/tests/test_giveback.py" = 31
 "core/tests/test_integrity.py" = 30
+"core/tests/test_keepalive.py" = 10
 "core/tests/test_lend.py" = 5
 "core/tests/test_lifecycle.py" = 10
 "core/tests/test_local_batch.py" = 1
+"core/tests/test_native_pd_kernel.py" = 30
+"core/tests/test_natives.py" = 3
 "core/tests/test_package.py" = 4
 "core/tests/test_parity.py" = 1
 "core/tests/test_pkg1.py" = 11
@@ -53,6 +58,7 @@ split = { "core/tests/test_core.py" = 4, "core/tests/test_fw.py" = 2 }
 "core/tests/test_testkit_limits.py" = 5
 "core/tests/test_turn_platform_seat.py" = 2
 "core/tests/test_turn_status.py" = 7
+"core/tests/test_wire.py" = 20
 "core/tests/test_world_cpu.py" = 1
 
 [core.func_s."core/tests/test_core.py"]   # functions over 2 s; the rest count 1 s

@@ -27,6 +27,10 @@ import mujoco
 import numpy as np
 from bodies import selfcollision as SC
 from bodies.control.arbiter import Arbiter as LibArbiter
+try:                                  # the native PD step (bodies/control/native_pd.py; opt-in)
+    from bodies.control import native_pd as _NPD
+except ImportError:
+    _NPD = None
 from bodies.control.opencontrol import OpenArbiter as LibOpenArbiter
 from bodies.unitree_g1 import body as G1B
 from bodies.unitree_g1.body import STAND_Z, quat_z
@@ -136,7 +140,8 @@ class Gravity:
 # PD and the stage run once on the rows of all the robots: the same elementwise operations on the same numbers, so the
 # same bits (checked: the per-step state hashes of a duel and a single match against the per-robot code). The library
 # files stay untouched (they are the seats' toolkit, sha256-pinned); the batch runs only while the three functions are
-# the code it reproduces (BATCHED: their source's sha256), else each robot's own apply.
+# the code it reproduces (BATCHED: their source's sha256), else each robot's own apply. With the native PD
+# step (bodies/control/native_pd.py) each robot's own apply runs natively (faster, the same bits): no batch.
 BATCHED = "38cbb6ac59583e7a"
 
 
@@ -227,7 +232,8 @@ def plan_apply(arbs) -> tuple:
     for a in arbs:
         act = a.act
         act.env = a._env if a.use_envelope else None
-        if (_BATCH_OK[0] and type(a).apply is Arbiter.apply and act.implicit and act.env is not None
+        if (_BATCH_OK[0] and not (_NPD is not None and _NPD.installed())
+                and type(a).apply is Arbiter.apply and act.implicit and act.env is not None
                 and act.inertia is not None and act.step_max is None and act.thermal is None and act.power is None):
             groups.setdefault((a.n, a.substeps, a.sense is None), []).append(a)
         else:

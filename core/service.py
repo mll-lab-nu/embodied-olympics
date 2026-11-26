@@ -158,6 +158,24 @@ def summarize_list(v: list) -> dict:
     return {"n": n, "p50": round(float(np.percentile(x, 50)), 4), "p99": round(float(np.percentile(x, 99)), 4),
             "max": round(float(x.max()), 4), "summary": True}
 
+def _cpu_model() -> str | None:
+    """The CPU model in /proc/cpuinfo (None where there is none), read once (final.json runtime.cpu_model)."""
+    if "cpu" not in _CPU:
+        _CPU["cpu"] = None
+        try:
+            with open("/proc/cpuinfo") as f:
+                for line in f:
+                    if line.startswith("model name"):
+                        _CPU["cpu"] = line.split(":", 1)[1].strip()
+                        break
+        except OSError:
+            pass
+    return _CPU["cpu"]
+
+
+_CPU: dict = {}
+
+
 class Later:
     """A final.json value computed after the service's lock is released (Service.write_final; core 0.4.0): the
     function runs on copies taken under the lock (the reaction report over every command row, percentiles, the
@@ -830,6 +848,33 @@ class Service(Views, PhaseRules):
             return None
         return {"commitment": self.hidden["commitment"], "index": self.fx.get("seed_index")}
 
+    def runtime_record(self) -> dict:
+        """With the lock held: final.json `runtime` (core 0.5.41): the world's float mode (core/floatmode.py), each
+        native module this process tried, "native" or "python" (core/natives.py; why the Python path runs where it
+        does), how the replies were encoded (core/fastenc.py STATS: native, fallback, python) and the delta replies'
+        counts (core/wire.py; "off" when the sport declares none or EO_WIRE=0). Information only: the results are the
+        same either way."""
+        from . import fastenc, floatmode, natives
+        wire = getattr(self, "wire_runtime", None)
+        out = {"float_mode": floatmode.current()["float_mode"], "natives": natives.report(),
+               "encoder": dict(fastenc.STATS), "wire": dict(wire.stats) if wire is not None else "off"}
+        why = natives.why()
+        if why:
+            out["python_path"] = why
+        out.update(self.speed_record())
+        return out
+
+    def speed_record(self) -> dict:
+        """With the lock held: final.json runtime's speed facts (core 0.5.41): each seat's acts that took effect per
+        control step since its first one (applied / steps; a real-time world: how often its program acted, 1.0 = every
+        step) and the host's CPU model as the world sees it. Information only."""
+        k, aps = int(getattr(self.m, "k", 0) or 0), {}
+        for s, st in self.seats.items():
+            first, n = st.stats.get("first_act_step"), st.stats.get("applied", 0)
+            if first is not None and k > first:
+                aps[s] = round(n / (k - first), 4)
+        return {"acts_per_step": aps, "cpu_model": _cpu_model()}
+
     def write_final(self):
         """final.json. Core 0.4.0 (the world thread's cost): the record is taken under the lock from cheap copies;
         the heavy fields (Later: the reaction report, percentiles), the serialization and the file are done after
@@ -935,6 +980,8 @@ class Service(Views, PhaseRules):
                  "review_counts": self.review_counts(),
                  # core 0.4.0 (eo-world/1 Result): every side's status, score, rank and metrics
                  "result": self.result_record(out, valid),
+                 # the conditions the match ran under (float mode, native modules, reply transport)
+                 "runtime": self.runtime_record(),
                  "sport_fields": sport}
         compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
         if "score" not in final and "score" not in compat:

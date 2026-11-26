@@ -1,0 +1,3 @@
+# base image (pinned in tools/images/digests.json)       native variant (tag: build.sh's TAG)
+ghcr.io/mll-lab-nu/eai-olympiad:0.1.0                    ghcr.io/mll-lab-nu/eai-olympiad-native
+ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0        ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native

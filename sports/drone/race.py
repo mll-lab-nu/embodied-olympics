@@ -181,6 +181,21 @@ RACE_HEATS = 4             # one heat per start slot (rotated)
 HEAT_SEATS = 3             # format heat (revision 14): a qualifying heat of three drones, one heat per start slot (rotated)
 
 
+def cross3(a, b):
+    """np.cross(a, b), faster for two float64 3-vectors (numpy's own arithmetic, numpy/_core/numeric.py cross: each
+    component a_i b_j - a_j b_i, the products rounded, then the difference; no fused multiply-add): the same bits.
+    Anything else (other shapes, dtypes, lists, broadcasting) goes to np.cross."""
+    if type(a) is np.ndarray and type(b) is np.ndarray and a.shape == (3,) and b.shape == (3,) \
+            and a.dtype == np.float64 and b.dtype == np.float64:
+        a0, a1, a2 = a.tolist()
+        b0, b1, b2 = b.tolist()
+        return np.array([a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0])
+    return np.cross(a, b)
+
+
+Z_AXIS = np.array([0.0, 0.0, 1.0])
+
+
 def race_heats(seats: int) -> int:
     """The race kind's counted heats: one per start slot (rotated), so every seat starts once from every slot: 3 heats
     of three drones (format heat), RACE_HEATS = 4 of four (format race)."""
@@ -656,7 +671,7 @@ def mahony(q, gyro, acc, dt, kp=None):
     if lo * G < na < hi * G:
         qw, qx, qy, qz = q
         up = np.array([2 * (qx * qz - qw * qy), 2 * (qy * qz + qw * qx), 1 - 2 * (qx * qx + qy * qy)])   # R^T e_z
-        w += kp * np.cross(a / na, up)
+        w += kp * cross3(a / na, up)
     th = float(np.linalg.norm(w)) * dt
     if th > 1e-12:
         ax = w / np.linalg.norm(w)
@@ -822,7 +837,7 @@ class Craft:
         err = rates_cmd - w
         self.rate_i = np.clip(self.rate_i + err * h, -FC["rate_i_limit"], FC["rate_i_limit"])
         alpha = np.array(FC["rate_kp_per_s"]) * err + np.array(FC["rate_ki_per_s2"]) * self.rate_i
-        torque = J * alpha + np.cross(w, J * w)
+        torque = J * alpha + cross3(w, J * w)
         du = (ALLOC_PINV @ torque) / (2 * self.max_thrust_now() * max(throttle, FC["tpa_floor"]))
         lo, hi = FC["idle_duty"], 1.0
         span = du.max() - du.min()
@@ -844,7 +859,7 @@ class Craft:
         omega_new = self.omega + (w_ss - self.omega) * (1 - math.exp(-h / v["motor_tau_s"]))
         w_dot = (omega_new - self.omega) / h
         self.omega = omega_new
-        v_in = v_air_b[2] + np.cross(w_body, ROTOR_R)[:, 2]
+        v_in = v_air_b[2] + (w_body[0] * ROTOR_R[:, 1] - w_body[1] * ROTOR_R[:, 0])   # np.cross(w_body, ROTOR_R)[:, 2]
         v_pitch = v["prop_pitch_m"] * self.omega / (2 * math.pi)
         inflow = np.clip(1.0 - v_in / np.maximum(v_pitch, 1e-3), 0.0, 1.25)
         z_rotor = d.xpos[self.body][2] + (Rm @ ROTOR_R.T)[2]
@@ -857,7 +872,7 @@ class Craft:
         f_b -= 0.5 * RHO * np.array(v["body_drag_area_m2"]) * np.abs(v_air_b) * v_air_b
         tq = ALLOC @ self.thrust
         tq[2] -= v["rotor_inertia_kg_m2"] * float(SPIN @ w_dot)
-        tq -= v["rotor_inertia_kg_m2"] * float(SPIN @ self.omega) * np.cross(w_body, [0.0, 0.0, 1.0])
+        tq -= v["rotor_inertia_kg_m2"] * float(SPIN @ self.omega) * cross3(w_body, Z_AXIS)
         self._imu_accumulate(f_b, w_body)
         d.xfrc_applied[self.body, :3] = Rm @ f_b
         d.xfrc_applied[self.body, 3:] = Rm @ tq

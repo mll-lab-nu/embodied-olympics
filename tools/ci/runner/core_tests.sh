@@ -10,7 +10,12 @@
 # failed beside other tests or on wall-clock timing), a second failure fails the job.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
-img="${EO_SIM_IMAGE:-ghcr.io/mll-lab-nu/eai-olympiad:0.1.0}"
+# core 0.5.41: the native sim image (tools/images/native/; the first pin with `natives`), so the native modules' tests run
+# against the modules the sports' worlds load (EO_NATIVES_REQUIRED=1: a module that does not load fails its tests)
+native_img="$(python3 -c 'import json; p = json.load(open("tools/images/digests.json"))["images"]
+print(next((v["digest"] for k, v in sorted(p.items()) if v.get("natives") and "sumatra" not in k), ""))')"
+img="${EO_SIM_IMAGE:-${native_img:-ghcr.io/mll-lab-nu/eai-olympiad:0.1.0}}"
+req=0; [ -n "$native_img" ] && [ "$img" = "$native_img" ] && req=1
 py="$(bash tools/ci/runner/venv.sh)"
 sel=()
 if [ "${1:-}" = --select ]; then sel=(--select "$2"); fi
@@ -36,12 +41,12 @@ one() {
   echo "$name" >> "$work/containers"
   local t0=$SECONDS
   docker run --rm --name "$name" --network none --cpus 4 --memory 6g --pids-limit 1024 --user "$(id -u):$(id -g)" \
-      -e HOME=/tmp -e TMPDIR=/tmp -e MUJOCO_GL=osmesa -e PYOPENGL_PLATFORM=osmesa \
+      -e HOME=/tmp -e TMPDIR=/tmp -e MUJOCO_GL=osmesa -e PYOPENGL_PLATFORM=osmesa -e EO_NATIVES_REQUIRED="$req" \
       -v "$PWD:/w" -w /w "$img" "${cmd[@]}" > "$work/$tag.log" 2>&1
   echo $? > "$work/$tag.rc"; echo "$((SECONDS - t0))" > "$work/$tag.s"
 }
 export -f one
-export work img
+export work img req
 npar=$(grep -c '^parallel' "$work/units")
 [ "$npar" -gt 0 ] && seq 1 "$npar" | xargs -r -P "$jobs" -I{} bash -c 'one {}'
 total=$(wc -l < "$work/units")

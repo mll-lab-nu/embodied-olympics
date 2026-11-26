@@ -310,6 +310,9 @@ def copy_body(spec: dict, dst: Path) -> Path:
         shutil.copy2(src / "control" / "__init__.py", dst / "control" / "__init__.py")
         for c in ctl:
             shutil.copy2(src / "control" / f"{c}.py", dst / "control" / f"{c}.py")
+        if "arbiter" in ctl and (src / "control" / "native_pd.py").is_file():   # the world's native PD step
+            shutil.copy2(src / "control" / "native_pd.py", dst / "control" / "native_pd.py")   # (opt-in by import;
+            # its module _ro_pd comes from the image, never from a host build: no .so goes into a package)
     asm = _assembly()
     cfg = asm.assemble(name, spec.get("hand"), spec.get("other_hand"), ctl, spec.get("arm", "right"), root=dst)
     cfg.write(dst / asm.FILE_NAME)

@@ -29,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl
 
 from . import deploys
+from . import acttrace as _tl                 # act-cycle trace (diagnostic; off unless EO_ACT_TRACE)
 from . import spec as spec_mod
 from .sport import Refused, check_body
 
@@ -151,6 +152,10 @@ def make_server(service, seats, hosts, port=8000):
     body_max = body_limit(service)
     kib = body_max >> 10
     arrive = getattr(service, "arrive", None)
+    from . import fastenc                       # the reply's bytes in one native pass (Python fallback)
+    from . import wire as wire_mod              # delta replies for clients that ask (core/wire.py)
+    wire = wire_mod.for_service(service)
+    service.wire_runtime = wire                 # final.json runtime.wire (core/service.py runtime_record)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -161,15 +166,32 @@ def make_server(service, seats, hosts, port=8000):
         def setup(self):
             super().setup()
             self.connection.settimeout(10)
+            try:                                # a persistent connection's reply goes out at once (no Nagle)
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError:
+                pass
 
-        def send(self, code, value):
-            parts = encode_reply(value)              # X1RT 11-02: a frame's image spliced in, never copied
+        def handle_one_request(self):
+            try:                                # a kept connection the client dropped while idle ends quietly
+                super().handle_one_request()
+            except (ConnectionResetError, BrokenPipeError):
+                self.close_connection = True
+
+        def send(self, code, value, parts=None, wire_reply=False):
+            if parts is None:                        # X1RT 11-02: a frame's image spliced in, never copied
+                parts = fastenc.encode(value)        # == encode_reply(value), native when built
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
+            if wire_reply:                           # the body is a wire message (core/wire.py)
+                self.send_header(wire_mod.HEADER, wire_mod.VERSION)
             self.send_header("Content-Length", str(sum(memoryview(p).nbytes for p in parts)))
-            self.send_header("Connection", "close")
+            # a client that asks for it ("Connection: keep-alive", e.g. ro_client) keeps its
+            # connection for its next request, once this request's body was read; every other reply closes as before
+            keep = (getattr(self, "consumed", False) and
+                    (self.headers.get("Connection") or "").strip().lower() == "keep-alive")
+            self.send_header("Connection", "keep-alive" if keep else "close")
             self.end_headers()
-            self.close_connection = True
+            self.close_connection = not keep
             try:
                 for p in parts:
                     self.wfile.write(p)
@@ -177,6 +199,10 @@ def make_server(service, seats, hosts, port=8000):
                 pass
 
         def dispatch(self, post):
+            try:                                # no body left unread on the connection (keep-alive)
+                self.consumed = not post and not int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                self.consumed = False
             path, _, self.qs = self.path.partition("?")          # a GET may carry ?team_since=N (core 0.2.20)
             bits = path.strip("/").split("/")
             if len(bits) != 2 or bits[0] not in seats or not seat_allowed(bits[0], self.client_address[0], hosts):
@@ -191,10 +217,14 @@ def make_server(service, seats, hosts, port=8000):
             if why:
                 self.server.note(seat, "http_429_" + why)   # every budget refusal is counted
                 return self.too_many()
+            if _tl.on:
+                _tl.req_begin(seat, ep)
             try:
                 self.handle_seat(seat, ep, post)
             finally:
                 self.server.release(seat)
+                if _tl.on:
+                    _tl.req_end()
 
         def too_many(self):
             try:                                # read a small body first: closing on unread data may reset the reply
@@ -222,10 +252,14 @@ def make_server(service, seats, hosts, port=8000):
                     n = int(self.headers.get("Content-Length", "0"))
                     if not 0 <= n <= body_max:
                         raise Refused(f"request too large (at most {kib} KiB)")
-                    body = json.loads(self.rfile.read(n) or b"{}")
+                    raw = self.rfile.read(n)
+                    self.consumed = len(raw) == n                # the whole body read (keep-alive)
+                    body = json.loads(raw or b"{}")
                     if not isinstance(body, dict):
                         raise Refused("JSON object required")
                     check_body(body)
+                if _tl.on:
+                    _tl.mark("t_body")
             except Refused as exc:
                 return self.send(exc.code, {"error": str(exc)})
             except Exception:  # noqa: BLE001
@@ -248,7 +282,30 @@ def make_server(service, seats, hosts, port=8000):
                 traceback.print_exc()
                 service.failure(ep, exc)
                 code, out = 500, {"error": "technical failure"}         # the details stay in the logs (G9)
-            self.send(code, service.public(out) if hasattr(service, "public") else out)   # no hidden seed
+            if wire is not None and code < 400 and self.headers.get(wire_mod.HEADER):
+                # a client that reads wire version 1 gets only the list items it does not hold yet
+                vers = [v.strip() for v in self.headers.get(wire_mod.HEADER).split(",")]
+                parts = None
+                if _tl.on:                       # the act-cycle trace's encode phase, also on the wire path
+                    _tl.mark("t_done")
+                if wire_mod.VERSION in vers:
+                    try:
+                        parts = wire.compose(seat, (self.headers.get(wire_mod.HAVE) or "").strip()[:64] or None, out)
+                    except Exception:  # noqa: BLE001     (never fail a reply for it: the plain reply goes out)
+                        traceback.print_exc()
+                        parts = None
+                if parts is not None:
+                    if _tl.on:
+                        _tl.mark("t_enc")
+                        _tl.mark("wire", 1)
+                    return self.send(code, None, parts, wire_reply=True)
+            # no hidden seed: service.public(out), encoded (scrub + encode in one native pass, same bytes)
+            if _tl.on:
+                _tl.mark("t_done")
+                parts = fastenc.public_parts(service, out)
+                _tl.mark("t_enc")
+                return self.send(code, None, parts)
+            self.send(code, None, fastenc.public_parts(service, out))
 
         def do_GET(self):
             self.dispatch(False)

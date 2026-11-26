@@ -1,7 +1,7 @@
 {
- "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+ "image": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:63b43b53c18b4d7b4967e0479bac74c5fba5f8d65780b10ec9ef8994ce594ad9",
+ "source": "sha256:4acf3098c80b676292cfdf4549c6473cea42fba9f6e9e3c814ff6955574b2a1b",
  "sport": "athletics",
  "tasks": {
   "athletics-100m-duel-engineer-standard": {

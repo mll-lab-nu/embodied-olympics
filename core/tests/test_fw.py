@@ -314,6 +314,10 @@ def test_client_resends_with_the_same_id_after_a_dropped_reply():
                          or [b"0"])[0])                    # a GET (core 0.5.4: the client reads /spec first) has none
                 while len(rest) < n:
                     rest += conn.recv(65536)
+                # one request per connection, as this proxy relays it: ask the match to close after its reply (a
+                # client's "Connection: keep-alive" would keep the upstream open and this relay waiting for its end)
+                head = b"\r\n".join(x for x in head.split(b"\r\n") if not x.lower().startswith(b"connection:"))
+                head += b"\r\nConnection: close"
                 with socket.create_connection(("127.0.0.1", up)) as u:
                     u.sendall(head + b"\r\n\r\n" + rest)
                     reply = b""

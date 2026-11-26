@@ -44,6 +44,11 @@ if str(SIM) not in sys.path:
 
 import g1world as GW  # noqa: E402
 
+try:                                  # the native PD step (bodies/control/native_pd.py; opt-in)
+    from bodies.control import native_pd  # noqa: F401,E402
+except ImportError:
+    pass
+
 DECL = tomllib.loads((HERE / "sport.toml").read_text())
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")

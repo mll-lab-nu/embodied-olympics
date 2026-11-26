@@ -22,6 +22,9 @@ ALLOWED = {
                     "taskspec.seat_settings' rule and the defaults tools/generate.py takes from taskspec.ENV "
                     "(seat_defaults) instead of importing the TaskSpec reader (~50 ms); core/tests/test_game_fast.py "
                     "checks that both agree",
+    "core/client.py": "the seat's client (ro_client.py in the seat image, no core/ next to it, core 0.5.41): "
+                      "EO_FASTDEC, EO_KEEPALIVE, EO_WIRE, read once at import",
+    "core/native/build.py": "a build tool of the native modules (the images, a working tree), never run by the core",
     "core/grading.py": "the verifier's standalone copy (tests/grade.py, no core/ next to it): RCB_DATA, RCB_LOG; "
                        "owned by IMPL-JUDGE (framework/judge), to move onto ro_taskspec or arguments",
 }

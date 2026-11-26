@@ -27,6 +27,7 @@ its torque limit, the kicker's coils by kicker.py (motor actuators on the parts'
 from __future__ import annotations
 
 import math
+import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,6 +35,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import servo as SV
+from . import rows as ROWS
 from .assist import Assist
 from .kicker import Kicker, Part
 from .trajectory import Plan2D
@@ -389,6 +391,15 @@ class RatePlanarBase(SV.PlanarBase):
     1.7 m and 2.5 rad, against 2.04 s for the 1 kHz generator). The limits are clipped exactly as before."""
     KP, KV = 10.0, 50.0
 
+    def state(self):
+        """PlanarBase.state, the same float64 values (a copy of each element) without np.r_'s parsing (~10 us each)."""
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        R = np.array([[c, -s], [s, c]])
+        v, a = R @ self.v, R @ self.a
+        p = self.p
+        return (np.array((p[0], p[1], self.yaw), float), np.array((v[0], v[1], self.w), float),
+                np.array((a[0], a[1], self.wd), float))
+
     def step_vel(self, vb, w):
         """The velocity mode (Rig.set_base_velocity: the firmware's velocity interface): one step towards the
         body-frame velocity vb = (vx forward, vy left) and the yaw rate w with no position goal. It IS the library's
@@ -589,7 +600,8 @@ class Rig:
         if not all(math.isfinite(v) for v in vals):
             raise ValueError("set_base_target: finite numbers only")
         vend = np.array(vals[3:5])
-        sp = float(np.linalg.norm(vend))
+        # np.linalg.norm's own BLAS dot without its Python layers (the same float)
+        sp = ROWS._NROWS.vnorm(vals[3], vals[4]) if NATIVE_GROUP and ROWS._NROWS is not None else float(np.linalg.norm(vend))
         status = "ok"
         if sp > self.base_lim.speed:                          # cannot arrive faster than the speed limit
             vend *= self.base_lim.speed / sp
@@ -601,7 +613,8 @@ class Rig:
         eta = plan["eta"]
         if status == "ok" and t is not None and eta > float(t) + 0.02:
             status = "late"
-        return {"status": status, "eta": round(eta, 3)}
+        rnd = _NS.rnd if (NATIVE_GROUP and _NS is not None) else round   # round(x, n), the same float
+        return {"status": status, "eta": rnd(eta, 3)}
 
     def set_base_velocity(self, vx, vy, w, hold_s=None):
         """The velocity mode (the robot's firmware interface): follow the body-frame velocity (vx forward, vy left,
@@ -658,10 +671,20 @@ class Rig:
         """the reference from the setpoint generator's current state to the target. A move to rest with no arrival
         time goes straight to PlanarBase (its own braking never overshoots); a timed move or one that ends moving
         follows a bang-bang reference (trajectory.Plan2D) at PLAN_ACCEL x the acceleration limit."""
-        q, qd, _ = self.pb.state()
+        if NATIVE_GROUP and ROWS._NROWS is not None:           # state()'s q[0:2], qd[0:2] only (the same floats:
+            pb = self.pb                                       # qd = R @ v through numpy's BLAS gemv)
+            p, v = pb.p, pb.v
+            q, qd = (p[0], p[1]), ROWS._NROWS.rot(math.cos(pb.yaw), math.sin(pb.yaw), v[0], v[1])
+        else:
+            q, qd, _ = self.pb.state()
         T = self.target
         dur = None if T["t"] is None else max(0.0, T["t"] - now)
-        direct = T["t"] is None and not np.any(T["v_end"])
+        if NATIVE_GROUP:                                     # np.any of the (2,) float array, without numpy
+            ve = T["v_end"]
+            direct = T["t"] is None and not (len(ve) == 2 and (ve[0] != 0.0 or ve[1] != 0.0)) and not (
+                len(ve) != 2 and np.any(ve))
+        else:
+            direct = T["t"] is None and not np.any(T["v_end"])
         A = float(self.base_lim.accel) * (self.ETA_ACCEL if direct else self.PLAN_ACCEL)
         P = Plan2D(q[0:2], qd[0:2], T["p"], T["v_end"], self.base_lim.speed, A, dur)
         self.plan = dict(plan=P, t0=now - (0.0 if direct else self.PLAN_LEAD), eta=now + P.T, direct=direct)
@@ -782,6 +805,23 @@ class Rig:
         self.knots = [start]
         return "ref", None, None
 
+    def _step_begin_common(self, data, t, q0, q1, q2):
+        """_step_begin's common case (Group._step_fast): no velocity command and no push to re-sync after;
+        q0, q1, q2: this rig's pose (Rig.pose's floats). Returns the kind ("ref" / None) or _SLOW (anything else:
+        _step_begin runs, from its start; nothing here changed what it reads)."""
+        start = self.knots[-1]
+        s0, s1, s2 = start[0].tolist()
+        err = float(math.hypot(q0 - s0, q1 - s1))
+        if err > self.resync_m or abs(_wrap(q2 - s2)) > 0.2 or self.vel_cmd is not None:
+            return _SLOW
+        self.d = data
+        self._now = t
+        if self._idle(start):                                # at rest on the goal: the generator would not move
+            self.knots = [start, start]
+            return None
+        self.knots = [start]
+        return "ref"
+
     def _step_end(self):
         self._t0 = self._now
         self._substeps_seen = 0
@@ -867,6 +907,26 @@ class Rig:
 
     def _beam(self, d):
         """the break beam: (blocked, the blocking body or -1)"""
+        if NATIVE_GROUP and _NS is not None:
+            # mj_ray's answer on the beam's segment in C (sslstep.c beam: the same geoms, functions and order,
+            # geoms out of the segment's reach skipped); None: a case it leaves to mj_ray
+            bp = getattr(self, "_beam_bodies", None)
+            if bp is None:
+                bp = self._beam_bodies = _NS.beam_prep(self.m._address)
+            r = _NS.beam(self.m._address, d._address, self.site_a, self.site_b, self._ray_groups.tobytes(), self.body_id,
+                         bp)
+            if r is not None:
+                x, g = r
+                out = (True, int(self.m.geom_bodyid[g])) if 0.0 <= x <= 1.0 else (False, -1)
+                if BEAM_CHECK:
+                    ref = self._beam_mj(d)
+                    _BEAM_STATS[out == ref] += 1
+                    if out != ref:
+                        raise AssertionError(f"native beam {out} != mj_ray {ref}")
+                return out
+        return self._beam_mj(d)
+
+    def _beam_mj(self, d):
         a, b = d.site_xpos[self.site_a], d.site_xpos[self.site_b]
         vec = b - a
         gid = np.zeros(1, np.int32)
@@ -879,32 +939,33 @@ class Rig:
         """The robot's own state (what its controller and the agent may read: no ball, no other robot): pose and
         velocity (world; vel_body in the robot's frame), the dribbler's speed and deflection, the capacitor, the
         break beam (ball_in_beam), the armed kick, the current target and its planned arrival."""
+        rnd = _NS.rnd if (NATIVE_GROUP and _NS is not None) else round   # round(x, n), the same floats
         data = self.d
         q, v = self.pose(data), self.vel(data)
         c, s = math.cos(q[2]), math.sin(q[2])
         k = self.kicker
         need_max = k.need(k.flat_max, "flat")
         return dict(
-            t=round(float(data.time), 4),
+            t=rnd(float(data.time), 4),
             pose=[float(q[0]), float(q[1]), float(q[2])],
             vel=[float(v[0]), float(v[1]), float(v[2])],
             vel_body=[float(c * v[0] + s * v[1]), float(-s * v[0] + c * v[1]), float(v[2])],
             dribbler_rpm=float(data.qvel[self.r_vadr] * 60 / (2 * math.pi)),
             dribbler_target_rpm=float(self.w_target * 60 / (2 * math.pi)),
             dribbler_deflection_rad=float(data.qpos[self.hinge_qadr]),
-            kicker_charge=round(float(k.charge), 4),
-            kicker_wait_max_s=round(k.wait_s(need_max), 3),
+            kicker_charge=rnd(float(k.charge), 4),
+            kicker_wait_max_s=rnd(k.wait_s(need_max), 3),
             kicker_armed=None if k.armed is None else dict(mode=k.armed["mode"], speed=k.armed["speed"],
-                                                          until=round(k.armed["until"], 4)),
+                                                          until=rnd(k.armed["until"], 4)),
             ball_in_beam=self.ball_in_beam(),
             dribbler_engaged=bool(self.assist.ball >= 0),
             target=None if self.target is None else dict(x=float(self.target["p"][0]), y=float(self.target["p"][1]),
                                                          yaw=self.target["yaw"], t=self.target["t"],
                                                          v_end=self.target["v_end"].tolist()),
-            eta=None if self.plan is None else round(self.plan["eta"], 3),
+            eta=None if self.plan is None else rnd(self.plan["eta"], 3),
             base_cmd=None if self.vel_cmd is None else dict(
                 vel_body=[float(self.vel_cmd["v"][0]), float(self.vel_cmd["v"][1]), float(self.vel_cmd["w"])],
-                until=round(self.vel_cmd["until"], 4), lapsed=bool(self.vel_cmd["lapsed"])),
+                until=rnd(self.vel_cmd["until"], 4), lapsed=bool(self.vel_cmd["lapsed"])),
         )
 
     def ball_in_beam(self) -> bool:
@@ -918,6 +979,9 @@ class Rig:
 
 def _wrap(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+_SLOW = object()          # Rig._step_begin_common: the full _step_begin is needed
 
 
 class Group:
@@ -959,10 +1023,14 @@ class Group:
         self.balls = R[0]._balls
         if any(r._balls != self.balls for r in R):
             raise ValueError("Group: rigs of one model")
+        self._native = None                                   # substeps_native's arrays (built at first use)
+        self._Hm = None                                       # H, Hd, Hdd as one (12, n) array (_hermite)
 
     def step(self, data):
         """every rig's step (Rig.step), with the setpoint generators of all rigs moved at once (servo.PlanarBase
         step_many, RatePlanarBase.vel_references: bit for bit the rigs' own steps)"""
+        if NATIVE_GROUP:
+            return self._step_fast(data)
         ref, vel = [], []
         for r in self.rigs:
             kind, v, w = r._step_begin(self.m, data)
@@ -975,12 +1043,50 @@ class Group:
                                                   np.array([x[2] for x in vel], float))
             ref += [(x[0], R[i].tolist(), RD[i].tolist()) for i, x in enumerate(vel)]
         if ref:
-            Q, QD, QDD = SV.PlanarBase.step_many([x[0].pb for x in ref], np.array([x[1] for x in ref], float),
+            Q, QD, QDD = ROWS.step_many([x[0].pb for x in ref], np.array([x[1] for x in ref], float),
                                                  np.array([x[2] for x in ref], float))
             for i, x in enumerate(ref):
                 x[0].knots.append((Q[i], QD[i], QDD[i]))
         for r in self.rigs:
             r._step_end()
+        self._hermite()
+
+    def _step_fast(self, data):
+        """core 0.5.41: step with the same results and the same state left in every rig, less interpreter work: the poses
+        of all rigs from one read of qpos (the same floats as Rig.pose), Rig._step_begin's common case (no push to
+        re-sync, no velocity command) inline, the references as one flat list, _step_end inline. A rig in any other
+        case takes Rig._step_begin itself."""
+        ref, vel = [], []
+        t = float(data.time)
+        Qa = data.qpos[self.qa].tolist()
+        m = self.m
+        for i, r in enumerate(self.rigs):
+            kind = _SLOW
+            if r.vel_cmd is None:
+                kind = r._step_begin_common(data, t, Qa[3 * i], Qa[3 * i + 1], Qa[3 * i + 2])
+            if kind is _SLOW:
+                kind, v, w = r._step_begin(m, data)
+            if kind == "ref":
+                ref.append((r, *r._reference_rows(r._now + r.sp_dt)))
+            elif kind == "vel":
+                vel.append((r, v, w))
+        if vel:
+            R, RD = RatePlanarBase.vel_references([x[0].pb for x in vel], np.array([x[1] for x in vel], float),
+                                                  np.array([x[2] for x in vel], float))
+            ref += [(x[0], R[i].tolist(), RD[i].tolist()) for i, x in enumerate(vel)]
+        if ref:
+            n = len(ref)
+            R = np.array([v for x in ref for v in x[1]], float)
+            RD = np.array([v for x in ref for v in x[2]], float)
+            if R.shape != (3 * n,) or RD.shape != (3 * n,):
+                raise ValueError("Group.step: a reference is not (x, y, yaw)")
+            Q, QD, QDD = ROWS.step_many([x[0].pb for x in ref], R.reshape(n, 3), RD.reshape(n, 3))
+            for x, q, qd, qdd in zip(ref, Q, QD, QDD):
+                x[0].knots.append((q, qd, qdd))
+        for r in self.rigs:                                  # Rig._step_end
+            r._t0 = r._now
+            r._substeps_seen = 0
+            r._dirty = True
         self._hermite()
 
     def _hermite(self):
@@ -990,14 +1096,51 @@ class Group:
         V0 = np.concatenate([r.knots[0][1] for r in self.rigs])
         P1 = np.concatenate([r.knots[-1][0] for r in self.rigs])
         V1 = np.concatenate([r.knots[-1][1] for r in self.rigs])
-        X = (P0, V0, P1, V1)
-        q = sum(c * x for c, x in zip(self.H, X))
-        qd = sum(c * x for c, x in zip(self.Hd, X))
-        qdd = sum(c * x for c, x in zip(self.Hdd, X))
-        self.table = (q, qd, qdd)
-        self.u0 = self.kp * q + self.kd * qd + self.M * qdd
-        self.wt = np.array([r.w_target for r in self.rigs])
+        if NATIVE_GROUP and _NS is not None:          # the same arithmetic in C (sslstep.c hermite)
+            Hm = getattr(self, "_Hm", None)              # (a Group pickled by an earlier core has none)
+            if Hm is None:
+                Hm = self._Hm = np.ascontiguousarray(np.concatenate([np.asarray(c, float).reshape(1, -1)
+                                                                     for c in self.H + self.Hd + self.Hdd]))
+                self._kp64, self._kd64, self._M64 = (np.ascontiguousarray(x, np.float64)
+                                                     for x in (self.kp, self.kd, self.M))
+            nb = len(P0)
+            q, qd, qdd, u0 = np.empty((self.n, nb)), np.empty((self.n, nb)), np.empty((self.n, nb)), np.empty((self.n, nb))
+            _NS.hermite(np.ascontiguousarray(P0, float), np.ascontiguousarray(V0, float),
+                        np.ascontiguousarray(P1, float), np.ascontiguousarray(V1, float), Hm, self._kp64, self._kd64,
+                        self._M64, q, qd, qdd, u0)
+            self.table = (q, qd, qdd)
+            self.u0 = u0
+        else:
+            X = (P0, V0, P1, V1)
+            q = sum(c * x for c, x in zip(self.H, X))
+            qd = sum(c * x for c, x in zip(self.Hd, X))
+            qdd = sum(c * x for c, x in zip(self.Hdd, X))
+            self.table = (q, qd, qdd)
+            self.u0 = self.kp * q + self.kd * qd + self.M * qdd
         self.j = 0
+        if NATIVE_GROUP:                                     # the lists below in one pass (the same lists)
+            wt, full, calm_l, until, cu, watch, charging = [], [], [], [], [], [], []
+            for i, r in enumerate(self.rigs):
+                k = r.kicker
+                wt.append(r.w_target)
+                u = k.armed["until"] if k.armed is not None else math.inf
+                until.append(u)
+                if k.pending is None and k.active is None and r.assist.ball < 0 and r.assist.f_prev is None:
+                    calm_l.append(i)
+                    cu.append(u)
+                    if r.w_target > 0.0 or k.armed is not None:
+                        watch.append(i)
+                    if k.charge != 1.0:
+                        charging.append(i)
+                else:
+                    full.append(i)
+            self.wt = np.array(wt)
+            self.full_list, self.calm_list, self.until = full, calm_l, until
+            self.until_min = min(cu or [math.inf])
+            self.watch = np.array(watch, int)
+            self.charging = charging
+            return
+        self.wt = np.array([r.w_target for r in self.rigs])
         ks = [r.kicker for r in self.rigs]
         calm = [k.pending is None and k.active is None and r.assist.ball < 0 and r.assist.f_prev is None
                 for r, k in zip(self.rigs, ks)]
@@ -1025,6 +1168,11 @@ class Group:
         b[0:nb] = self.u0[j] - self.kp * data.qpos[self.qa] - self.kd * data.qvel[self.va] + data.qfrc_bias[self.va]
         b[nb:] = self.kdr * (self.wt - data.qvel[self.rv])
         self.out.write(data, b)
+        self._rest(data)
+        self.j += 1
+
+    def _rest(self, data):
+        """substep's part after the output stage (the native loop, substeps_native, calls it back when needed)"""
         t = float(data.time)
         # a calm rig (Group.step: no kick pending or being driven, no grip) needs Rig._misc only when the ball is in
         # reach of its beam while the beam matters (dribbler on or a kick armed: `watch`) or its armed kick expires;
@@ -1057,7 +1205,87 @@ class Group:
             r = self.rigs[i]
             r._now, r.beam = t, fb
             r._substeps_seen += 2
-        self.j += 1
+
+    def _calm_done(self, t, n):
+        """the calm rigs' part of `n` physics steps the native loop ran (the last at time t): what _rest's last
+        loop leaves after them (nothing reads it in between)"""
+        fb = (False, -1)
+        for i in self.calm_list:
+            r = self.rigs[i]
+            r._now, r.beam = t, fb
+            r._substeps_seen += 2 * n
+
+    def substeps_native(self, model, data, n, vel_idx, geom_robot, ball_qa, ball_va, on_contact):
+        """core 0.5.41: the world's n physics steps (Group.substep, mujoco.mj_step, the world's per-step records) in C with
+        the GIL released (core/native/sslstep.c), bit for bit the Python loop. Returns (sub_t, ballk, vprev) arrays
+        or None (no native module, EO_NATIVE_STEP=0, a stage with more than the torque limit: the caller runs its
+        Python loop). on_contact(k, vprev) is called (GIL held) right after physics step k when a contact involves a
+        robot (or a flex); vprev: the base velocities (qvel[vel_idx]) just before that step."""
+        nat = getattr(self, "_native", None)               # (a Group pickled by an earlier core has none)
+        if nat is None:
+            nat = self._native = _native_setup(self, model)
+        if nat is False:
+            return None
+        o = self.out
+        if o.step_max is not None or o.env is not None or o.thermal is not None or o.power is not None or o.implicit:
+            return None
+        qa, va, rv, kp, kd, kdr, tm, aid, bid, balls, _ = nat
+        if o.tau_max is not nat[-1]:
+            return None
+        sub_t, ballk = np.empty(n), np.empty((n, 6))
+        vix = np.ascontiguousarray(vel_idx, np.int64)
+        vbuf = np.empty((n,) + vix.shape)
+        tau = np.empty(len(self._buf))
+        u0 = np.ascontiguousarray(self.u0, float)
+        j, steps, clipped = _NS.substeps(model._address, data._address, data, self, n, self.j, u0,
+                                         np.ascontiguousarray(self.wt, float), qa, va, rv, kp, kd, kdr, tm, aid, bid,
+                                         balls, 0.15 ** 2, vix, geom_robot, int(ball_qa), int(ball_va), sub_t, ballk,
+                                         vbuf, self._buf, tau, lambda k: on_contact(k, vbuf[k]))
+        self.j = j
+        st = o.stats
+        st["steps"] += steps
+        st["torque_clipped"] += clipped
+        o.tau = tau
+        if o._nt[0] is not o.tau_max:
+            o._nt = (o.tau_max, -o.tau_max)
+        return sub_t, ballk, vbuf
+
+
+def _native_setup(g, model):
+    """the Group's index and gain arrays as the C loop reads them (int64 / float64, contiguous), or False"""
+    if _NS is None:
+        return False
+    try:
+        o = g.out
+        i64 = lambda a: np.ascontiguousarray(a, np.int64)
+        f64 = lambda a: np.ascontiguousarray(a, np.float64)
+        return (i64(g.qa), i64(g.va), i64(g.rv), f64(g.kp), f64(g.kd), f64(g.kdr), f64(o.tau_max), i64(o.aid),
+                i64(g.body_ids), i64(list(g.balls)), o.tau_max)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _native_init():
+    try:
+        import glob
+        import mujoco
+        from . import native as nm
+        ns = nm.load("_ro_sslstep")
+        if ns is None:
+            return None
+        libs = sorted(glob.glob(os.path.join(os.path.dirname(mujoco.__file__), "libmujoco.so*")))
+        if libs and ns.init(libs[0]):
+            return ns
+        nm.note("_ro_sslstep", "python (the loaded libmujoco not found)")
+        return None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+_NS = _native_init()
+BEAM_CHECK = (os.environ.get("EO_NATIVE_BEAM_CHECK") or "").strip() == "1"   # compare every native beam with mj_ray
+_BEAM_STATS = {True: 0, False: 0}
+NATIVE_GROUP = _NS is not None           # Group._hermite (and Group.step's helpers) in C; False = numpy
 
 
 _GROUPS: dict = {}

@@ -16,7 +16,7 @@ revision = "soccer_ssl-19a"           # soccer_ssl-19a (11-23, a patch of soccer
                                       # substitution area, 5 s timings, no aimless kick), the physical kicker (robot
                                       # ssl_robot ssl-2), world soccer_ssl-world-2; soccer_ssl-1: Division B 5 v 5
 physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps; twenty-two planar SSL robots (bodies/ssl_robot: the library's PlanarBase servo at the real limits, a solenoid plunger and a chip shovel behind a break beam that push the ball through contact, a contact dribbler with a capped grip); a golf ball sliding and rolling on carpet (condim 6, elliptic cone), chip bounces; robot-robot, robot-ball, wall and goal contacts)"
-image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+image = "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0"   # eai-olympiad:0.1.0 + the native modules (tools/images/native)
 status = "sport"
 publish = true
 category = "robotics-sports-arena"

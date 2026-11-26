@@ -269,6 +269,28 @@ def kit_base_image() -> str:
     return f"ghcr.io/mll-lab-nu/eai-train-base:{v}"
 
 
+def seat_natives(d) -> bool:
+    """core 0.5.41: the sport's world image carries the core's native modules (its pin in tools/images/digests.json
+    lists `natives`; tools/images/native/): the seat image then gets the client's native reply reader (_ro_fastdec,
+    built against the seat's own Python in a build stage; a failed build fails the image)."""
+    return bool(task_images.resolve(d["sport"]["image"]).get("natives"))
+
+
+SEAT_NATIVE_STAGE = (
+    "# the client's native reply reader (core/native/fastdec.c; the same objects as json.loads), built\n"
+    "# against this image's Python; ro_client uses it (EO_FASTDEC=0: json)\n"
+    f"FROM {PY_IMAGE} AS natives\n"
+    "RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev "
+    "&& rm -rf /var/lib/apt/lists/*\n"
+    "COPY natives/ /tmp/eo-native-src/core/native/\n"
+    "RUN mkdir -p /opt/eo-native && python3 /tmp/eo-native-src/core/native/build.py --flat /opt/eo-native "
+    "--only _ro_fastdec --strict --cc gcc\n\n")
+SEAT_NATIVE_COPY = (
+    "COPY --from=natives /opt/eo-native/ /opt/eo-native/\n"
+    "RUN cp /opt/eo-native/_ro_fastdec*.so /usr/local/lib/python3.12/site-packages/ && python3 -c "
+    "\"import sys, ro_client; sys.exit(0 if ro_client.NATIVE_DECODE else 'ro_client: no native reply reader')\"\n")
+
+
 def seat_base(d, t) -> str:
     """The FROM of the task's player image: the kit base when the seat has the GPU training kit, else PY_IMAGE."""
     return kit_base_image() if train_kit(d, t) is not None else PY_IMAGE
@@ -2708,7 +2730,13 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     shutil.copy2(REPO / "core" / "client.py", player / "ro_client.py")    # the platform's client module (import ro_client)
     shutil.copy2(REPO / "core" / "taskspec.py", player / "ro_taskspec.py")   # its settings reader (core 0.4.0)
     shutil.copy2(PINS, player / "client-requirements.txt")
+    natives = seat_natives(d)
+    if natives:                                    # the build stage's sources (SEAT_NATIVE_STAGE)
+        (player / "natives").mkdir(exist_ok=True)
+        for f in ("fastdec.c", "build.py"):
+            shutil.copy2(REPO / "core" / "native" / f, player / "natives" / f)
     (player / "Dockerfile").write_text(
+        (SEAT_NATIVE_STAGE if natives else "") +
         "# The player's container: no simulator, only Python with the standard client pins, the generic `game`\n"
         "# command of the core (core/game.py, the sport's shortcuts filled in by tools/generate.py), the rules\n"
         "# (RULES.md, `game rules`) and the task's public list (toolkit, practice sandbox); it runs as the non-root\n"
@@ -2719,6 +2747,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "COPY RULES.md /opt/rules/RULES.md\n"
         "COPY ro_taskspec.py /usr/local/lib/python3.12/site-packages/ro_taskspec.py\n"
         "COPY ro_game.py /usr/local/lib/python3.12/site-packages/ro_game.py\n" + GAME_COMPILE +
+        (SEAT_NATIVE_COPY if natives else "") +
         "RUN chmod +x /usr/local/bin/game && mkdir -p /app/output\n" + seat_layers(src, d, t, player) +
         (sandbox_layers(d, t) if pkg_open(d, t) else "") + blas_threads_line(d, t) + f"ENV SEAT={seats[0]}\n"
         f"RUN useradd -m -u {SEAT_UID} -U -s /bin/bash {SEAT_USER} && chown -R {SEAT_USER}:{SEAT_USER} /app\n"

@@ -16,9 +16,11 @@ the result and improves them between points. Only the match result counts.
   competitive decisions; as an **Engineer** it gets the robot model, joint interfaces with real limits and generic
   engineering tools, and builds the robot's control itself. The published results and boards rank the Engineer
   track only; the Athlete track's tasks are here and run, but are not evaluated.
-- **Reproducible**: every match is logged and replayed bit for bit in a fresh process before it is judged; official
-  matches use hidden seeds whose salted commitments are published in advance; a sport's seeds are revealed once its
-  board version closes to new entrants, so anyone can then replay its matches.
+- **Reproducible**: every match is logged and replayed bit for bit in a fresh process before it is judged. Official
+  matches run in the portable float mode, so their replays reproduce bit for bit on any x86-64 CPU with AVX2 and FMA
+  (AMD Zen and Intel Haswell or newer). Official matches use hidden seeds whose salted commitments are published in
+  advance; a sport's seeds are revealed once its board version closes to new entrants, so anyone can then replay its
+  matches.
 
 ## Sports
 

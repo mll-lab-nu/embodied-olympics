@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:caadbf5372727f76b4cfd9dd613e3110a52d95b44df7c22dfcb0b8cc325ba606",
+   "digest": "sha256:5ba1e23e07213c649524be7d488e87c74a7b27fb3d3a16554780e3fc873e7220",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.40"
+   "ref": "eo-host@0.5.41"
   },
   "judge": {
-   "digest": "sha256:1629ba665cf91fa47d7814145502c661ed15accf9206dda90b19d10958522f49",
+   "digest": "sha256:ae7c979f37933dd4a32a6a24507ce778214316b29ba0e406a37b7b7237b71e95",
    "ref": "stuntcar-judge@stuntcar-29+core-0.4"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:eed51d0c491c301847fe69ea6161f04951dd4e35053360caf55ab22f44ed2458",
+   "digest": "sha256:482e04e1479b56e223401d1a863cacc6fe8d42abcd82e3e540a5415922c752c0",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-29+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:422b66b6bd7991d7bb4aecd4a7a43aeba041b81c800d142210e7784efedb7b28",
+   "digest": "sha256:e6228ba8a6ee8d76f206ade37c09903b0a2c2b602fbe08595acc0da59ec14650",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-29+core-0.4"
   },
   "renderer": {
    "digest": "sha256:642dd6568554960c725990eec782dcd27c6849bde9e92c21b96ed317d7ed3998",
    "in": "official_runtime",
-   "ref": "renderers@0.5.40"
+   "ref": "renderers@0.5.41"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ee65db003f8fe0fbfafeb00169bec8bf505a217caa060ddbe9a628f5bb75f87f",
+   "digest": "sha256:f0e01fc897cd32d5fd75b51f9c736549ebb106dba132543f3098725da9544dfc",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.40",
+  "core": "0.5.41",
   "declared": [
    {
     "declared": "the default tolerances (framework/task/defaults.toml [integrity]), held under the legal full load of this Task on the official machine class",
