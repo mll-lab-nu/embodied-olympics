@@ -77,6 +77,13 @@ try:
     out["mujoco"] = mujoco.__version__
 except ImportError:
     pass
+nat = {}
+for n in ("_ro_fastenc", "_ro_fastdec", "_ro_traj", "_ro_sslstep", "_ro_pd"):   # the image's native modules
+    try:
+        nat[n[4:]] = (getattr(__import__(n), "SRC", "") or "")[:12] or "built"
+    except Exception:
+        pass
+out["natives_installed"] = nat
 flags = set()
 for line in open("/proc/cpuinfo"):
     if line.startswith("flags"):

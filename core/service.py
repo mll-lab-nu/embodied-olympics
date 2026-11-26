@@ -830,6 +830,21 @@ class Service(Views, PhaseRules):
             return None
         return {"commitment": self.hidden["commitment"], "index": self.fx.get("seed_index")}
 
+    def runtime_record(self) -> dict:
+        """With the lock held: final.json `runtime` (core 0.5.41): the world's float mode (core/floatmode.py), each
+        native module this process tried, "native" or "python" (core/natives.py; why the Python path runs where it
+        does), how the replies were encoded (core/fastenc.py STATS: native, fallback, python) and the delta replies'
+        counts (core/wire.py; "off" when the sport declares none or EO_WIRE=0). Information only: the results are the
+        same either way."""
+        from . import fastenc, floatmode, natives
+        wire = getattr(self, "wire_runtime", None)
+        out = {"float_mode": floatmode.current()["float_mode"], "natives": natives.report(),
+               "encoder": dict(fastenc.STATS), "wire": dict(wire.stats) if wire is not None else "off"}
+        why = natives.why()
+        if why:
+            out["python_path"] = why
+        return out
+
     def write_final(self):
         """final.json. Core 0.4.0 (the world thread's cost): the record is taken under the lock from cheap copies;
         the heavy fields (Later: the reaction report, percentiles), the serialization and the file are done after
@@ -935,6 +950,8 @@ class Service(Views, PhaseRules):
                  "review_counts": self.review_counts(),
                  # core 0.4.0 (eo-world/1 Result): every side's status, score, rank and metrics
                  "result": self.result_record(out, valid),
+                 # the conditions the match ran under (float mode, native modules, reply transport)
+                 "runtime": self.runtime_record(),
                  "sport_fields": sport}
         compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
         if "score" not in final and "score" not in compat:
