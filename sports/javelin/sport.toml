@@ -10,7 +10,7 @@ revision = "javelin-24"               # bump on any change that alters play; wha
                                       # "Revision history" (the platform's players' details stay out of this file, which the
                                       # seats' practice trees carry: BLACKBOX, 11-04)
 physics = "MuJoCo 3.3.7 (1 ms steps): the robot library's 29-joint Unitree G1 (bodies/unitree_g1: Unitree's motor curves and limits, every torque through the library's servo) stands on the ground and follows the player's plans through the library's joint arbiter; the held javelin (weld grip) is let go at a set time and flies as a rigid body with a crossflow model (kit.aero.Slender) in the round's wind until it first lands; the robot collides with itself (the library's self-collision: arms with the body and the legs, arm with arm, leg with leg; bodies/selfcollision.py) and the held javelin with the robot (but the hand holding it and the link above): contacts block, hard hits are recorded in the match record (self_collision), not penalized; once let go, the javelin no longer touches the robot (it flies by its state at the release alone)"
-image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+image = "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0"   # eai-olympiad:0.1.0 + the native modules (tools/images/native)
 status = "sport"
 publish = true
 category = "robotics-sports-arena"
