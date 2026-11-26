@@ -129,6 +129,13 @@ def low_action(cmd) -> dict:
 
 
 class Drone(MatchBase):
+    # The delta replies (core/wire.py): the lists inside `now` whose items never change once shown. The IMU history's
+    # samples (race.py Race._imu_sample: [tick, gyro, accel, attitude, rotor], made once per 10 ms sample with
+    # .tolist() and kept in Race.imu_hist until they leave the window, never written to again; telemetry() hands out
+    # those very lists): a client that reads the wire gets each sample once (~31 of 32 per reply it already holds)
+    wire_lists = (("robot", "imu", "gyro_rad_s"), ("robot", "imu", "accel_m_s2"), ("robot", "imu", "attitude_wxyz"),
+                  ("robot", "imu", "rotor_speed_rad_s"))
+
     def __init__(self, cfg):
         self.cfg, self.seats = cfg, tuple(cfg.seats)
         self.kind = kind_of(cfg)
