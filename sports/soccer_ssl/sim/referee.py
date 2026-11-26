@@ -788,14 +788,18 @@ class Referee:
         yellows = sorted(rid for rid, _ in self._robots_on("yellow"))
         lim = 2 * F.ROBOT_R * CRASH_DIST_FACTOR
         brake = CRASH_ACC_MAX * CRASH_BRAKE_LOOKAHEAD_S
+        # the cooled robots and the far pairs are skipped up front (the same pairs in the same order reach the
+        # checks below: a pair with |dx| or |dy| > lim has hypot(dx, dy) > lim, which the check skips anyway)
+        yel = [(y, self.robots[y]) for y in yellows if not cool(y)]
         for b in blues:
             if cool(b):
                 continue
-            for y in yellows:
-                if cool(y):
+            rb = self.robots[b]
+            bx, by = rb[0], rb[1]
+            for y, ry in yel:
+                dx, dy = ry[0] - bx, ry[1] - by
+                if dx > lim or dx < -lim or dy > lim or dy < -lim:
                     continue
-                rb, ry = self.robots[b], self.robots[y]
-                dx, dy = ry[0] - rb[0], ry[1] - rb[1]
                 d = math.hypot(dx, dy)
                 if d > lim or d < 1e-9:
                     continue
@@ -823,13 +827,17 @@ class Referee:
         else both; a robot in a crash is not judged again for 3 s; one crash per step."""
         self.ef_crash = {rid: t0 for rid, t0 in self.ef_crash.items() if self.t - t0 <= EF_CRASH_IGNORE_S}
         lim = 2 * EF_MAX_ROBOT_R + EF_TRUE_EXTRA
+        # each team's robots sorted once (nothing in the loop changes them before it returns); the robots
+        # still ignored and the far pairs skipped up front (|dx| or |dy| > lim: hypot > lim, skipped below anyway)
+        on = {t: [(rid, self.robots[rid]) for rid in sorted(rid for rid, _ in self._robots_on(t))
+                  if rid not in self.ef_crash] for t in ("yellow", "blue")}
         for off_t, def_t in (("yellow", "blue"), ("blue", "yellow")):
-            for o in sorted(rid for rid, _ in self._robots_on(off_t)):
-                for q in sorted(rid for rid, _ in self._robots_on(def_t)):
-                    if o in self.ef_crash or q in self.ef_crash:
+            for o, ro in on[off_t]:
+                ox, oy = ro[0], ro[1]
+                for q, rq in on[def_t]:
+                    dx, dy = rq[0] - ox, rq[1] - oy
+                    if dx > lim or dx < -lim or dy > lim or dy < -lim:
                         continue
-                    ro, rq = self.robots[o], self.robots[q]
-                    dx, dy = rq[0] - ro[0], rq[1] - ro[1]
                     d = math.hypot(dx, dy)
                     if d > lim or d < 1e-9:
                         continue

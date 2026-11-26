@@ -44,6 +44,29 @@ from core import rng as RNG  # noqa: E402
 SPORT = "soccer_ssl"
 REVISION = "soccer_ssl-world-3"  # world-3 (OWNGOAL 11-03): every goal's touch chain recorded (sim/goal_chain.py; data only, play unchanged); world-2: divisions (A main: robot ball placement, goal substitution area); world-1: World.execute, substitute, vision delay, truth views
 CONTROL_DT, SUBSTEPS = 0.01, 10
+# the physics sub-steps in C when the body offers it (bodies/ssl_robot Group.substeps_native); 0 = Python only
+NATIVE_STEP = (os.environ.get("EO_NATIVE_STEP") or "").strip() != "0"
+FAST_EXEC = NATIVE_STEP   # a move's clip and speed limit on Python floats (the same values as numpy's)
+
+
+def _native_rnd():
+    if not NATIVE_STEP:
+        return None
+    try:
+        from bodies.ssl_robot import native as nm
+        ns = nm.load("_ro_sslstep")
+        return ns.rnd if ns is not None else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+_RND = _native_rnd()       # bodies/ssl_robot/_ro_sslstep rnd = round(x, n) bit for bit (tests/test_native_rnd.py)
+
+
+def _clipf(x: float, lo: float, hi: float) -> float:
+    """float(np.clip(x, lo, hi)) for floats: numpy 2's min(max(x, lo), hi), NaN propagated"""
+    m = x if (x != x or x > lo) else lo
+    return m if (m != m or m < hi) else hi
 SKILLS = ("move", "kick", "dribble")
 FIRMWARE = ("vel", "radio")  # the robot's firmware: vel (the base's velocity mode, robot frame; tests and tools) and
 # radio, one robot's RobotCommand of the SSL simulation protocol (the Engineer track, lowlevel_api.py; World._radio)
@@ -331,6 +354,7 @@ class World:
             robot_root[int(root[b])] = i
         self.geom_robot = np.array([robot_root.get(int(root[m.geom_bodyid[g]]), -1) for g in range(m.ngeom)], int)
         self.geom_robot_list = self.geom_robot.tolist()
+        self._geom_robot64 = np.ascontiguousarray(self.geom_robot, np.int64)
         self.ball_geom = self.ball.geom
         self.vel_idx = np.array([self.base[rid].vel_index() for rid in self.ids], int)  # (N, 2)
         self.on_field = {rid: True for rid in self.ids}
@@ -497,7 +521,7 @@ class World:
         rig, full = self.rigs[rid], self.full_lim.get(rid)
         if full is None or not hasattr(rig, "pb"):  # a body without the library's setpoint generator: its own limits
             return None
-        top = float(np.max(full.speed))
+        top = float(full.speed) if FAST_EXEC and type(full.speed) is float else float(np.max(full.speed))
         if v is None or float(v) >= top - 1e-9:
             lim = full
         else:
@@ -505,7 +529,7 @@ class World:
             lim = dataclasses.replace(full, speed=sp)
         rig.base_lim = lim
         rig.pb.lim = lim
-        return float(np.max(lim.speed))
+        return float(lim.speed) if FAST_EXEC and type(lim.speed) is float else float(np.max(lim.speed))
 
     AVOID_LOOK = 0.6  # m: a detour aims this far beyond the tangent point (the setpoint generator brakes towards a
     # pose target, so a robot slows while it goes round: measured about 2.3 m/s past a circle at the default speed)
@@ -577,7 +601,8 @@ class World:
     def _execute(self, rid, skill, a):
         rig = self.rigs[rid]
         s = attack_sign(rid[0], min(self.referee.half, 2))
-        res = dict(type="skill", robot=f"{rid[0]}{rid[1]}", skill=skill, t=round(float(self.data.time), 4))
+        rnd = _RND if (_RND is not None and FAST_EXEC) else round   # round(x, n), the same floats, in C
+        res = dict(type="skill", robot=f"{rid[0]}{rid[1]}", skill=skill, t=rnd(float(self.data.time), 4))
         if skill == "radio":
             return self._radio(rid, rig, a)
         if skill != "move":
@@ -590,7 +615,10 @@ class World:
                 res["max_speed"] = round(cap, 4)
             x, y, yaw = to_world(s, float(a["x"]), float(a["y"]), float(a.get("theta") or 0.0))
             lx, ly = F.WALL_X - F.ROBOT_R, F.WALL_Y - F.ROBOT_R
-            cx, cy = float(np.clip(x, -lx, lx)), float(np.clip(y, -ly, ly))
+            if FAST_EXEC:   # np.clip's result on two floats without numpy (NaN kept, the bound when equal)
+                cx, cy = _clipf(float(x), -lx, lx), _clipf(float(y), -ly, ly)
+            else:
+                cx, cy = float(np.clip(x, -lx, lx)), float(np.clip(y, -ly, ly))
             ve = a.get("v_end") or (0.0, 0.0)
             vex, vey = (ve[0], ve[1]) if s > 0 else (-ve[0], -ve[1])
             r = rig.set_base_target(cx, cy, wrap(yaw), t=a.get("t"), v_end=(vex, vey))
@@ -609,7 +637,7 @@ class World:
             if isinstance(r, dict) and "eta" in r:
                 res["eta"] = r["eta"]
             tx, ty, tyaw = to_team(s, cx, cy, wrap(yaw))
-            res["target"] = [round(tx, 4), round(ty, 4), round(tyaw, 4)]
+            res["target"] = [rnd(tx, 4), rnd(ty, 4), rnd(tyaw, 4)]
         elif skill == "vel":  # the robot's own frame: no team / world frame change
             r = rig.set_base_velocity(float(a["vx"]), float(a["vy"]), float(a["omega"]), a.get("hold_s"))
             res["status"], res["until"] = r["status"], r["until"]
@@ -710,59 +738,38 @@ class World:
             for rig in self.rig_list:
                 rig.step(m, d)
         n = SUBSTEPS
-        sub_t = np.empty(n)
-        ballk = np.empty((n, 6))
         touches, pairs, crashes = [], [], []
         N = len(self.ids)
-        for k in range(n):
-            vprev = d.qvel[self.vel_idx]  # (N, 2) base velocities just before the step
-            if self.group is not None:  # interfaces v1.1: servo, dribbler, kicker at 1 kHz
-                self.group.substep(d)
-            else:
-                for rig in self.substep_rigs:
-                    rig.substep(m, d)
-            mj.mj_step(m, d)
-            sub_t[k] = d.time
-            ballk[k, :3] = self.ball.pos
-            ballk[k, 3:] = self.ball.vel
-            nc = d.ncon
-            tk, pk = set(), set()
-            if nc:
-                # the contacts' geoms as robot indices (-1: none), in Python (a handful of contacts per physics step;
-                # the sets are filled in the order of the former array version: ball-robot pairs of either order,
-                # then the robot pairs in contact order)
-                gl = d.contact.geom[:nc].tolist()
-                gr = self.geom_robot_list
-                bg = self.ball_geom
-                rr = [(gr[g0], gr[g1]) for g0, g1 in gl]
-                for (g0, g1), (r0, r1) in zip(gl, rr):
-                    if g0 == bg and r1 >= 0:
-                        tk.add(self.ids[r1])
-                for (g0, g1), (r0, r1) in zip(gl, rr):
-                    if g1 == bg and r0 >= 0:
-                        tk.add(self.ids[r0])
-                for i, j in ((r0, r1) for r0, r1 in rr if r0 >= 0 and r1 >= 0 and r0 != r1):
-                    a, b = (int(i), int(j)) if i < j else (int(j), int(i))
-                    if (a, b) in pk:
-                        continue
-                    pk.add((a, b))
-                    if d.time - self.pair_last.get((a, b), -1e9) > 0.1 + 1e-9:  # a new collision (S1)
-                        qa, qb = self.ids[a], self.ids[b]
-                        crashes.append(
-                            dict(
-                                t=float(d.time),
-                                a=qa,
-                                b=qb,
-                                pa=self.robot_pose(qa)[0][:2],
-                                pb=self.robot_pose(qb)[0][:2],
-                                va=tuple(vprev[a]),
-                                vb=tuple(vprev[b]),
-                            )
-                        )
-                for key in pk:
-                    self.pair_last[key] = float(d.time)
-            touches.append(tk)
-            pairs.append({(self.ids[a], self.ids[b]) for a, b in pk})
+        nat = None
+        if self.group is not None and NATIVE_STEP:
+            # the loop below in C with the GIL released (bodies/ssl_robot/body.py Group.substeps_native), bit for
+            # bit; the contact bookkeeping of a physics step whose contacts involve a robot is called back right after it
+            found = {}
+            nat = self.group.substeps_native(m, d, n, self.vel_idx, self._geom_robot64, self.ball.qa, self.ball.va,
+                                             lambda k, vprev: found.__setitem__(k, self._contacts(d, vprev, crashes)))
+        if nat is not None:
+            sub_t, ballk, _ = nat
+            for k in range(n):
+                tk, pk = found.get(k) or (set(), set())
+                touches.append(tk)
+                pairs.append({(self.ids[a], self.ids[b]) for a, b in pk})
+        else:
+            sub_t = np.empty(n)
+            ballk = np.empty((n, 6))
+            for k in range(n):
+                vprev = d.qvel[self.vel_idx]  # (N, 2) base velocities just before the step
+                if self.group is not None:  # interfaces v1.1: servo, dribbler, kicker at 1 kHz
+                    self.group.substep(d)
+                else:
+                    for rig in self.substep_rigs:
+                        rig.substep(m, d)
+                mj.mj_step(m, d)
+                sub_t[k] = d.time
+                ballk[k, :3] = self.ball.pos
+                ballk[k, 3:] = self.ball.vel
+                tk, pk = self._contacts(d, vprev, crashes)
+                touches.append(tk)
+                pairs.append({(self.ids[a], self.ids[b]) for a, b in pk})
         self.k += 1
         kicks = self._rig_events(sub_t)
         snap = dict(
@@ -793,6 +800,47 @@ class World:
             self.ssl_vision.capture(self)
         if len(self.qpos_hist) > self.vision_delay + self.vision_period:
             del self.qpos_hist[0]
+
+    def _contacts(self, d, vprev, crashes):
+        """one physics step's contacts (step's loop, right after mj_step): the robots touching the ball and the robot
+        pairs in contact (as robot indices); a new collision of a pair goes to crashes"""
+        nc = d.ncon
+        tk, pk = set(), set()
+        if nc:
+            # the contacts' geoms as robot indices (-1: none), in Python (a handful of contacts per physics step;
+            # the sets are filled in the order of the former array version: ball-robot pairs of either order,
+            # then the robot pairs in contact order)
+            gl = d.contact.geom[:nc].tolist()
+            gr = self.geom_robot_list
+            bg = self.ball_geom
+            rr = [(gr[g0], gr[g1]) for g0, g1 in gl]
+            for (g0, g1), (r0, r1) in zip(gl, rr):
+                if g0 == bg and r1 >= 0:
+                    tk.add(self.ids[r1])
+            for (g0, g1), (r0, r1) in zip(gl, rr):
+                if g1 == bg and r0 >= 0:
+                    tk.add(self.ids[r0])
+            for i, j in ((r0, r1) for r0, r1 in rr if r0 >= 0 and r1 >= 0 and r0 != r1):
+                a, b = (int(i), int(j)) if i < j else (int(j), int(i))
+                if (a, b) in pk:
+                    continue
+                pk.add((a, b))
+                if d.time - self.pair_last.get((a, b), -1e9) > 0.1 + 1e-9:  # a new collision (S1)
+                    qa, qb = self.ids[a], self.ids[b]
+                    crashes.append(
+                        dict(
+                            t=float(d.time),
+                            a=qa,
+                            b=qb,
+                            pa=self.robot_pose(qa)[0][:2],
+                            pb=self.robot_pose(qb)[0][:2],
+                            va=tuple(vprev[a]),
+                            vb=tuple(vprev[b]),
+                        )
+                    )
+            for key in pk:
+                self.pair_last[key] = float(d.time)
+        return tk, pk
 
     def _delivered_ball_frames(self):
         """soccer_ssl-18: the SSL-Vision frames delivered to the players at this control step (captured DELAY_STEPS
@@ -917,6 +965,7 @@ class World:
         no pose and no velocity (OWN_STATE_VISION_DROP: pose, vel, vel_body and what the skill controller computes
         from the exact pose, eta and avoiding); the team finds its robots in SSL-Vision's detections as everything
         else."""
+        rnd = _RND if (_RND is not None and FAST_EXEC) else round   # round(x, n), the same floats, in C
         s = self.sign(rid[0])
         out = dict(number=rid[1], on_field=bool(self.on_field[rid]))
         if not self.on_field[rid]:
@@ -928,13 +977,13 @@ class World:
             p, v = self.robot_pose(rid)
             x, y, yaw = to_team(s, p[0], p[1], p[2])
             vx, vy = vec_to_team(s, v[0], v[1])
-            out.update(pose=[round(x, 5), round(y, 5), round(yaw, 5)],
-                       vel=[round(vx, 5), round(vy, 5), round(v[2], 5)])
+            out.update(pose=[rnd(x, 5), rnd(y, 5), rnd(yaw, 5)],
+                       vel=[rnd(vx, 5), rnd(vy, 5), rnd(v[2], 5)])
         if "vel_body" in st:
-            out["vel_body"] = [round(float(a), 5) for a in st["vel_body"]]
+            out["vel_body"] = [rnd(float(a), 5) for a in st["vel_body"]]
         for k in ("dribbler_rpm", "dribbler_target_rpm", "kicker_charge", "kicker_wait_max_s", "ball_in_beam"):
             if k in st:
-                out[k] = round(float(st[k]), 3) if isinstance(st[k], float) else st[k]
+                out[k] = rnd(float(st[k]), 3) if isinstance(st[k], float) else st[k]
         if "kicker_armed" in st:
             out["kicker_armed"] = st["kicker_armed"]
         tg = st.get("target")
@@ -949,17 +998,17 @@ class World:
             tx, ty, tyaw = to_team(s, tg["x"], tg["y"], tg["yaw"])
             ve = vec_to_team(s, *tg["v_end"]) if tg.get("v_end") is not None else (0.0, 0.0)
             out["target"] = dict(
-                x=round(tx, 4),
-                y=round(ty, 4),
-                theta=round(tyaw, 4),
+                x=rnd(tx, 4),
+                y=rnd(ty, 4),
+                theta=rnd(tyaw, 4),
                 t=tg.get("t"),
-                v_end=[round(float(ve[0]), 4), round(float(ve[1]), 4)],
+                v_end=[rnd(float(ve[0]), 4), rnd(float(ve[1]), 4)],
             )
         if st.get("eta") is not None:
             out["eta"] = st["eta"]
         if st.get("base_cmd") is not None:  # the velocity command in force (the low level)
             bc = st["base_cmd"]
-            out["base_cmd"] = dict(vel_body=[round(float(x), 4) for x in bc["vel_body"]], until=bc["until"],
+            out["base_cmd"] = dict(vel_body=[rnd(float(x), 4) for x in bc["vel_body"]], until=bc["until"],
                                    lapsed=bc["lapsed"])
         return out
 

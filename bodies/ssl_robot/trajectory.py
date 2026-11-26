@@ -11,6 +11,11 @@ import math
 
 import numpy as np
 
+from . import native as _native_mods
+
+# Plan2D._sync_T in C (core/native/traj.c), the same float operations bit for bit; None = Python
+_native_sync_T = getattr(_native_mods.load("_ro_traj"), "sync_T", None)
+
 
 class BangBang1D:
     """The time-optimal 1D profile from (s0, v0) to (s1, v1) with |v| <= V, |a| <= A: up to three segments
@@ -125,6 +130,8 @@ class Plan2D:
         """(max(x.T, y.T), the angle alpha) of _sync's profiles, from the durations alone (BangBang1D.duration)"""
         x0, xv0, x1, xv1 = float(p0[0]), float(v0[0]), float(p1[0]), float(v1[0])
         y0, yv0, y1, yv1 = float(p0[1]), float(v0[1]), float(p1[1]), float(v1[1])
+        if _native_sync_T is not None and type(V) is float and type(A) is float:   # (numpy scalars: the Python path)
+            return _native_sync_T(x0, xv0, x1, xv1, y0, yv0, y1, yv1, V, A)
         dur = BangBang1D.duration
         cos, sin = math.cos, math.sin
         lo, hi = 1e-3, math.pi / 2 - 1e-3

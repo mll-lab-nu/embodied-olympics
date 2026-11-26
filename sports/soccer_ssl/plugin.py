@@ -315,6 +315,10 @@ class Placeholder:
 
 # ---------------------------------------------------------------------------------------------- the match
 class SSLMatch(MatchBase):
+    # core 0.5.41 (core/wire.py): the lists inside `now` whose items never change once shown (a delivered SSL-Vision
+    # packet stays the same object in Vision.frames): a client that reads the wire gets each item once
+    wire_lists = (("vision", "packets"),)
+
     def __init__(self, cfg):
         self.cfg = cfg
         self.division = use_division(cfg.format)
@@ -682,10 +686,23 @@ class SSLMatch(MatchBase):
         observation cost O(unit length)."""
         out = []
         ev = self.w.events
+        # an event's view per (event, team, side's sign) is made once (events are never changed after they
+        # are recorded); the memo holds the event itself, so its id is not reused while the entry lives; each call
+        # returns fresh copies of the views
+        memo = getattr(self, "_ev_memo", None)
+        if memo is None or len(memo) > 8192:
+            memo = self._ev_memo = {}
+        sgn = self.w.sign(team)
         for i in range(len(ev) - 1, self.unit_ev0 - 1, -1):
-            x = self.team_event(ev[i], team)
+            e = ev[i]
+            hit = memo.get((id(e), team, sgn))
+            if hit is not None and hit[0] is e:
+                x = hit[1]
+            else:
+                x = self.team_event(e, team)
+                memo[(id(e), team, sgn)] = (e, x)
             if x is not None:
-                out.append(x)
+                out.append(dict(x))
                 if len(out) == 40:
                     break
         out.reverse()
