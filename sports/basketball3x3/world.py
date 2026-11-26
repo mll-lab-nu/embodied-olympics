@@ -57,6 +57,10 @@ import court as C
 from bodies import load_body
 from bodies import selfcollision as SC
 from bodies.control.arbiter import Arbiter
+try:                                  # the native PD step (bodies/control/native_pd.py; opt-in)
+    from bodies.control import native_pd as _NPD
+except ImportError:
+    _NPD = None
 from bodies.control.opencontrol import SAT_KINDS, OpenArbiter, walker_usage
 from bodies.selfcollision import Monitor as _Monitor
 from bodies.sensing import JointSensing as _JointSensing
@@ -1312,7 +1316,9 @@ class World:
                 a.begin_step(d)
                 if a.saturated:
                     self.sat_step[i].update(j for j, _ in a.saturated)
-            batch = X1_BATCH and BatchPD.eligible(self.arbs)
+            # with the native PD step (bodies/control/native_pd.py) each robot's own apply is faster
+            # than the numpy batch and gives the same bits; the batch stays the numpy path's
+            batch = X1_BATCH and not (_NPD is not None and _NPD.installed()) and BatchPD.eligible(self.arbs)
             if batch:
                 self._batch_pd.begin(self.arbs)
             mons = [rig.selfcol for rig in self.rigs]
