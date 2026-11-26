@@ -68,7 +68,8 @@ def resolve(tag: str, pins: dict | None = None) -> dict:
     if p is None:
         raise PinError(f"image {tag!r} has no pin in {PINS.relative_to(REPO)} (run: python3 -m framework.task.images "
                        f"pin {tag} on a host with the image)")
-    return {"tag": tag, "ref": p["ref"], "digest": p["digest"], "repo_digests": list(p.get("repo_digests") or [])}
+    return {"tag": tag, "ref": p["ref"], "digest": p["digest"], "repo_digests": list(p.get("repo_digests") or []),
+            **({"natives": list(p["natives"])} if p.get("natives") else {})}   # core 0.5.41: tools/images/native
 
 
 def compose_ref(pin: dict) -> str:

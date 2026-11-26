@@ -10,6 +10,23 @@
     "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1@sha256:bd7041762bfbd01b3e97d7721c2bbe8b1383869615fb822d0e6bb2326b940fbd"
    ]
   },
+  "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0": {
+   "base": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0",
+   "created": "2026-11-26T08:12:50.78425529-06:00",
+   "digest": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33",
+   "natives": [
+    "_ro_fastenc",
+    "_ro_fastdec",
+    "_ro_traj",
+    "_ro_sslstep",
+    "_ro_pd"
+   ],
+   "note": "eai-olympiad:0.1.0 plus one layer with the core's native modules (core 0.5.41; gcc 12.2.0 of the base's Debian, flags in /opt/eo-native/natives.json); the world image of soccer_ssl and the G1 sports that opt in. Built by tools/images/native/build.sh; publish: tag this image ID as 0.1.0, docker push, package visibility public",
+   "pinned_at": "2026-11-26T14:15:00Z",
+   "recipe": "tools/images/native",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-native",
+   "repo_digests": []
+  },
   "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0": {
    "created": "2026-10-04T22:35:50.332166919-05:00",
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -19,6 +36,23 @@
    "repo_digests": [
     "ghcr.io/mll-lab-nu/eai-olympiad-soccer@sha256:b6fbfae73399a7daee9c623eb34cfe18de63b458349b5a2b9d122c00e9f1602b"
    ]
+  },
+  "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0": {
+   "base": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0",
+   "created": "2026-11-26T08:12:56.133747795-06:00",
+   "digest": "sha256:1d24ce21763c80ed105b41553caef7c038bd38cf83fdcddf06eff7df0513c690",
+   "natives": [
+    "_ro_fastenc",
+    "_ro_fastdec",
+    "_ro_traj",
+    "_ro_sslstep",
+    "_ro_pd"
+   ],
+   "note": "eai-olympiad-ssl-sumatra:0.1.0 plus the same native layer: the world image of soccer_ssl games against TIGERs Sumatra as the held-out level 4 (a Run's world_image). Built by tools/images/native/build.sh; publish as above",
+   "pinned_at": "2026-11-26T14:15:00Z",
+   "recipe": "tools/images/native",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native",
+   "repo_digests": []
   },
   "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0": {
    "created": "2026-11-04T18:30:35.969623446Z",
