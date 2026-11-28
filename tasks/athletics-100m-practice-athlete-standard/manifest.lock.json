@@ -100,7 +100,9 @@
   "generator": "gen-2",
   "images": {
    "official_runtime": {
-    "repo_digests": [],
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad-native@sha256:a73973d8b33b5728ec212065a7c35971a54d067c0a25ec220743c2dfe1b1309f"
+    ],
     "tag": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0"
    }
   },

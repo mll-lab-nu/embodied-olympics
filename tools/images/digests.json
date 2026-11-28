@@ -21,11 +21,13 @@
     "_ro_sslstep",
     "_ro_pd"
    ],
-   "note": "eai-olympiad:0.1.0 plus one layer with the core's native modules (core 0.5.41; gcc 12.2.0 of the base's Debian, flags in /opt/eo-native/natives.json); the world image of soccer_ssl and the G1 sports that opt in. Built by tools/images/native/build.sh; publish: tag this image ID as 0.1.0, docker push, package visibility public",
+   "note": "eai-olympiad:0.1.0 plus one layer with the core's native modules (core 0.5.41; gcc 12.2.0 of the base's Debian, flags in /opt/eo-native/natives.json); the world image of soccer_ssl and the G1 sports that opt in. Built by tools/images/native/build.sh; pushed (package visibility: make public)",
    "pinned_at": "2026-11-26T14:15:00Z",
    "recipe": "tools/images/native",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-native",
-   "repo_digests": []
+   "repo_digests": [
+    "ghcr.io/mll-lab-nu/eai-olympiad-native@sha256:a73973d8b33b5728ec212065a7c35971a54d067c0a25ec220743c2dfe1b1309f"
+   ]
   },
   "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0": {
    "created": "2026-10-04T22:35:50.332166919-05:00",
@@ -48,20 +50,24 @@
     "_ro_sslstep",
     "_ro_pd"
    ],
-   "note": "eai-olympiad-ssl-sumatra:0.1.0 plus the same native layer: the world image of soccer_ssl games against TIGERs Sumatra as the held-out level 4 (a Run's world_image). Built by tools/images/native/build.sh; publish as above",
+   "note": "eai-olympiad-ssl-sumatra:0.1.0 plus the same native layer: the world image of soccer_ssl games against TIGERs Sumatra as the held-out level 4 (a Run's world_image). Built by tools/images/native/build.sh; pushed (package visibility: make public)",
    "pinned_at": "2026-11-26T14:15:00Z",
    "recipe": "tools/images/native",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native",
-   "repo_digests": []
+   "repo_digests": [
+    "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native@sha256:051f2aac67c74271ccd42b195dcc76bb66a263c5e87e0d8df74ad6de20cbc15f"
+   ]
   },
   "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0": {
    "created": "2026-11-04T18:30:35.969623446Z",
    "digest": "sha256:a02410150949b4ad199f5f5c6cfc08ab809f1537e680ad12f0f4fd061dfc7512",
-   "note": "soccer_ssl's practice player image: TIGERs Mannheim's Sumatra (commit 496376d7, unmodified; their licence: educational, research and non-commercial use; redistribution allowed by TIGERs 11-03) with LICENSE, NOTICE, THIRD_PARTY.md and the copyleft sources in /opt/ssl; Sumatra's classes, its bundled jars, the JDK and the SSL protobuf modules are byte-identical to the internal eao-internal/ssl-tigers:0.1.0 (fc2e5841) it replaces. Built from tools/images/olympiad-ssl-sumatra; NOT pushed yet: the 11-09 release pushes it (docker push ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0, then package visibility public)",
+   "note": "soccer_ssl's practice player image: TIGERs Mannheim's Sumatra (commit 496376d7, unmodified; their licence: educational, research and non-commercial use; redistribution allowed by TIGERs 11-03) with LICENSE, NOTICE, THIRD_PARTY.md and the copyleft sources in /opt/ssl; Sumatra's classes, its bundled jars, the JDK and the SSL protobuf modules are byte-identical to the internal eao-internal/ssl-tigers:0.1.0 (fc2e5841) it replaces. Built from tools/images/olympiad-ssl-sumatra; pushed (package visibility: make public)",
    "pinned_at": "2026-11-04T18:31:28Z",
    "recipe": "tools/images/olympiad-ssl-sumatra",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra",
-   "repo_digests": []
+   "repo_digests": [
+    "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra@sha256:db8f6d10f7eb6481b4ad60a1e0447e1a28b4dd7b3e85e02584813a34e1e349ec"
+   ]
   },
   "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0": {
    "created": "2026-10-02T02:52:27.40192378-05:00",
@@ -70,8 +76,7 @@
    "recipe": "tools/images/olympiad",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad",
    "repo_digests": [
-    "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
-    "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
    ]
   },
   "ghcr.io/mll-lab-nu/eai-train-base:0.2.0": {
