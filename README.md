@@ -127,7 +127,7 @@ tag that carries them. Full tables and replay steps: **[docs/RELEASES.md](docs/R
 | Episodic and Continual seasons of the first edition (18 sports; 7 agents in Episodic, 6 of them in Continual; medal boards, strength ratings) | `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`; its seven-car Episodic race: `v1.0.0`) | the match records and their replays ([docs/SEEDS.md](docs/SEEDS.md), "reproduce an official result", once the hidden seeds are revealed) |
 | Checkpoint Evaluation (match replay, cross replay, fixed opponents, solo and race re-runs) | `v1.0.0` (`eo growth`) | the saved programs of the seasons; the runner as it ran carries a small patch that is not yet in this repository (below) |
 | Continual Learning Wheeled Soccer: the six seven-match series, offline cross-play of saved versions, update decomposition and CSI | `v1.0.1` (`soccer_ssl-19a`, core `0.5.41`; the series ran on commit `8ee246ec`) | the series records; what was run: [docs/OPEN_RANKING_PROTOCOL.md](docs/OPEN_RANKING_PROTOCOL.md), section 5.10; the series and analysis drivers are not yet in this repository (below) |
-| Reading of the updates between matches (seasons and series) | the match records and saved programs of both rows above | the update-reading codebook and schema are not yet in this repository (below) |
+| Reading of the updates between matches (seasons and series) | the first-edition seasons (`v1.0.0-rc4`) and the series (`v1.0.1`) | the session records, notes and program changes of each update, with its measured change in Checkpoint Evaluation; the update-reading codebook and schema are not yet in this repository (below) |
 
 Match records, replays and saved programs: dataset link to be added (`<DATASET_URL>`). Project page: `<PROJECT_URL>`.
 
@@ -143,7 +143,7 @@ matches needs the hidden seeds, which are revealed when a sport's board version 
 
 - **Series driver**: plays a seven-match series on the apptainer / slurm backend (seat swaps, voids, reruns, stop,
   manifests). In the series against the champion software it also sets that opponent: level 4 of the `match` format
-  in the champion software's world image.
+  in the image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra`.
 - **Series definitions**: the competition and series files of the six series (they name hidden seed positions; they
   are published once the sport's hidden seeds are revealed).
 - **Offline cross-play driver**: the game lists of the 19-cell version grid, the first-against-last cells and the
@@ -196,7 +196,7 @@ The three kinds of seeds, the commands and how to reproduce an official result a
 
 | Directory | What it holds |
 |---|---|
-| `framework/` | the framework packages: `task/`, `run/`, `backends/`, `judge/`, `competition/` (the `eo-*` schemas in `competition/fwspec/`), `analyze/`, `skilleval/` (the skill-evaluation library of the two tracks), `cli.py` (`./eo`) |
+| `framework/` | the framework packages: `task/`, `run/`, `backends/`, `judge/`, `competition/` (the `eo-*` schemas in `competition/fwspec/`), `ckpt/` (program snapshots), `growth/` (the Checkpoint Evaluation runner), `analyze/`, `skilleval/` (the skill-evaluation library of the two tracks), `cli.py` (`./eo`) |
 | `core/` | the Host: seat protocol, real-time and turn services, episode log and bit-exact replay, the World plugin contract; names no sport and no harness |
 | `sports/` | one directory per sport (`sport.toml`, `plugin.py`, simulator, built-in players, tests, golden replays); `sports/hello/` is the template; `sports/_kit/` is physics several sports share |
 | `bodies/` | the robot library: models, real actuator limits, controllers |

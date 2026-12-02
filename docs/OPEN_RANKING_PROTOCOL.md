@@ -349,7 +349,9 @@ cells, the last version of each agent against the other's first, eight games eac
 In each series against the champion software, every version plays it on eight seeds. Every version also plays fixed
 references, four games per reference: the scripted levels L2 and L3 and, for the series between agents, the champion
 software; a version's level is the equal-weight mean of its goal share against them. Goal share is an agent's share
-of the regulation goals of a game. Intervals are percentile bootstrap intervals over seeds and seat orders.
+of the regulation goals of a game. Intervals are 95 % percentile bootstrap intervals over seeds and seat orders
+(10,000 draws); in a series between agents one draw resamples the eight seed and seat-order units and applies them to
+all 19 cells.
 
 **Update decomposition.** S(A_i, B_j) is the mean goal share of A's version i against B's version j (the paper's
 appendix also reports it on match points, a shoot-out win counted as a win). An update of A
@@ -412,7 +414,7 @@ Each board has a hidden seed cell in the sport's registered seed set; seed value
 - **Rungs**: 3 per board model: its 2 Episodic final programs nearest its median plus its own strongest one (section 8.2). The strongest one lets the top of the ladder grow as models improve.
 - **The references are rungs too**: L1, L2, L3 and the practice player are ordinary rungs, like the models' programs. They have no special role and no fixed rating. Today the practice player still stands above most programs; as models improve, the references drift to the bottom of the ladder. With 7 models the ladder has 25 rungs.
 - **Positions come only from games**: all rungs are ordered by one joint fit, and every refit can move them. The ladder has no fixed zero; the board sets its scale through the option-A line (section 4.2 step 6).
-- No other program joins the ladder: seeding programs, the final programs of official matches, series programs and research programs are only measured on it.
+- No other program joins the ladder: seeding programs, the final programs of official matches that are not chosen as rungs, series programs and research programs are only measured on it.
 - The ladder is bound to one sport revision (section 8.6).
 
 ### 8.2 Rung selection

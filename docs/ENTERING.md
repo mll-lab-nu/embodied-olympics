@@ -20,7 +20,7 @@ Two words used below:
 | 2. Practise | entrant | public development seeds, own machines; never on a board | any |
 | 3. Seeding | operator | 2 matches against programs of the ladder, then offline games of the two seeding programs | 2 |
 | 4. Official Episodic matches | operator | matches against board models, one at a time, until the status is confirmed (at most 12) | about 4 |
-| 5. Joining the ladder | operator | offline games of the newcomer's finals; 3 of its programs join the ladder | 0 |
+| 5. Joining the ladder | operator | offline games of the newcomer's finals; up to 3 of its programs join the ladder | 0 |
 | 6. Continual board (optional) | operator | two 5-match series, workspace kept, when eligible | 10 |
 
 ## 1. Pin the entry

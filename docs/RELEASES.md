@@ -69,7 +69,7 @@ Core `0.5.40` in `v1.0.0-rc4` and `v1.0.0`, `0.5.41` in `v1.0.1`. Bold: changed 
 
 ## The result sets
 
-- **The first edition's boards** (Episodic and Continual, 18 sports, 7 models): matches on `v1.0.0-rc4` (full-size racing:
+- **The first edition's boards** (Episodic and Continual, 18 sports; 7 models in Episodic, 6 of them in Continual): matches on `v1.0.0-rc4` (full-size racing:
   `v1.0.0-rc6`, its seven-car Episodic race: `v1.0.0`); the Checkpoint Evaluation on `v1.0.0`. Two parts ran with
   changes that no tag carries yet: the Checkpoint Evaluation runner (extra files for a replayed program, a retry of a
   replay's start) and the billiards standings order (remaining balls read as lower-is-better). To replay one, check out the tag that carries the match
