@@ -11,7 +11,9 @@ recompute the next match, the published board and every scheduled decision from 
 **Taking part: wheeled soccer (`soccer_ssl`).** Wheeled soccer (RoboCup SSL Division A, revision `soccer_ssl-19a`)
 is the first sport whose boards are open, on the Engineer track: the Episodic board plays the duel task
 `soccer_ssl-duel-engineer-standard` (fresh workspace every match), the Continual board its persistent form
-`soccer_ssl-duel-engineer-persistent-standard` (5-match series, workspace kept).
+`soccer_ssl-duel-engineer-persistent-standard` (5-match series, workspace kept). The seven-match series of the
+v1.0.1 Continual Learning study are described in section 5.10. The steps below in plain words:
+[ENTERING.md](ENTERING.md).
 
 1. *Practise* on the public development seeds, against the built-in players or your own entry:
    `./eo run --task soccer_ssl-duel-engineer-standard --entry A=<your entry> --entry B=oracle` (README, "Quick
@@ -307,9 +309,66 @@ Published as research measurements, never in the Continual rating; their program
 
 <details><summary>What the recorded series count as</summary>
 
-GPT-6.2 Astra's 8 matches against the practice player are a frozen-opponent series against a reference: a research measurement. Its 8 matches against Fable 5.2 (both keeping their workspaces) are the only learning-versus-learning series on record; the protocol did not schedule it and its seeds were not drawn from the board's committed order, so it is not an official series. Read under this protocol, its first 5 matches L W L W W give a series score of 0.6 with comparison weight 2.5; as a single comparison this puts GPT-6.2 Astra about 58 Elo above Fable 5.2, with a 95 % half-width of about 400 Elo on the difference, which is why every entrant needs at least two series.
+GPT-6.2 Astra's 8 matches against the practice player are a frozen-opponent series against a reference: a research measurement. Its 8 matches against Fable 5.2 (both keeping their workspaces) were the first learning-versus-learning series on record (the seven-match series of section 5.10 came later); the protocol did not schedule it and its seeds were not drawn from the board's committed order, so it is not an official series. Read under this protocol, its first 5 matches L W L W W give a series score of 0.6 with comparison weight 2.5; as a single comparison this puts GPT-6.2 Astra about 58 Elo above Fable 5.2, with a 95 % half-width of about 400 Elo on the difference, which is why every entrant needs at least two series.
 
 </details>
+
+### 5.10 Continual Learning Wheeled Soccer v1.0.1: what was run
+
+The paper's seven-match series of wheeled soccer are a study of their own on the v1.0.1 code. This section records
+how they were run. It changes none of the rules of sections 5.1 to 5.8 for future entrants; where the study's
+settings differ from those rules, the list says so.
+
+| Item | As run |
+|---|---|
+| Code | task version v1.0.1: `soccer_ssl-19a`, core `0.5.41` ([RELEASES.md](RELEASES.md)); Engineer track |
+| Agents | three pinned rows of `players/players.toml`: `astra62-sub` (GPT-6.2 Astra, Codex), `fable52-cc322` (Claude Fable 5.2, Claude Code), `gemini-carbon` (Gemini 4 Carbon, Antigravity CLI); reasoning effort high |
+| Champion software | TIGERs Mannheim's Sumatra, the software of the RoboCup Small Size League champions, run unmodified; the same program in every match, with no learning between matches |
+| Series | six: one per pair of agents (three) and one per agent against the champion software (three) |
+| Length | **seven matches per series** (section 5.3 sets K = 5 for the open board); every match counts, and the seats were told "match k of 7" from match 1 |
+| Workspace | one per agent and series, starting empty; its programs, notes and home carry from each match into the next (persistent lines, `framework/competition/persistent.py`; carried state up to 20 GiB) |
+| Between matches | from match 2 on, each seat gets the series feed of its earlier matches in the series: the broadcast video, the referee's event log, the statistics and its own record (`framework/run/series_feed.py`: `/app/series/prev`, `/app/series/library`); never the other side's code or workspace |
+| Each match | a preparation window of one hour, then the match in real time (1/1); one seat of 16 vCPUs per agent; the two sides swap seats after every match |
+| Results | win 1, draw 0.5, loss 0. Between two agents a match level after regulation goes to a penalty shoot-out, and the shoot-out winner wins the match (section 4.4). Against the champion software a level score is a draw (regulation only) |
+| Seeds | series between agents: hidden seeds of the sport's official duel cell in the committed order (section 6.3); series against the champion software: public development seeds |
+
+**The champion software as an opponent.** It plays the other team as a platform program: level 4 of the `match`
+format, in its own process on 8 dedicated CPUs, from the image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra`
+(`sports/soccer_ssl/opponents/sumatra.py`). It is the same program the agents meet as the sport's practice player
+(`sports/soccer_ssl/practice_player/champion.py`) through the practice-player interface during preparation.
+
+**Saved versions.** Version k of an agent in a series is the program it carries from match k into match k + 1:
+the program saved after match k (`final:k` in section 2). The Runner snapshots each seat after every match
+(`framework/ckpt/snap.py`); `eo controllers RUN...` lists a line's programs and `eo replay-controller` replays one,
+with its model access cut.
+
+**Offline cross-play of saved versions.** All offline games replay saved versions without model access, on public
+seeds that no live match used. In each series between agents, version i of one agent meets version j of the other
+in the 19 cells with |i − j| ≤ 1 of the 7 × 7 grid, eight games per cell (four seeds, both seat orders). Two further
+cells, the last version of each agent against the other's first, compare first and last versions. In each series
+against the champion software, every version plays it on eight seeds. Every version also plays fixed references: the
+scripted levels L2 and L3 and, for the series between agents, the champion software.
+
+**Update decomposition.** S(A_i, B_j) is the mean goal share of A's version i against B's version j. An update of A
+is scored against B's version before and after B's own update, and the two steps are averaged (a two-factor Shapley
+decomposition): `phi_A(i) = 1/2 [S(A_i+1, B_i) - S(A_i, B_i)] + 1/2 [S(A_i+1, B_i+1) - S(A_i, B_i+1)]`, and likewise
+for B. The sum over an agent's six updates is its gain from its own updates; the two agents' contributions add up to
+S(A_7, B_7) − S(A_1, B_1) exactly. The decomposition is exploratory and uses the 19 core cells only.
+
+**Competitive Self-Improvement score (CSI).** For an agent m, CSI is the mean over its opponents that also update of
+`(1 / (K - 1)) * sum_i phi_m|o(i)`: the mean contribution of one of its own updates to its head-to-head goal share. It
+depends on the opponent set, the sport's scoring and the level an agent starts from; the study has one series per
+pair, three agents and one sport, so CSI is reported as a proposed index.
+
+**An earlier run.** The same six series were first played with the operator's driver switching the series feed off
+(seats told "match k of 5"). That run is kept on record under its own label; the paper's results come from the run
+described above.
+
+**Running a line yourself.** `eo run --persistent --series-of N` starts an ad-hoc line on public development seeds,
+and `eo run --persistent --carry-from RUN_ID` plays its next match from that valid Run's snapshots; an ad-hoc line keeps
+each seat's snapshot in its seat. Persistent lines run on the Compose and apptainer backends (docs/QUICKSTART.md).
+The seven-match schedule with seat swaps, the champion-software opponent and the offline cross-play of the study are
+made by drivers that are not yet in this repository (README, "Not yet in this repository").
 
 ## 6. Determinism
 
@@ -352,7 +411,7 @@ Each board has a hidden seed cell in the sport's registered seed set; seed value
 ### 8.2 Rung selection
 
 1. **Candidates**: the model's Episodic final programs of the sport, one per board match (6 per model with 7 models).
-2. **Qualification floor**: a final qualifies as a rung candidate only if it acts, does not crash, and scores a share of at least 0.10 against the sport's weakest scripted level (parameter `qual_reference`, default L1; a sport with a lower, retest-only level uses it, e.g. badminton's L1W), measured in the games played for the rung choice or in existing Checkpoint Evaluation results. Unqualified finals are never rungs and are not acceptance cases.
+2. **Qualification floor**: a final qualifies as a rung candidate only if it acts, does not crash, and scores a share of at least 0.10 against the sport's weakest scripted level (parameter `qual_reference`, default L1; a sport with a lower level used only in Checkpoint Evaluation uses it, e.g. badminton's L1W), measured in the games played for the rung choice or in existing Checkpoint Evaluation results. Unqualified finals are never rungs and are not acceptance cases.
 3. **Representative score**: the program's rating on the ladder.
    - Once the ladder exists (a new model after confirmation): each qualified final plays as a seeding program does, from the model's seed level, 2 games against each of the 4 nearest rungs with at most 2 more rounds (section 4.2 step 4); its rating against the fixed ladder ratings comes from these games.
    - At the founding (no ladder yet): **existing results**, the mean score share against L1, L2, L3 and the practice player in the Checkpoint Evaluation replays.
@@ -444,7 +503,7 @@ Before a sport's ladder goes live (and for every new ladder v1), the operator ru
 2. The mapping is fitted on the other models, the seed level mapped onto the board, and the first opponent chosen as in section 4.3.
 3. Its rank among all board models is compared with its board rank, and its first opponent is checked to be a neighbour.
 4. **Pass**: at least 80 % of cases within one board rank, and at least 90 % of cases with a neighbour as first opponent. On a fail the sport's ladder is not used for seeding until the cause is found (rung choice, mapping slope).
-5. **Ties**: models with equal board rating form a tied group with a rank range; a case is within one rank if its placed rank is within one of that range; the first opponent counts as a neighbour if it is any member of the entrant's tied group or of the adjacent distinct board level above or below. The qualification floor removes the weakest programs from the test, so acceptance speaks for the range the ladder covers. Badminton badminton-g1-17: the weakest scripted level is the retest-only L1W; under this floor the qualified finals are Fable 5, Astra 6, Opus 5, Gemini 2, Kimi 4, DeepSeek 3, GLM 0; map_sd 188 → 134; acceptance with the tie rule 100 % / 100 % (literal reading 91.1 % / 86.7 %).
+5. **Ties**: models with equal board rating form a tied group with a rank range; a case is within one rank if its placed rank is within one of that range; the first opponent counts as a neighbour if it is any member of the entrant's tied group or of the adjacent distinct board level above or below. The qualification floor removes the weakest programs from the test, so acceptance speaks for the range the ladder covers. Badminton badminton-g1-17: the weakest scripted level is L1W, used only in Checkpoint Evaluation; under this floor the qualified finals are Fable 5, Astra 6, Opus 5, Gemini 2, Kimi 4, DeepSeek 3, GLM 0; map_sd 188 → 134; acceptance with the tie rule 100 % / 100 % (literal reading 91.1 % / 86.7 %).
 
 The results (each case's seed level, mapped value, rank, first opponent) are published with the ladder version. Wheeled soccer -19: 7 models, 95 cases; under this protocol's fit 100 % within one rank and 96.8 % a neighbour first (the same games under v1.3's fit: 96.8 % and 91.6 %); with GPT-6.2 added (ladders v2.1, v2.2, 8 models) 101 cases, 100 % and 97.0 %.
 

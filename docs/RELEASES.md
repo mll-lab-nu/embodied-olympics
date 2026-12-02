@@ -11,8 +11,8 @@ to find it. Played matches keep the revision they ran on: a rule fix applies to 
 |---|---|---|
 | `v1.0.0-rc4` | 2026-11-07 | The tree of the official evaluation: the matches of the paper's Episodic and Continual boards, all in real time (1/1) |
 | `v1.0.0-rc6` | 2026-11-07 | `v1.0.0-rc4` + full-size racing `racing-full-5.5` (the six-car race's scoring hook and broadcast view; play unchanged); the full-size racing matches of the evaluation ran on it |
-| `v1.0.0` | 2026-11-19 | The paper's code: `v1.0.0-rc6` + full-size racing's seven-car Episodic race (format `race7`, `racing-full-5.6`; the other formats play unchanged) + the Checkpoint Evaluation (re-tests of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, re-test-only levels, the growth runner as it ran) and public-release hygiene. Official levels of badminton (G1) and curling changed for the re-tests (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
-| `v1.0.1` | (this release) | `v1.0.0` + the wheeled soccer (RoboCup SSL) extension: `soccer_ssl-19a` and the Open Ranking Protocol v1.4 (`tools/openrank`, [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)); fixes of other sports made after the paper (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below) |
+| `v1.0.0` | 2026-11-19 | The first edition's code: `v1.0.0-rc6` + full-size racing's seven-car Episodic race (format `race7`, `racing-full-5.6`; the other formats play unchanged) + the Checkpoint Evaluation (replays of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, levels used only in Checkpoint Evaluation, the growth runner) and public-release hygiene. Official levels of badminton (G1) and curling changed for Checkpoint Evaluation (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
+| `v1.0.1` | (tag pending) | `v1.0.0` + Continual Learning Wheeled Soccer: `soccer_ssl-19a`, the seven-match series of the paper ([OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 5.10) and the Open Ranking Protocol v1.4 (`tools/openrank`); fixes of other sports made after the first edition (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below). The paper's series ran on commit `8ee246ec` of `dev/v1.0.1` |
 
 **Next revision batch** (with the next task locks): `bodies/tianji_marvin_pro` (Tianji Marvin Pro, a test-use body
 no sport uses) is removed; it stays in `v1.0.0` and `v1.0.1`, whose task locks name `bodies/__init__.py`.
@@ -62,21 +62,25 @@ Core `0.5.40` in `v1.0.0-rc4` and `v1.0.0`, `0.5.41` in `v1.0.1`. Bold: changed 
 - **Switches.** Each speed-up has an environment switch (`EO_FASTENC`, `EO_FASTDEC`, `EO_KEEPALIVE`, `EO_WIRE`,
   `EO_NATIVE_TRAJ`, `EO_NATIVE_STEP`, `EO_NATIVE_PD`; docs/ENV.md); with a switch at `0` or a native module
   missing, the previous path runs. `EO_EARLY_FINISH=1` adds an optional early request-id finish (off by default). final.json `runtime` records what a match ran with.
-- **Played matches** keep their revision and their results and are not re-scored. The paper's boards are reproduced
+- **Played matches** keep their revision and their results and are not re-scored. The first edition's boards are reproduced
   from tag `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`), as the table above maps.
 - **Known limitation:** golden replays reproduce only on CPUs with AVX-512, and portable replays need AVX2 and FMA; the
   next version records goldens in the portable mode.
 
-## The two result sets
+## The result sets
 
-- **The paper's boards** (Episodic and Continual, 18 sports, 7 models): matches on `v1.0.0-rc4` (full-size racing:
+- **The first edition's boards** (Episodic and Continual, 18 sports, 7 models): matches on `v1.0.0-rc4` (full-size racing:
   `v1.0.0-rc6`, its seven-car Episodic race: `v1.0.0`); the Checkpoint Evaluation on `v1.0.0`. To replay one, check out the tag that carries the match
   record's revision and follow [SEEDS.md](SEEDS.md) ("reproduce an official result").
-- **The wheeled soccer extension** (the Episodic board open to new models, the Continual board): the paper's
+- **The wheeled soccer extension** (the Episodic board open to new models, the Continual board): the first edition's
   soccer_ssl matches keep their results and their revision (`soccer_ssl-14`); every later match is scheduled by
   the Open Ranking Protocol v1.4 and played on the revision current at the time (new entrants on `soccer_ssl-19a`).
   Each record names its revision; how one board combines them: [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)
   section 8.6.
+- **Continual Learning Wheeled Soccer** (the paper's six seven-match series and the offline games of their saved
+  versions): `soccer_ssl-19a`, commit `8ee246ec` of `dev/v1.0.1`; what was run:
+  [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 5.10. The series and analysis drivers are not yet in
+  this repository (README, "Not yet in this repository").
 - **Hidden seeds**: none is revealed with this release. A sport's hidden seeds are revealed after that sport's
   current board version closes to new entrants; until then the published commitments (`seed_commitments.json`)
   stand ([SEEDS.md](SEEDS.md), [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 6.3).

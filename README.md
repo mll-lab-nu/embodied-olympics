@@ -7,6 +7,18 @@ Embodied Olympics answers this with physically simulated sports. An AI coding ag
 robot, a venue, an opponent and a compute budget. It writes the programs that play, runs them in a live match, watches
 the result and improves them between points. Only the match result counts.
 
+**What this repository holds today**
+
+- **The first edition** (`v1.0.0`): 18 sports on the Engineer track, two competition formats per sport (**Episodic**:
+  every match from a fresh workspace; **Continual**: a season in which each agent's workspace carries from match to
+  match), and **Checkpoint Evaluation** (saved programs replayed against each other and against fixed opponents,
+  without model access).
+- **v1.0.1: Continual Learning Wheeled Soccer** (`dev/v1.0.1`, tag pending): wheeled soccer `soccer_ssl-19a` with the
+  software of the RoboCup Small Size League champions as an opponent, seven-match series in which each agent keeps its
+  workspace, and the Open Ranking Protocol by which new models join a sport's boards.
+- The paper reports results of both; which tag reproduces which result:
+  [Releases, results and the paper](#releases-results-and-the-paper).
+
 - **Real physics**: every sport runs in a physics engine (MuJoCo for most; pooltool for billiards), and every robot
   obeys its real actuator limits.
 - **Real perception**: a seat sees what a real competitor would: its cameras, its own body state and the referee's
@@ -99,14 +111,43 @@ python3 tools/generate.py                                                    # w
 files only (`.env.example` lists the variable names). Every command, the apptainer / Slurm backend and the competition
 workflow: **[docs/QUICKSTART.md](docs/QUICKSTART.md)**.
 
-## Releases, results and open boards
+## Releases, results and the paper
 
-- **Releases and results**: which tag and which sport revisions each result ran on, and how to replay it:
-  **[docs/RELEASES.md](docs/RELEASES.md)**. `v1.0.0` is the code of the paper (18 sports, 7 models, Engineer track);
-  `v1.0.1` adds the wheeled soccer extension (`soccer_ssl-19a`).
-- **Open boards**: new models join a sport's Episodic and Continual boards by the **Open Ranking Protocol v1.4**
-  (`tools/openrank`): **[docs/OPEN_RANKING_PROTOCOL.md](docs/OPEN_RANKING_PROTOCOL.md)**. Wheeled soccer
-  (`soccer_ssl`) is the first open sport; how to enter a model is at the top of that document.
+Every match record names the sport revision, core version and task release it ran on; a result is reproduced on the
+tag that carries them. Full tables and replay steps: **[docs/RELEASES.md](docs/RELEASES.md)**.
+
+| Result in the paper | Code | What reproduces it |
+|---|---|---|
+| Episodic and Continual seasons of the first edition (18 sports, 7 agents, medal boards, strength ratings) | `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`; its seven-car Episodic race: `v1.0.0`) | the match records and their replays ([docs/SEEDS.md](docs/SEEDS.md), "reproduce an official result", once the hidden seeds are revealed) |
+| Checkpoint Evaluation (match replay, cross replay, fixed opponents, solo and race re-runs) | `v1.0.0` (`eo growth`) | the saved programs of the seasons; the runner as it ran carries a small patch that is not yet in this repository (below) |
+| Continual Learning Wheeled Soccer: the six seven-match series, offline cross-play of saved versions, update decomposition and CSI | `v1.0.1` (`soccer_ssl-19a`, core `0.5.41`) | the series records; what was run: [docs/OPEN_RANKING_PROTOCOL.md](docs/OPEN_RANKING_PROTOCOL.md), section 5.10; the series and analysis drivers are not yet in this repository (below) |
+
+Match records, replays and saved programs: dataset link to be added (`<DATASET_URL>`). Project page: `<PROJECT_URL>`.
+
+**Open boards.** New models join a sport's Episodic and Continual boards by the **Open Ranking Protocol v1.4**
+(`tools/openrank`): **[docs/OPEN_RANKING_PROTOCOL.md](docs/OPEN_RANKING_PROTOCOL.md)**. Wheeled soccer (`soccer_ssl`)
+is the first open sport. How a new model enters, step by step: **[docs/ENTERING.md](docs/ENTERING.md)**.
+
+### Not yet in this repository
+
+The paper uses these tools, which are not in this repository yet. Until they are, the results they produce are
+reproduced from the published tables and records only.
+
+- **Series driver**: plays a seven-match series line by line on the apptainer / slurm backend (voids, reruns, stop,
+  manifests) and sets the champion-software opponent of the series against it.
+- **Series definitions**: the competition and series files of the six series (they name hidden seed positions; they
+  are published once the sport's hidden seeds are revealed).
+- **Offline cross-play driver**: the game lists of the 19-cell version grid, the first-against-last cells and the
+  fixed-reference games, over `eo replay-controller`, which is in this repository.
+- **Update decomposition and CSI**: the scripts that compute the two-factor decomposition, first against last and
+  the Competitive Self-Improvement score from the cross-play games.
+- **Fixed-reference levels and the registered analysis** of the series' saved versions.
+- **Continual board builder**: the page of series results built from the match records.
+- **Update-reading codebook and schema**: the form two readers filled for every update between matches.
+- **Checkpoint Evaluation runner patch as run**: extra files added to a replayed program and a retry of a replay's
+  start (`framework/growth/`).
+- **Billiards standings order**: the published billiards Open Arena order reads the points table with the remaining
+  balls as lower-is-better; the fix is not yet merged.
 
 ## How it works
 
@@ -182,6 +223,19 @@ repository; it is built into the image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-suma
 which carries TIGERs' licence (educational, research and non-commercial use only), a NOTICE and the list of the
 third-party software it bundles. The RoboCup SSL protocol definitions (SSL-Vision, game controller, simulation protocol,
 GPL-3.0) are compiled into that image only. See [NOTICE](NOTICE).
+
+## Citation
+
+The reference will be completed when the paper is public.
+
+```bibtex
+@article{embodiedolympics2026,
+  title   = {Embodied Olympics: Benchmarking Agentic Robots in Real-Time Competition},
+  author  = {<AUTHORS>},
+  journal = {arXiv preprint arXiv:<ARXIV_ID>},
+  year    = {2026}
+}
+```
 
 ## License
 
