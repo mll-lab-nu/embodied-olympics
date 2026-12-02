@@ -111,7 +111,7 @@ Definitions in `competitions/<id>.yaml`, state in `competitions/<id>/` ([competi
 ```bash
 ./eo comp check  competitions/<id>.yaml       # schema, rules, strategy
 ./eo comp plan   competitions/<id>.yaml       # codes drawn, fixtures planned and sealed
-./eo comp run    <id> [--backend compose|harbor] [--max N]   # the Runner plays them; SIGTERM stops cleanly
+./eo comp run    <id> [--backend compose|harbor|apptainer] [--max N]   # the Runner plays them; SIGTERM stops cleanly
 ./eo comp status <id>;  ./eo comp aggregate <id>;  ./eo comp close <id>
 ./eo comp dryrun OUT --check                  # six demo competitions, no model, no simulator
 ```

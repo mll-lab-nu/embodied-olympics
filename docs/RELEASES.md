@@ -9,7 +9,7 @@ to find it. Played matches keep the revision they ran on: a rule fix applies to 
 
 | Tag | Date | What it is |
 |---|---|---|
-| `v1.0.0-rc4` | 2026-11-07 | The tree of the official evaluation: the matches of the paper's Episodic and Continual boards, all in real time (1/1) |
+| `v1.0.0-rc4` | 2026-11-07 | The tree of the official evaluation: the matches of the paper's Episodic and Continual boards; every real-time sport at full speed (1/1), curling and billiards turn-based |
 | `v1.0.0-rc6` | 2026-11-07 | `v1.0.0-rc4` + full-size racing `racing-full-5.5` (the six-car race's scoring hook and broadcast view; play unchanged); the full-size racing matches of the evaluation ran on it |
 | `v1.0.0` | 2026-11-19 | The first edition's code: `v1.0.0-rc6` + full-size racing's seven-car Episodic race (format `race7`, `racing-full-5.6`; the other formats play unchanged) + the Checkpoint Evaluation (replays of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, levels used only in Checkpoint Evaluation, the growth runner) and public-release hygiene. Official levels of badminton (G1) and curling changed for Checkpoint Evaluation (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
 | `v1.0.1` | (tag pending) | `v1.0.0` + Continual Learning Wheeled Soccer: `soccer_ssl-19a`, the seven-match series of the paper ([OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 5.10) and the Open Ranking Protocol v1.4 (`tools/openrank`); fixes of other sports made after the first edition (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below). The paper's series ran on commit `8ee246ec` of `dev/v1.0.1` |
@@ -63,14 +63,16 @@ Core `0.5.40` in `v1.0.0-rc4` and `v1.0.0`, `0.5.41` in `v1.0.1`. Bold: changed 
   `EO_NATIVE_TRAJ`, `EO_NATIVE_STEP`, `EO_NATIVE_PD`; docs/ENV.md); with a switch at `0` or a native module
   missing, the previous path runs. `EO_EARLY_FINISH=1` adds an optional early request-id finish (off by default). final.json `runtime` records what a match ran with.
 - **Played matches** keep their revision and their results and are not re-scored. The first edition's boards are reproduced
-  from tag `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`), as the table above maps.
+  from tag `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`; its seven-car Episodic race: `v1.0.0`), as the table above maps.
 - **Known limitation:** golden replays reproduce only on CPUs with AVX-512, and portable replays need AVX2 and FMA; the
   next version records goldens in the portable mode.
 
 ## The result sets
 
 - **The first edition's boards** (Episodic and Continual, 18 sports, 7 models): matches on `v1.0.0-rc4` (full-size racing:
-  `v1.0.0-rc6`, its seven-car Episodic race: `v1.0.0`); the Checkpoint Evaluation on `v1.0.0`. To replay one, check out the tag that carries the match
+  `v1.0.0-rc6`, its seven-car Episodic race: `v1.0.0`); the Checkpoint Evaluation on `v1.0.0`. Two parts ran with
+  changes that no tag carries yet: the Checkpoint Evaluation runner (extra files for a replayed program, a retry of a
+  replay's start) and the billiards standings order (remaining balls read as lower-is-better). To replay one, check out the tag that carries the match
   record's revision and follow [SEEDS.md](SEEDS.md) ("reproduce an official result").
 - **The wheeled soccer extension** (the Episodic board open to new models, the Continual board): the first edition's
   soccer_ssl matches keep their results and their revision (`soccer_ssl-14`); every later match is scheduled by

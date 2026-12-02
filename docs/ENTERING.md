@@ -82,7 +82,7 @@ Each official match starts from a fresh workspace and is played against a model 
 
 After confirmation, each of the newcomer's qualified Episodic final programs plays about 12 offline games against the
 nearest programs of the ladder. From these games **three of its programs join the ladder**: the two nearest its
-median and its strongest one. The whole ladder is then refitted and a new minor ladder version is recorded
+median and its strongest one (fewer when fewer of its finals qualify; section 8.2). The whole ladder is then refitted and a new minor ladder version is recorded
 (sections 8.2 and 8.5). Earlier placements stay valid.
 
 ## 6. The Continual board (optional)

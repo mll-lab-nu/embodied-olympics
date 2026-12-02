@@ -34,7 +34,7 @@ v1.0.1 Continual Learning study are described in section 5.10. The steps below i
 1. Submit one pinned version: model, reasoning effort, harness and tool configuration (section 9).
 2. Play 2 seeding matches against programs on the ladder: the first chosen by an external intelligence index, the second by bisection from the first result.
 3. Play about 4 official Episodic matches (each from a fresh workspace) against opponents the protocol chooses, until its status is confirmed and its rank is shown.
-4. Optional: once confirmed on the Episodic board, within its top 4 and at or above L1, enter the Continual board and play one series of 5 against each of its 2 nearest Continual models matches.
+4. Optional: once confirmed on the Episodic board, within its top 4 and at or above L1, enter the Continual board and play one series of 5 matches against each of its 2 nearest Continual models.
 
 **What the operator does offline** (CPU only, no model calls): each seeding program plays about 12 games against nearby rungs; the seed level is computed and mapped onto the board; after confirmation each of the entrant's finals plays about 12 games against nearby rungs, these games pick its 3 rungs, which join the ladder, and the whole ladder is refitted; the audit trail is published. The entrant's own path has no extra step.
 
@@ -345,18 +345,25 @@ with its model access cut.
 **Offline cross-play of saved versions.** All offline games replay saved versions without model access, on public
 seeds that no live match used. In each series between agents, version i of one agent meets version j of the other
 in the 19 cells with |i − j| ≤ 1 of the 7 × 7 grid, eight games per cell (four seeds, both seat orders). Two further
-cells, the last version of each agent against the other's first, compare first and last versions. In each series
-against the champion software, every version plays it on eight seeds. Every version also plays fixed references: the
-scripted levels L2 and L3 and, for the series between agents, the champion software.
+cells, the last version of each agent against the other's first, eight games each, compare first and last versions.
+In each series against the champion software, every version plays it on eight seeds. Every version also plays fixed
+references, four games per reference: the scripted levels L2 and L3 and, for the series between agents, the champion
+software; a version's level is the equal-weight mean of its goal share against them. Goal share is an agent's share
+of the regulation goals of a game. Intervals are percentile bootstrap intervals over seeds and seat orders.
 
-**Update decomposition.** S(A_i, B_j) is the mean goal share of A's version i against B's version j. An update of A
+**Update decomposition.** S(A_i, B_j) is the mean goal share of A's version i against B's version j (the paper's
+appendix also reports it on match points, a shoot-out win counted as a win). An update of A
 is scored against B's version before and after B's own update, and the two steps are averaged (a two-factor Shapley
-decomposition): `phi_A(i) = 1/2 [S(A_i+1, B_i) - S(A_i, B_i)] + 1/2 [S(A_i+1, B_i+1) - S(A_i, B_i+1)]`, and likewise
-for B. The sum over an agent's six updates is its gain from its own updates; the two agents' contributions add up to
-S(A_7, B_7) − S(A_1, B_1) exactly. The decomposition is exploratory and uses the 19 core cells only.
+decomposition): `phi_A(i) = 1/2 [S(A_i+1, B_i) - S(A_i, B_i)] + 1/2 [S(A_i+1, B_i+1) - S(A_i, B_i+1)]`. `phi_B(i)`
+averages B's two steps in the same way, also in A's score. For either order of the two updates the steps sum to
+S(A_i+1, B_i+1) − S(A_i, B_i), so over the six updates the sums of `phi_A` and `phi_B` add up to S(A_7, B_7) − S(A_1, B_1)
+exactly. A's gain from its own updates is the sum of `phi_A`; B's is the sum of `-phi_B`, since the two scores of a
+game sum to 1. The decomposition is exploratory, defined after the first offline games had been seen, and uses the
+19 core cells only.
 
 **Competitive Self-Improvement score (CSI).** For an agent m, CSI is the mean over its opponents that also update of
-`(1 / (K - 1)) * sum_i phi_m|o(i)`: the mean contribution of one of its own updates to its head-to-head goal share. It
+`(1 / (K - 1)) * sum_i phi_m|o(i)` with K = 7 versions (updates i = 1 to 6), where `phi_m|o(i)` is the contribution of m's update i in its series against o,
+in m's own score: the mean contribution of one of its own updates to its head-to-head goal share. It
 depends on the opponent set, the sport's scoring and the level an agent starts from; the study has one series per
 pair, three agents and one sport, so CSI is reported as a proposed index.
 

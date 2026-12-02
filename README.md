@@ -3,7 +3,7 @@
 **Given fixed resources, can general AI agents autonomously develop, run and improve embodied systems to win
 sustained physical competitions?**
 
-Embodied Olympics answers this with physically simulated sports. An AI coding agent (Claude Code, Codex, ...) gets a
+Embodied Olympics studies this question with physically simulated sports. An AI coding agent (Claude Code, Codex, ...) gets a
 robot, a venue, an opponent and a compute budget. It writes the programs that play, runs them in a live match, watches
 the result and improves them between points. Only the match result counts.
 
@@ -16,7 +16,8 @@ the result and improves them between points. Only the match result counts.
 - **v1.0.1: Continual Learning Wheeled Soccer** (`dev/v1.0.1`, tag pending): wheeled soccer `soccer_ssl-19a` with the
   software of the RoboCup Small Size League champions as an opponent, seven-match series in which each agent keeps its
   workspace, and the Open Ranking Protocol by which new models join a sport's boards.
-- The paper reports results of both; which tag reproduces which result:
+- The paper reports results of the first edition and of the Continual Learning series; which tag reproduces which
+  result:
   [Releases, results and the paper](#releases-results-and-the-paper).
 
 - **Real physics**: every sport runs in a physics engine (MuJoCo for most; pooltool for billiards), and every robot
@@ -77,7 +78,8 @@ pip install -r requirements.txt          # mujoco, numpy, pillow, pyyaml, jsonsc
 ### A first match on a laptop
 
 `hello` is the minimal example sport (a throwing game, `sports/hello/README.md`). Its built-in players play one match
-in this process: no Docker, a few seconds on one CPU.
+in this process: no Docker, a few seconds on one CPU. On a machine without a display, set `MUJOCO_GL` first
+(below).
 
 ```bash
 python3 tools/play_local.py hello --format duel --seed 1 --out runs/hello-duel   # scores, winner, replay digest
@@ -88,14 +90,18 @@ On a machine without a display, add `MUJOCO_GL=osmesa` (or `MUJOCO_GL=egl` with 
 command: the reference player looks at the camera image. These need the system's OpenGL libraries, which pip does not
 install (Debian / Ubuntu: `sudo apt-get install libosmesa6 libgl1`); without them the first command stops with
 "an OpenGL platform library has not been loaded". `tools/play_local.py SPORT` plays the built-in players of any sport the
-same way (heavier sports take minutes).
+same way (heavier sports take minutes; billiards also needs `pooltool`, pinned in
+`tools/images/olympiad-billiards-g1/requirements.txt`).
 
 ### A full match of a release sport (a big machine)
 
 A live match runs every seat, the world and the platform's opponent in their own containers, with the CPUs the Task
 pins: the Athlete badminton match below needs about 34 whole vCPUs (one seat of 16, the world's 12, the platform
 seat, the practice player), so a 48-vCPU Linux host with Docker (compose v2). The simulator images are
-`ghcr.io/mll-lab-nu/eai-olympiad*` (recipes in `tools/images/`).
+`ghcr.io/mll-lab-nu/eai-olympiad*`: pull them (or build them from the recipes in `tools/images/`) before the first
+match; each Task pins its image by ID and the Runner refuses a host whose image differs
+([docs/QUICKSTART.md](docs/QUICKSTART.md), section 0). In the commands below, `runs/<fixture>/run-1` is the directory
+that `eo run` prints at the end.
 
 ```bash
 python3 tools/generate.py                                                    # write every task package
@@ -118,9 +124,10 @@ tag that carries them. Full tables and replay steps: **[docs/RELEASES.md](docs/R
 
 | Result in the paper | Code | What reproduces it |
 |---|---|---|
-| Episodic and Continual seasons of the first edition (18 sports, 7 agents, medal boards, strength ratings) | `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`; its seven-car Episodic race: `v1.0.0`) | the match records and their replays ([docs/SEEDS.md](docs/SEEDS.md), "reproduce an official result", once the hidden seeds are revealed) |
+| Episodic and Continual seasons of the first edition (18 sports; 7 agents in Episodic, 6 of them in Continual; medal boards, strength ratings) | `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`; its seven-car Episodic race: `v1.0.0`) | the match records and their replays ([docs/SEEDS.md](docs/SEEDS.md), "reproduce an official result", once the hidden seeds are revealed) |
 | Checkpoint Evaluation (match replay, cross replay, fixed opponents, solo and race re-runs) | `v1.0.0` (`eo growth`) | the saved programs of the seasons; the runner as it ran carries a small patch that is not yet in this repository (below) |
-| Continual Learning Wheeled Soccer: the six seven-match series, offline cross-play of saved versions, update decomposition and CSI | `v1.0.1` (`soccer_ssl-19a`, core `0.5.41`) | the series records; what was run: [docs/OPEN_RANKING_PROTOCOL.md](docs/OPEN_RANKING_PROTOCOL.md), section 5.10; the series and analysis drivers are not yet in this repository (below) |
+| Continual Learning Wheeled Soccer: the six seven-match series, offline cross-play of saved versions, update decomposition and CSI | `v1.0.1` (`soccer_ssl-19a`, core `0.5.41`; the series ran on commit `8ee246ec`) | the series records; what was run: [docs/OPEN_RANKING_PROTOCOL.md](docs/OPEN_RANKING_PROTOCOL.md), section 5.10; the series and analysis drivers are not yet in this repository (below) |
+| Reading of the updates between matches (seasons and series) | the match records and saved programs of both rows above | the update-reading codebook and schema are not yet in this repository (below) |
 
 Match records, replays and saved programs: dataset link to be added (`<DATASET_URL>`). Project page: `<PROJECT_URL>`.
 
@@ -130,23 +137,25 @@ is the first open sport. How a new model enters, step by step: **[docs/ENTERING.
 
 ### Not yet in this repository
 
-The paper uses these tools, which are not in this repository yet. Until they are, the results they produce are
-reproduced from the published tables and records only.
+The paper uses these tools, which are not in this repository yet. Until they are, the results they produce can be
+checked against the published tables and match records; recomputing them needs these tools, and replaying official
+matches needs the hidden seeds, which are revealed when a sport's board version closes ([docs/SEEDS.md](docs/SEEDS.md)).
 
-- **Series driver**: plays a seven-match series line by line on the apptainer / slurm backend (voids, reruns, stop,
-  manifests) and sets the champion-software opponent of the series against it.
+- **Series driver**: plays a seven-match series on the apptainer / slurm backend (seat swaps, voids, reruns, stop,
+  manifests). In the series against the champion software it also sets that opponent: level 4 of the `match` format
+  in the champion software's world image.
 - **Series definitions**: the competition and series files of the six series (they name hidden seed positions; they
   are published once the sport's hidden seeds are revealed).
 - **Offline cross-play driver**: the game lists of the 19-cell version grid, the first-against-last cells and the
   fixed-reference games, over `eo replay-controller`, which is in this repository.
 - **Update decomposition and CSI**: the scripts that compute the two-factor decomposition, first against last and
   the Competitive Self-Improvement score from the cross-play games.
-- **Fixed-reference levels and the registered analysis** of the series' saved versions.
+- **Fixed-reference levels** of the series' saved versions and their statistical analysis.
 - **Continual board builder**: the page of series results built from the match records.
-- **Update-reading codebook and schema**: the form two readers filled for every update between matches.
+- **Update-reading codebook and schema**: the form that the model readers filled for every update between matches.
 - **Checkpoint Evaluation runner patch as run**: extra files added to a replayed program and a retry of a replay's
   start (`framework/growth/`).
-- **Billiards standings order**: the published billiards Open Arena order reads the points table with the remaining
+- **Billiards standings order**: the published billiards standings read the points table with the remaining
   balls as lower-is-better; the fix is not yet merged.
 
 ## How it works
@@ -224,6 +233,10 @@ which carries TIGERs' licence (educational, research and non-commercial use only
 third-party software it bundles. The RoboCup SSL protocol definitions (SSL-Vision, game controller, simulation protocol,
 GPL-3.0) are compiled into that image only. See [NOTICE](NOTICE).
 
+## Questions and issues
+
+Questions, bug reports and requests to enter a model: `<CONTACT>` (issue tracker and e-mail to be added).
+
 ## Citation
 
 The reference will be completed when the paper is public.
@@ -239,4 +252,6 @@ The reference will be completed when the paper is public.
 
 ## License
 
-Our code: MIT, see [LICENSE](LICENSE). Third-party parts keep their own licences: [NOTICE](NOTICE).
+Our code: MIT, see [LICENSE](LICENSE). Third-party parts keep their own licences: [NOTICE](NOTICE). The champion
+software's image (wheeled soccer's practice player) carries TIGERs Mannheim's licence: educational, research and
+non-commercial use only.
