@@ -6,6 +6,7 @@ docs/ENV.md <VAR>
 docs/ENV.md <KIND>
 docs/ENV.md <ROLE>
 docs/STANDARDS.md <SEAT>
+docs/APPTAINER.md <VARIABLE>
 #
 # The owner's open items before the public release. Remove each line when its placeholder is filled; a release
 # with any of them left is a release with a forgotten placeholder.
