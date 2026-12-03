@@ -12,12 +12,9 @@ to find it. Played matches keep the revision they ran on: a rule fix applies to 
 | `v1.0.0-rc4` | 2026-11-07 | The tree of the official evaluation: the matches of the paper's Episodic and Continual boards; every real-time sport at full speed (1/1), curling and billiards turn-based |
 | `v1.0.0-rc6` | 2026-11-07 | `v1.0.0-rc4` + full-size racing `racing-full-5.5` (the six-car race's scoring hook and broadcast view; play unchanged); the full-size racing matches of the evaluation ran on it |
 | `v1.0.0` | 2026-11-19 | The first edition's code: `v1.0.0-rc6` + full-size racing's seven-car Episodic race (format `race7`, `racing-full-5.6`; the other formats play unchanged) + the Checkpoint Evaluation (replays of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, levels used only in Checkpoint Evaluation, the growth runner) and public-release hygiene. Official levels of badminton (G1) and curling changed for Checkpoint Evaluation (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
-| `v1.0.1` | (tag pending) | `v1.0.0` + Continual Learning Wheeled Soccer: `soccer_ssl-19a`, the seven-match series of the paper ([OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 5.10) and the Open Ranking Protocol v1.5 (`tools/openrank`; seven matches per Continual series); fixes of other sports made after the first edition (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below). The paper's series ran on commit `8ee246ec` of `dev/v1.0.1` |
+| `v1.0.1` | (tag pending) | `v1.0.0` + Continual Learning Wheeled Soccer: `soccer_ssl-19a`, the seven-match series of the paper ([open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5) and the series driver `tools/continual/` and the Open Ranking Protocol v1.5 (`tools/openrank`; seven matches per Continual series); fixes of other sports made after the first edition (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below). The paper's series ran on commit `8ee246ec`, an earlier commit of this release with the same `sports/`, `core/`, `bodies/` and `tasks/` as tag `v1.0.1` |
 
-**Next revision batch** (with the next task locks): `bodies/tianji_marvin_pro` (Tianji Marvin Pro, a test-use body
-no sport uses) is removed; it stays in `v1.0.0` and `v1.0.1`, whose task locks name `bodies/__init__.py`.
-
-The release evaluates the **Engineer** track only (the agent builds the robot's control itself; README "Two tracks").
+The release evaluates the **Engineer** track only (the agent builds the robot's control itself; [ARCHITECTURE.md](ARCHITECTURE.md), "Tracks").
 The Athlete track's tasks are in the repository and run, but no board ranks them.
 
 ## Sport revisions per tag
@@ -94,8 +91,8 @@ changes:
   Each record names its revision; how one board combines them: [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)
   section 8.6.
 - **Continual Learning Wheeled Soccer** (the paper's six seven-match series and the offline games of their saved
-  versions): `soccer_ssl-19a`, commit `8ee246ec` of `dev/v1.0.1`; what was run:
-  [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 5.10. The series driver and the Task of the series
+  versions): `soccer_ssl-19a`, tag `v1.0.1` (the series ran on its earlier commit `8ee246ec`, with the same sport,
+  core and Task files); what was run: [open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5. The series driver and the Task of the series
   against the champion software are in `tools/continual/`; the analysis tools are part of the paper's materials
   ("Paper tools outside this repository" below).
 - **Hidden seeds**: none is revealed with this release. A sport's hidden seeds are revealed after that sport's
@@ -111,7 +108,7 @@ release it ran on; a result is reproduced on the tag that carries them (tables a
 |---|---|---|
 | Episodic and Continual seasons of the first edition (18 sports; 7 agents in Episodic, 6 of them in Continual; medal boards, strength ratings) | `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`; its seven-car Episodic race: `v1.0.0`) | the match records and their replays ([SEEDS.md](SEEDS.md), "reproduce an official result", once the hidden seeds are revealed) |
 | Checkpoint Evaluation (match replay, cross replay, fixed opponents, solo and race re-runs) | `v1.0.0` (`eo growth`) | the saved programs of the seasons; the runner's opt-in repairs as they ran (`ckptfix`, `framework/growth/runjob.py`) |
-| Continual Learning Wheeled Soccer: the six seven-match series, offline cross-play of saved versions, update decomposition and CSI | `v1.0.1` (`soccer_ssl-19a`, core `0.5.41`; the series ran on commit `8ee246ec`) | the series records; what was run: [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md), section 5.10; the series driver `tools/continual/`; the analysis tools are part of the paper's materials (below) |
+| Continual Learning Wheeled Soccer: the six seven-match series, offline cross-play of saved versions, update decomposition and CSI | `v1.0.1` (`soccer_ssl-19a`, core `0.5.41`; the series ran on its earlier commit `8ee246ec`, same sport, core and Task files) | the series records; what was run: [open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5; the series driver `tools/continual/`; the analysis tools are part of the paper's materials (below) |
 | Reading of the updates between matches (seasons and series) | the first-edition seasons (`v1.0.0-rc4`) and the series (`v1.0.1`) | the session records, notes and program changes of each update, with its measured change against fixed opponents (Checkpoint Evaluation; in the series, the series' fixed references); the update-reading codebook and schema are part of the paper's materials (below) |
 
 Match records, replays and saved programs: dataset link to be added (`<DATASET_URL>`). Project page: <https://olympics.embodied-first-exam.ai>.
@@ -124,7 +121,8 @@ published tables and match records; replaying official matches needs the hidden 
 sport's board version closes ([SEEDS.md](SEEDS.md)).
 
 - **Series files of the six series**: they name hidden seed positions and are published once the sport's hidden seeds
-  are revealed (the competition records and example series files are in `tools/continual/examples/`).
+  are revealed (the series' competition records are in `tools/continual/as_run/`; practice series files in
+  `tools/continual/examples/`).
 - **Offline cross-play driver**: the game lists of the 19-cell version grid, the first-against-last cells and the
   fixed-reference games, over `eo replay-controller`, which is in this repository.
 - **Update decomposition and CSI**: the scripts that compute the two-factor decomposition, first against last and
