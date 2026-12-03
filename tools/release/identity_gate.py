@@ -12,14 +12,19 @@ instruction.md, manifest.lock.json without its provenance; framework/task/releas
 digest and its three preimage digests with the as-run value. A Task is
 
   identical             all four digests equal;
-  a certified successor its release differs, and releases/successors_v1.0.1.json declares that change
-                        (task, from = the as-run release, to = this tree's release) with an equivalence certificate
-                        (eo-equivalence: "old" = from, "new" = to, "verdict": "equivalent") that exists in the tree;
-  dropped               in the as-run table, not in this tree (reported, allowed);
-  unexplained           anything else: a changed release without a certified successor, a new Task, a release.json
-                        that does not match its own files. Exit status 1 when there is one.
+  a certified successor its release differs, and releases/successors_v1.0.1.json declares that change (task,
+                        from = the as-run release, to = this tree's release) at one of two proof levels, both
+                        printed on every run: "equivalent" (an equivalence certificate file in the tree: "old" =
+                        from, "new" = to, "verdict": "equivalent", conformance included) or "golden-equivalent"
+                        (the entry carries the golden replay result, every episode bit-exact, "conformance": "not
+                        run" and a reason);
+  retired               in the as-run table, not in this tree, and declared in releases/retired_v1.0.1.json with
+                        its as-run release and a reason;
+  unexplained           anything else: a changed release without a certified successor, a Task gone from the tree
+                        without a retirement, a new Task, a release.json that does not match its own files. Exit
+                        status 1 when there is one.
 
-Expected on the release: "identical N; certified successors 0 (or the declared ones); unexplained 0". The table
+Expected on the release: "identical N; certified successors S; retired R (the declared ones); unexplained 0". The table
 lets anyone check a tree without the as-run commit; --against checks the table's own source (8ee246ec is in the
 repository's history). Standard library only (plus this repository's framework/task).
 """
@@ -37,7 +42,8 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 TABLE = REPO / "releases" / "as_run_v1.0.1.json"
 SUCCESSORS = REPO / "releases" / "successors_v1.0.1.json"
-TABLE_SCHEMA, SUCC_SCHEMA = "eo-as-run/1", "eo-release-successors/1"
+RETIRED = REPO / "releases" / "retired_v1.0.1.json"
+TABLE_SCHEMA, SUCC_SCHEMA, RETIRED_SCHEMA = "eo-as-run/1", "eo-release-successors/1", "eo-release-retired/1"
 
 
 def tree_releases(root: Path) -> dict:
@@ -86,26 +92,69 @@ def load_successors(path: Path = SUCCESSORS) -> list[dict]:
     return list(d.get("successors") or [])
 
 
-def certified(task: str, old: str, new: str, succ: list[dict], root: Path = REPO) -> str | None:
-    """None when a successor entry with a valid certificate declares task: old -> new; else why not (one line)."""
+def load_retired(path: Path = RETIRED) -> dict:
+    """{"tasks": {task: release}, "entries": {entry: digest}} of the declared retirements (each with a reason)."""
+    if not Path(path).is_file():
+        return {"tasks": {}, "entries": {}}
+    d = json.loads(Path(path).read_text())
+    if d.get("schema") != RETIRED_SCHEMA:
+        raise SystemExit(f"{path}: not an {RETIRED_SCHEMA} file")
+    out = {"tasks": {}, "entries": {}}
+    for key, idk, dk in (("tasks", "task", "release"), ("entries", "entry", "digest")):
+        for r in d.get(key) or []:
+            if not (r.get(idk) and r.get(dk) and str(r.get("why") or "").strip()):
+                raise SystemExit(f"{path}: {key} rows need {idk}, {dk} and why: {r}")
+            out[key][r[idk]] = r[dk]
+    return out
+
+
+LEVELS = ("equivalent", "golden-equivalent")
+
+
+def certified(task: str, old: str, new: str, succ: list[dict], root: Path = REPO) -> tuple[str | None, str | None]:
+    """(level, None) when a successor entry declares task: old -> new with a valid proof; else (None, why), one line.
+    Levels: "equivalent" (a full equivalence certificate file: old, new, verdict equivalent, with conformance) and
+    "golden-equivalent" (the entry itself carries the golden replay result, every episode bit-exact, "conformance":
+    "not run" and the reason)."""
     rows = [s for s in succ if s.get("task") == task]
     if not rows:
-        return "no declared successor"
+        return None, "no declared successor"
     for s in rows:
         if (s.get("from"), s.get("to")) != (old, new):
             continue
-        cert_p = Path(root) / str(s.get("certificate") or "")
-        if not s.get("certificate") or not cert_p.is_file():
-            return f"successor declared, certificate {s.get('certificate')!r} missing"
-        cert = json.loads(cert_p.read_text())
-        if (cert.get("old"), cert.get("new"), cert.get("verdict")) != (old, new, "equivalent"):
-            return f"certificate {s['certificate']} is not an equivalence of {old[:19]}... -> {new[:19]}..."
-        return None
-    return "a successor is declared for another pair of digests"
+        level = s.get("verdict", "equivalent")
+        if level == "equivalent":
+            cert_p = Path(root) / str(s.get("certificate") or "")
+            if not s.get("certificate") or not cert_p.is_file():
+                return None, f"successor declared equivalent, certificate {s.get('certificate')!r} missing"
+            cert = json.loads(cert_p.read_text())
+            if (cert.get("old"), cert.get("new"), cert.get("verdict")) != (old, new, "equivalent"):
+                return None, f"certificate {s['certificate']} is not an equivalence of {old[:19]}... -> {new[:19]}..."
+            return level, None
+        if level == "golden-equivalent":
+            g = s.get("golden") or {}
+            n, ok = g.get("episodes"), g.get("bit_exact")
+            if not (isinstance(n, int) and not isinstance(n, bool) and n > 0 and ok == n):
+                return None, f"golden-equivalent needs golden.episodes > 0 all bit-exact (got {g})"
+            if s.get("conformance") != "not run":
+                return None, 'golden-equivalent needs "conformance": "not run" (a run conformance is "equivalent")'
+            if not str(s.get("why") or "").strip():
+                return None, "golden-equivalent needs a reason (why)"
+            return level, None
+        return None, f"unknown verdict {level!r} (one of {', '.join(LEVELS)})"
+    return None, "a successor is declared for another pair of digests"
 
 
-def compare(asrun: dict, cand: dict, succ: list[dict], root: Path = REPO) -> dict:
-    res = {"identical": [], "successors": [], "dropped": sorted(set(asrun) - set(cand)), "unexplained": []}
+def compare(asrun: dict, cand: dict, succ: list[dict], root: Path = REPO, retired: dict | None = None) -> dict:
+    retired = retired or {}
+    res = {"identical": [], "successors": [], "retired": [], "unexplained": []}
+    for t in sorted(set(asrun) - set(cand)):
+        if t not in retired:
+            res["unexplained"].append((t, "gone from the tree, not in releases/retired_v1.0.1.json"))
+        elif retired[t] != asrun[t]["release"]:
+            res["unexplained"].append((t, f"retired as {retired[t]}, but its as-run release is {asrun[t]['release']}"))
+        else:
+            res["retired"].append(t)
     for t, c in sorted(cand.items()):
         if c.get("recorded") and c["recorded"] != c["release"]:
             res["unexplained"].append((t, f"release.json says {c['recorded']}, its files give {c['release']}"))
@@ -116,9 +165,9 @@ def compare(asrun: dict, cand: dict, succ: list[dict], root: Path = REPO) -> dic
         elif a["release"] == c["release"] and a["preimage"] == c["preimage"]:
             res["identical"].append(t)
         else:
-            why = certified(t, a["release"], c["release"], succ, root)
+            level, why = certified(t, a["release"], c["release"], succ, root)
             if why is None:
-                res["successors"].append(t)
+                res["successors"].append((t, level))
             else:
                 res["unexplained"].append((t, f"{a['release']} -> {c['release']}: {why}"))
     return res
@@ -129,6 +178,7 @@ def main(argv=None) -> int:
     ap.add_argument("--against", help="a commit of this repository in place of the as-run table")
     ap.add_argument("--table", default=str(TABLE))
     ap.add_argument("--successors", default=str(SUCCESSORS))
+    ap.add_argument("--retired", default=str(RETIRED))
     ap.add_argument("--write-table", metavar="COMMIT")
     ap.add_argument("--out", default=str(TABLE))
     a = ap.parse_args(argv)
@@ -149,10 +199,16 @@ def main(argv=None) -> int:
             print(f"identity gate: {a.table}: {e}", file=sys.stderr)
             return 2
         asrun, label = tab["tasks"], f"{Path(a.table).name} ({tab.get('as_run_commit', '?')[:9]})"
-    res = compare(asrun, tree_releases(REPO), load_successors(Path(a.successors)))
+    res = compare(asrun, tree_releases(REPO), load_successors(Path(a.successors)), REPO,
+                  load_retired(Path(a.retired))["tasks"])
     print(f"identity gate against {label}: {len(asrun)} as-run Tasks; identical {len(res['identical'])}; certified "
-          f"successors {len(res['successors'])}; dropped from the tree {len(res['dropped'])}; unexplained "
-          f"{len(res['unexplained'])}")
+          f"successors {len(res['successors'])} (equivalent "
+          f"{sum(1 for _, lv in res['successors'] if lv == 'equivalent')}, golden-equivalent "
+          f"{sum(1 for _, lv in res['successors'] if lv == 'golden-equivalent')}); retired {len(res['retired'])}; "
+          f"unexplained {len(res['unexplained'])}")
+    for t, lv in res["successors"]:
+        if lv == "golden-equivalent":
+            print(f"  GOLDEN-EQUIVALENT {t}: golden replays bit-exact, conformance not run")
     for t, why in res["unexplained"]:
         print(f"  UNEXPLAINED {t}: {why}")
     return 1 if res["unexplained"] else 0

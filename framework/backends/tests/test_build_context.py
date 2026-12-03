@@ -69,6 +69,21 @@ class Context(unittest.TestCase):
             self.assertTrue("build_context.readable".startswith(runner.REFUSED_FOR_GOOD))
 
 
+class DriverCopy(unittest.TestCase):
+    def test_copied_packages_become_readable(self):
+        from framework.backends import apptainer_harness as ah  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "site-packages" / "harbor" / "agents"
+            root.mkdir(parents=True)
+            (root / "__init__.py").write_text("")
+            os.chmod(root / "__init__.py", 0o640)                 # a venv under other::--- (umask 027 or an ACL)
+            os.chmod(root, 0o750)
+            ah.normalize_modes(Path(d) / "site-packages")
+            self.assertEqual(os.stat(root / "__init__.py").st_mode & 0o004, 0o004)
+            self.assertEqual(os.stat(root).st_mode & 0o005, 0o005)
+            self.assertEqual(base.unreadable_build_files(Path(d)), [])
+
+
 class Build(unittest.TestCase):
     def test_failed_build_shows_its_last_lines(self):
         err = "\n".join(f"line {i}" for i in range(40)) + "\nPermissionError: [Errno 13] /opt/practice/ro_practice.py"

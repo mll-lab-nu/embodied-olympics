@@ -110,6 +110,13 @@ def scratch_repo(tmp: Path) -> Path:
             if (t.parent / rel).is_file():
                 (d / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(t.parent / rel, d / rel)
+    # the copies keep the checkout's modes: a checkout without read access for other users (a restrictive umask or a
+    # directory ACL) would fail the pre-start check build_context.readable, so the scratch tasks are made readable
+    for dirpath, dirnames, filenames in os.walk(repo / "tasks"):
+        os.chmod(dirpath, os.stat(dirpath).st_mode | 0o555)
+        for n in filenames:
+            q = os.path.join(dirpath, n)
+            os.chmod(q, os.stat(q).st_mode | 0o444)
     (tmp / "fake_harbor").symlink_to(fake_harbor(tmp / "harbor_venv"))     # passes harbor_guard; records each trial
     sol_env = tmp / "sol.env"                     # placeholder values: nothing is called
     sol_env.write_text("AZURE_SOL_ENDPOINT=http://127.0.0.1:9\nAZURE_SOL_API_KEY=placeholder\n")
