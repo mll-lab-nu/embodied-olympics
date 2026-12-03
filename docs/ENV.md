@@ -282,6 +282,7 @@ missing or built from another source, the Python path of the previous revision r
 | `EO_LINK_PATIENCE_S` | `1800` | After the match: how long to wait for the submit side to come back. | framework/backends/apptainer.py |
 | `EO_SSH_CONTROL_TAG` | empty | Opt-in: this run opens its own multiplexed ssh connection to the site. | framework/backends/apptainer_site.py |
 | `EO_SLURM_POLL_S` | unset | Seconds between two scheduler queries of the apptainer backend's Slurm scheduler (one `squeue -u $USER` for all jobs); overrides the site file's `[slurm] poll_s` (default 300, at least 60). | framework/backends/apptainer_site.py |
+| `EO_SLURM_UNKNOWN_S` | unset | Seconds a Slurm job's state may stay unknown (submit side unreachable, `squeue` output unreadable) while the apptainer backend waits for its start; then the Run fails (default: 4 poll intervals, at least 1800). | framework/backends/apptainer_site.py |
 | `EO_SLURM_CACHE_DIR` | `~/.cache/eo-slurm` | Where that scheduler query is cached and locked, so every match driver on the host shares one query. | framework/backends/apptainer_site.py |
 | `EO_R` | set by the job controller | The run directory, for the step scripts on the node. | framework/backends/apptainer_node/jobctl.py |
 | `EO_NT` | set by the job controller | The node-local directory of the match. | framework/backends/apptainer_node/jobctl.py, framework/backends/apptainer_node/ckpt_node.py |
