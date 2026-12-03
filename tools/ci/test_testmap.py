@@ -35,7 +35,8 @@ class Lists(unittest.TestCase):
         for t in ("framework/task/tests/test_task.py", "tools/olympiad/test_model_lock.py",
                   "tools/ci/test_testmap.py", "tools/ci/test_scope.py", PP):
             self.assertIn(t, ts)
-        tasks = sorted(p.name for p in (testmap.ROOT / "tasks").iterdir() if p.is_dir() and "__" not in p.name)
+        tasks = sorted(p.name for p in (testmap.ROOT / "tasks").iterdir()
+                       if p.is_dir() and "__" not in p.name and not p.name.startswith("."))
         self.assertEqual([t for t in ts if t.startswith(PP + " ")], [f"{PP} tasks/{n}/" for n in tasks])
         for t in ts:                                                         # every listed file exists
             self.assertTrue((testmap.ROOT / t.split()[0]).is_file(), t)
@@ -52,6 +53,60 @@ class Lists(unittest.TestCase):
         self.assertEqual(testmap.core_tests(),
                          sorted(p.relative_to(testmap.ROOT).as_posix()
                                 for p in (testmap.ROOT / "core" / "tests").glob("test_*.py")))
+
+    def test_a_missing_or_unknown_selection_fails(self):
+        """`--select` with a missing or unreadable file, something other than "all" / a list of ids, or an id no
+        unit test has exits 1 (it used to print nothing and exit 0: unit.sh then ran no test and passed); an empty
+        list is the scope's "no unit test" and stays a pass. unit.sh itself fails on a missing selection file."""
+        tm = [sys.executable, str(testmap.ROOT / "tools/ci/testmap.py"), "list", "unit", "--select"]
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "s.json"
+            for text in ('["tools/no/such_test.py"]', '{"a": 1}', "{broken", '[1]'):
+                f.write_text(text)
+                r = subprocess.run(tm + [str(f)], capture_output=True, text=True)
+                self.assertEqual((r.returncode, r.stdout), (1, ""), text)
+            self.assertEqual(subprocess.run(tm + [str(Path(d) / "missing.json")], capture_output=True).returncode, 1)
+            f.write_text("[]")
+            self.assertEqual(subprocess.run(tm + [str(f)], capture_output=True, text=True).stdout.strip(), "")
+            r = subprocess.run(["bash", str(testmap.ROOT / "tools/ci/runner/unit.sh"), "--select",
+                                str(Path(d) / "missing.json")], capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("no selection file", r.stdout + r.stderr)
+
+    def test_a_dot_directory_under_tasks_is_no_task(self):
+        """A writer's leftover (tasks/.staging-*/) never enters the unit map."""
+        with tempfile.TemporaryDirectory() as d:
+            for n in ("a-duel-engineer-standard", ".staging-x1", ".staging-x1/a-duel-engineer-standard"):
+                (Path(d) / "tasks" / n).mkdir(parents=True)
+            self.assertEqual([t for t in testmap.unit_tests(Path(d)) if t.startswith(PP + " ")],
+                             [f"{PP} tasks/a-duel-engineer-standard/"])
+
+    def test_the_sport_test_runner_runs_testcases_and_fails_on_zero_tests(self):
+        """tools/ci/sport_test_runner.py runs a file's unittest.TestCase tests besides its module-level functions,
+        fails on a failing one, and fails a file that collects no test (two baseball files ran 0 tests in CI)."""
+        runner = str(testmap.ROOT / "tools/ci/sport_test_runner.py")
+        cases = {
+            "empty": ("import os\n", 1, "no test collected"),
+            "funcs": ("def test_a():\n    pass\n", 0, "1 run"),
+            "classes": ("import unittest\nclass K(unittest.TestCase):\n    def test_a(self):\n        pass\n"
+                        "    def test_b(self):\n        self.skipTest('n/a')\n", 0, "2 run"),
+            "failing": ("import unittest\nclass K(unittest.TestCase):\n    def test_a(self):\n        self.fail('x')\n",
+                        1, "1 failed"),
+            "erroring_setup": ("import unittest\nclass K(unittest.TestCase):\n    @classmethod\n"
+                               "    def setUpClass(cls):\n        raise RuntimeError('no sim')\n"
+                               "    def test_a(self):\n        pass\n", 1, "1 failed"),
+        }
+        with tempfile.TemporaryDirectory() as d:
+            for name, (src, rc, word) in cases.items():
+                f = Path(d) / f"test_{name}.py"
+                f.write_text(src)
+                r = subprocess.run([sys.executable, runner, str(f)], capture_output=True, text=True, timeout=60)
+                self.assertEqual(r.returncode, rc, (name, r.stdout, r.stderr))
+                self.assertIn(word, r.stdout, name)
+            f = Path(d) / "test_classes.py"
+            r = subprocess.run([sys.executable, runner, str(f), "--skip", "K.test_b"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout)
+            self.assertIn("skip K.test_b", r.stdout)
 
     def test_list_select_keeps_order(self):
         with tempfile.TemporaryDirectory() as d:

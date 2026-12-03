@@ -525,10 +525,13 @@ class PublicCases(unittest.TestCase):
             return sportlib.skilleval_rows(rows, decl, sd)
 
     def test_a_valid_public_file_passes(self):
-        self.assertTrue(self.rows('{"id": "c1", "request": {}}\n{"id": "c2", "request": {}}\n')[0][1])
+        self.assertTrue(self.rows('{"id": "c1", "request": {"vx": 1}}\n{"id": "c2", "request": {"vx": 2}}\n')[0][1])
 
     def test_a_corrupt_or_empty_public_file_fails(self):
-        for text in ("{broken\n", "", '[1, 2]\n', '{"id": "c1"}\n{"id": "c1"}\n', '{"id": "c1", "answer": 3}\n'):
+        for text in ("{broken\n", "", '[1, 2]\n', '{"id": "c1"}\n{"id": "c1"}\n', '{"id": "c1", "answer": 3}\n',
+                     "{}\n", '{"id": "c1"}\n', '{"id": "", "request": {"vx": 1}}\n', '{"id": "c1", "request": {}}\n',
+                     '{"id": 7, "request": {"vx": 1}}\n', '{"id": "c1", "request": [1]}\n',
+                     '{"id": "c1", "request": {"vx": 1}, "state": 3}\n'):
             name, ok, det = self.rows(text)[0]
             self.assertFalse(ok, (text, det))
 

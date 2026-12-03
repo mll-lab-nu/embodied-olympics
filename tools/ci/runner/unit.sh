@@ -10,17 +10,22 @@
 # re-delivery test, 5 failures on unrelated branches 11-07 to 11-13), a second failure fails the job.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
+sel=()
+if [ "${1:-}" = --select ]; then
+  [ -n "${2:-}" ] && [ -f "$2" ] || { echo "::error::unit.sh --select: no selection file ${2:-(none given)}"; exit 1; }
+  sel=(--select "$2")
+fi
 py="$(bash tools/ci/runner/venv.sh)"
 export PATH="$(dirname "$py"):$PATH"
-sel=()
-if [ "${1:-}" = --select ]; then sel=(--select "$2"); fi
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+# the selection first (a missing file, an unreadable one or an id no unit test has fails here, before anything runs)
+python3 tools/ci/testmap.py list unit "${sel[@]}" > "$work/selected" || { echo "::error::testmap.py failed"; exit 1; }
 # gen-2 (impl/task-cutover): a task's Harbor package is a build product (.gitignore); write the packages first, so the
 # per-task tests below (test_program_play over tasks/*/) find them on a fresh checkout
 python3 tools/generate.py > /dev/null || { echo "::error::tools/generate.py failed"; exit 1; }
-mapfile -t tests < <(python3 tools/ci/testmap.py list unit "${sel[@]}") || { echo "::error::testmap.py failed"; exit 1; }
+mapfile -t tests < "$work/selected"
 echo "unit tests: ${#tests[@]} of $(python3 tools/ci/testmap.py list unit | wc -l), ${EO_UNIT_JOBS:-6} at a time"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 fail=0 n=0
 : > "$work/list"
 for t in "${tests[@]}"; do
