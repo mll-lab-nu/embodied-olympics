@@ -72,6 +72,36 @@ class OneValidVerdict(Base):
         self.assertEqual(sorted(p.name for p in fdir.glob("run-*")), ["run-1", "run-7"])   # nothing new played
         self.assertTrue(any("adopted, not played again" in x for x in logs), logs)
 
+    def test_an_abandoned_run_uses_no_try(self):
+        """A Run its ended driver left under way and the next driver closed (platform/abandoned.json) is no try: with
+        max_runs 2 the fixture still gets its two tries (here a void one and its rerun, valid)."""
+        from framework.run import fixture as fx  # noqa: PLC0415
+        tv, f = self.fixture(rerun=dict(fx.DEFAULT_RERUN, max_runs=2))
+        left = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        (left / "platform").mkdir(parents=True)
+        (left / "run.json").write_text(json.dumps({"run_id": f"{f['fixture_id']}/run-1", "attempt": 1,
+                                                   "state": "running"}))
+        (left / runner.ABANDONED).write_text("{}")
+        runs = runner.Runner(FakeBackend(script={1: "platform_fault", 2: "valid"}), runs_dir=self.tmp / "runs",
+                             refused_wait_s=0, log=lambda *a: None).run(f)
+        self.assertEqual([(x["run_id"].rsplit("/", 1)[-1], x["outcome"]["valid"]) for x in runs],
+                         [("run-2", False), ("run-3", True)])
+        self.assertIsNone(runs[0]["rerun_of"])
+
+    def test_show_says_a_run_was_abandoned(self):
+        from framework.competition import runner_port  # noqa: PLC0415
+        self.assertEqual(runner.ABANDONED, runner_port.ABANDONED)
+        rd = self.tmp / "elsewhere" / "FX-1" / "run-1"
+        (rd / "platform").mkdir(parents=True)
+        (rd / "run.json").write_text(json.dumps({"schema": record.SCHEMA, "run_id": "FX-1/run-1", "attempt": 1,
+                                                 "state": "running", "fixture": {"id": "FX-1"}}))
+        (rd / runner.ABANDONED).write_text(json.dumps({"state_left": "running", "at": "2026-12-03T20:00:00Z",
+                                                       "by": {"pid": 7, "host": "h"}, "checked": "no containers"}))
+        rc, out = eo("show", str(rd))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("result   abandoned: its driver ended with the Run running", out)
+        self.assertIn("not an attempt of the fixture", out)
+
     def test_run_dirs_are_claimed_exclusively(self):
         """RunRecord.create never shares a directory; the Runner takes the next number (a left or claimed run-1)."""
         tv, f = self.fixture()

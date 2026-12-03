@@ -36,7 +36,8 @@ fixture another driver may still be playing is refused.
 
 A driver that ended without a clean end (a kill, a reboot) is taken over by the next one on the same host. From
 another host the next driver cannot tell whether it still runs: it refuses until you checked there and add
-`--takeover`. The Runs it left under way are closed as void attempts before their fixture is played on, once nothing of
+`--takeover`. The Runs it left under way are closed (recorded as abandoned, no try of the fixture's reruns) before
+their fixture is played on, once nothing of
 them can still play: compose containers gone (else `docker compose -p <project> down -v`); a scheduler job only with
 `--abandon-running` once the job is gone (`--abandon-unverified` when the scheduler cannot tell), as `eo series`.
 `eo comp status` says whether a driver is running.

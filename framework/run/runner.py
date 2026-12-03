@@ -65,6 +65,7 @@ def official_seed_problem(value, salt) -> str | None:
     return None
 
 
+ABANDONED = "platform/abandoned.json"   # a Run its ended driver left under way, closed by the next driver (eo comp run)
 REFUSED_FOR_GOOD = ("credentials.", "build_context.", "host_capacity",   # pre-start rows whose refusal no retry cures (the
                     "seat_adapters", "harbor_pinned_fork", "task_package", "image.", "seat_spec.", "launch.",
                     "release_frozen", "backend_certified", "termination_bounds", "seats", "isolation", "no_internet",
@@ -241,8 +242,8 @@ class Runner:
                 d = finish_judging(p, self.store) or d
                 if was == "sealed" and d.get("state") == "judged":
                     self.log(f"{d.get('run_id')}: its verdict was written before the record said judged: completed")
-            if d.get("state") == "refused":
-                continue
+            if d.get("state") == "refused" or (p / ABANDONED).is_file():   # an abandoned Run (its driver ended; closed
+                continue                                                   # by the next one) played no try
             executed += 1
             last, last_reason = d.get("run_id"), (canon.read_json(p / "verdict.json") or {}).get("rerun", {}).get("reason")
             if (d.get("outcome") or {}).get("valid"):

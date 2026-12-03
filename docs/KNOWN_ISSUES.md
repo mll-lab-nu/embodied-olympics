@@ -53,6 +53,11 @@ These fixes touch files that are copied into every simulator, so making them wou
   created exclusively) then still refuses a fixture another driver plays, but two drivers that start the same fixture
   within the same seconds can both pass it and play it twice. Keep the state directory on a file system with
   cluster-wide locks, or start every driver of a competition on one host.
+- **A Run abandoned on a wrong assertion can still finish.** `eo comp run --abandon-running --abandon-unverified`
+  (or `--abandon-unverified` for a compose Run when docker does not answer) closes a Run that its ended driver left
+  under way on the operator's word. If the
+  operator's check was wrong and the Run's job still plays, it can later write a valid verdict into its directory. The
+  ledger keeps the result it recorded (the abandoned Run is recorded as no attempt); that verdict on disk is not used.
 - **A killed driver's containers are not removed automatically.** After SIGKILL or the OOM killer, a Run's compose
   containers stay up (and keep their cores) until the operator removes them with `docker compose -p <project> down -v`;
   the next start's `whole_cores` refusal names the project. The pool reservation of a holder that has ended is freed

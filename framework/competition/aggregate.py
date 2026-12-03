@@ -150,7 +150,7 @@ def result_from_verdict(verdict: dict, row, task) -> dict:
 def summary_line(result: dict | None, runs: list, first_side: str | None = None) -> str:
     """One line: 'A 5:2 (alpha)', the top three of a field, or 'no-show: B (beta) did not start; A (alpha) wins by
     forfeit', plus any void runs."""
-    voids = [r for r in runs if r.get("state") != "refused" and not r.get("valid")]
+    voids = [r for r in runs if r.get("state") not in ("refused", "abandoned") and not r.get("valid")]
     tail = "; ".join(f"{r['run_id'].rsplit('/', 1)[-1]} void ({', '.join(r.get('faults') or []) or 'no fault'})"
                      for r in voids)
     if result is None:

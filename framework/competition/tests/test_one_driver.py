@@ -56,11 +56,17 @@ def eo(*argv) -> tuple[int, str]:
 
 
 class OneDriver(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, max_runs=None):
         self.tmp = tempfile.TemporaryDirectory()
         self.d = Path(self.tmp.name)
         self.state, self.runs = self.d / "state", self.d / "runs"
-        rc, out = eo("plan", str(REPO / "competitions" / "example-time-trial.yaml"), "--state", str(self.state))
+        definition = REPO / "competitions" / "example-time-trial.yaml"
+        if max_runs is not None:                               # the example with another rerun budget
+            rec = json.loads(definition.read_text())
+            rec["rerun"]["max_runs"] = max_runs
+            definition = self.d / "tt.json"
+            definition.write_text(json.dumps(rec))
+        rc, out = eo("plan", str(definition), "--state", str(self.state))
         self.assertEqual(rc, 0, out)
         self.env = {**os.environ, "RCB_POOL_LEDGER": str(self.d / "pool.json"),
                     "EO_RUNS_DIR": str(self.runs), "FAKE_S": "6"}
@@ -104,8 +110,18 @@ class OneDriver(unittest.TestCase):
 
     def test_a_driver_killed_mid_fixture_then_restarted(self):
         """SIGKILL during the match: the restarted driver takes over, closes the Run the dead one left under way
-        (in-process: nothing of it still plays) as a void attempt, plays the fixture again and records its result:
-        exactly one valid verdict, the fixture resolved in the ledger, exit 0."""
+        (in-process: nothing of it still plays; recorded as abandoned, no try), plays the fixture again and records
+        its result: exactly one valid verdict, the fixture resolved in the ledger, exit 0 (max_runs 2)."""
+        self.kill_and_restart()
+
+    def test_with_no_rerun_the_killed_fixture_is_still_played(self):
+        """max_runs 1 (`eo comp define --reruns 0`): the abandoned Run used no try, so the fixture is played and
+        resolved, never `no_result` because of the driver's crash."""
+        self.tearDown()
+        self.setUp(max_runs=1)
+        self.kill_and_restart()
+
+    def kill_and_restart(self):
         import signal  # noqa: PLC0415
         first = self.child()
         t0 = time.time()
@@ -128,7 +144,9 @@ class OneDriver(unittest.TestCase):
         self.assertEqual(rows[fid].status, "resolved")
         self.assertEqual(rows[fid].final_run, f"{fid}/run-2")
         rc, out = eo("status", str(self.state))
-        self.assertIn(f"{fid}/run-1:void {fid}/run-2:valid", out)
+        self.assertIn(f"{fid}/run-1:abandoned {fid}/run-2:valid", out)
+        rec2 = json.loads((self.runs / fid / "run-2" / "run.json").read_text())
+        self.assertIsNone(rec2.get("rerun_of"))                # run-2 is the fixture's first try, its reruns intact
 
     def test_a_driver_that_ended_leaves_no_lock(self):
         """The lock is the open file's: a driver that died (however) left only its text; the next one takes over."""
@@ -233,6 +251,16 @@ class LeftRuns(unittest.TestCase):
             self.fr.claim("FX-F0001")
         self.assertIn("check on login-other", str(e.exception))
         self.fr.takeover = True
+        from unittest import mock  # noqa: PLC0415
+        real = os.replace
+
+        def raced(src, dst):                                                         # another driver's takeover
+            real(src, dst)                                                           # lands right after this one
+            Path(dst).write_text(json.dumps({"pid": 6, "host": "login-third", "start": "1"}))
+        with mock.patch.object(self.rp.os, "replace", raced):
+            with self.assertRaises(self.rp.Refused) as e:
+                self.fr.claim("FX-F0001")
+        self.assertIn("took this fixture over at the same moment", str(e.exception))
         self.fr.claim("FX-F0001")
         self.assertEqual(json.loads((fdir / self.rp.CLAIM).read_text())["pid"], os.getpid())
         self.fr.release_claims()
@@ -254,10 +282,17 @@ class LeftRuns(unittest.TestCase):
                         self.fr.close_abandoned("FX-F0001")
         self.assertTrue((d / self.rp.ABANDONED).is_file())
         rep = self.rp.report_from_dir(self.runs, "FX-F0001")
-        self.assertEqual([(a.state, a.valid) for a in rep.attempts], [("aborted", False)])
+        self.assertEqual([(a.state, a.valid, a.executed) for a in rep.attempts], [("abandoned", None, False)])
 
     def test_left_compose_containers(self):
         self.left_run("compose")
+        import subprocess  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+
+        def absent(*a, **k):
+            raise FileNotFoundError(2, "No such file or directory", "docker")
+        with mock.patch.object(subprocess, "run", absent):
+            self.assertIsNone(self.fr._containers("eo-fx-f0001-r1"))           # no docker on PATH: unknown
         for left, unverified, ok in ((["c1"], True, False), (None, False, False), (None, True, True),
                                      ([], False, True)):
             with self.subTest(left=left, unverified=unverified):

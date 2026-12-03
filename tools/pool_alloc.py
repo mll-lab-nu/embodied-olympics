@@ -167,7 +167,7 @@ class Pinned(set):
 
 def docker_pinned() -> set[int]:
     """CPUs pinned by running containers (any runner, any trial: a trial started without the allocator included). A
-    host without docker has none (known); a docker that times out or fails is unknown (Pinned.known False)."""
+    docker that is not on PATH, times out or fails is unknown (Pinned.known False): an entry is then never dropped."""
     try:
         r = subprocess.run(["docker", "ps", "-q"], capture_output=True, text=True, timeout=30)
         if r.returncode != 0:
@@ -179,9 +179,7 @@ def docker_pinned() -> set[int]:
                            capture_output=True, text=True, timeout=60)
         if r.returncode != 0 and not r.stdout.strip():
             return Pinned(known=False)
-    except FileNotFoundError:                      # no docker on this host: no container pins anything
-        return Pinned()
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired):   # no docker on PATH, a timeout, an error: nothing known
         return Pinned(known=False)
     return Pinned({c for line in r.stdout.split() for c in parse_list(line)})
 

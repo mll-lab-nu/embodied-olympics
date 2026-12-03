@@ -32,7 +32,7 @@ from .model import entrant_of
 class Attempt:
     run_id: str
     attempt: int
-    state: str                                  # eo-run/1 state: judged, refused, aborted, ...
+    state: str                                  # eo-run/1 state: judged, refused, aborted, ...; abandoned
     valid: bool | None                          # the Verdict's validity (None: no verdict)
     rerun: str = "none"                         # none | scheduled | exhausted
     next_run: str | None = None
@@ -40,8 +40,8 @@ class Attempt:
     carry: dict = field(default_factory=dict)   # seat -> {"in": ..., "out_candidate": ...}
 
     @property
-    def executed(self) -> bool:
-        return self.state != "refused"
+    def executed(self) -> bool:                 # a refusal or an abandoned Run played nothing that counts
+        return self.state not in ("refused", "abandoned")
 
     @property
     def faults(self) -> list[str]:
@@ -108,15 +108,13 @@ def report_from_dir(runs_dir: Path, fixture_id: str) -> FixtureReport | None:
     if not fdir.is_dir():
         return None
     out = []
-    max_runs = int(((canon.read_json(fdir / "fixture.json") or {}).get("rerun") or {}).get("max_runs") or 1)
     for p in sorted((p for p in fdir.glob("run-*") if (p / "run.json").is_file()),
                     key=lambda p: int(p.name.split("-")[1])):
         run = canon.read_json(p / "run.json") or {}
         if run.get("state") not in FINISHED and (p / ABANDONED).is_file():   # closed by the next driver (its own
-            n = len([a for a in out if a.executed]) + 1                       # driver ended): a void attempt
-            out.append(Attempt(run_id=run.get("run_id") or f"{fixture_id}/{p.name}",
-                               attempt=int(run.get("attempt") or 0), state="aborted", valid=False,
-                               rerun="scheduled" if n < max_runs else "exhausted", carry=run.get("carry") or {}))
+            out.append(Attempt(run_id=run.get("run_id") or f"{fixture_id}/{p.name}",   # driver ended): recorded,
+                               attempt=int(run.get("attempt") or 0), state="abandoned", valid=None,   # not a try
+                               carry=run.get("carry") or {}))
             continue
         if run.get("state") not in FINISHED:      # a Run still under way (another process is playing it): nothing
             break                                 # of it, nor of later attempts, is recorded yet
@@ -221,6 +219,13 @@ class FrameworkRunner:
         tmp = f.with_name(f".{CLAIM}.{os.getpid()}")
         tmp.write_text(mine + "\n")
         os.replace(tmp, f)
+        try:                                        # another driver may have taken it over at the same moment:
+            now = json.loads(f.read_text())         # go on only while the claim names this driver
+        except (OSError, ValueError):
+            now = {}
+        if (now.get("pid"), now.get("host")) != (self.driver["pid"], self.driver["host"]):
+            raise Refused(f"{fixture_id}: another driver took this fixture over at the same moment "
+                          f"({drv.driver_text(now) if now else f}); start again once it has ended")
         self._claims.add(f)
 
     def release_claims(self) -> None:
@@ -311,9 +316,7 @@ class FrameworkRunner:
         try:
             r = subprocess.run(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={project}"],
                                capture_output=True, text=True, timeout=60)
-        except FileNotFoundError:
-            return []
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired):   # no docker on PATH, a timeout: nothing known
             return None
         return r.stdout.split() if r.returncode == 0 else None
 

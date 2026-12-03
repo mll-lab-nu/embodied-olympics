@@ -664,8 +664,8 @@ class DeadHolders(unittest.TestCase):
                     self.assertIn("docker compose -p <project> down -v", why)
 
     def test_a_silent_docker_keeps_a_dead_holders_entry(self):
-        """docker times out or fails: its empty answer says nothing about the killed Run's containers, so the entry
-        stays (until its TTL, as before); a host without docker at all has no containers (the entry goes)."""
+        """docker times out, fails or is not on PATH: its empty answer says nothing about the killed Run's
+        containers, so the entry stays (until its TTL, as before); only a docker that answers frees it."""
         import subprocess  # noqa: PLC0415
         from unittest import mock  # noqa: PLC0415
         real_pinned = self.patches[2]
@@ -679,7 +679,10 @@ class DeadHolders(unittest.TestCase):
 
             def absent(*a, **k):
                 raise FileNotFoundError(2, "No such file or directory", "docker")
-            for case, run, kept in (("timeout", timeout, True), ("error", failing, True), ("no docker", absent, False)):
+            def answers(*a, **k):
+                return subprocess.CompletedProcess(a[0], 0, "", "")
+            for case, run, kept in (("timeout", timeout, True), ("error", failing, True), ("no docker", absent, True),
+                                    ("answers: none", answers, False)):
                 with self.subTest(case=case):
                     pool_alloc.LEDGER.unlink(missing_ok=True)
                     with mock.patch.object(pool_alloc.subprocess, "run", run):

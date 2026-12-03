@@ -484,6 +484,13 @@ def verdict_problems(d: dict, v: dict, p: Path) -> list[str]:
     return out
 
 
+def _read_json(p: Path):
+    try:
+        return json.loads(Path(p).read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def show_summary(d: dict, v: dict, p: Path, record_problems: list, evidence_problems: list,
                  fx: dict | None = None, verdict_problems: list | None = None) -> list[str]:
     """`eo show`'s first screen: the result, its validity and faults, the seats, where the files are."""
@@ -494,7 +501,13 @@ def show_summary(d: dict, v: dict, p: Path, record_problems: list, evidence_prob
     seats = ", ".join(f"{s}={((c or {}).get('entry') if isinstance(c, dict) else c)}"
                       for s, c in sorted((fx.get("seats") or {}).items())) or \
         ", ".join(f"{s}={e}" for x in sides.values() for s, e in sorted(((x or {}).get("entries") or {}).items()))
-    if not v:
+    gone = _read_json(p / "platform" / "abandoned.json")
+    if gone and not v:                              # its driver ended; the next driver closed it (eo comp run)
+        by = gone.get("by") or {}
+        result = (f"abandoned: its driver ended with the Run {gone.get('state_left') or d.get('state')}; closed at "
+                  f"{gone.get('at')} by pid {by.get('pid')} on {by.get('host')} ({gone.get('checked')}); not an "
+                  "attempt of the fixture")
+    elif not v:
         result = f"no verdict (state {d.get('state')})"
     else:
         result = (f"{'valid' if v.get('valid') else 'VOID'}, {v.get('termination')}, winner {v.get('winner')}, "
