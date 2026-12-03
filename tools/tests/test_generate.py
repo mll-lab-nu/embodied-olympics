@@ -138,7 +138,7 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertEqual((ts["schema"], ts["task_key"], ts["track"]),
                              ("eo-taskspec/1", "badminton-g1-match-athlete", "athlete"))
             self.assertNotIn("legacy", meta)
-            # a task built on a generated one rewrites its TaskSpec (tools/pilots/soccer_joint/make_v5_tasks.py)
+            # a task built on a generated one rewrites its TaskSpec
             spec2 = dict(spec, id="other-standard")
             sha2 = g.write_taskspec(out, spec2)
             meta2 = tomllib.loads((out / "task.toml").read_text())["metadata"]

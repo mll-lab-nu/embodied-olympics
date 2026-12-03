@@ -6,8 +6,6 @@ and give the evidence for each item in the PR description.
 **This document is the authoritative version of the common standards** (14 standards in five categories A-E, plus the
 resource settings every sport shares). It does not repeat these documents, it links to them:
 
-- Framework v0.1 migration steps and the release PR checklist: [UPDATE_v0.1.md](UPDATE_v0.1.md) (section 1 hard
-  rules, section 6 checklist).
 - How to add a sport, the two modes, a robot, an opponent: [CONTRIBUTING.md](../CONTRIBUTING.md).
 - How the platform fits together: [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -180,7 +178,7 @@ matches; standings recomputed from stored replays, bit-identical; the card's "ru
 
 **Rule**
 1. Platform opponents run as player seats: own process and CPUs, observation L steps late, commands in effect at
-   r + L (`core/platform_seat.py`, steps in [UPDATE_v0.1 §1.4](UPDATE_v0.1.md)). Information asymmetry is allowed
+   r + L (`core/platform_seat.py`). Information asymmetry is allowed
    when declared in `[[asymmetry]]`.
 2. Every sport has L1-L3 scripted opponents, weakened only in decisions; **strength strictly increases,
    L1 < L2 < L3**, and when a recognised champion program exists it is the top level (SSL: TIGERs Sumatra as L4).
@@ -341,7 +339,7 @@ prompt's statements one by one (time included); a full x1 match's `final.json`: 
 | Engineer (humanoid / legged) | nothing; gets up by itself after a fall | half an RTX PRO 6000 ([R.3](#res)) | 2 h |
 
 - Only when "nothing" is impossible does a sport list one fallback policy from `bodies/policies.toml`, with the reason
-  on the release card ([UPDATE_v0.1 §1.6](UPDATE_v0.1.md)).
+  on the release card.
 - **Preparation time is set by a ladder experiment** (e.g. humanoid 1 / 2 / 4 h, others 30 / 60 min), reporting
   how much of the preparation each cell actually used. Ladder task variants live on experiment
   branches only, never in a release.
@@ -353,7 +351,7 @@ declares (the generator's `weights` / `skills` / `policies` checks).
 ### C2 Seat prompt
 
 **Rule**: prompt = task template + competition brief + match facts, 8 chapters, every number read from configuration,
-no sentence written for one sport ([UPDATE_v0.1 §1.8](UPDATE_v0.1.md)). Say "practice player", never NPC. A sport whose practice world takes `set` gets a short-scene line (generated from `[devworld] set_scene`, see
+no sentence written for one sport. Say "practice player", never NPC. A sport whose practice world takes `set` gets a short-scene line (generated from `[devworld] set_scene`, see
 [C3](#c3)); time statements are true ([B2](#b2)).
 
 **Check**: `python3 tools/prompt_matrix.py --out DIR` reports 0 problems. **CI does not run `prompt_matrix`**:
@@ -566,7 +564,7 @@ stronger, after the fix it falls back to the reference level); `tools/ci/check-s
 1. Every sport passes the required stages of `tools/check <sport>`; golden replays are bit-identical (golden replays
    are recorded in the native float mode on a CPU with AVX-512 and reproduce on such CPUs, the CI hosts; on another CPU
    `tools/golden.py` reports them as different); the sport's own
-   tests run in CI (`FILES` of `tools/ci/runner/sport_tests.sh`, see [UPDATE_v0.1 §1.10](UPDATE_v0.1.md)).
+   tests run in CI (add them to `FILES` of `tools/ci/runner/sport_tests.sh`).
 2. **Hunt exploits yourself before model runs.** For every sport and after every rule or scoring change, use
    many cheap scripted programs on CPU to find ways to score without the target capability, to stop the opponent
    scoring, or to make the platform misjudge or be gamed. Method: list 15+ candidates (rule and referee edge cases,

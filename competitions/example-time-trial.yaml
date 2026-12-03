@@ -1,0 +1,76 @@
+{
+ "aggregate": {
+  "missing": "no_result",
+  "primary": "mean_score",
+  "rule": "mean_score@1",
+  "secondary": null
+ },
+ "aliasing": {
+  "draw": "random_without_replacement",
+  "prefix": "Opponent",
+  "reveal": "after_competition",
+  "stable_within": "competition"
+ },
+ "backends": {
+  "allowed": [
+   "compose",
+   "apptainer"
+  ],
+  "certified_only": false
+ },
+ "code": "EXTT",
+ "competition_id": "example-time-trial",
+ "continuity": {
+  "mode": "fresh"
+ },
+ "entrants": [
+  {
+   "entrant": "oracle",
+   "entry": {
+    "entry": "oracle@v1",
+    "entry_digest": "sha256:50d7c30ebdd40931c49801ccd9192828f3f0c61e6acc11818ca7c9ef20c836e2"
+   }
+  }
+ ],
+ "entry_policy": {
+  "budget_cap_usd": null
+ },
+ "official": false,
+ "rerun": {
+  "max_runs": 2,
+  "on_faults": [
+   "plugin",
+   "platform",
+   "external",
+   "undetermined"
+  ]
+ },
+ "schedule": {
+  "concurrency": 2,
+  "params": {
+   "first": "A",
+   "same_seeds_for_every_entrant": true,
+   "seed_refs": {
+    "pool": "dev",
+    "values": [
+     1,
+     2
+    ]
+   },
+   "seeds_per_entrant": 2
+  },
+  "strategy": "open_board@1"
+ },
+ "schema": "eo-competition/1",
+ "season": null,
+ "tasks": [
+  {
+   "equivalence_class": "racing-full-time-trial-engineer",
+   "ref": {
+    "key": "racing-full-time-trial-engineer",
+    "release": "sha256:8c07a1dd57d0b10dca2200074a20d519046a81489eb04daf9d479f948490c5e7"
+   }
+  }
+ ],
+ "title": "Example: the reference driver's time trial on two public seeds"
+}

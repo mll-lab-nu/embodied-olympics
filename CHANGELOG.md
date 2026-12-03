@@ -1,4 +1,4 @@
-# Changelog
+# Changelog of the match core (`core/`)
 
 This file covers the match core (`core/`), the Host that runs every match: the seat protocol, the real-time and
 turn-based services, the episode log and replay. Its version is `VERSION` in `core/__init__.py`. Each sport is

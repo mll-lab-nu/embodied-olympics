@@ -2,8 +2,6 @@
 
 Setup and the everyday commands: [docs/QUICKSTART.md](docs/QUICKSTART.md); what each directory holds: [README.md](README.md).
 
-**Framework v0.1 (sport owners)**: hard rules and the release PR checklist: [docs/UPDATE_v0.1.md](docs/UPDATE_v0.1.md).
-
 **Before you submit (every sport PR)**: the common standards and the shared resource settings: [docs/STANDARDS.md](docs/STANDARDS.md).
 
 The design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the parts (`players/`, `sports/`, `core/`, `framework/`,
@@ -16,7 +14,7 @@ every boundary has a machine check:
 | add a sport | `sports/<sport>/` | core, players, tools | `tools/check <sport>` |
 | add a model or a harness | `players/` (adapter + one row of `players/players.toml`) | sports, core | smoke match + no-code red-team test |
 | add a renderer | `renderers/<name>/` + one registry line | sports, core | `renderers/test_renderers.py` |
-| open a competition | `competitions/<id>.yaml` | all code | `./eo comp check`; version freeze ([competitions/PREP.md](competitions/PREP.md)) |
+| open a competition | `competitions/<id>.yaml` | all code | `./eo comp check`; versions frozen for the season |
 | add a viewer or a report | `tools/` | anything that affects a match | runs on existing records |
 | change match rules (protocol, formats, validity) | `core/` in its own PR, with a version bump | the sports | every sport's golden replay |
 | add or change a robot (model, limits, attachment, control library) | `bodies/` (the robot library) | core; the sports that use it change in their own PRs | `python -m bodies.conformance <robot>`, `tools/ci/check-robot-limits.py` |

@@ -157,12 +157,14 @@ file of yours, outside the repository: copy `framework/backends/apptainer_site.e
 
 ## 3. Run a competition
 
-Definitions in `competitions/<id>.yaml` (none ships with the repository; `./eo comp dryrun` writes six examples, and
-`./eo comp define` makes one), state in `competitions/<id>/` ([competitions/README.md](../competitions/README.md)).
+Definitions in `competitions/<id>.yaml`, state in `competitions/<id>/` ([competitions/README.md](../competitions/README.md)).
+One example ships: `competitions/example-time-trial.yaml`, the reference driver's racing time trial on two public seeds
+(unofficial), written by `./eo comp define --board arena --task racing-full-time-trial-engineer --entrant oracle
+--id example-time-trial --seeds dev:1,2 --unofficial`; `./eo comp dryrun` writes six more, with stand-in players.
 
 ```bash
 ./eo comp dryrun OUT --check                  # start here: six demo competitions, no model, no simulator
-./eo comp check  competitions/<id>.yaml       # schema, rules, strategy
+./eo comp check  competitions/example-time-trial.yaml   # schema, rules, strategy
 ./eo comp plan   competitions/<id>.yaml       # codes drawn, fixtures planned and sealed
 ./eo comp run    <id> [--backend compose|harbor|apptainer] [--max N]   # the Runner plays them; SIGTERM stops cleanly
 ./eo comp status <id>;  ./eo comp aggregate <id>;  ./eo comp close <id>

@@ -120,7 +120,7 @@ Open: whether C ② random execution error extends to every sport; which T1 torq
 3. **C is done by the sport itself, in its own `sport.toml` and world code**: ① ball, implement, field and contact
    parameters calibrated to real values with sources; ② actions that scatter on the real robot get a random execution
    error, generated from the match seed, with an independent random stream per player
-   (docs/conventions/racket_serve.md §6). C has no common `sport.toml` section and CI does not check it; the sport
+   (the rule: [ARCHITECTURE.md](../docs/ARCHITECTURE.md), section 6, sport rule 11). C has no common `sport.toml` section and CI does not check it; the sport
    lists it in its README's realism table.
 4. **Gains have no source-based bound, only the simulation stability bound** (#417 option 4′): a `control.Arbiter` plan
    may carry any non-negative kp / kd; a kp above the numerical simulation-stability bound (`arb.kp_max`, computed from

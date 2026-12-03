@@ -1023,7 +1023,7 @@ def taskspec_block(spec: dict, sha: str) -> str:
 def write_taskspec(task: Path, spec: dict) -> str:
     """Write a task's TaskSpec: environment/sim/taskspec.json and tests/taskspec.json (the same bytes) and, when
     task.toml exists, its [metadata.taskspec] (replaced). Returns the sha256 of the file. A task built on a generated
-    one (tools/pilots/soccer_joint/make_v5_tasks.py) calls it again with its own id."""
+    one calls it again with its own id."""
     raw = (json.dumps(spec, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode()
     sha = hashlib.sha256(raw).hexdigest()
     for f in (task / "environment" / "sim" / "taskspec.json", task / "tests" / "taskspec.json"):

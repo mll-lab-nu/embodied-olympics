@@ -46,7 +46,7 @@ ever written here. A competition with `official: false` makes ad-hoc fixtures on
 ## Seasons
 
 A season groups competitions frozen at one set of versions (protocol, core, each sport's revision, each Entry's
-configuration); results are ranked only against results of the same versions. Before a season opens, work through the
-pre-season checklist [PREP.md](PREP.md) (seed plan, formats, time limits, version freeze). This directory
+configuration); results are ranked only against results of the same versions. Before a season opens, fix its seed plan,
+formats, time limits and versions. This directory
 replaces the former `seasons/` (its TOML season format was a proposal that `eo-season/1` and `eo-competition/1`
 superseded).
