@@ -1370,11 +1370,20 @@ class ApptainerBackend(Backend):
             except Exception as e:  # noqa: BLE001
                 errs.append(f"cancel: {e}")
             try:
-                base_poll(lambda: self.sched.state(h.jid) == "DONE", 120, every=5)
-                if self.sched.state(h.jid) != "DONE":
+                # the job's own status/done.json is the better witness of its end (_job_state): the scheduler's
+                # consolidated answer may be [slurm] poll_s old and still say RUNNING for a job that has finished
+                ended = finished
+                if not ended:                            # cancelled, or its controller did not finish: wait for it
+                    base_poll(lambda: self.sched.state(h.jid) == "DONE", 120, every=5)
+                    if self.sched.state(h.jid) == "DONE":
+                        ended = True
+                    else:
+                        try:
+                            ended = self.tr.exists(f"{h.rdir}/status/done.json")
+                        except Exception:  # noqa: BLE001
+                            ended = False
+                if not ended:
                     left.append(f"job {h.jid}")
-                else:
-                    ended = True
                 self._poll(h, force=True)
                 left += [n for n, v in (h.summary.get("steps") or {}).items()
                          if v.get("alive") or v.get("lingering")]

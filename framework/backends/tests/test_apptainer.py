@@ -1898,16 +1898,17 @@ class KeptRemote(unittest.TestCase):
         self.assertFalse((self.run_dir / "seats" / "A" / "output").exists())      # sealed evidence, never in it
         self.assertFalse(self.rdir.exists())
 
-    def teardown_with(self, cancel, state):
-        """release() of a job whose controller has not finished, the gate touch failing with a transport error."""
+    def teardown_with(self, cancel, state, finished=False, touch_fails=True):
+        """release() of a job (its controller finished or not), the gate touch failing with a transport error."""
         from unittest import mock
-        (self.rdir / "status" / "done.json").unlink()
+        if not finished:
+            (self.rdir / "status" / "done.json").unlink()
         cancelled = []
         self.be.sched = SimpleNamespace(state=lambda j: state(cancelled), cancel=lambda j: cancel(cancelled, j))
         real_run = self.be.tr.run
 
         def run(cmd, *a, **kw):
-            if cmd.startswith("touch "):
+            if cmd.startswith("touch ") and touch_fails:
                 raise site_mod.SiteError("ssh: connection reset by peer")
             return real_run(cmd, *a, **kw)
         with mock.patch.object(self.be.tr, "run", run), mock.patch.object(ab, "base_poll", lambda f, *a, **k: f()), \
@@ -1935,6 +1936,19 @@ class KeptRemote(unittest.TestCase):
         self.assertEqual(delivered["job_outstanding"], {"job": "1", "dir": str(self.rdir)})
         self.assertIn("cancel: scancel", delivered["error"])
         self.assertTrue(any("may still be running" in str(m) for m in self.logs))
+
+    def test_a_finished_job_with_a_stale_scheduler_answer_is_cleaned_up(self):
+        """The ordinary end of a Slurm match: the controller wrote status/done.json, the scheduler's cached answer
+        (up to poll_s old) still says RUNNING. The job's own file decides: no cancel, the run dir goes, no
+        outstanding job, no cleanup_failed event, no leftover."""
+        delivered, cancelled = self.teardown_with(lambda c, j: c.append(j), lambda c: "RUNNING", finished=True,
+                                                  touch_fails=False)
+        self.assertEqual(cancelled, [])
+        self.assertFalse(self.rdir.exists())
+        self.assertNotIn("job_outstanding", delivered)
+        self.assertNotIn("job 1", delivered["leftovers"])
+        self.assertNotIn("cleanup_failed", [e["ev"] for e in self.h.events.rows])
+        self.assertFalse(any("may still be running" in str(m) for m in self.logs))
 
     def test_a_clean_collect_removes_the_remote_dir(self):
         out = self.be._carry_out(self.h, self.run_dir)

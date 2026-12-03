@@ -119,7 +119,13 @@ Other forms:
   saved program of a model Run against the reference player on public seed 1, with its model access cut. After a
   series of your own, `./eo checkpoint lines state/P1 --series --sport soccer_ssl --tree . --out L.json` turns its
   state directory into lines (one per model entrant, its valid matches in order), the input of
-  `./eo checkpoint plan --lines L.json --out jobs.jsonl`.
+  `./eo checkpoint plan --lines L.json --out jobs.jsonl`. Exit codes of `run`, `status` and `collect`:
+
+  | Code | `run` | `status`, `collect` |
+  |---|---|---|
+  | 0 | every job done (or stopped with `WORK/STOP`) | done; `collect` leaves failed jobs out and lists them under `excluded` |
+  | 1 | some jobs failed after their tries; `collect` still collects the others | (not used) |
+  | 2 | nothing started: `WORK/res` holds results of other jobs under these job ids (give the jobs file they were run from, or a new `--work`) | the same refusal |
 
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)
 

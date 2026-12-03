@@ -104,10 +104,31 @@ def write_res(f: Path, r: dict, **dumps) -> None:
 
 
 # what a job measures: a result in res/<id>.json counts for a planned job only when the job it records (runjob.py
-# writes it as `job`) agrees on these fields; the job id alone (plan._id) does not name the run dir or the seat size
-PLAN_KEYS = ("sport", "task", "tree", "kind", "line", "seat", "run", "which", "cp", "match", "plays_as", "state",
+# writes it as `job`) agrees on these fields; the job id alone (plan._id) does not name the run dir or the seat size.
+# The code tree is not compared (the same measurement from a moved checkout), and a match's run directory (`run`, and
+# a team job's sides.*.seats.*.run) by its run id <fixture>/run-N, not its path (a moved runs archive). A field the
+# recorded job lacks (a result written before the field existed) is not recorded, never a difference.
+PLAN_KEYS = ("sport", "task", "kind", "line", "seat", "run", "which", "cp", "match", "plays_as", "state",
              "opponent", "tier", "level", "seed", "unit", "drill", "case", "reference", "sides", "seat_cpus",
              "seat_gpus")
+
+
+def run_id(path) -> str | None:
+    """<fixture>/run-N of a match's run directory (wherever the runs archive lies)."""
+    if not path:
+        return path
+    p = Path(str(path))
+    return f"{p.parent.name}/{p.name}"
+
+
+def _plan_value(k: str, v):
+    if k == "run":
+        return run_id(v)
+    if k == "sides" and isinstance(v, dict):
+        return {side: dict(sp, seats={s: (dict(x, run=run_id(x["run"])) if isinstance(x, dict) and x.get("run")
+                                          else x) for s, x in (sp.get("seats") or {}).items()})
+                if isinstance(sp, dict) else sp for side, sp in v.items()}
+    return v
 
 
 class OtherPlan(ValueError):
@@ -124,7 +145,7 @@ def other_plan(work: Path, jobs) -> list[tuple[str, list[str]]]:
         except (OSError, ValueError):
             continue
         if isinstance(got, dict):
-            diff = [k for k in PLAN_KEYS if got.get(k) != j.get(k)]
+            diff = [k for k in PLAN_KEYS if k in got and _plan_value(k, got[k]) != _plan_value(k, j.get(k))]
             if diff:
                 out.append((j["id"], diff))
     return out
@@ -135,9 +156,9 @@ def check_plan(work: Path, jobs) -> None:
     bad = other_plan(work, jobs)
     if bad:
         jid, diff = bad[0]
-        raise OtherPlan(f"{work}/res holds {len(bad)} result(s) of another plan under this plan's job ids (e.g. {jid}, "
-                        f"other {', '.join(diff)}): use a new --work directory for a changed plan, or remove "
-                        "those res/<id>.json files to run the jobs again")
+        raise OtherPlan(f"{work}/res holds {len(bad)} result(s) recorded for other jobs under this plan's job ids "
+                        f"(e.g. {jid}, other {', '.join(diff)}): give the jobs file these results were run from, or "
+                        "use a new --work directory for the changed plan")
 
 
 def status(work: Path, j: dict) -> tuple[str, int]:

@@ -90,6 +90,8 @@ class Account(unittest.TestCase):
             row = ms.credential_row("A", g, "", [])
             self.assertFalse(row["ok"], row)
             self.assertIn("mode 644", row["offer"])
+            self.assertIn(f"chmod -R go-rwx {self.login}", row["offer"])      # the login's own sentence, the whole
+            self.assertNotIn("~/.config/eo", row["offer"])                      # directory at once
             with self.assertRaisesRegex(ValueError, "subscription login refused: .*mode 644"):
                 credentials.plan("google")
             tok.chmod(0o600)

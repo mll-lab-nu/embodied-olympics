@@ -124,6 +124,7 @@ def test_results_of_another_plan_are_refused():
             raise AssertionError("collect relabelled another plan's result")
         except Q.OtherPlan as e:
             assert "new --work directory" in str(e) and JOB["id"] in str(e), e
+            assert "jobs file these results were run from" in str(e) and "remove" not in str(e), e
         a = SimpleNamespace(jobs=[str(jf)], work=str(work))
         assert cli.cmd_status(a) == 2
         sites = d / "sites.json"
@@ -131,6 +132,38 @@ def test_results_of_another_plan_are_refused():
         logs = []
         assert Q.run([jf], work, sites, poll_s=0, start_gap_s=0, log=logs.append) == 2
         assert logs and logs[0].startswith("refused:") and not list((work / "logs").glob("*.pid")), logs
+
+
+def test_the_same_plan_from_a_moved_tree_or_archive_is_reused():
+    """The same measurement re-planned after the code tree or the runs archive moved (another machine, a published
+    copy) keeps its results: the tree is not compared, a run directory by its run id; a field the recorded job lacks
+    (written before the field existed) is not recorded. A really different plan (another seed) is still refused."""
+    team = dict(JOB, id="toy.team.FX-M1.run-1.final.9101", kind="team", run="/runs/FX-M1/run-1",
+                sides={"A": {"line": "LA", "seats": {"A1": {"run": "/runs/FX-M1/run-1", "seat": "A1", "which": "x"}}},
+                       "B": {"line": None, "seats": {"B1": {"entry": "oracle"}}}})
+    old = {k: v for k, v in JOB.items() if k != "seat_gpus"}
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        work = d / "work"
+        (work / "res").mkdir(parents=True)
+        for j in (old, team):
+            Q.write_res(work / "res" / f"{j['id']}.json", {"job": j, "valid": True, "program_acted": True})
+        moved = [dict(JOB, tree="/elsewhere/tree", run="/archive/2026/runs/a/run-1", seat_gpus=0),
+                 dict(team, tree="/elsewhere/tree", run="/archive/FX-M1/run-1",
+                      sides={"A": {"line": "LA", "seats": {"A1": {"run": "/archive/FX-M1/run-1", "seat": "A1",
+                                                                  "which": "x"}}},
+                             "B": {"line": None, "seats": {"B1": {"entry": "oracle"}}}})]
+        jf = _plan(d, *moved)
+        assert Q.other_plan(work, Q.jobs_of([jf])) == []
+        Q.check_plan(work, Q.jobs_of([jf]))
+        assert cli.cmd_status(SimpleNamespace(jobs=[str(jf)], work=str(work))) == 0
+        jf = _plan(d, dict(moved[0], seed=9102), moved[1])
+        assert Q.other_plan(work, Q.jobs_of([jf])) == [(JOB["id"], ["seed"])]
+        other_side = dict(moved[1], sides={"A": {"line": "LA", "seats": {"A1": {"run": "/archive/FX-M2/run-1",
+                                                                               "seat": "A1", "which": "x"}}},
+                                           "B": moved[1]["sides"]["B"]})
+        jf = _plan(d, moved[0], other_side)
+        assert Q.other_plan(work, Q.jobs_of([jf])) == [(team["id"], ["sides"])]
 
 
 FAKE_RUNJOB = """import json, sys
@@ -163,6 +196,13 @@ def test_a_job_without_result_is_a_bounded_failure():
         assert "wrote no result" in r["error"] and r["tries"] == Q.MAX_TRIES and r["job"] == JOB, r
         assert Q.status(work, JOB)[0] == "failed"
         assert "1 failed" in logs[-1], logs[-1]
+        # collect after a partly failed queue still collects what succeeded; the failed job is left out (invalid)
+        ok_job = dict(JOB, id="toy.L.final_1.middle.9102", seed=9102)
+        Q.write_res(work / "res" / f"{ok_job['id']}.json", {"job": ok_job, "valid": True, "program_acted": True,
+                                                              "wscores": {"A": 3, "B": 1}, "tries": 1})
+        rows, excluded = collect.rows_of([JOB, ok_job], work, {"sport": "toy"})
+        assert excluded == {"invalid": [JOB["id"]]}, excluded
+        assert [(r["id"], r["valid"], r["value"]) for r in rows if r["valid"]] == [(ok_job["id"], True, 0.75)], rows
 
 
 def test_figs_without_matplotlib_says_what_to_install():

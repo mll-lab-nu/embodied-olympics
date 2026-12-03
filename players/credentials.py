@@ -133,11 +133,29 @@ def login_problem(p: Plan) -> str | None:
     if cp.inside_repo(p.login_dir):
         return (f"login_dir {p.login_dir} is inside the repository: log in again into a directory outside it "
                 f"(tools/eo_login.py {p.vendor})")
+    import stat  # noqa: PLC0415
     paths = []
     for rel in p.files:
         f = Path(p.login_dir) / rel
-        paths += sorted(str(x) for x in f.rglob("*") if x.is_file()) if f.is_dir() else [str(f)]
-    return cp.check(paths)
+        paths += sorted(x for x in f.rglob("*") if x.is_file()) if f.is_dir() else [f]
+    inside = [x for x in paths if x.exists() and cp.inside_repo(x)]      # a link into the repository
+    if inside:
+        return (f"login file {inside[0]} lies inside the repository: log in again into a directory outside it "
+                f"(tools/eo_login.py {p.vendor})")
+    open_ = []
+    for x in paths:
+        try:
+            mode = stat.S_IMODE(x.stat().st_mode)
+        except OSError:
+            continue
+        if mode & 0o077:
+            open_.append((x, mode))
+    if open_:
+        x, mode = open_[0]
+        return (f"{len(open_)} login file(s) in {p.login_dir} can be read by their group or other users (e.g. "
+                f"{x.relative_to(p.login_dir) if x.is_relative_to(p.login_dir) else x}, mode {mode:03o}): "
+                f"chmod -R go-rwx {p.login_dir}")
+    return None
 
 
 def route_spec(p: Plan, effort: str | None = None, side: list[str] | None = None) -> str:
