@@ -115,9 +115,9 @@ LEVELS = ("equivalent", "golden-equivalent")
 
 def certified(task: str, old: str, new: str, succ: list[dict], root: Path = REPO) -> tuple[str | None, str | None]:
     """(level, None) when a successor entry declares task: old -> new with a valid proof; else (None, why), one line.
-    Levels: "equivalent" (a full equivalence certificate file: old, new, verdict equivalent, with conformance) and
-    "golden-equivalent" (the entry itself carries the golden replay result, every episode bit-exact, "conformance":
-    "not run" and the reason)."""
+    The declared level decides the proof: "equivalent" needs a certificate file (old, new, verdict equivalent) whose
+    conformance result is "pass" and whose golden cases are all identical; "golden-equivalent" needs the entry's own
+    golden replay result (every episode bit-exact), its conformance status recorded as it is, and the reason."""
     rows = [s for s in succ if s.get("task") == task]
     if not rows:
         return None, "no declared successor"
@@ -129,17 +129,29 @@ def certified(task: str, old: str, new: str, succ: list[dict], root: Path = REPO
             cert_p = Path(root) / str(s.get("certificate") or "")
             if not s.get("certificate") or not cert_p.is_file():
                 return None, f"successor declared equivalent, certificate {s.get('certificate')!r} missing"
-            cert = json.loads(cert_p.read_text())
+            try:
+                cert = json.loads(cert_p.read_text())
+            except ValueError as e:
+                return None, f"certificate {s['certificate']} is not JSON ({e})"
             if (cert.get("old"), cert.get("new"), cert.get("verdict")) != (old, new, "equivalent"):
                 return None, f"certificate {s['certificate']} is not an equivalence of {old[:19]}... -> {new[:19]}..."
+            conf = (cert.get("conformance") or {}) if isinstance(cert.get("conformance"), dict) else {}
+            if conf.get("result") != "pass":
+                return None, (f"certificate {s['certificate']}: conformance result {conf.get('result')!r}, an "
+                              "\"equivalent\" successor needs \"pass\" (else declare it \"golden-equivalent\")")
+            g = cert.get("golden") or {}
+            n, ok = g.get("cases"), g.get("identical")
+            if not (isinstance(n, int) and not isinstance(n, bool) and n > 0 and ok == n):
+                return None, f"certificate {s['certificate']}: golden cases must all be identical (got {g})"
             return level, None
         if level == "golden-equivalent":
             g = s.get("golden") or {}
             n, ok = g.get("episodes"), g.get("bit_exact")
             if not (isinstance(n, int) and not isinstance(n, bool) and n > 0 and ok == n):
                 return None, f"golden-equivalent needs golden.episodes > 0 all bit-exact (got {g})"
-            if s.get("conformance") != "not run":
-                return None, 'golden-equivalent needs "conformance": "not run" (a run conformance is "equivalent")'
+            if not (isinstance(s.get("conformance"), str) and s["conformance"].strip()):
+                return None, ('golden-equivalent needs its conformance status recorded as it is ("conformance": '
+                              '"not run", or what the run gave)')
             if not str(s.get("why") or "").strip():
                 return None, "golden-equivalent needs a reason (why)"
             return level, None
@@ -158,7 +170,10 @@ def compare(asrun: dict, cand: dict, succ: list[dict], root: Path = REPO, retire
         else:
             res["retired"].append(t)
     for t, c in sorted(cand.items()):
-        if c.get("recorded") and c["recorded"] != c["release"]:
+        if not c.get("recorded"):
+            res["unexplained"].append((t, "release.json missing or without a release digest"))
+            continue
+        if c["recorded"] != c["release"]:
             res["unexplained"].append((t, f"release.json says {c['recorded']}, its files give {c['release']}"))
             continue
         a = asrun.get(t)
@@ -201,8 +216,9 @@ def main(argv=None) -> int:
             print(f"identity gate: {a.table}: {e}", file=sys.stderr)
             return 2
         asrun, label = tab["tasks"], f"{Path(a.table).name} ({tab.get('as_run_commit', '?')[:9]})"
-    res = compare(asrun, tree_releases(REPO), load_successors(Path(a.successors)), REPO,
-                  load_retired(Path(a.retired))["tasks"])
+    succ = load_successors(Path(a.successors))
+    res = compare(asrun, tree_releases(REPO), succ, REPO, load_retired(Path(a.retired))["tasks"])
+    conf = {x.get("task"): x.get("conformance") for x in succ}
     print(f"identity gate against {label}: {len(asrun)} as-run Tasks; identical {len(res['identical'])}; certified "
           f"successors {len(res['successors'])} (equivalent "
           f"{sum(1 for _, lv in res['successors'] if lv == 'equivalent')}, golden-equivalent "
@@ -210,7 +226,7 @@ def main(argv=None) -> int:
           f"unexplained {len(res['unexplained'])}")
     for t, lv in res["successors"]:
         if lv == "golden-equivalent":
-            print(f"  GOLDEN-EQUIVALENT {t}: golden replays bit-exact, conformance not run")
+            print(f"  GOLDEN-EQUIVALENT {t}: golden replays bit-exact, conformance: {conf.get(t)}")
     for t, why in res["unexplained"]:
         print(f"  UNEXPLAINED {t}: {why}")
     return 1 if res["unexplained"] else 0

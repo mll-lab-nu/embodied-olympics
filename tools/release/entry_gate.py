@@ -46,13 +46,21 @@ def entry_digests(root: Path) -> dict:
     return json.loads(lines[-1])
 
 
+def bad_digest(x) -> bool:
+    """A row that did not resolve to an Entry digest (an error string, an empty value)."""
+    return not (isinstance(x, str) and x.startswith("sha256:"))
+
+
 def compare(a: dict, b: dict, retired: dict | None = None) -> dict:
+    """Every candidate row is validated on its own: a row that does not resolve fails even when the as-run side
+    failed the same way (two equal error strings are no identity)."""
     retired = retired or {}
     gone = sorted(set(a) - set(b))
-    return {"identical": sorted(i for i in b if a.get(i) == b[i]), "new": sorted(set(b) - set(a)),
+    return {"identical": sorted(i for i in b if a.get(i) == b[i] and not bad_digest(b[i])),
+            "new": sorted(set(b) - set(a)),
             "retired": [i for i in gone if retired.get(i) == a[i]],
-            "differ": sorted((i, a[i], b[i]) for i in b if i in a and a[i] != b[i])
-            + sorted((i, None, b[i]) for i in b if i not in a and str(b[i]).startswith("ERROR"))
+            "differ": sorted((i, a.get(i), b[i]) for i in b if bad_digest(b[i]))
+            + sorted((i, a[i], b[i]) for i in b if i in a and a[i] != b[i] and not bad_digest(b[i]))
             + [(i, a[i], "gone, not in releases/retired_v1.0.1.json" if i not in retired else
                 f"retired as {retired[i]}, not its as-run digest") for i in gone if retired.get(i) != a[i]]}
 
