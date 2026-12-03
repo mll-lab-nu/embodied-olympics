@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The release gates (tools/release/identity_gate.py, entry_gate.py) on made-up digests: identical, a changed release
-refused without a certified successor and accepted with one, a wrong certificate, a dropped and a new Task, a
-release.json that does not match its files; Entry rows identical, changed, new and dropped; and this tree against the
-committed as-run table.
+refused without a certified successor and accepted with one, a wrong certificate, an undeclared drop and a declared
+retirement, a new Task, a release.json that does not match its files; Entry rows identical, changed, new, retired and
+gone without a retirement; and this tree against the committed as-run table.
 
     python3 tools/release/tests/test_gates.py        (standard library only)
 """
@@ -43,23 +43,59 @@ class Identity(unittest.TestCase):
         p.write_text(json.dumps({"old": old, "new": new, "verdict": verdict}))
         return [{"task": "t1", "from": old, "to": new, "certificate": "releases/cert.json"}]
 
-    def test_identical_dropped_new(self):
+    def test_identical_new_and_a_drop_needs_a_retirement(self):
         r = G.compare({"t1": rel(A), "t2": rel(B)}, {"t1": rel(A), "t3": rel(C)}, [], self.root)
         self.assertEqual(r["identical"], ["t1"])
-        self.assertEqual(r["dropped"], ["t2"])
-        self.assertEqual([t for t, _ in r["unexplained"]], ["t3"])
+        self.assertEqual(sorted(t for t, _ in r["unexplained"]), ["t2", "t3"])      # an undeclared drop fails
+        r = G.compare({"t1": rel(A), "t2": rel(B)}, {"t1": rel(A)}, [], self.root, {"t2": B})
+        self.assertEqual((r["retired"], r["unexplained"]), (["t2"], []))
+        r = G.compare({"t1": rel(A), "t2": rel(B)}, {"t1": rel(A)}, [], self.root, {"t2": C})   # wrong digest
+        self.assertIn("as-run release", r["unexplained"][0][1])
+
+    def test_retired_file_format(self):
+        p = self.root / "retired.json"
+        p.write_text(json.dumps({"schema": G.RETIRED_SCHEMA, "tasks": [{"task": "t2", "release": B, "why": "x"}],
+                                 "entries": [{"entry": "e", "digest": A, "why": "y"}]}))
+        self.assertEqual(G.load_retired(p), {"tasks": {"t2": B}, "entries": {"e": A}})
+        p.write_text(json.dumps({"schema": G.RETIRED_SCHEMA, "tasks": [{"task": "t2", "release": B}]}))
+        with self.assertRaises(SystemExit):                                       # a retirement needs its reason
+            G.load_retired(p)
+        self.assertEqual(G.load_retired(), {"tasks": {}, "entries": {}})
 
     def test_a_changed_release_needs_a_certified_successor(self):
         r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [], self.root)
         self.assertIn("no declared successor", r["unexplained"][0][1])
         r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, self.cert(A, B), self.root)
-        self.assertEqual((r["successors"], r["unexplained"]), (["t1"], []))
+        self.assertEqual((r["successors"], r["unexplained"]), ([("t1", "equivalent")], []))
         r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, self.cert(A, C), self.root)            # another pair
         self.assertTrue(r["unexplained"])
         succ = self.cert(A, B, verdict="different")
         self.assertIn("not an equivalence", G.compare({"t1": rel(A)}, {"t1": rel(B)}, succ, self.root)["unexplained"][0][1])
         succ[0]["certificate"] = "releases/missing.json"
         self.assertIn("missing", G.compare({"t1": rel(A)}, {"t1": rel(B)}, succ, self.root)["unexplained"][0][1])
+
+    def test_golden_equivalent_level(self):
+        g = {"task": "t1", "from": A, "to": B, "verdict": "golden-equivalent", "golden": {"episodes": 6, "bit_exact": 6},
+             "conformance": "not run", "why": "comment-only edit; conformance needs a 48-thread host"}
+        r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [g], self.root)
+        self.assertEqual((r["successors"], r["unexplained"]), ([("t1", "golden-equivalent")], []))
+        for bad, word in (({"golden": {"episodes": 6, "bit_exact": 5}}, "bit-exact"),
+                          ({"golden": {"episodes": 0, "bit_exact": 0}}, "bit-exact"),
+                          ({"golden": None}, "bit-exact"),
+                          ({"conformance": "passed"}, "not run"),
+                          ({"why": " "}, "reason"),
+                          ({"verdict": "close-enough"}, "unknown verdict")):
+            r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [{**g, **bad}], self.root)
+            self.assertIn(word, r["unexplained"][0][1], bad)
+
+    def test_the_gate_prints_both_levels(self):
+        import contextlib, io  # noqa: E401, PLC0415
+        succ = self.root / "succ.json"
+        succ.write_text(json.dumps({"schema": G.SUCC_SCHEMA, "successors": []}))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(G.main(["--successors", str(succ)]), 0)
+        self.assertIn("(equivalent 0, golden-equivalent 0)", out.getvalue())
 
     def test_preimage_change_is_a_change(self):
         r = G.compare({"t1": rel(A)}, {"t1": rel(A, pre={**PRE, "lock": B})}, [], self.root)
@@ -82,8 +118,10 @@ class Entries(unittest.TestCase):
         r = E.compare({"x": A, "y": B, "z": C}, {"x": A, "y": C, "n": A, "bad": "ERROR KeyError"})
         self.assertEqual(r["identical"], ["x"])
         self.assertEqual(r["new"], ["bad", "n"])
-        self.assertEqual(r["dropped"], ["z"])
-        self.assertEqual([d[0] for d in r["differ"]], ["y", "bad"])
+        self.assertEqual([d[0] for d in r["differ"]], ["y", "bad", "z"])          # z gone without a retirement
+        r = E.compare({"x": A, "z": C}, {"x": A}, {"z": C})
+        self.assertEqual((r["retired"], r["differ"]), (["z"], []))
+        self.assertTrue(E.compare({"x": A, "z": C}, {"x": A}, {"z": A})["differ"])   # not its as-run digest
 
     def test_this_tree_against_the_committed_table(self):
         self.assertEqual(E.main([]), 0)

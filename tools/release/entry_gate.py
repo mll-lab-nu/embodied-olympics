@@ -6,8 +6,8 @@
                                                               framework/): DIR_A as-run, DIR_B the candidate
 
 An Entry's digest is what a match record names (framework/run/entries.py): a row whose digest changed is a new
-entrant. Rows dropped from the candidate and new rows are reported; a kept row with another digest, or a row that no
-longer resolves, fails (exit 1).
+entrant. New rows are reported. A kept row with another digest, a row that no longer resolves, and a row gone from the
+candidate that releases/retired_v1.0.1.json does not declare (with its as-run digest and a reason) fail (exit 1).
 """
 from __future__ import annotations
 
@@ -46,11 +46,15 @@ def entry_digests(root: Path) -> dict:
     return json.loads(lines[-1])
 
 
-def compare(a: dict, b: dict) -> dict:
+def compare(a: dict, b: dict, retired: dict | None = None) -> dict:
+    retired = retired or {}
+    gone = sorted(set(a) - set(b))
     return {"identical": sorted(i for i in b if a.get(i) == b[i]), "new": sorted(set(b) - set(a)),
-            "dropped": sorted(set(a) - set(b)),
+            "retired": [i for i in gone if retired.get(i) == a[i]],
             "differ": sorted((i, a[i], b[i]) for i in b if i in a and a[i] != b[i])
-            + sorted((i, None, b[i]) for i in b if i not in a and str(b[i]).startswith("ERROR"))}
+            + sorted((i, None, b[i]) for i in b if i not in a and str(b[i]).startswith("ERROR"))
+            + [(i, a[i], "gone, not in releases/retired_v1.0.1.json" if i not in retired else
+                f"retired as {retired[i]}, not its as-run digest") for i in gone if retired.get(i) != a[i]]}
 
 
 def main(argv=None) -> int:
@@ -70,9 +74,11 @@ def main(argv=None) -> int:
     else:
         print("usage: entry_gate.py [DIR_A DIR_B]", file=sys.stderr)
         return 2
-    r = compare(a, b)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import identity_gate  # noqa: PLC0415
+    r = compare(a, b, identity_gate.load_retired()["entries"] if len(argv) != 2 else {})
     print(f"entry gate against {label}: as-run rows {len(a)}, rows {len(b)}; identical {len(r['identical'])}; "
-          f"new {len(r['new'])}; dropped {len(r['dropped'])}; differing {len(r['differ'])}")
+          f"new {len(r['new'])}; retired {len(r['retired'])}; differing {len(r['differ'])}")
     for i, x, y in r["differ"]:
         print(f"  DIFFERS {i}: {x} -> {y}")
     return 1 if r["differ"] else 0
