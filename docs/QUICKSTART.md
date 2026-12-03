@@ -28,9 +28,12 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
   Runner refuses a host whose image differs (`python3 -m framework.task.images check | verify LOCK`). The Sumatra
   images carry TIGERs Mannheim's licence (educational, research and non-commercial use only; `/opt/ssl/NOTICE`,
   `/opt/ssl/sumatra/LICENSE`, `/opt/ssl/THIRD_PARTY.md` in the image; recipe `tools/images/olympiad-ssl-sumatra/`).
-- Model players (Claude Code, Codex, minish) need the pinned Harbor fork with multi-seat support, on either backend.
-  The repository pins it in `tools/olympiad/v02_run.sh` (`RO_HARBOR_REPO`, `RO_HARBOR_PIN`, branch `rcb-multiseat`);
-  install that commit and point `HARBOR` at it:
+- Model players need the pinned Harbor fork with multi-seat support. Harbor is the library the harness adapters are
+  built on (each adapter in `players/harnesses/` is a Harbor agent class that installs and starts the vendor's coding
+  agent in its seat); the backends that run the match are Docker (compose) and apptainer, and model seats need the
+  fork on either. Built-in players (`oracle`, `nop`) need no Harbor. The repository pins it in
+  `tools/olympiad/v02_run.sh` (`RO_HARBOR_REPO`, `RO_HARBOR_PIN`, branch `rcb-multiseat`); install that commit and
+  point `HARBOR` at it:
 
   ```bash
   uv tool install git+https://github.com/CHIGUI0/harbor@3fc74678123a2eb1845938b099e9d7856f2c6f6d   # or: export HARBOR=<that harbor>
@@ -95,16 +98,19 @@ Other forms:
 ```
 
 - TASK is a `taskspec.json` `task_key` (`racing-full-time-trial-engineer`) or the task directory name
-  (`racing_full-time_trial-engineer-standard`). Engineer tasks are the ranked track; the `-athlete` tasks run the same
-  way but no board ranks them (several run slower than real time and take hours).
+  (`racing_full-time_trial-engineer-standard`). Which Tasks the boards rank and which are unranked variants: README,
+  "The 18 sports".
 - Entries are `players/players.toml` ids. `oracle` is the sport's built-in reference player (no model). The built-in
   `nop` never opens a session, so a Run with it is judged void (`platform/no_session`).
 - Every Run reserves whole cores in the pool ledger (`python3 tools/pool_alloc.py show`) and releases them; float mode
   `portable` by default (`--float-mode`).
 - **A Continual series** (seven matches, workspace kept, seats alternating; machine, time and cost; a no-model trial
-  series; resume, stop, exit codes): `tools/continual/series.py`,
-  [tools/continual/README.md](../tools/continual/README.md). One persistent match at a time by hand:
-  `./eo run --persistent --series-of N` starts a line, `--carry-from RUN_ID` plays its next match.
+  series; resume, stop, exit codes): `./eo series check | plan | run | status | retry`
+  ([tools/continual/README.md](../tools/continual/README.md); `./eo series --help`). One persistent match at a time
+  by hand: `./eo run --persistent --series-of N` starts a line, `--carry-from RUN_ID` plays its next match.
+- **Checkpoint Evaluation** (saved programs replayed with model access cut, against fixed opponents):
+  `./eo checkpoint check | lines | plan | run | status | collect | figs` (`./eo checkpoint --help`; `./eo growth` is
+  the same command); `./eo replay-controller` replays one saved program.
 
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)
 

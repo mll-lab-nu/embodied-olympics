@@ -14,8 +14,8 @@ to find it. Played matches keep the revision they ran on: a rule fix applies to 
 | `v1.0.0` | 2026-11-19 | The first edition's code: `v1.0.0-rc6` + full-size racing's seven-car Episodic race (format `race7`, `racing-full-5.6`; the other formats play unchanged) + the Checkpoint Evaluation (replays of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, levels used only in Checkpoint Evaluation, the growth runner) and public-release hygiene. Official levels of badminton (G1) and curling changed for Checkpoint Evaluation (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
 | `v1.0.1` | (tag pending) | `v1.0.0` + Continual Learning Wheeled Soccer: `soccer_ssl-19a`, the seven-match series of the paper ([open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5) and the series driver `tools/continual/` and the Open Ranking Protocol v1.5 (`tools/openrank`; seven matches per Continual series); fixes of other sports made after the first edition (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below). The paper's series ran on commit `8ee246ec`, an earlier commit of this release; every Task release digest and every Entry digest of tag `v1.0.1` equals the as-run value (`releases/as_run_v1.0.1.json`; check: `python3 tools/release/identity_gate.py` and `python3 tools/release/entry_gate.py`) |
 
-The release evaluates the **Engineer** track only (the agent builds the robot's control itself; [ARCHITECTURE.md](ARCHITECTURE.md), "Tracks").
-The Athlete track's tasks are in the repository and run, but no board ranks them.
+The release evaluates the **Engineer** track (the agent builds the robot's control itself; [ARCHITECTURE.md](ARCHITECTURE.md),
+section 4).
 
 ## Sport revisions per tag
 

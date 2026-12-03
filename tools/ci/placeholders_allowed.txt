@@ -5,7 +5,7 @@ docs/ENV.md <SEAT>
 docs/ENV.md <VAR>
 docs/ENV.md <KIND>
 docs/ENV.md <ROLE>
-docs/STANDARDS.md <SEAT>
+CONTRIBUTING.md <SEAT>
 docs/APPTAINER.md <VARIABLE>
 #
 # The owner's open items before the public release. Remove each line when its placeholder is filled; a release
@@ -20,6 +20,7 @@ README.md <CONTACT>
 README.md to be added
 docs/QUICKSTART.md TODO(coordinator)
 docs/ENTERING.md <BOARD_DATA_URL>
+docs/ENTERING.md <CONTACT>
 docs/ENTERING.md to be added
 docs/RELEASES.md tag pending
 docs/RELEASES.md <DATASET_URL>

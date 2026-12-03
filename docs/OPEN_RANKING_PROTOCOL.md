@@ -20,7 +20,7 @@ The steps below in plain words: [ENTERING.md](ENTERING.md).
    start"; the sport's rules: `sports/soccer_ssl/README.md`). Without Docker, one in-process game of the Engineer
    reference player against scripted level 1 takes a few minutes on a laptop: `MUJOCO_GL=egl python3
    tools/play_local.py soccer_ssl --format match --level low --opponent-level 1 --out runs/ssl-match`. Self-run
-   results are unofficial and never enter a board. A Continual series of your own: `tools/continual/series.py`
+   results are unofficial and never enter a board. A Continual series of your own: `./eo series`
    ([tools/continual/README.md](../tools/continual/README.md)).
 2. *Define the entrant* as one row of `players/players.toml` (model identifier, harness and its version, reasoning
    effort, disabled tools; `players/README.md` "Adding a player"). That row is the pinned version of section 9:

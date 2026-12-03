@@ -1,8 +1,8 @@
 # Architecture
 
-This page explains how Embodied Olympics is put together: the parts of the repository, the life of one task from its
-declaration to a ranking, the two tracks, the match formats and competitions, and how to add a sport or run a match on
-your own machine. Commands in detail: [QUICKSTART.md](QUICKSTART.md). Contribution rules: [CONTRIBUTING.md](../CONTRIBUTING.md).
+This page explains how Embodied Olympics is put together: what it measures, the parts of the repository, the life of
+one task from its declaration to a ranking, the Engineer track, the match formats and competitions, and how to add a
+sport or run a match on your own machine. Commands in detail: [QUICKSTART.md](QUICKSTART.md). Contribution rules: [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## 1. What the platform measures
 
@@ -18,7 +18,134 @@ Three things make the matches a test of physical intelligence and not of memory:
   information (score, calls, phase). Simulator ground truth (ball state, the opponent's state) is never exposed.
 - **Real time.** In real-time sports the world does not wait. Thinking, computing and transport all cost game time.
 
-The abilities a sport tests are declared per sport ([capabilities.md](capabilities.md)).
+The abilities a sport tests are declared per sport, as below (`sport.toml [capabilities]`).
+
+### 1.1 Capabilities, settings and diagnostics
+
+This section separates three things:
+
+1. **Capabilities**: what is measured. Nine abilities in three groups.
+2. **Evaluation settings**: under which conditions. The track and the time model.
+3. **Diagnostics**: how one ability is isolated from the overall result.
+
+This follows common practice in evaluation: [PhysBench](https://arxiv.org/abs/2501.16411) and
+[Embodied Agent Interface](https://embodied-agent-interface.github.io/) give a capability taxonomy and tag each task with
+the abilities it tests; [OSWorld](https://proceedings.neurips.cc/paper_files/paper/2024/file/5d413e48f84dc61244b6be550f1cd8f5-Paper-Datasets_and_Benchmarks_Track.pdf)
+treats the observation type as an evaluation setting and reports each setting separately; fine-grained error types
+belong to the diagnostic layer.
+
+**One principle: evaluation settings never introduce new abilities.** Whatever a setting changes or isolates must be
+an ability in the table below. A sport's capabilities are therefore the same in every setting.
+
+### 1.2 The nine abilities
+
+```
+ A  Physical-world understanding (the core: cameras only, physics computed by the engine)
+    A1 3D space        A2 Physical dynamics     A3 Embodiment and execution     A4 Time and latency
+ B  Competition understanding (built on A)
+    B1 Rules           B2 Strategy and reading the opponent                     B3 Teamwork
+ C  Coding-agent abilities (how the player does all of this)
+    C1 Real-time programming                    C2 Learning during the match
+```
+
+**Physical-world understanding (A)** is what sets this benchmark apart. Code contests and video-game benchmarks have
+no real physics; robotics benchmarks have physics but no opponent and do not let the model write programs during a
+match. Here every point depends on understanding the 3D world from images, getting the physics right and making the
+robot act in time.
+
+**A: physical-world understanding**
+
+| Ability | Meaning | Typical sports | How it shows (metrics) |
+|---|---|---|---|
+| **A1 3D space** | recover 3D from camera images only: position, depth, orientation, camera geometry, occlusion, fusing several views; reason about angles, lines and slopes in 3D | table tennis (triangulation from two cameras), billiards (bank-shot lines), soccer (occluding players) | share of points lost to misperception; the gap of a perception ablation |
+| **A2 Physical dynamics** | predict how objects move: flight, drag, spin, bounce, friction, collision, wind; infer parameters from observation (how much friction this surface has, how strong the wind is) | table tennis and tennis (spin and bounce), badminton (high drag), curling and billiards (friction and collision chains), javelin (flight and drag) | landing-point prediction error; stability of results when physical parameters vary |
+| **A3 Embodiment and execution** | know what the robot can do (reach, speed, torque) and turn intent into accurate action; on the Engineer track, also build the control stack: trajectories, inverse kinematics, tracking | every sport | hit rate and precision; "out of reach" losses; the steps of the scoring ladder |
+| **A4 Time and latency** | know how old an image is, how long thinking and the program take, how long the arm needs to follow, and compensate for what the world will be when the action takes effect | every real-time sport | timing error at contact; "too late" losses |
+
+**Why only this setting measures them:**
+- cameras only, no coordinates: A1 cannot be bypassed;
+- physics computed by the engine (MuJoCo, pooltool), no scripted outcomes: A2 cannot be memorised;
+- actions executed by a robot with real joints, torques and tracking lag: A3 is real execution;
+- the world does not wait, and thinking and computing cost match time: A4 cannot be avoided.
+
+**B: competition understanding**
+
+| Ability | Meaning | How it shows (metrics) |
+|---|---|---|
+| **B1 Rules** | know how points are scored and what is a fault, and use the rules (a walk in baseball, the hammer in curling, the expedite rule in table tennis) | faults; choices on key points |
+| **B2 Strategy and reading the opponent** | judge the situation, trade risk against reward, prepare several moves ahead; recognise and exploit the opponent's habits, and deceive | against an opponent with habits, more wins in the second half than in the first; the quality of the position after the next shot |
+| **B3 Teamwork** | divide roles, pass into space, move to the right place, communicate on the team channel | share of passes to open teammates; area control; use of the team channel |
+
+**C: coding-agent abilities**
+
+| Ability | Meaning | How it shows (metrics) |
+|---|---|---|
+| **C1 Real-time programming** | write perception, prediction and strategy as a program that runs in real time; debug during the match; fix a crashed program quickly | whether the program plays from the start; crashes and timeouts |
+| **C2 Learning during the match** | after each scoring unit, look at why points were lost and change the program or the plan | the change of the scoring rate across reviews; what was changed and whether it helped |
+
+C1 and C2 apply to every sport and are not declared per sport.
+
+### 1.3 Declaring a sport's capabilities
+
+`sport.toml [capabilities]` gives seven values, each `2` (primary), `1` (secondary) or `0` (none), and the physics
+types the sport tests:
+
+```toml
+[capabilities]
+a1 = 2          # 3D space
+a2 = 2          # physical dynamics
+a3 = 2          # embodiment and execution
+a4 = 1          # time and latency: real-time sports only (a turn-based sport declares 0)
+b1 = 1          # rules
+b2 = 2          # strategy and reading the opponent
+b3 = 0          # teamwork
+physics = ["spin_bounce"]
+```
+
+- `physics` uses the fixed vocabulary `ballistics`, `wind`, `spin_bounce`, `drag`, `friction_rolling`, `collision`,
+  `inertia_latency`, `locomotion`, `contact` (`tools/capabilities.py`, `PHYSICS`).
+- At least one of `a1`-`a3` must be `2`: every sport tests physical-world understanding (a sport whose formats are all
+  previews only gets a warning).
+- `tools/check` stage 1 requires the section; `python3 tools/capabilities.py` prints the sport x capability matrix
+  (JSON) of every sport, and `python3 tools/capabilities.py check` validates all declarations.
+- Comment each value with the reason, as `sports/badminton_g1/sport.toml` does.
+
+### 1.4 Evaluation settings
+
+Capabilities say what is measured; settings say under which conditions. Only results of the same setting are compared
+directly.
+
+| Setting | How the player plays | Effect on the abilities |
+|---|---|---|
+| **Engineer track** | writes the program that plays, from the robot model and its joint / actuator interface up: perception, prediction, strategy and the control itself (trajectories, inverse kinematics, tracking, learned controllers) | all nine abilities; A3 in depth (the control stack) |
+| **Time model** (real-time sports) | the world runs at real time; observations are a declared number of steps old and acts take effect a declared number of steps after they arrive | A4 |
+
+### 1.5 Diagnostics
+
+Win / loss alone cannot tell "misperceived, mispredicted, misexecuted, too late" from "bad strategy". The tools below
+isolate single abilities. They are used for analysis only and never change a result.
+
+| Method | How | Ability isolated |
+|---|---|---|
+| **Scoring ladder** | per ball: touched → touched on purpose → over the net → on the table → legal return → point | where the player is stuck: no touch points to A1 / A2 / A4, a touch that does not clear the net to A3 |
+| **Loss attribution** | classify every lost point from the logs as misperceived, mispredicted, misexecuted, late or a wrong decision | the share of A1 / A2 / A3 / A4 / B |
+| **Perception ablation** | the same sport once with true coordinates, once with cameras only | the difference is A1 |
+| **Physical parameters per seed** | friction, wind, ball restitution vary within a range per match | physics inferred on the spot, not memorised (A2) |
+| **Before / after review** | the scoring rate before and after each review, and what the program changed | C2 |
+
+### 1.6 Choosing a new sport by capability
+
+1. **Find the gap**: which physics type or ability the current sports cover too little.
+2. **Pass the five entry gates**: credible physics in the engine (swimming and figure skating fail here); real
+   decisions for the model (the result is not decided by a low-level controller alone); playable from the cameras
+   only; an official rulebook that a referee can apply; a reference player that wins, and a fair duel.
+3. **Check the increment**: each new sport brings a new physics type or ability, or replaces a sport that adds little.
+   Popularity alone is not a reason.
+4. **Declare it**: `[capabilities]` in `sport.toml`; the matrix and the per-model capability profiles are generated
+   from it, and the season's loss-attribution data checks it afterwards.
+
+Further principles: every physics type is tested by at least two sports, and every ability is primary in at least two
+sports; sports with the same physics and the same timing do not all need an official board.
 
 ## 2. The parts
 
@@ -73,11 +200,16 @@ The framework packages:
 |---|---|
 | `framework/task/` | the Task: TaskSpec (`taskspec.json`), instruction, manifest, lock and release digest, generated from `sport.toml` |
 | `framework/run/` | the Runner: plays one Fixture once, seals the evidence, asks the Judge; reruns void Runs |
-| `framework/backends/` | where a Run's containers live: Compose (default), Harbor (multi-seat fork), apptainer (Slurm or local) |
+| `framework/backends/` | where a Run's containers live: Docker with compose (default) or apptainer (Slurm or local); `harbor` runs a whole match through Harbor's own runner (earlier records) |
 | `framework/judge/` | the Verdict as a pure function of the sealed evidence; judging again must reproduce it |
 | `framework/competition/` | fills a Task's seats with Entries, plans Fixtures, keeps the ledger, ranks the Verdicts; schemas in `fwspec/` |
 | `framework/analyze/` | post-match analysis (`eo analyze`) |
-| `framework/skilleval/` | the shared library for the two tracks (skill contracts, toolkit manifests, post-match skill evaluation) |
+| `framework/skilleval/` | the seat's toolkit manifests, skill contracts and the optional post-match skill evaluation |
+
+**Harbor** is the library the harness adapters are built on: each adapter in `players/harnesses/` is a Harbor agent
+class that installs the vendor's coding agent in its seat and starts it. Model seats therefore need the pinned
+multi-seat Harbor fork on the machine that starts the match ([QUICKSTART.md](QUICKSTART.md), section 0), whichever
+backend runs it. The backends are Docker (compose) and apptainer; built-in players (`oracle`, `nop`) need no Harbor.
 
 ## 3. A task's life
 
@@ -96,7 +228,7 @@ The framework packages:
    records model calls) and one **seat** per entrant: the harness's container (plus, when the sport has one, a
    practice service). A seat reaches the world only through `game` and its model only through the gateway; it never
    sees the simulator, the seeds or another seat. CPUs, memory, pids and GPUs per seat come from
-   `framework/task/defaults.toml` and the sport's declarations ([STANDARDS.md](STANDARDS.md), section R).
+   `framework/task/defaults.toml` and the sport's declarations ([CONTRIBUTING.md](../CONTRIBUTING.md#res), standard R).
 3. **Match.** Four phases:
    - *Preparation*: the world is frozen; the agent reads `game spec` and `game rules`, writes its program, may use the
      practice world. The match starts when every seat has run `game start` (a side that never starts loses by
@@ -134,21 +266,19 @@ board version uses a fresh set. The three kinds of seeds
 **Continuous score.** Besides win / loss each side gets one number, higher is better, declared in `sport.toml
 [score]` (`share`, `margin`, `own` or a `hook`), with a fixed worst value for a side that forfeits.
 
-## 4. Tracks
+## 4. The Engineer track
 
-| Track | The agent gets | It builds |
-|---|---|---|
-| **Athlete** | the sport's skill API (e.g. `hit`, `kick`, `throw`), executed by the platform's controllers | the competitive decisions: where, when, which skill, against this opponent |
-| **Engineer** | the robot model, joint / actuator interfaces with real limits, proprioception, physics and generic engineering tools (IK / FK, optimisers, planners, general RL libraries); no task motor skills | the robot's control itself, from joint commands up |
+| The agent gets | It builds |
+|---|---|
+| the robot model, joint / actuator interfaces with real limits, proprioception, physics and generic engineering tools (IK / FK, optimisers, planners, general RL libraries); no task motor skills | the robot's control itself, from joint commands up, and every competitive decision on top of it |
 
-- The two tracks answer different research questions; they are not two difficulty levels of one.
-- In `sport.toml` the tracks are the action levels of `[modes]` (`high` = Athlete, `low` = Engineer); a task
-  directory is named `<sport>-<format>-<track>[-persistent]-standard` (the task key's parts, sport and format as
-  written; the key itself, `taskspec.json` `task_key`, spells `_` as `-`), and `taskspec.json` names the `track`.
-- Engineer principles: no pretrained task skills and no prescribed set of skills to implement; a resource such as a
-  walking policy exists only when the task declares it; compute tiers (CPU / GPU) restrict resources, never methods;
-  the official score is the match result. A GPU tier is set for a sport only when evidence shows GPU training helps
-  in the same preparation time ([gpu_training_kit.md](gpu_training_kit.md)).
+- In `sport.toml` the track is the action level `low` of `[modes]`; a task directory is named
+  `<sport>-<format>-engineer[-persistent]-standard` (the task key's parts, sport and format as written; the key
+  itself, `taskspec.json` `task_key`, spells `_` as `-`), and `taskspec.json` names the `track`.
+- Principles: no pretrained task skills and no prescribed set of skills to implement; a resource such as a walking
+  policy exists only when the task declares it; compute tiers (CPU / GPU) restrict resources, never methods; the
+  official score is the match result. A GPU tier is set for a sport only when evidence shows GPU training helps in the
+  same preparation time ([gpu_training_kit.md](gpu_training_kit.md)).
 - Seat kits ship environments and general libraries only: no training examples, reward functions, curricula or
   example policies.
 - A skill contract (`framework/skilleval/`) remains an optional diagnostic entry point: a skill the agent delivers can
@@ -193,7 +323,8 @@ only (`hidden-pool/<cell>/<index>`). The commands and the state layout: [competi
 ## 6. Rules
 
 The rules are grouped by where they are checked. Code comments cite them as "<group> rule N" (e.g. "sport rule 6").
-The commands that check each one, and the shared resource settings: [STANDARDS.md](STANDARDS.md).
+The commands that check each one, and the shared resource settings: the standards in
+[CONTRIBUTING.md](../CONTRIBUTING.md#standards).
 
 **Sport rules** (checked by `tools/check <sport>`)
 1. The observation holds only camera images, the seat's own body and the referee's information, listed as a whitelist
@@ -223,7 +354,7 @@ The commands that check each one, and the shared resource settings: [STANDARDS.m
     player could read the opponent's deviation and compensate.)
 12. A platform opponent runs as a player seat: its own process and CPU budget, the players' observation latency, the
     same action channel and effect timing (received at r, in effect at r + L); declared in `[platform_seat]`.
-13. Athlete-track platform planning runs in per-seat plan workers: the same number of exclusive cores per seat
+13. Platform planning (an action layer that plans for the seat, e.g. a skill layer) runs in per-seat plan workers: the same number of exclusive cores per seat
     (`plan_cpus`), counted in the world's vCPU budget; a plan over its step budget counts as late.
 
 **Player rules** (checked when an Entry is added)
@@ -250,7 +381,7 @@ The commands that check each one, and the shared resource settings: [STANDARDS.m
    this rule (core rule 3).
 
 **Robot and mode rules** (checked for each sport x robot configuration x track before it becomes official)
-1. **Real limits (the first principle)**: every robot, on both tracks, obeys the real robot's limits (joint position,
+1. **Real limits (the first principle)**: every robot obeys the real robot's limits (joint position,
    velocity, acceleration, jerk, torque, torque rate, base velocity and acceleration) and cannot pass through its own
    body (`bodies/selfcollision.py`). Where the vendor SDK and the URDF differ, the SDK wins; an unpublished value is
    estimated with its method stated; nothing is unlimited. The platform's own skills pass the same check.
@@ -299,15 +430,15 @@ The commands that check each one, and the shared resource settings: [STANDARDS.m
 1. **Pass the entry gates** (state them in the PR): the physics engine can simulate the sport credibly; the model has
    real decisions to make; the sport is playable from the cameras alone; an official rulebook exists and can be
    refereed; a reference player wins and the duel is fair.
-2. **Copy the example**: `cp -r sports/hello sports/<sport>` (target throwing, turn-based, solo + duel, both tracks,
-   about 200 lines).
+2. **Copy the example**: `cp -r sports/hello sports/<sport>` (target throwing, turn-based, solo + duel, about
+   200 lines).
 3. **Write the required parts**: `sport.toml` (declarations: formats, tasks, timing, observation whitelist, spec,
    tie-breaks, exploits, players, fairness, capabilities, score), `plugin.py` (a `MatchBase` subclass: world,
    referee, low-level actions, observation and cameras), and the reference player (`builtin_players.py`).
 4. **Test**: one test per exploit; golden recordings (`tools/golden.py record`); the generic suite comes from
    `core/testkit.py`.
 5. **Check**: `tools/check <sport>` runs the contract check, the generic tests, the golden replays, the fairness check,
-   a live run of the generated tasks with the reference check, and (with both tracks) the skill-evaluation stage.
+   a live run of the generated tasks with the reference check, and (with a skill contract) the skill-evaluation stage.
 6. **Generate** the tasks (`python3 tools/generate.py <sport>`) and open one PR for the sport.
 
 Before a sport becomes official it goes through six steps, each ending with a check: define the sport (core
@@ -317,7 +448,7 @@ players, scripted programs, an exploit hunt); trial with a few frontier models; 
 run the official matches. After the freeze nothing is tuned on model results; any change is a new revision.
 
 The step-by-step guide: [CONTRIBUTING.md](../CONTRIBUTING.md) ("Add a sport"), and [QUICKSTART.md](QUICKSTART.md)
-section 5.
+section 7.
 
 ## 8. Running it locally
 

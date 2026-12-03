@@ -145,7 +145,7 @@ and actions become rows. It holds no task: a subclass defines `observations()`, 
 PPO configuration; `export(run, env, path)` writes the actor as numpy arrays for a match program without torch.
 
 Seat kits ship environments and general libraries only: no task, reward function, curriculum, drill
-preset, training example or trained example policy (docs/STANDARDS.md C4).
+preset, training example or trained example policy (CONTRIBUTING.md, standard C4).
 
 **mjlab** (`bodies/gpu/mjlab_compat.py`). Use it to build your own `ManagerBasedRlEnv` (terrain, commands,
 curriculum, domain randomization) with the match robot and chain:
@@ -233,7 +233,7 @@ passes the strict windows by the same margins (open 4e-4 rad).
    model, chain }]` and `notes = [...]` (the sport's notes and its parity numbers; `read_first` is the old name).
    A sport with its own twin of the match world (`soccer_hsl` SoccerTwin, `badminton_g1` ShuttleTwin) lists its
    bullets under `world = [...]`: they come before the robot-only twin's, and that twin's own default is the match
-   (everything that physically exists in it: field, ball or shuttle, both teams' robots; STANDARDS C4).
+   (everything that physically exists in it: field, ball or shuttle, both teams' robots; CONTRIBUTING.md, standard C4).
    `tools/generate.py` then does three things:
    - starts the seat image `FROM eai-train-base` (the seat's python base with the kit's `/opt/train` as one shared
      layer: `tools/build_images.sh train-kit train-base`) and copies the kit's code into `/opt/robot/lib/bodies/gpu`;
