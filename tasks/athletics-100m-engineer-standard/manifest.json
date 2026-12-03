@@ -79,7 +79,6 @@
    "sports/athletics/builtin_players.py",
    "sports/athletics/grade.py",
    "sports/athletics/lowlevel/boundary/run.py",
-   "sports/athletics/lowlevel/cases/hidden.jsonl",
    "sports/athletics/lowlevel/evaluator.py",
    "sports/athletics/lowlevel/reference/policy.npz",
    "sports/athletics/lowlevel/reference/run.py",

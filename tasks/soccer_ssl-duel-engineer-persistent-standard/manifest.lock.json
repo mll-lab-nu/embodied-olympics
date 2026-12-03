@@ -130,7 +130,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:382fb11ed07b0c1049ff4ce9621b6bc3d68ec29eb02679be6a06872a364c8603",
+   "source": "sha256:c604fec51f1225f35ea40e0a6ed29c9b6dab519f818f822e97d21a00d521fccf",
    "stale": null
   },
   "resolver": "framework.task.lock",

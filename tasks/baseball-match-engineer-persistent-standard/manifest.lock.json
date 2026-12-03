@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:47d335c56de1340aa10936932fd31bcdefe9777588a3d75cd7f21af23b8165ba",
+   "digest": "sha256:54ad4dd61ab8a0958db2584a782128119f6e462aabfd2301a784faffd0b40bf4",
    "ref": "private://baseball/opponent"
   },
   "seed_pool": {
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "baseball-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:e5368c15372b4192a744f81f4b1c187b07ad6ed230c5103143462bff37872d80",
+   "source": "sha256:e827623fbc7be54440f57819f9e1faa59064b9995486c384a3814ca2cbaa8e8f",
    "stale": null
   },
   "resolver": "framework.task.lock",

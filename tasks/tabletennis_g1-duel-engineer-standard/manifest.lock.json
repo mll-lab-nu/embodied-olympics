@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "tabletennis_g1-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:697251f75e3f443e8d160b7abbb122eaa947c1245192dfa0caf13b15c6a4ede9",
+   "source": "sha256:534b0c668110581e8817459735acc01359eef684d08175f21f6dc3ca62bbad3a",
    "stale": null
   },
   "resolver": "framework.task.lock",

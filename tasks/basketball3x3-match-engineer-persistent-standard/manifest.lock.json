@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:301a65486ea4f71611d12dd1466a699e38e86d4a6842a791ce0f64712811356a",
+   "digest": "sha256:da470877f92f4991bfd6aa1e9d91ad07fd997616c0036bceb4bcf3cc9207c104",
    "ref": "private://basketball3x3/opponent"
   },
   "seed_pool": {
@@ -122,7 +122,7 @@
   },
   "legacy_task_id": "basketball3x3-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:8d51f348f1b1052ea779763b0114823af33f847923adb07df0404a35f1c70f3b",
+   "source": "sha256:5ab30f6ff88e5fe47b6068c22f534704eb38edb5835ad7f6d5578fa52246948b",
    "stale": null
   },
   "resolver": "framework.task.lock",

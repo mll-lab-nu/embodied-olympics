@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:029fbaea42d4ea130e79e0c20f381c815a7fadd744a56b1c8e8316f4ea84ee22",
+   "digest": "sha256:8710cbe630e1a34ef362a88c2f0705f309d149f7f840e9007f613c882efe0c5b",
    "ref": "private://drone/opponent"
   },
   "seed_pool": {
@@ -117,7 +117,7 @@
   },
   "legacy_task_id": "drone-match-athlete-standard",
   "plugin_facts": {
-   "source": "sha256:025f8c1cb8d4d994fd0a2369b9edc3bf74a77995326fc157ec0872bbbc0d9dc2",
+   "source": "sha256:398df3ee31da7255e5e7f065f8261009224467bbdd7f208aef975aae37e32349",
    "stale": null
   },
   "resolver": "framework.task.lock",

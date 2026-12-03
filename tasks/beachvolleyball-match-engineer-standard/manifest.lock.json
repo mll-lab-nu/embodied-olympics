@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-native"
   },
   "practice": {
-   "digest": "sha256:c960db08a5c041d455201d33d32180e77eebf9f50fa50b76f669900cd65738fd",
+   "digest": "sha256:1aeb05547966a567ce38fbd858f8a80c0bf72286329ceee00c6b35439cc2901e",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-35"
   },
   "practice_player": {
-   "digest": "sha256:2d738971e92eaf8b13b0e8655d5cdb052d98bc9d3aa9829ac745a417265a09ea",
+   "digest": "sha256:fa5b52ba455e65f8bccc9f6019ee8742b4b3907452269d408ac3834afd6a7283",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-player@beachvolleyball-35"
   },
   "practice_world": {
-   "digest": "sha256:cae921feec659fd09da3b5b1b020f174a35c1df5f575817001d30e1286d1d0c3",
+   "digest": "sha256:5bf41ae4dea98a67d74eef0efd50668ee506a1ba221befc7cc54eb5a032bab5b",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-35"
   },
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f39bcdd7c367e97f3759fe6f16077f149170bcf5807510b0a77b4985fb586730",
+   "digest": "sha256:d157c9110676800092b48398f32e5b565902ba2539ab5d5db8cbc53e3355698e",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-35"
   },
   "world_plugin": {
-   "digest": "sha256:8ac065660c5a72d60242b39bc303c9a57c4df2d5923080c01fd3523cfefc5020",
+   "digest": "sha256:16ba2a72d3d0bb72c247c860796c0dbf21494feb054794c76bb989ab3f1c5de0",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-35"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:cf24db1cc3b01f959d240d2717c44ae36f120b87ab219d065a136ef746dd933a",
+   "digest": "sha256:0a53ecd334bcbe06ebaea938e99402ea33ed022a3825c4a353e42038fd816928",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "beachvolleyball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:f41944e5abdae5c4056409fe6575327f36c561566b3708fdba336d38dc568402",
+   "source": "sha256:261a3f74e6723de0bb167ff2dd3a1d08bf3c183d4914f082e1c2e59032f909b5",
    "stale": null
   },
   "resolver": "framework.task.lock",

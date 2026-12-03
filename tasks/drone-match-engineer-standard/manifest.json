@@ -74,7 +74,6 @@
    "sports/drone/drill_trial.json",
    "sports/drone/grade.py",
    "sports/drone/lowlevel/boundary/fly.py",
-   "sports/drone/lowlevel/cases/hidden.jsonl.gz",
    "sports/drone/lowlevel/evaluator.py",
    "sports/drone/lowlevel/reference/fly.py",
    "sports/drone/lowlevel/reference_results.json",

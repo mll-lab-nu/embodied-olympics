@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:71be869f4b96b119ba852397a2fea80a55ab3b4d3b30e5fa785bf6e0e5ad9ce0",
+   "digest": "sha256:0dada70c05c5468835899a34486f9f562d5612d25ec1a125e4a28b0ce299776f",
    "ref": "private://billiards_g1/opponent"
   },
   "seed_pool": {
@@ -129,7 +129,7 @@
   },
   "legacy_task_id": "billiards_g1-eightball-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:c3b632399c8ec3eb8d3747f7ad5abde17c0d128aac924d6fbdab21461fc75512",
+   "source": "sha256:814af9b6019c12a91b6892c3d91584e730ae6289a0d90925b5e38492ef57559f",
    "stale": null
   },
   "resolver": "framework.task.lock",

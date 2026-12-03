@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "basketball3x3-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:8d51f348f1b1052ea779763b0114823af33f847923adb07df0404a35f1c70f3b",
+   "source": "sha256:5ab30f6ff88e5fe47b6068c22f534704eb38edb5835ad7f6d5578fa52246948b",
    "stale": null
   },
   "resolver": "framework.task.lock",

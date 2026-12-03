@@ -122,7 +122,7 @@
   },
   "legacy_task_id": "badminton_g1-match-athlete-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:94d0bbf0c97af4b4e8ae5961ea35fa02a34cf3afc86fdb60e1a1d2ef24c2ca9c",
+   "source": "sha256:7907a6547ce003dfd20a601689d5d5906c1ff4dd1f20943885723a0bbf1c87a0",
    "stale": null
   },
   "resolver": "framework.task.lock",
