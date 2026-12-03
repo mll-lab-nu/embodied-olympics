@@ -1,6 +1,5 @@
-"""Shared seat plumbing of the native-harness adapters (HARNESS7, 2026-11-03): Kimi Code CLI (kimi_think.py), Grok Build
-(grok_think.py), DeepSeek Harness (dsh_think.py), Antigravity CLI (antigravity_think.py), Muse Code (muse_think.py) and
-ZCode (zcode_think.py).
+"""Shared seat plumbing of the native-harness adapters (HARNESS7, 2026-11-03): Kimi Code CLI (kimi_think.py), DeepSeek
+Harness (dsh_think.py), Antigravity CLI (antigravity_think.py) and ZCode (zcode_think.py).
 
 Every one of them runs its vendor's own coding agent headless in the seat container, exactly like claude_think.py and
 codex_chatgpt_think.py do for Claude Code and Codex:

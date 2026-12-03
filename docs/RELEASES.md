@@ -15,7 +15,9 @@ to find it. Played matches keep the revision they ran on: a rule fix applies to 
 | `v1.0.1` | (tag pending) | `v1.0.0` + Continual Learning Wheeled Soccer: `soccer_ssl-19a`, the seven-match series of the paper ([open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5) and the series driver `tools/continual/` and the Open Ranking Protocol v1.5 (`tools/openrank`; seven matches per Continual series); fixes of other sports made after the first edition (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below). The paper's series ran on commit `8ee246ec`, an earlier commit of this release; every Task release digest and every Entry digest of tag `v1.0.1` equals the as-run value (`releases/as_run_v1.0.1.json`; check: `python3 tools/release/identity_gate.py` and `python3 tools/release/entry_gate.py`) |
 
 The release evaluates the **Engineer** track (the agent builds the robot's control itself; [ARCHITECTURE.md](ARCHITECTURE.md),
-section 4).
+section 4). The first edition's Athlete Task releases are retired from `tasks/`
+(`releases/retired_v1.0.1.json`); `tools/generate.py` still writes them on demand into `build/tasks/`, with the same
+release digests.
 
 ## Sport revisions per tag
 

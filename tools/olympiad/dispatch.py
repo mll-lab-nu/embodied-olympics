@@ -24,8 +24,8 @@ import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-CLAUDE_MODEL = {"opus": "claude-opus-5-5", "fable": "claude-fable-5-1"}
-SEAT_ENV = {"opus": "OPUS_ACCOUNT", "fable": "FABLE_ACCOUNT"}     # read by run_solo.sh / run_duel.sh
+CLAUDE_MODEL = {"opus": "claude-opus-5-5", "fable52-cc322": "claude-fable-5-2"}
+SEAT_ENV = {"opus": "OPUS_ACCOUNT", "fable52-cc322": "FABLE_ACCOUNT"}     # read by run_solo.sh / run_duel.sh
 
 
 def load(path=None):

@@ -208,7 +208,7 @@ class Entries(unittest.TestCase):
             self.assertIn(ev.launch["persistent_start"], ("resume_session", "new_session_with_memory"))
             self.assertIn("/app/output", ev.persistence["snapshot_include"])
             no_creds = entries.pl().adapters().get(ev.record["harness"]["name"], {}).get("credentials") == "none"
-            if not ev.builtin and not no_creds:                              # (minish: no credential in the seat)
+            if not ev.builtin and not no_creds:                              # (an adapter with credentials = "none")
                 self.assertTrue(ev.persistence["snapshot_exclude"], pid)     # credential paths declared
             inc = [x.rstrip("/") for x in ev.persistence["snapshot_include"]]
             for x in ev.persistence["snapshot_exclude"] + ev.persistence.get("snapshot_skip", []):
@@ -959,12 +959,12 @@ class CredentialProbe(Base):
 
     def sub_fixture(self):
         tv = self.view(TT)
-        seats = {"A": entries.resolve("oracle"), "B": entries.resolve("luna-sub")}
+        seats = {"A": entries.resolve("oracle"), "B": entries.resolve("astra-sub")}
         return tv, fx.make(tv, seats)
 
     def test_targets_and_the_probe(self):
         be = ProbedFakeBackend(self.creds())
-        ents = {"A": entries.resolve("oracle"), "B": entries.resolve("luna-sub")}
+        ents = {"A": entries.resolve("oracle"), "B": entries.resolve("astra-sub")}
         ts = self.cp.targets(be, ents)
         self.assertEqual([(t["seat"], t["route"]) for t in ts], [("B", "chatgpt")])
         self.assertEqual(ts[0]["secrets"], [(str(self.cred), "CODEX_ACCESS_TOKEN", "CODEX_ACCESS_TOKEN"),
@@ -1352,7 +1352,7 @@ class LegacyRunner(unittest.TestCase):
         from framework.run import entries as entmod, legacy  # noqa: PLC0415
         got = legacy.seat_env_of(["A:THINK_OPENAI_ROUTE=azure", "B:THINK_OPENAI_ROUTE_B=azure_sol"])
         self.assertEqual(got, {"A": {"THINK_OPENAI_ROUTE_A": "azure"}, "B": {"THINK_OPENAI_ROUTE_B": "azure_sol"}})
-        env = entmod.seat_env(entmod.resolve("luna"), "A")      # the entry's own route (OpenRouter)
+        env = entmod.seat_env(entmod.resolve("astra-sub"), "A")  # the entry's own route (chatgpt)
         env.update(got["A"])                                       # the Runner: the script's value wins
         self.assertEqual(env["THINK_OPENAI_ROUTE_A"], "azure")
 

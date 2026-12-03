@@ -127,18 +127,6 @@ def test_kimi_release_row():
     assert "MOONSHOT_API_KEY" not in t
 
 
-def test_grok_api_key():
-    from players.harnesses.grok_think import GrokThink
-    a = make(GrokThink, "xai/grok-4.7", reasoning_effort="medium")
-    t = run(a, FakeEnv())
-    no_secret(t)
-    assert f'base_url = "{PROXY}/v1"' in t and 'model = "grok-4.7"' in t and 'reasoning_effort = "medium"' in t, t
-    assert "--disable-web-search" in t and "--disallowed-tools image_gen" in t and "--model seat" in t
-    assert f"GROK_XAI_API_BASE_URL={PROXY}/v1" in "\n".join(f"{k}={v}" for k, v in a._extra_env.items())
-    a._resume = True
-    assert "--continue" in run(a, FakeEnv())
-
-
 def test_deepseek_harness():
     from players.harnesses.dsh_think import DshThink
     a = make(DshThink, "deepseek/deepseek-flash", reasoning_effort="high")
@@ -287,24 +275,13 @@ def test_antigravity_subscription_in_seat():
     assert "GEMINI_API_KEY" not in t and "modelProvider" not in t and "fake-login-for-test" not in t
 
 
-def test_muse():
-    from players.harnesses.muse_think import MuseThink
-    a = make(MuseThink, "meta/muse-wonder-1.0", reasoning_effort="medium", version="1.4.14-R7309.1")
-    t = run(a, FakeEnv())
-    no_secret(t)
-    assert f"endpoint_transport.base_url='\"{PROXY}/v1\"'" in t and "--disable-web-tools" in t, t
-    assert "--reasoning-effort medium" in t and "--model muse-wonder-1.0" in t and "telemetry.enabled=false" in t
-    a._resume = True
-    assert "sid=$(cat $HOME/.muse-seat-session" in run(a, FakeEnv())
-
-
 def test_credentials_plan():
     os.environ["EO_CREDENTIALS"] = "/nonexistent/credentials.toml"
     p = credentials.plan("moonshot")                       # no user file: the vendor's API key, at the proxy
     assert (p.mode, p.route, p.env, p.at) == ("api_key", "moonshot", ["MOONSHOT_API_KEY"], "proxy")
     assert credentials.route_spec(p, "high") == "moonshot;effort=high"
     login = Path(tempfile.mkdtemp())
-    cfg = {"google": {"mode": "subscription", "login_dir": str(login)}, "xai": {"mode": "subscription"}}
+    cfg = {"google": {"mode": "subscription", "login_dir": str(login)}, "deepseek": {"mode": "subscription"}}
     try:
         credentials.plan("google", cfg)
         raise AssertionError("a login dir without the login must be refused")
@@ -319,17 +296,17 @@ def test_credentials_plan():
         "cloudcode;effort=medium;side=gemini-3.1-flash-lite-preview;auth=seat"
     assert credentials.seat_kwargs(g)["auth_mode"] == "subscription"
     try:
-        credentials.plan("xai", cfg)
-        raise AssertionError("grok-build has no subscription mode yet")
+        credentials.plan("deepseek", cfg)
+        raise AssertionError("deepseek-harness has no subscription mode yet")
     except ValueError as e:
         assert "no subscription mode" in str(e)
-    assert credentials.plan("meta", {"meta": {"mode": "api_key", "env": "MY_MUSE_KEY"}}).env == ["MY_MUSE_KEY"]
+    assert credentials.plan("deepseek", {"deepseek": {"mode": "api_key", "env": "MY_DS_KEY"}}).env == ["MY_DS_KEY"]
 
 
 def test_players_rows_bind_no_account():
     from players import players as pl
     rows = {p["id"]: p for p in pl.load() if p.get("vendor")}
-    assert set(rows) == {"kimi", "grok", "deepseek", "gemini", "muse"}, set(rows)
+    assert set(rows) == {"kimi", "gemini", "gemini-carbon", "gemini-neon"}, set(rows)
     for p in rows.values():
         text = repr(p)
         assert "login_dir" not in text and "CODEX_ACCOUNT" not in text and "_2" not in "".join(p["account_env"])
@@ -339,7 +316,6 @@ def test_players_rows_bind_no_account():
     assert "A:auth_mode=api_key" in args and not any("login_dir" in x for x in args), args
     assert pl.vendor_route(rows["gemini"]) == ("gemini;effort=high;side=gemini-3.1-flash-lite-preview|gemini-3.5-flash-lite"
                                                "|gemini-3.8-flash|gemini-3.8-flash-tiered")
-    assert pl.think_model(rows["deepseek"]) == "deepseek-flash"
 
 
 def test_every_player_asks_for_high_effort():
@@ -358,8 +334,8 @@ def test_every_player_asks_for_high_effort():
 
 
 def test_selfhost_context_and_compaction():
-    """The self-hosted entrants (and GLM's Claude Code fallback row) know the real 1,048,576-token window and compact
-    by 700k."""
+    """The self-hosted entrants (and Claude Code on the self-hosted GLM route) know the real 1,048,576-token window and
+    compact by 700k."""
     from players import players as pl
     from players.harnesses.claude_think import ClaudeThink
     from players.harnesses.dsh_think import overlay_yaml
@@ -369,8 +345,10 @@ def test_selfhost_context_and_compaction():
     assert z["harness"] == "zcode" and z["route"] == "selfhost_glm", z
     zc = make(ZCodeThink, z["model"], **z["agent_kwargs"])
     assert zc._window == 734000 and zc._effort == "high", zc._window
-    glm, ds = rows["glm-flash-sh-cc"], rows["deepseek-flash-sh"]
-    assert glm["harness"] == "claude-code" and glm["route"] == "selfhost_glm", glm
+    ds = rows["deepseek-flash-sh"]
+    glm = {**rows["opus"], "model": "selfhost/glm-5.3-flash", "route": "selfhost_glm",      # Claude Code on that route
+           "agent_kwargs": {**rows["opus"]["agent_kwargs"], "gateway_auth": "api_key", "context_window": "1048576",
+                            "auto_compact_window": "700000"}}
     a = ClaudeThink(logs_dir=Path(tempfile.mkdtemp()), model_name=glm["model"], think_proxy_url=f"{PROXY}/v1",
                     **glm["agent_kwargs"])
     env = a._resolve_auth_env()

@@ -456,7 +456,7 @@ class Gateway(unittest.TestCase):
         r.deploy(3, P_RUN, sha2)
         r.snap(["end"], CTL2, [])                                         # t 1400
         calls = [call(1150, "claude-cli/2.1 (external, cli)", {"x-claude-code-session-id": "s1"}),  # harness
-                 call(1210, "minish/0.3"),                                # harness (by its shell marker)
+                 call(1210, "zcode/0.3"),                                 # harness (by its shell marker)
                  call(1250, "Python-urllib/3.12"),                        # the program, while deploy 1 is live
                  call(1260, "anthropic-python/0.40", model_call=False, status=403, blocked="path"),
                  call(1450, "Python-urllib/3.12")]                        # after the end: deploy 2's window
@@ -469,7 +469,7 @@ class Gateway(unittest.TestCase):
     def test_harness_requests_are_set_apart(self):
         h = link.harness_request
         self.assertTrue(h({"session": {"originator": "x"}, "user_agent": "codex_exec/1"}, []))
-        self.assertTrue(h({"user_agent": "minish/0.3"}, ["minish"]))
+        self.assertTrue(h({"user_agent": "zcode/0.3"}, ["zcode"]))
         self.assertTrue(h({"user_agent": "Claude-CLI/2"}, ["claude", "node"]))
         self.assertFalse(h({"user_agent": "Python-urllib/3.12"}, ["claude", "node"]))
         self.assertFalse(h({"user_agent": ""}, ["claude"]))
@@ -477,7 +477,7 @@ class Gateway(unittest.TestCase):
     def test_requests_by_snapshot_and_deploy(self):
         rows = link.rows_of(self.r.seat)
         links = [{"deploy_n": 1, "snapshot": 2}, {"deploy_n": 2, "snapshot": 3}]
-        g = link.gateway_use(self.r.rd, "A", rows, links, markers=["minish"])
+        g = link.gateway_use(self.r.rd, "A", rows, links, markers=["zcode"])
         self.assertEqual((g["basis"], g["requests"], g["model_calls"], g["harness_requests"]), ("gateway_log", 3, 2, 2))
         self.assertEqual(g["by_snapshot"], {"2": 2, "4": 1})
         self.assertEqual(g["by_deploy"], {"1": 2, "2": 1})

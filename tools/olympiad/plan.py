@@ -118,7 +118,7 @@ def tasks(sport: str) -> list[dict]:
                         levels=levels_of(d, fmt),
                         slowdown=(t.get("slowdown", (d.get("timing") or {}).get("slowdown", 20))
                                   if realtime(sport) else None),
-                        dir=REPO / ("tasks" if d["sport"].get("publish") else "build/tasks") / tid))
+                        dir=generate.out_root(sport, t) / tid))      # tasks/ (Engineer) or build/tasks/
     return out
 
 

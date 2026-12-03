@@ -1,6 +1,168 @@
 {
  "schema": "eo-release-retired/1",
  "note": "Task releases and Entries of v1.0.1 removed from the tree on purpose (tools/release/identity_gate.py, entry_gate.py). A Task directory or players.toml row in releases/as_run_v1.0.1.json that is no longer in the tree passes the gates only when listed here. tasks: {\"task\": <task directory>, \"release\": <its as-run release digest>, \"why\": <one line>}; entries: {\"entry\": <players.toml id>, \"digest\": <its as-run Entry digest>, \"why\": <one line>}. The digest must equal the as-run value, so a retirement names exactly what leaves.",
- "tasks": [],
- "entries": []
+ "tasks": [
+  {
+   "task": "athletics-100m-duel-practice-athlete-standard",
+   "release": "sha256:ced49e1e0af7939d6a5bdd2ff666218274718e9a59fcbe6611dd491db5e0a0ff",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "athletics-100m-practice-athlete-standard",
+   "release": "sha256:4f444aad634bc9fbddd1218d309635c7a58c37ec6651446973095929d22e0fee",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "badminton_g1-duel-athlete-standard",
+   "release": "sha256:e6ab97b2dae6644e19adab1a2a65de7c28508b7ddaa8e52e08da45ad6b265869",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "badminton_g1-match-athlete-persistent-standard",
+   "release": "sha256:98ab108f64a164a5f09db230a66c4fb94106ac38b9e2d611081a2a5406bde952",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "badminton_g1-match-athlete-standard",
+   "release": "sha256:1566b913565f1f92e4c1da0b76c5b15d66b34fff9f2d08238166f2e9e91feaca",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "drone-duel-athlete-standard",
+   "release": "sha256:2ea2a5376ce181d9f82f2399504194f36812dee009769121d38af6c67395d80d",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "drone-heat-athlete-standard",
+   "release": "sha256:3e66d9dad095f2e21ac3971fa298907f8fcd8e673c7d99b93552d7a0ef6910d6",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "drone-match-athlete-standard",
+   "release": "sha256:bb8db7669fc8b7ea3cceadfa451a1d52d289f44291551b90303558a5ae74ff74",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "drone-race-athlete-standard",
+   "release": "sha256:9006b4817bdf31103409e4ef9c646447397d23b3ea1d5d61346a93195c7f7991",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "drone-racing-athlete-standard",
+   "release": "sha256:8bca5ebb60812a8e99750977fd3b6c28b64431e2b97e49d3f74ab7527047f2d5",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "soccer_hsl-duel-athlete-persistent-standard",
+   "release": "sha256:efec7f8e971d7555f47eecc7eb512482a6119e2a7d9fcc409d845a38df4a9358",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "soccer_hsl-duel-athlete-standard",
+   "release": "sha256:bf4c909fce9de0c093ea24a4f9b6a7a034545f1bd72fde1849210b48cb6e200c",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "soccer_hsl-match-athlete-standard",
+   "release": "sha256:4fa1089b644899c02b15216b75b736335328ad7969b60d9b816a3de402640050",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "soccer_hsl-team-athlete-standard",
+   "release": "sha256:098faaa3a38b9ce2133028bf5b7f2e80ff7cc1af6bc9b5f69aa3c4969e7314d2",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "soccer_hsl-team_match-athlete-standard",
+   "release": "sha256:31862cb11da31e77a7af670f9cfa4d067877169d3c66a3a36e218ab1c988a816",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "soccer_ssl-duel-athlete-persistent-standard",
+   "release": "sha256:5912176394e934cdfd152133760d251d02af53a26deef3325ca3f648e5d94f64",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "soccer_ssl-duel-athlete-standard",
+   "release": "sha256:a724a685ce630574c2e93a9c17c3e95791dae1370f4ffa6237b9c0a1b50c6962",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "soccer_ssl-match-athlete-persistent-standard",
+   "release": "sha256:eb6b642a17479cb9e99ecea4fe9863f88427f5e7363d795bc6c944614eb07a01",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  },
+  {
+   "task": "soccer_ssl-match-athlete-standard",
+   "release": "sha256:3b57e7ada38588de409af105381d2f701d44f670c56622b225989a4997eaa445",
+   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+  }
+ ],
+ "entries": [
+  {
+   "entry": "astra",
+   "digest": "sha256:5190fa4a2d84b942db06b9cd0133370a253d21b66038c3e18ab3c0401b4bb0f5",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "astra-minish",
+   "digest": "sha256:11fd8f889f0aa05a12fb80cab0e607b814975d016ebca566e98ba6a70522bed8",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "deepseek",
+   "digest": "sha256:21eaf2944f642c18cc040cf76cb9ae2fa43173e270da680ae2ac195fbe3f857a",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "fable",
+   "digest": "sha256:462745af1da74ecf7d357d219e85e22bebf8f26fd65d210bb23bb3a82ce830cd",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "glm-flash-sh-cc",
+   "digest": "sha256:66731364f6833b5861f14c569645e392bdbcd933ff4e29e269e5e9f57fb6b2a5",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "grok",
+   "digest": "sha256:f96973ed5af290bfecd96a0b81242e29257d9a0a9e91c18a2587d1a7f69be771",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "luna",
+   "digest": "sha256:5e8089dccfc70f53adf789f79e1dd8857d2db9f7236e6514bf7d1cda024c3bc6",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "luna-minish",
+   "digest": "sha256:00c7a2ef5ecffd45a41e5eefe0991a3615f3cf9183322511924452d10f31e2cb",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "luna-sub",
+   "digest": "sha256:70be14499c5dd84e3d2357d5799c4d62f7cca798cbbb82ac773abc7b91af0973",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "muse",
+   "digest": "sha256:a68dba180ee8d0d7ea11d5e3f62f5329ea836749e2046d53af656c52879138b6",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "sol",
+   "digest": "sha256:c4b84d8755173f54d2d6580d53ebbfb923ef8b43d1152a2427df861c793779ba",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "sol-sub",
+   "digest": "sha256:7a24451070d30df6db979fa3e8854e2b672c86ef0e9f7243a851d419538e853e",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "terra-sub",
+   "digest": "sha256:ebaa8b8c1e72d1041ee44cfd4fec083f1bf6f4eca32e37e808026894276e8915",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  }
+ ]
 }

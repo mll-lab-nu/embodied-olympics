@@ -7,7 +7,8 @@ tasks/ and build/tasks/ (sorted by directory name, so the pick is stable for a g
                 task's own pool, a practice sidecar per seat;
                 one whose only sidecars are the practice ones first, else one with practice players (their own
                 containers and networks: the tests read the picked task's services and networks)
-    team()      entrant seats only, at least two on each of sides A and B (A1 A2 ... B1 B2 ...); 2 v 2 first
+    team()      entrant seats only, at least two on each of sides A and B (A1 A2 ... B1 B2 ...), fresh matches
+                allowed; 2 v 2 first
     solo()      one entrant seat against a scripted platform side, a Task that plays fresh
     turn_duel() a two-seat turn-based duel (the backend contract tests: short matches), generated example tasks first
 
@@ -92,7 +93,8 @@ def team() -> str:
     def ok(tv):
         per = [sum(1 for s in tv.seats if tv.sides.get(s) == x) for x in ("A", "B")]
         return (bool(tv.seats) and all(tv.sides.get(s) == s[0] for s in tv.seats) and min(per) >= 2
-                and sum(per) == len(tv.seats) and not tv.platform_sides and bool(tv.dev_seeds))
+                and sum(per) == len(tv.seats) and not tv.platform_sides and bool(tv.dev_seeds)
+                and "fresh" in tv.continuity)                         # the tests' fixtures are fresh
     return _pick("EO_TEST_TEAM", ok, prefer=lambda tv: tv.seats == ["A1", "A2", "B1", "B2"])
 
 
