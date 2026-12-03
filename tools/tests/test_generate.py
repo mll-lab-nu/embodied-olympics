@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import sys
 import tempfile
 import tomllib
@@ -384,8 +385,8 @@ class PublishedTracks(unittest.TestCase):
                 self.assertEqual(root.name == "tasks" and root.parent == g.REPO,
                                  bool(d["sport"].get("publish")) and g.track(d, t) in g.PUBLISHED_TRACKS, tid)
                 (want if root.parent == g.REPO else other).add(tid)
-        have = {p.name for p in (g.REPO / "tasks").iterdir() if (p / "release.json").is_file()
-                and "__" not in p.name}                 # a variant (gitignored, e.g. the champion Task): no Task
+        from framework.task.listing import task_dirs  # noqa: PLC0415  (no dot-entry, no variant)
+        have = {p.name for p in task_dirs(g.REPO / "tasks", need="release.json")}
         self.assertEqual(have, want - g.stale_ids())
         self.assertTrue(any("-athlete-" in t for t in other))
         self.assertFalse([t for t in have if "-athlete-" in t])
@@ -439,6 +440,76 @@ class StagedWrite(unittest.TestCase):
     @staticmethod
     def entries(root):
         return sorted(p.name for p in root.iterdir())
+
+    def test_ensure_compares_before_it_replaces_a_frozen_file(self):
+        """A generator change under a committed Task: `ensure` refuses (exit 1) and the committed frozen files stay as
+        they were, so the next `ensure` refuses again (it used to write first, compare after, and pass the second
+        time on the replacement)."""
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "tasks"
+            g.write_task(BED, BED_LOW, t, root)
+            before = {f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}
+            shutil.rmtree(root / BED_LOW / "environment")              # the package to be written again
+            real = g._write_task_into
+
+            def moved_on(*a, **k):                                     # the sources moved on: another release
+                out = real(*a, **k)
+                (out / "release.json").write_text((out / "release.json").read_text().replace("sha256:", "sha256:0"))
+                return out
+            with mock.patch.object(g, "_write_task_into", moved_on), mock.patch.object(g, "out_root", lambda s_, t_: root):
+                for _ in range(2):
+                    with contextlib.redirect_stdout(io.StringIO()) as out:
+                        self.assertEqual(g.ensure([BED_LOW]), 1)
+                    self.assertIn("another release than the committed one (release.json)", out.getvalue())
+                    self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
+            with self.assertRaises(g.ReleaseChanged):
+                g.write_task(BED, BED_LOW, t, root, expect={**before, "release.json": b"{}"})
+            self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
+
+    def test_a_double_fault_keeps_the_old_task(self):
+        """No exchange, the new Task cannot be moved in and the old one cannot be moved back: the old Task is kept
+        (the error says where), never deleted with the staging directory."""
+        import os  # noqa: PLC0415
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "tasks"
+            g.write_task(BED, BED_LOW, t, root)
+            before = {f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}
+            real = os.rename
+
+            def rename(a, b):
+                if Path(b) == root / BED_LOW:
+                    raise OSError("the move into place failed")
+                return real(a, b)
+            with mock.patch.object(g, "_exchange", return_value=False), mock.patch("os.rename", rename):
+                with self.assertRaises(OSError) as e:
+                    g.write_task(BED, BED_LOW, t, root)
+            kept = Path(str(e.exception).split("kept at ")[1].split(";")[0])
+            self.assertEqual({f: (kept / f).read_bytes() for f in g.TASK_FILES}, before)
+            self.assertFalse((root / BED_LOW).exists())
+            shutil.rmtree(kept.parent, ignore_errors=True)
+
+    def test_the_old_task_goes_only_after_the_new_one_reads_back(self):
+        """The new Task swapped in does not read back as built: the old one is swapped back (exchange) or moved
+        back (no exchange); the committed files stay."""
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        for exchange in (True, False):
+            with self.subTest(exchange=exchange), tempfile.TemporaryDirectory() as d:
+                root = Path(d) / "tasks"
+                g.write_task(BED, BED_LOW, t, root)
+                before = {f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}
+                (root / BED_LOW / "marker").write_text("old")
+                patches = [mock.patch.object(g, "_in_place", return_value=False)]
+                if not exchange:
+                    patches.append(mock.patch.object(g, "_exchange", return_value=False))
+                with contextlib.ExitStack() as st:
+                    for x in patches:
+                        st.enter_context(x)
+                    with self.assertRaises(OSError):
+                        g.write_task(BED, BED_LOW, t, root)
+                self.assertEqual((root / BED_LOW / "marker").read_text(), "old")
+                self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
 
     def test_a_failed_move_into_place_restores_the_old_task(self):
         """No exchange on this platform, and putting the new Task in place fails: the old Task is moved back (the

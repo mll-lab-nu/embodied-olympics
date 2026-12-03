@@ -2817,14 +2817,35 @@ def _unlock(f, path: Path) -> None:
     f.close()
 
 
-def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
+class ReleaseChanged(RuntimeError):
+    """write_task(expect=...): the generator writes other frozen files than the committed ones; nothing replaced."""
+
+    def __init__(self, tid: str, changed: list[str]):
+        super().__init__(f"{tid}: the generator writes another release than the committed one ({', '.join(changed)}); "
+                         "the committed Task is left as it is")
+        self.changed = changed
+
+
+def _in_place(out: Path, want: dict) -> bool:
+    """The Task at OUT holds exactly the frozen files just built (WANT: name -> bytes)."""
+    try:
+        return all((out / f).read_bytes() == b for f, b in want.items())
+    except OSError:
+        return False
+
+
+def write_task(sport: str, tid: str, t: dict, root: Path, expect: dict | None = None) -> Path:
     """Write Task `tid` into root/tid. It is built in a staging directory outside ROOT (_staging_base: build/.staging
     in this repository) and put in place only when complete, under a per-Task lock beside the staging directory
-    (<base>/<tid>.lock, shared by every writer whatever its TMPDIR; removed when the write ends). An existing Task is
+    (<base>/<tid>.lock, shared by every writer whatever its TMPDIR; removed when the write ends).
+
+    EXPECT (name -> bytes of the committed frozen files): the built files are compared with it BEFORE anything is
+    replaced; any difference raises ReleaseChanged and leaves the committed Task untouched. An existing Task is
     replaced atomically (renameat2 exchange: a reader sees the old or the new Task, never none); where the platform
-    has no exchange the old Task is first moved aside into the staging directory and moved back if the new one cannot
-    be put in place. A failure leaves the Task as it was (its committed files included); ROOT never holds anything
-    of the writer's, and listers of ROOT ignore dot-entries all the same."""
+    has no exchange the old Task is moved aside into the staging directory first. The old Task is removed only after
+    the new one is verified in place (its frozen files read back); otherwise the old one is put back. When even that
+    fails, the staging directory is kept and the error names where the old Task is: it is never deleted. ROOT never
+    holds anything of the writer's; listers of ROOT ignore dot-entries (framework/task/listing.py)."""
     import os  # noqa: PLC0415
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -2832,22 +2853,47 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     base = _staging_base(root)
     lock_p = base / f"{tid}.{hashlib.sha256(str(out.resolve()).encode()).hexdigest()[:12]}.lock"
     lk = _lock(lock_p)
+    keep = False
     try:
         stage_root = Path(tempfile.mkdtemp(prefix=f"{tid}-", dir=base))
         try:
             built = _write_task_into(sport, tid, t, stage_root / tid)
+            want = {f: (built / f).read_bytes() for f in TASK_FILES if (built / f).is_file()}
+            if expect:
+                changed = sorted(f for f, b in expect.items() if want.get(f) != b)
+                if changed:
+                    raise ReleaseChanged(tid, changed)
             if not out.exists():
                 os.rename(built, out)
-            elif not _exchange(built, out):
+                if not _in_place(out, want):
+                    raise OSError(f"{out}: the new Task does not read back as written")
+            elif _exchange(built, out):                # BUILT now holds the old Task
+                if not _in_place(out, want):
+                    if not _exchange(built, out):
+                        keep = True
+                        raise OSError(f"{tid}: the new Task did not read back in place and the old one could not be "
+                                      f"swapped back: the old Task is kept at {built}; move it to {out}")
+                    raise OSError(f"{tid}: the new Task did not read back in place; the old one is back")
+            else:
                 aside = stage_root / ".old"
                 os.rename(out, aside)
                 try:
                     os.rename(built, out)
+                    if not _in_place(out, want):
+                        raise OSError(f"{out}: the new Task does not read back as written")
                 except BaseException:
-                    os.rename(aside, out)            # the old Task back in place
+                    try:
+                        if out.exists():
+                            os.rename(out, stage_root / ".new-failed")
+                        os.rename(aside, out)            # the old Task back in place
+                    except BaseException as e2:
+                        keep = True
+                        raise OSError(f"{tid}: the new Task could not be put in place and the old one could not be "
+                                      f"moved back ({e2}): the old Task is kept at {aside}; move it to {out}") from None
                     raise
         finally:
-            shutil.rmtree(stage_root, ignore_errors=True)
+            if not keep:
+                shutil.rmtree(stage_root, ignore_errors=True)
     finally:
         _unlock(lk, lock_p)
         try:
@@ -3133,11 +3179,12 @@ def ensure(tids: list[str]) -> int:
         task = out_root(s, t) / tid
         if not (package_present(task) and (task / "manifest.lock.json").is_file() and verify.verify_package(task)["ok"]):
             committed = {f: (task / f).read_bytes() for f in TASK_FILES if (task / f).is_file()}
-            write_task(s, tid, t, out_root(s, t))
-            changed = [f for f, b in committed.items() if (task / f).read_bytes() != b]
-            if changed:                            # the sources moved on since the committed release
-                print(f"{tid}: the generator writes another release than the committed one ({', '.join(changed)})")
+            try:                                   # compared before anything is replaced: a frozen file never moves
+                write_task(s, tid, t, out_root(s, t), expect=committed or None)
+            except ReleaseChanged as e:            # the sources moved on since the committed release
+                print(str(e))
                 bad = 1
+                continue
         rep = verify.verify_package(task)
         print(f"{tid}: {rep['release']} " + ("ok" if rep["ok"] else "MISMATCH " + "; ".join(rep["problems"][:3])))
         bad |= not rep["ok"]

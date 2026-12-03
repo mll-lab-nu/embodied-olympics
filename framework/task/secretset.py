@@ -30,6 +30,11 @@ import re
 import sys
 from pathlib import Path
 
+def _task_dirs(*a, **k):
+    from .listing import task_dirs  # noqa: PLC0415  (the one Tasks lister: no dot-entry)
+    return task_dirs(*a, **k)
+
+
 REPO = Path(__file__).resolve().parents[2]
 SPORTS = REPO / "sports"
 MIN_BYTES = 64
@@ -242,8 +247,8 @@ def main(argv) -> int:
             print(f"{cat:17s} {f}")
         return 0
     if argv[:1] == ["scan"]:
-        tasks = [Path(x) for x in argv[1:]] or sorted(p.parent for p in (REPO / "tasks").glob("*/task.toml")
-                                                            if not p.parent.name.startswith("."))
+        tasks = [Path(x) for x in argv[1:]] or _task_dirs(
+            REPO / "tasks", need="task.toml", variants=True)
         bad = 0
         for t in tasks:
             hits = scan(t)
