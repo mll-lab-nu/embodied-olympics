@@ -26,7 +26,8 @@ def hex_of(image_id: str) -> str:
 
 
 BUILD_JOB_POLL_S = 60.0                     # build = job: how often the SIF's provenance file is looked for
-BUILD_JOB_LIMIT_S = 4 * 3600               # build = job: the build job's time limit (and how long it is awaited)
+BUILD_JOB_LIMIT_S = 3600                   # build = job: the build job's time limit by default ([slurm] build_time);
+#                                            a short limit lets the scheduler fit the job into gaps sooner
 
 
 class SifStore:
@@ -164,9 +165,11 @@ class SifStore:
         h = hex_of(image_id)
         script, out = f"{tar}.build.sh", f"{tar}.build.out"
         self.tr.write(script, self.build_script(image_id, ident, tar, sif), mode="700")
-        jid = sched.submit_script(script, out, f"eo-sif-{h[:12]}", cpus=4, mem_mb=16384, time_s=BUILD_JOB_LIMIT_S)
+        from .apptainer_site import parse_time  # noqa: PLC0415
+        limit = parse_time(str(self.site.slurm.get("build_time"))) if self.site.slurm.get("build_time") else BUILD_JOB_LIMIT_S
+        jid = sched.submit_script(script, out, f"eo-sif-{h[:12]}", cpus=4, mem_mb=16384, time_s=limit)
         self.log(f"build job {jid} converts {image_id[:19]} on a node (output {out})")
-        deadline = time.time() + BUILD_JOB_LIMIT_S + float(self.site.slurm.get("queue_wait_s") or 21600)
+        deadline = time.time() + limit + float(self.site.slurm.get("queue_wait_s") or 21600)
         while True:
             rec = self.record(image_id)
             if rec and rec.get("docker_id") == image_id and rec.get("sif_sha256"):

@@ -63,10 +63,18 @@ def image_identity(ref: str) -> dict:
     return {"ref": ref, "id": d.get("Id"), "repo_digests": d.get("RepoDigests") or []}
 
 
+class ImageBuildError(RuntimeError):
+    """A docker build that failed: the same context fails again, so the Runner does not rerun the match for it."""
+
+
 def build_image(ctx: Path, tag: str, dockerfile: str = "Dockerfile", log=print) -> str:
     if not image_present(tag):
         log(f"building {tag} from {ctx}")
-        sh(["docker", "build", "-q", "-t", tag, "-f", str(Path(ctx) / dockerfile), str(ctx)], timeout=3600, check=True)
+        r = sh(["docker", "build", "-q", "-t", tag, "-f", str(Path(ctx) / dockerfile), str(ctx)], timeout=3600)
+        if r.returncode != 0:
+            lines = [x for x in (r.stderr or r.stdout or "").splitlines() if x.strip()][-20:]
+            raise ImageBuildError(f"image build failed: {tag} from {ctx}/{dockerfile} (rc {r.returncode}); the "
+                                  "build's last lines:\n" + "\n".join(lines))
     return tag
 
 

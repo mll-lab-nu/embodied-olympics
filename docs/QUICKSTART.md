@@ -40,6 +40,8 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
   Model credentials are only ever passed as files (`--env-file` / `--credential`), never read or printed by the
   tools. `.env.example` lists the variables.
 
+Clone the repository with a umask that lets other users read it (`umask 022`; on a restrictive cluster default run `chmod -R a+rX .` in the clone): the containers run as a non-root user that must read the Task files, and the pre-start check refuses a match otherwise.
+
 ## 1. Run one match
 
 `eo run` makes an ad-hoc Fixture on a public dev seed and hands it to the Runner (Docker, `--backend compose`, the
@@ -92,58 +94,23 @@ Other forms:
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)
 
 `--backend apptainer` runs the same Task package in apptainer (or singularity) containers, one job per match: the
-world, each seat's pool (its container and practice service) and each other sidecar in a job step of its own (a Slurm
-`srun --exact` step with its own cgroup, or locally a systemd user scope pinned with taskset), every container with
-loopback only (`--net --network none`) and unix-socket relays between them. Everything about the site lives in a
-file of yours, outside the repository: copy `framework/backends/apptainer_site.example.toml` and fill it in.
+world and each seat in job steps of their own, every container without a network. The site (scheduler, account,
+work directory) is a file of yours outside the repository: copy `framework/backends/apptainer_site.example.toml`.
 
 ```bash
 ./eo run --backend apptainer --scheduler slurm --site SITE.toml --task drone-duel-engineer --entry oracle
 ./eo run --backend apptainer --scheduler local --site SITE.toml --task drone-duel-engineer --entry oracle
-./eo run --backend apptainer --scheduler slurm --site SITE.toml --task drone-duel-engineer \
-         --entry A=opus --entry B=astra-sub \
-         --credential A:CLAUDE_CODE_OAUTH_TOKEN=<file>[:<variable>] \
-         --credential B:CODEX_ACCESS_TOKEN=<file> --credential B:CODEX_ACCOUNT_ID=<file>
 ```
 
-- Needs on the submit side (this machine or `[site] ssh`): `sbatch` / `squeue` / `scancel` (Slurm), a work directory
-  the nodes share, apptainer >= 1.1 or singularity >= 3.8 able to run `exec --net --network none` as a normal user,
-  Python >= 3.6 on the nodes. On this machine: docker (the images are `docker save`d and converted to SIFs once, named
-  by the docker image ID, with their provenance next to them).
-- **Where the heavy commands run.** Every scheduler command runs on the submit side (`[site] ssh`, often a cluster's
-  login node): `sbatch`, one `squeue -u $USER` per `[slurm] poll_s` (default 300 s) for every match driver on this
-  machine, `scancel`. With the defaults (`build = "remote"`, `verify = "submit"`) the submit side also converts every
-  image missing from the site's SIF store (`apptainer build`) and computes a `sha256sum` of every SIF a run uses
-  (several GB for big seat images). Many clusters forbid builds and checksums on login nodes; there set
-  `build = "job"` (the docker archive is copied to the store, then converted, hashed and given its provenance by a
-  short scheduler job on a node) and `verify = "job"` (the match's job checks each SIF against its provenance on its
-  node before any container starts; a mismatch fails the job, a void Run). `build = "local"` builds the SIF on this
-  machine (its apptainer) and copies it.
-- A model seat's harness is installed into its seat image beforehand on this machine (the adapter's own setup(),
-  docker with egress); in the match the seat has no network at all and its metering proxy in the world reaches only
-  its model API through an allow-listed CONNECT proxy (`[egress.allow]` per route: Anthropic api.anthropic.com:443,
-  ChatGPT chatgpt.com:443, OpenRouter openrouter.ai:443). A credential FILE may be `remote:PATH`, a file on the
-  site's submit side that is read only there.
-- GPU-tier tasks: a seat whose compose service reserves a GPU gets one GPU in its own job step (`[gpu] gres`, e.g.
-  `gpu:{n}`); the seat and its practice see that GPU only, the world and the other sidecars get none (`--gres=none`).
-  `[gpu] isolation`: `nvccli` (default with the local scheduler; apptainer `--nvccli` with `NVIDIA_VISIBLE_DEVICES` =
-  the seat's GPU or MIG instance, so nvidia-container-cli, which must be installed on the node, puts only that
-  device into the container) or `nv` (default under Slurm; `--nv` shows every GPU and MIG instance of the node, so
-  only for a scheduler whose device cgroup hides the others). Before anything of the entrant runs, a probe inside
-  the seat checks nvidia-smi, the driver (`[gpu] min_driver`, 525 for CUDA 12), the GPU stack's cache directories, a
-  small PyTorch CUDA operation when the image has PyTorch, and every GPU / MIG instance it can create a CUDA context
-  on: more than it was given fails the Run (`platform/gpu.json` keeps the evidence).
-  Big seat images (several GB of training stack) are converted once; `build = "local"` builds the SIF here.
-- Persistent lines run on this backend as on the docker backends: each seat's carry-in snapshot is loaded on the node
-  before the match and its carry-out is packed after it (`framework/backends/apptainer_node/carry_node.py`); a
-  carry-out that could not be collected stays on the site, and the line goes on only after `eo collect RUN` has taken
-  it.
-- Many runs on one ssh site at once: sshd caps the sessions on one connection (MaxSessions), so a few dozen runs
-  sharing the site's connection get "Session open refused by peer". With `ssh_multiplex = true`, opt in per run with
-  `EO_SSH_CONTROL_TAG=<tag>` (letters, digits, `_`, `-`): that run opens its own multiplexed connection
-  (`~/.ssh/eo-cm-<tag>-%C`); without it every run shares one, as before. Only for a key-authenticated site, where a
-  new connection opens unattended. A site whose connection you open yourself (password + 2FA, a ControlMaster in your
-  ssh config) keeps `ssh_multiplex = false` and its one shared connection; the tag is then ignored, with a warning.
+- **Needs.** This machine: docker (each image is converted once into a SIF in the site's store). The submit side
+  (this machine or `[site] ssh`): Slurm's `sbatch` / `squeue` / `scancel` and a work directory the nodes share. The
+  nodes: apptainer >= 1.1 or singularity >= 3.8 able to run `exec --net --network none` as a normal user, Python >= 3.6.
+- **On a cluster, set `build = "job"` and `verify = "job"`.** Images are then converted and checked in short jobs on
+  the nodes; the login node only submits jobs, copies files and answers one `squeue -u $USER` per `[slurm] poll_s`
+  (default 300 s). With the defaults (`remote`, `submit`) the submit side itself runs `apptainer build` and a
+  `sha256sum` of every SIF, which many clusters forbid on login nodes.
+- Persistent lines (a Continual series) run on this backend as on the docker backends.
+- Model seats, GPU seats, many parallel runs: [APPTAINER.md](APPTAINER.md).
 
 ## 2. Look at a match
 

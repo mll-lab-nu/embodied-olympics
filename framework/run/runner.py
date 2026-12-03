@@ -64,7 +64,8 @@ def official_seed_problem(value, salt) -> str | None:
     return None
 
 
-REFUSED_FOR_GOOD = ("credentials.",)   # pre-start rows whose refusal no retry cures (the operator must fix them)
+REFUSED_FOR_GOOD = ("credentials.", "build_context.")   # pre-start rows whose refusal no retry cures (the operator
+#                                                         must fix them: a seat's credentials, the clone's permissions)
 
 
 # fixtures the platform makes for its own checks (framework/ckpt/replay.py one_match: the post-match playable check,
@@ -191,7 +192,7 @@ class Runner:
                              f"{credprobe.STALE_EVENT}) and start the fixture again; not retried")
                     break
                 if self._refused_for_good(rec.dir):
-                    self.log(f"{rid}: refused: a seat's credentials are not set (waiting cannot fix that); not retried")
+                    self.log(f"{rid}: refused for a reason waiting cannot fix (above); not retried")
                     break
                 refusals += 1
                 if refusals > self.max_refusals:
@@ -206,6 +207,10 @@ class Runner:
                 self.log(f"{rid}: valid ({_summary(verdict)})")
                 break
             want = bool((verdict.get("rerun") or {}).get("recommended"))
+            if (canon.read_json(rec.dir / "platform" / "abort.json") or {}).get("reason") == "image_build":
+                self.log(f"{rid}: an image of the Task does not build (the same build fails again): not rerun; "
+                         "see the build's lines above (platform/abort.json)")
+                want = False                             # a deterministic build failure: no rerun cures it
             creds = monmod.credential_stop(rec.dir)      # a seat's gateway could not authenticate: no rerun cures it
             want = want and creds is None
             lost = monmod.seat_auth_lost(rec.dir)        # an account lost mid-session: the rerun's probe waits for new ones
@@ -427,7 +432,7 @@ class Runner:
                 mon.set()
             canon.write_json(run_dir / "platform" / "end.json", end)
         except Exception as e:  # noqa: BLE001  (provisioning or the match failed: the Run is aborted, still judged)
-            abort = f"{type(e).__name__}: {str(e)[:500]}"
+            abort = f"{type(e).__name__}: {str(e)[:2500 if 'image build failed' in str(e) else 500]}"
             self.log(f"{rec.run_id}: aborted: {abort}")
             canon.write_json(run_dir / "platform" / "abort.json",
                              {"reason": _abort_code(e), "detail": abort, "at": ids.utc_now(), "state": rec.state})
@@ -893,7 +898,8 @@ def _abort_code(e: Exception) -> str:
     for needle, code in (("address pool", "network_address_pool"), ("fully subnetted", "network_address_pool"),
                          ("no room", "capacity"), ("is not the carry-in snapshot", "carry_in_mismatch"),
                          ("not the locked one", "image_not_locked"), ("compose up failed", "environment_start"),
-                         ("carry-in", "carry_in_failed"), ("harness install", "seat_setup")):
+                         ("carry-in", "carry_in_failed"), ("harness install", "seat_setup"),
+                         ("image build failed", "image_build")):
         if needle in text:
             return code
     return f"backend:{type(e).__name__}"

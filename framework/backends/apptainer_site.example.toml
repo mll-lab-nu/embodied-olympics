@@ -54,6 +54,7 @@ queue_wait_s = 21600                    # give up on a job that has not started 
 poll_s = 300                            # seconds between two scheduler queries (at least 60): ONE `squeue -u $USER`
                                         # for all jobs of every match driver on this host, cached in
                                         # ~/.cache/eo-slurm ($EO_SLURM_CACHE_DIR); $EO_SLURM_POLL_S overrides
+build_time = "01:00:00"                 # build = "job": the build job's time limit (4 CPUs, 16 GiB)
 
 [local]
 limits = "systemd"                      # systemd: each step in a systemd user scope (memory, pids) + taskset to its
