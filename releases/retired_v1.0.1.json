@@ -98,5 +98,71 @@
    "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
   }
  ],
- "entries": []
+ "entries": [
+  {
+   "entry": "astra",
+   "digest": "sha256:5190fa4a2d84b942db06b9cd0133370a253d21b66038c3e18ab3c0401b4bb0f5",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "astra-minish",
+   "digest": "sha256:11fd8f889f0aa05a12fb80cab0e607b814975d016ebca566e98ba6a70522bed8",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "deepseek",
+   "digest": "sha256:21eaf2944f642c18cc040cf76cb9ae2fa43173e270da680ae2ac195fbe3f857a",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "fable",
+   "digest": "sha256:462745af1da74ecf7d357d219e85e22bebf8f26fd65d210bb23bb3a82ce830cd",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "glm-flash-sh-cc",
+   "digest": "sha256:66731364f6833b5861f14c569645e392bdbcd933ff4e29e269e5e9f57fb6b2a5",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "grok",
+   "digest": "sha256:f96973ed5af290bfecd96a0b81242e29257d9a0a9e91c18a2587d1a7f69be771",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "luna",
+   "digest": "sha256:5e8089dccfc70f53adf789f79e1dd8857d2db9f7236e6514bf7d1cda024c3bc6",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "luna-minish",
+   "digest": "sha256:00c7a2ef5ecffd45a41e5eefe0991a3615f3cf9183322511924452d10f31e2cb",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "luna-sub",
+   "digest": "sha256:70be14499c5dd84e3d2357d5799c4d62f7cca798cbbb82ac773abc7b91af0973",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "muse",
+   "digest": "sha256:a68dba180ee8d0d7ea11d5e3f62f5329ea836749e2046d53af656c52879138b6",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "sol",
+   "digest": "sha256:c4b84d8755173f54d2d6580d53ebbfb923ef8b43d1152a2427df861c793779ba",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "sol-sub",
+   "digest": "sha256:7a24451070d30df6db979fa3e8854e2b672c86ef0e9f7243a851d419538e853e",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  },
+  {
+   "entry": "terra-sub",
+   "digest": "sha256:ebaa8b8c1e72d1041ee44cfd4fec083f1bf6f4eca32e37e808026894276e8915",
+   "why": "not on any board of the release; not kept (owner, 12-03)"
+  }
+ ]
 }
