@@ -214,9 +214,9 @@ class Site:
         return int(self.gpu.get("per_node") or 0)
 
     def min_driver(self) -> int:
-        """The NVIDIA driver's lowest major version the seat images' CUDA stacks need ([gpu] min_driver; 525: the
-        CUDA 12 runtimes)."""
-        return int(self.gpu.get("min_driver") or 525)
+        """The NVIDIA driver's lowest major version the seat images' CUDA stacks need ([gpu] min_driver; 580: the
+        training kit's PyTorch is a CUDA 13 build, docs/gpu_training_kit.md)."""
+        return int(self.gpu.get("min_driver") or 580)
 
     def gpu_isolation(self) -> str:
         """How a GPU container gets its GPU ([gpu] isolation):

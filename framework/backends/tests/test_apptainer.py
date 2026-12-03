@@ -686,7 +686,7 @@ class GpuPlan(unittest.TestCase):
 
     def test_site_gpu(self):
         s = site_mod.Site(gpu={"per_node": 4, "model": "NVIDIA A100-SXM4-40GB", "gres": "gpu:{n}"})
-        self.assertEqual((s.gres(2), s.gpus_per_node(), s.min_driver()), ("gpu:2", 4, 525))
+        self.assertEqual((s.gres(2), s.gpus_per_node(), s.min_driver()), ("gpu:2", 4, 580))
         sched = site_mod.Scheduler(s, site_mod.Transport(s))
         self.assertIn("#SBATCH --gres=gpu:1", sched.batch_script("/r", "x", 12, 1000, 3600, gpus=1))
         self.assertNotIn("--gres", sched.batch_script("/r", "x", 12, 1000, 3600))
