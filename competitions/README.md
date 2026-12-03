@@ -27,10 +27,19 @@ eo comp aggregate <id>                                # standings
 eo comp close  <id>                                   # codes may now be revealed (aliasing.reveal)
 ```
 
-One `eo comp run` plays a competition at a time: it holds `competitions/<id>/.lock`, and a second one is refused
-with the holder's pid and host (a driver that ended, however it ended, leaves no lock). `eo comp status` says whether
-a driver is running; a fixture shown `running` without one was left by a stopped driver, and the next `eo comp run`
-resumes it.
+One `eo comp run` plays a competition at a time: it holds `competitions/<id>/.lock` (a file lock), and a second one
+is refused with the holder's pid and host. The state directory must be on a file system whose locks hold across the
+hosts that run drivers (a local disk; NFS or Lustre only when mounted with cluster-wide flock), or every driver of the
+competition must run on one host: a lock that one host cannot see from another does not keep a second driver out
+(docs/KNOWN_ISSUES.md). Beside the lock, each fixture is claimed by its driver (`<runs>/<fixture>/driver.json`): a
+fixture another driver may still be playing is refused.
+
+A driver that ended without a clean end (a kill, a reboot) is taken over by the next one on the same host. From
+another host the next driver cannot tell whether it still runs: it refuses until you checked there and add
+`--takeover`. The Runs it left under way are closed as void attempts before their fixture is played on, once nothing of
+them can still play: compose containers gone (else `docker compose -p <project> down -v`); a scheduler job only with
+`--abandon-running` once the job is gone (`--abandon-unverified` when the scheduler cannot tell), as `eo series`.
+`eo comp status` says whether a driver is running.
 
 `eo comp advance <id> --runs DIR` records results a Runner wrote elsewhere and makes the fixtures that became
 playable (persistent lines, ladder levels). `eo comp admit <id> --entry FILE` adds an entrant to an open board.

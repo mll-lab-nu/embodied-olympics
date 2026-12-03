@@ -26,7 +26,8 @@ host the runner allocates disjoint sets here before `harbor run` and releases th
 Ledger: $RCB_POOL_LEDGER (default /tmp/rcb_pool_ledger.json, flock-protected); entries older than --ttl-h (default 12)
 are dropped. A reservation the framework's Runner makes records its holder (pid, host, the process's start time): when
 that process is gone from this host (a driver killed by SIGKILL or the OOM killer) and no running container pins any of
-its CPUs, the next allocation drops it. Never across hosts, never for a live holder, never for an entry without a holder
+its CPUs (docker answered: a docker that times out or fails keeps every entry), the next allocation drops it. Never
+across hosts, never for a live holder, never for an entry without a holder
 (this CLI's: its own process ends at once). A refusal names every holder and the compose projects pinning CPUs, with
 the recovery for a killed Run's containers (docker compose -p <project> down -v). Standard library only.
 """
@@ -155,17 +156,34 @@ def holders_text(data: dict, projects: dict) -> str:
     return out
 
 
+class Pinned(set):
+    """docker_pinned's answer: the CPUs, and whether docker answered (`known`; False: it timed out or failed, so the
+    set says nothing about the containers that run)."""
+
+    def __init__(self, cpus=(), known: bool = True):
+        super().__init__(cpus)
+        self.known = known
+
+
 def docker_pinned() -> set[int]:
-    """CPUs pinned by running containers (any runner, any trial: a trial started without the allocator included)."""
+    """CPUs pinned by running containers (any runner, any trial: a trial started without the allocator included). A
+    host without docker has none (known); a docker that times out or fails is unknown (Pinned.known False)."""
     try:
-        ids = subprocess.run(["docker", "ps", "-q"], capture_output=True, text=True, timeout=30).stdout.split()
+        r = subprocess.run(["docker", "ps", "-q"], capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            return Pinned(known=False)
+        ids = r.stdout.split()
         if not ids:
-            return set()
-        out = subprocess.run(["docker", "inspect", "--format", "{{.HostConfig.CpusetCpus}}", *ids],
-                             capture_output=True, text=True, timeout=60).stdout
+            return Pinned()
+        r = subprocess.run(["docker", "inspect", "--format", "{{.HostConfig.CpusetCpus}}", *ids],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 and not r.stdout.strip():
+            return Pinned(known=False)
+    except FileNotFoundError:                      # no docker on this host: no container pins anything
+        return Pinned()
     except (OSError, subprocess.TimeoutExpired):
-        return set()
-    return {c for line in out.split() for c in parse_list(line)}
+        return Pinned(known=False)
+    return Pinned({c for line in r.stdout.split() for c in parse_list(line)})
 
 
 def gpus(listing: str | None = None, table: str | None = None) -> list[dict]:
@@ -307,8 +325,9 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
         now = time.time()
         L.data = {k: v for k, v in L.data.items() if now - v.get("t", 0) < ttl_h * 3600 and k != trial}
         pinned = docker_pinned()
-        L.data = {k: v for k, v in L.data.items()          # a killed holder's entry, its containers gone too
-                  if not (holder_gone(v) and not set(v.get("cpus") or []) & pinned)}
+        if getattr(pinned, "known", True):             # docker answered: a killed holder's entry whose containers are
+            L.data = {k: v for k, v in L.data.items()  # gone too is dropped (docker silent: nothing is, TTL only)
+                      if not (holder_gone(v) and not set(v.get("cpus") or []) & pinned)}
         held = {c for v in L.data.values() for c in v["cpus"]} | pinned
         free = {t for c in cores for t in c["threads"]} - held
         out, mine = {}, []

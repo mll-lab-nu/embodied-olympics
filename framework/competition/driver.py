@@ -59,39 +59,113 @@ def stop_requested() -> bool:
 LOCK_FILE = ".lock"
 
 
-def lock_state(state_dir) -> "object":
+def proc_start(pid) -> str | None:
+    """The start time of process PID on this host (/proc/<pid>/stat field 22), or None (gone, or no /proc)."""
+    try:
+        s = Path(f"/proc/{int(pid)}/stat").read_text()
+        return s[s.rfind(")") + 2:].split()[19]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def this_driver() -> dict:
+    """This process as a competition driver: {"pid", "host", "start"} (the start time tells a reused pid apart)."""
+    return {"pid": os.getpid(), "host": os.uname().nodename, "start": proc_start(os.getpid())}
+
+
+def driver_text(d: dict) -> str:
+    return f"pid {d.get('pid')} on {d.get('host')}" + (f" (start {d['start']})" if d.get("start") else "")
+
+
+def parse_driver(text: str) -> dict | None:
+    import re  # noqa: PLC0415
+    m = re.search(r"pid (\d+) on (\S+)(?: \(start (\S+)\))?", text or "")
+    return {"pid": int(m.group(1)), "host": m.group(2), "start": m.group(3)} if m else None
+
+
+def driver_gone(d: dict) -> bool | None:
+    """True: a driver of this host that has ended (its pid gone, or now another process); False: it runs; None: it
+    ran on another host (this host cannot tell)."""
+    if d.get("host") != os.uname().nodename:
+        return None
+    now = proc_start(d.get("pid"))
+    return now is None or (d.get("start") is not None and now != d.get("start"))
+
+
+def lock_state(state_dir, takeover: bool = False) -> "object":
     """One `eo comp run` per competition: an exclusive lock on STATE/.lock (the open file; closing it, or the process
-    ending however it ends, releases it). A second driver gets a one-line CompetitionError naming the holder. The file
-    keeps the last holder's pid and host: a driver that died left only that text, never the lock, so the next driver
-    takes over at once and says so."""
+    ending however it ends, releases it), the holder ("pid N on HOST (start T)") written into it and cleared by a clean
+    end (release_state). Refused in one CompetitionError sentence: a lock held now; a file system without locks; a
+    driver that did not end cleanly on ANOTHER host (this host cannot tell whether it runs: --takeover once checked);
+    one of this host that still runs (the lock did not hold it out). A driver of this host that ended is taken over.
+    The lock keeps drivers apart only where flock works across the hosts that run them (KNOWN_ISSUES)."""
+    import errno  # noqa: PLC0415
     f = open(Path(state_dir) / LOCK_FILE, "a+", encoding="utf-8")
     f.seek(0)
-    before = f.read().strip()
+    text = f.read().strip()
+    before = parse_driver(text)
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    except OSError as e:
         f.close()
-        raise model.CompetitionError(f"{state_dir}: another `eo comp run` holds this competition "
-                                     f"({before or 'a driver'}); wait for it to end or stop it first (one driver per "
-                                     "competition: two would play a fixture twice)") from None
+        if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
+            raise model.CompetitionError(f"{state_dir}: another `eo comp run` holds this competition "
+                                         f"({text or 'a driver'}); wait for it to end or stop it first (one driver "
+                                         "per competition: two would play a fixture twice)") from None
+        raise model.CompetitionError(f"{state_dir}: its file system refuses file locks ({e.strerror}); `eo comp run` "
+                                     "needs one to keep a second driver out: put the competition's state on a file "
+                                     "system with working (cluster-wide) flock, e.g. a local disk "
+                                     "(EO_COMPETITIONS_DIR or eo comp plan --state)") from None
+    me = this_driver()
+    if before and (before["pid"], before["host"]) != (me["pid"], me["host"]):
+        gone = driver_gone(before)
+        why = None
+        if gone is None and not takeover:
+            why = (f"the last driver of this competition, {driver_text(before)}, did not end cleanly and this host "
+                   f"cannot tell whether it still runs: check on {before['host']} that no `eo comp run` of it runs "
+                   "there, then start again with --takeover")
+        elif gone is False:
+            why = (f"its last driver, {driver_text(before)}, still runs on this host although the lock is free (a file "
+                   "system whose locks do not hold): stop it first")
+        if why:
+            fcntl.flock(f, fcntl.LOCK_UN)
+            f.close()
+            raise model.CompetitionError(f"{state_dir}: {why}")
     f.seek(0)
     f.truncate()
-    f.write(f"pid {os.getpid()} on {os.uname().nodename}\n")
+    f.write(driver_text(me) + "\n")
     f.flush()
-    f.taken_over = before or None                  # the text an ended driver left (shown by the caller)
+    f.taken_over = driver_text(before) if before else None    # the driver that ended without a clean end
+    f.me = me
     return f
 
 
+def release_state(f) -> None:
+    """A clean end of the driver: its text cleared (the next driver, from any host, starts without --takeover)."""
+    try:
+        f.seek(0)
+        f.truncate()
+        f.flush()
+        fcntl.flock(f, fcntl.LOCK_UN)
+    except (OSError, ValueError):
+        pass
+    finally:
+        f.close()
+
+
 def driver_alive(state_dir) -> str | None:
-    """The holder ("pid N on HOST") when a driver holds the competition's lock now, else None."""
+    """The holder ("pid N on HOST ...") when a driver holds the competition's lock now, else None."""
+    import errno  # noqa: PLC0415
     lk = Path(state_dir) / LOCK_FILE
     if not lk.is_file():
         return None
     with open(lk, "a+", encoding="utf-8") as f:
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+        except OSError as e:
             f.seek(0)
+            if e.errno not in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
+                return f"unknown (no file locks here: {e.strerror})"
             return f.read().strip() or "a driver"
         fcntl.flock(f, fcntl.LOCK_UN)
         return None
@@ -400,6 +474,15 @@ class Driver:
             except KeyboardInterrupt as e:            # the operator stopped the run: the Runner cleaned up its Run
                 return None, f"stopped by the operator ({e})"
 
+        try:
+            self._run_pool(runner, one, done, failed, inflight, max_fixtures, resume, log)
+        finally:                                    # a clean end gives back this driver's fixture claims
+            if hasattr(runner, "release_claims"):
+                runner.release_claims()
+        return {"ran": done, "failed": failed, "counts": self.state.counts()}
+
+    def _run_pool(self, runner, one, done, failed, inflight, max_fixtures, resume, log) -> None:
+        started = 0
         with ThreadPoolExecutor(max_workers=self.comp.concurrency) as pool:
             while True:
                 while len(inflight) < self.comp.concurrency and (max_fixtures is None or started < max_fixtures) \
@@ -436,7 +519,6 @@ class Driver:
                     if out["status"] not in ("resolved", "no_result"):   # the Runner stopped without a result
                         failed[fid] = f"no result yet ({rep.status}: refused, or stopped before its reruns ended)"
                 self.advance()
-        return {"ran": done, "failed": failed, "counts": self.state.counts()}
 
     # ---------------------------------------------------------------- results
     def league_stats(self) -> dict | None:

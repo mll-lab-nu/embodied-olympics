@@ -47,6 +47,12 @@ These fixes touch files that are copied into every simulator, so making them wou
 - **A Run left sealed without a verdict is played again.** A driver can die in the seconds between sealing a Run's
   evidence and the Judge's verdict. The next start then treats that Run as no result and plays the match again, even
   though `./eo judge RUN` could still rule on the sealed evidence. A Run whose `verdict.json` was written is adopted.
+- **Competition drivers on several hosts need cluster-wide file locks.** `eo comp run` keeps a second driver out with
+  a file lock on the state directory. On a file system whose locks are local to each host (Lustre `localflock`, NFS
+  `local_lock`), two drivers started from two login nodes both get it. The fixture claim (`<runs>/<fixture>/driver.json`,
+  created exclusively) then still refuses a fixture another driver plays, but two drivers that start the same fixture
+  within the same seconds can both pass it and play it twice. Keep the state directory on a file system with
+  cluster-wide locks, or start every driver of a competition on one host.
 - **A killed driver's containers are not removed automatically.** After SIGKILL or the OOM killer, a Run's compose
   containers stay up (and keep their cores) until the operator removes them with `docker compose -p <project> down -v`;
   the next start's `whole_cores` refusal names the project. The pool reservation of a holder that has ended is freed

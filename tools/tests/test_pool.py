@@ -663,6 +663,36 @@ class DeadHolders(unittest.TestCase):
                     self.assertIn("containers pinning CPUs: eo-fx-1-r1 (2)", why)
                     self.assertIn("docker compose -p <project> down -v", why)
 
+    def test_a_silent_docker_keeps_a_dead_holders_entry(self):
+        """docker times out or fails: its empty answer says nothing about the killed Run's containers, so the entry
+        stays (until its TTL, as before); a host without docker at all has no containers (the entry goes)."""
+        import subprocess  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        real_pinned = self.patches[2]
+        real_pinned.stop()                                  # the real docker_pinned, its docker call faked
+        try:
+            def timeout(*a, **k):
+                raise subprocess.TimeoutExpired(a[0], 30)
+
+            def failing(*a, **k):
+                return subprocess.CompletedProcess(a[0], 1, "", "Cannot connect to the Docker daemon")
+
+            def absent(*a, **k):
+                raise FileNotFoundError(2, "No such file or directory", "docker")
+            for case, run, kept in (("timeout", timeout, True), ("error", failing, True), ("no docker", absent, False)):
+                with self.subTest(case=case):
+                    pool_alloc.LEDGER.unlink(missing_ok=True)
+                    with mock.patch.object(pool_alloc.subprocess, "run", run):
+                        self.assertEqual(getattr(pool_alloc.docker_pinned(), "known", True), not kept)
+                        self.hold(pid=self.dead_pid(), host=os.uname().nodename, pstart="1")
+                        if kept:
+                            with self.assertRaises(pool_alloc.NoRoom):
+                                self.take()
+                        else:
+                            self.assertIn("RCB_POOL_CPUS_A", self.take())
+        finally:
+            real_pinned.start()
+
     def test_holder_gone(self):
         host = os.uname().nodename
         self.assertFalse(pool_alloc.holder_gone(pool_alloc.holder()))

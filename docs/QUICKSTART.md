@@ -93,7 +93,8 @@ keeps 2. The match is played in real time (two halves and a break, about half an
 2.9 h. A real-time match needs the host otherwise idle: on a host loaded by other work the world falls behind real time
 and the Run is judged void (`world_stall`, `world_lag`, `late_step`).
 
-The first Run of a Task builds its seat image, which needs network access (the base image `python:3.12.14-slim` from
+Pull the Task's images before you start a Run: a Run refused because an image is absent is not retried. The first Run
+of a Task builds its seat image, which needs network access (the base image `python:3.12.14-slim` from
 Docker Hub and pinned PyPI packages); later Runs reuse it.
 
 **After a driver was killed** (SIGKILL, the OOM killer): its containers can stay up and keep their cores, and the next

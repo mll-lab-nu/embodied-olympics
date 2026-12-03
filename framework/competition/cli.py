@@ -49,7 +49,7 @@ from pathlib import Path
 
 from . import canon, model, persistent as persistent_mod, records as records_mod, taxonomy as taxonomy_mod
 from .ledger import LedgerError
-from .driver import Driver, driver_alive, export, lock_state
+from .driver import Driver, driver_alive, export, lock_state, release_state
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -173,8 +173,8 @@ def cmd_status(a) -> int:
     if s["driver"]:
         lines.append(f"  driver: running ({s['driver']})")
     elif any(f["status"] == "running" for f in s["fixtures"]):
-        lines.append("  driver: none running; a fixture shown running was left by a driver that stopped "
-                     "(`eo comp run` resumes it)")
+        lines.append("  driver: none running; a fixture shown running was left by a driver that stopped: `eo comp "
+                     "run` closes the Runs it left once nothing of them still plays, then plays the fixture on")
     _out(a, s, "\n".join(lines))
     return 0
 
@@ -211,10 +211,17 @@ def cmd_taxonomy(a) -> int:
 
 def cmd_run(a) -> int:
     d = _driver(a)
-    lock = lock_state(d.dir)                       # one driver per competition (held until this process ends)
+    lock = lock_state(d.dir, takeover=getattr(a, "takeover", False))   # one driver per competition (until it ends)
     if lock.taken_over:
-        print(f"[comp] {d.dir}: the previous driver ({lock.taken_over}) has ended; this one takes over",
+        print(f"[comp] {d.dir}: the previous driver ({lock.taken_over}) did not end cleanly; this one takes over",
               file=sys.stderr, flush=True)
+    try:
+        return _run_locked(a, d, lock)
+    finally:
+        release_state(lock)
+
+
+def _run_locked(a, d, lock) -> int:
     try:                                           # an operator stop (SIGTERM / SIGINT) reaches every running Runner:
         from framework.run.runner import stop_on_signals  # noqa: PLC0415   each tears down its stack and frees its
         stop_on_signals(cooperative=True)                 # pool-ledger booking, the Run is sealed and judged void
@@ -222,7 +229,13 @@ def cmd_run(a) -> int:
         pass
     if d.state.competition_id is None:
         d.plan()
-    out = d.run(_runner(a, d), max_fixtures=a.max, log=lambda m: print(f"[comp] {m}", file=sys.stderr, flush=True))
+    runner = _runner(a, d)
+    if hasattr(runner, "claim"):                   # a guard beside the lock: one driver per fixture, and the Runs an
+        runner.driver = lock.me                    # ended driver left under way closed only once nothing plays them
+        runner.takeover = bool(getattr(a, "takeover", False))
+        runner.abandon_running = bool(getattr(a, "abandon_running", False))
+        runner.abandon_unverified = bool(getattr(a, "abandon_unverified", False))
+    out = d.run(runner, max_fixtures=a.max, log=lambda m: print(f"[comp] {m}", file=sys.stderr, flush=True))
     rep = d.aggregate()
     _out(a, {**out, "standings": rep["standings"]},
          f"{d.comp.id}: ran {len(out['ran'])}, failed {len(out['failed'])}: {out['counts']}" +
@@ -479,6 +492,12 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.add_argument("--max", type=int, default=None, help="at most this many fixtures")
     q.add_argument("--fault", action="append", default=None, help="dryrun: FIXTURE@ATTEMPT=CLASS:CODE (void it)")
     q.add_argument("--void-all", action="append", default=None, help="dryrun: FIXTURE void on every attempt")
+    q.add_argument("--takeover", action="store_true", help="the last driver did not end cleanly on another host and "
+                   "you checked there that it no longer runs: take its competition and fixtures over")
+    q.add_argument("--abandon-running", action="store_true", help="a Run its ended driver left as a scheduler job: "
+                   "once the job is gone, close it as a void attempt and play on (as `eo series`)")
+    q.add_argument("--abandon-unverified", action="store_true", help="with --abandon-running (or for a compose Run "
+                   "when docker does not answer): you checked yourself that nothing of the left Run still runs")
     common(q)
     q.set_defaults(comp_f=cmd_run)
     q = sub.add_parser("advance", help="record results already written by the Runner; make the next fixtures")
