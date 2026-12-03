@@ -457,13 +457,89 @@ def size_mb(v) -> int:
         m.group(2).lower()])
 
 
+MIN_POLL_S = 60.0                             # the shortest [slurm] poll_s a site file can set
+
+
 class Scheduler:
     """Start / watch / cancel the job of one Run. `slurm`: one sbatch job on one node (its steps are the match's
     containers); `local`: the job controller as a detached process of this machine (its pid is the job id)."""
 
+    # One consolidated squeue per site, shared by every Scheduler of this process and (through a locked cache file)
+    # by every process on this host: clusters limit how often users query the scheduler, and a per-job `squeue -j`
+    # every few seconds from several match drivers is far over such limits. `[slurm] poll_s` (default 300 s, at
+    # least 60 s; EO_SLURM_POLL_S overrides, tests use 0) bounds how often the scheduler is asked, whatever the
+    # number of jobs or drivers. A job's start is also seen from its own output file (status/job.out, written by
+    # Slurm when it starts) and its end from status/done.json, so a 5-minute poll does not slow a match down.
+    _SNAP: dict = {}
+
     def __init__(self, site: Site, tr: Transport):
         self.site, self.tr = site, tr
         self.kind = site.scheduler
+        self._submitted: dict = {}                 # jid -> time this process submitted it
+        self._cancelled: set = set()               # scancel accepted: the job counts as DONE
+
+    def poll_s(self) -> float:
+        """Seconds between two scheduler queries: EO_SLURM_POLL_S (any value; tests use 0), else the site file's
+        [slurm] poll_s (default 300, raised to MIN_POLL_S)."""
+        env = os.environ.get("EO_SLURM_POLL_S")
+        if env not in (None, ""):
+            return float(env)
+        return max(MIN_POLL_S, float(self.site.slurm.get("poll_s", 300)))
+
+    def _snap_key(self) -> str:
+        import hashlib  # noqa: PLC0415
+        ident = f"{self.site.ssh or 'local'}|{self.site.workdir}|{self.site.slurm.get('account', '')}"
+        return hashlib.sha1(ident.encode()).hexdigest()[:16]
+
+    def _snapshot(self) -> dict | None:
+        """{"t": time, "jobs": {jobid: state}} of ALL our jobs from at most one `squeue -u $USER` per poll_s.
+        None = no snapshot yet and the submit side unreachable."""
+        import fcntl  # noqa: PLC0415
+        key, ttl = self._snap_key(), self.poll_s()
+        snap = Scheduler._SNAP.get(key)
+        cdir = Path(os.environ.get("EO_SLURM_CACHE_DIR") or Path.home() / ".cache" / "eo-slurm")
+        cf = cdir / f"fw-{key}.json"
+        if ttl > 0:
+            try:
+                disk = json.loads(cf.read_text())
+                if not snap or disk.get("t", 0) > snap.get("t", 0):
+                    snap = Scheduler._SNAP[key] = disk
+            except (OSError, ValueError):
+                pass
+            if snap and time.time() - max(snap.get("t", 0), snap.get("tried", 0)) < ttl:
+                return snap if "jobs" in snap else None
+        try:
+            cdir.mkdir(parents=True, exist_ok=True)
+            lk = open(cdir / f"fw-{key}.lock", "a+")
+        except OSError:
+            lk = None
+        try:
+            if lk is not None and ttl > 0:
+                try:
+                    fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:            # another driver is asking right now: use what is there
+                    return snap if snap and "jobs" in snap else None
+            try:
+                r = self.tr.run("squeue -u \"$USER\" -h -o '%A %T'", timeout=60)
+            except LinkError:
+                r = None                           # unreachable: counted as an attempt (no retry before poll_s)
+            t = time.time()
+            if r is None or r.returncode != 0:
+                new = dict(snap or {}, tried=t)    # failed: keep the old rows, wait a full poll_s before asking again
+            else:
+                rows = (r.stdout or b"").decode(errors="replace").split("\n")
+                new = {"t": t, "tried": t, "jobs": {a: b for a, b in (l.split()[:2] for l in rows if len(l.split()) >= 2)}}
+            Scheduler._SNAP[key] = new
+            if ttl > 0:
+                tmp = cf.with_name(f".{cf.name}.{os.getpid()}")
+                tmp.write_text(json.dumps(new))
+                os.replace(tmp, cf)
+            if r is None:
+                raise LinkError("submit side unreachable (squeue)")
+            return new if "jobs" in new else None
+        finally:
+            if lk is not None:
+                lk.close()
 
     def batch_script(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float, gpus: int = 0) -> str:
         sl = self.site.slurm
@@ -489,6 +565,7 @@ class Scheduler:
             jid = out.splitlines()[-1].split(";")[0].strip() if out else ""
             if not jid.isdigit():
                 raise SiteError(f"sbatch: no job id ({(out + ' ' + (r.stderr or b'').decode(errors='replace'))[-400:]})")
+            self._submitted[jid] = time.time()
             return jid
         cmd = (f"cd {shlex.quote(rdir)}\n{self.site.prelude()}\nsetsid nohup {self.site.python} ctl/jobctl.py "
                f"{shlex.quote(rdir)} > status/job.out 2>&1 < /dev/null &\necho $!")
@@ -507,12 +584,15 @@ class Scheduler:
 
     def _state(self, jid: str) -> str:
         if self.kind == "slurm":
-            r = self.tr.run(f"squeue -h -j {int(jid)} -o %T", timeout=60)
-            if r.returncode != 0:
-                return "UNKNOWN"
-            st = (r.stdout or b"").decode().strip()
-            if not st:
+            jid = str(int(jid))
+            if jid in self._cancelled:
                 return "DONE"
+            snap = self._snapshot()
+            if snap is None:
+                return "UNKNOWN"
+            st = snap["jobs"].get(jid, "")
+            if not st:                             # not listed: gone, unless submitted after this snapshot was taken
+                return "PENDING" if self._submitted.get(jid, 0) > snap.get("t", 0) else "DONE"
             return "RUNNING" if st in ("RUNNING", "COMPLETING") else ("PENDING" if st in ("PENDING", "CONFIGURING")
                                                                     else st)
         r = self.tr.run(f"kill -0 {int(jid)} 2>/dev/null", timeout=30)
@@ -521,16 +601,16 @@ class Scheduler:
         return "RUNNING" if r.returncode == 0 else "DONE"
 
     def start_estimate(self, jid: str) -> str | None:
-        if self.kind != "slurm":
-            return None
-        r = self.tr.text(f"squeue -h -j {int(jid)} --start -o %S", timeout=60).strip()
-        return r or None
+        """Not asked: a per-job `squeue --start` would be one scheduler query per queued job."""
+        return None
 
     def cancel(self, jid: str) -> None:
         """The job and everything in it (Slurm: scancel by job id; local: SIGTERM to the controller, which stops its
         steps; SIGKILL to its process group after 60 s)."""
         if self.kind == "slurm":
-            self.tr.run(f"scancel {int(jid)}", timeout=60)
+            r = self.tr.run(f"scancel {int(jid)}", timeout=60)
+            if r.returncode == 0:
+                self._cancelled.add(str(int(jid)))
             return
         self.tr.run(f"kill -TERM {int(jid)} 2>/dev/null; for i in $(seq 60); do kill -0 {int(jid)} 2>/dev/null || "
                     f"exit 0; sleep 1; done; kill -KILL -{int(jid)} 2>/dev/null; true", timeout=120)

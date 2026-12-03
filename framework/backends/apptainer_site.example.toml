@@ -43,6 +43,9 @@ cpu_bind = "cores"
 sbatch_extra = []                       # more "#SBATCH" options, e.g. ["--exclusive"]
 srun_extra = []                         # more options for every job step
 queue_wait_s = 21600                    # give up on a job that has not started after this long
+poll_s = 300                            # seconds between two scheduler queries (at least 60): ONE `squeue -u $USER`
+                                        # for all jobs of every match driver on this host, cached in
+                                        # ~/.cache/eo-slurm ($EO_SLURM_CACHE_DIR); $EO_SLURM_POLL_S overrides
 
 [local]
 limits = "systemd"                      # systemd: each step in a systemd user scope (memory, pids) + taskset to its

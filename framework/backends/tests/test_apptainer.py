@@ -35,6 +35,9 @@ from framework.run.tests import shapes  # noqa: E402
 
 NODE = REPO / "framework" / "backends" / "apptainer_node"
 TT = shapes.duel()
+# the mocked squeue below answers per call; the consolidated scheduler cache has its own tests (SlurmPollCache)
+os.environ.setdefault("EO_SLURM_POLL_S", "0")
+os.environ.setdefault("EO_SLURM_CACHE_DIR", tempfile.mkdtemp(prefix="eo-slurm-cache-"))
 
 
 def tt_view():
@@ -70,6 +73,88 @@ def wait_for(fn, timeout=20.0, every=0.1):
             return v
         time.sleep(every)
     return None
+
+
+class SlurmPollCache(unittest.TestCase):
+    """Scheduler state comes from ONE `squeue -u $USER` per site per poll_s, however many jobs / drivers ask."""
+
+    class Tr:
+        def __init__(self, out="", rc=0, link=False):
+            self.calls, self.out, self.rc, self.link = [], out, rc, link
+
+        def run(self, cmd, timeout=120, login=False, **kw):
+            self.calls.append(cmd)
+            if self.link:
+                raise site_mod.LinkError("down")
+            return subprocess.CompletedProcess(cmd, self.rc, self.out.encode(), b"")
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.env = mock.patch.dict(os.environ, {"EO_SLURM_POLL_S": "", "EO_SLURM_CACHE_DIR": self.tmp})
+        self.env.start()
+        site_mod.Scheduler._SNAP.clear()
+        self.site = site_mod.Site(name="t", scheduler="slurm", workdir=self.tmp, slurm={"poll_s": 300})
+
+    def tearDown(self):
+        self.env.stop()
+        site_mod.Scheduler._SNAP.clear()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_many_jobs_and_schedulers_one_query(self):
+        tr = self.Tr("11 RUNNING\n12 PENDING\n")
+        a, b = site_mod.Scheduler(self.site, tr), site_mod.Scheduler(self.site, tr)
+        for _ in range(50):
+            self.assertEqual(a.state("11"), "RUNNING")
+            self.assertEqual(b.state("12"), "PENDING")
+            self.assertEqual(a.state("13"), "DONE")          # not listed, not submitted after the snapshot
+        self.assertEqual(len(tr.calls), 1)
+        self.assertNotIn("-j", tr.calls[0])
+        site_mod.Scheduler._SNAP.clear()                       # another process on the host: reads the cache file
+        c = site_mod.Scheduler(self.site, tr)
+        self.assertEqual(c.state("11"), "RUNNING")
+        self.assertEqual(len(tr.calls), 1)
+
+    def test_new_job_pending_until_seen_and_cancel_is_done(self):
+        tr = self.Tr("11 RUNNING\n")
+        s = site_mod.Scheduler(self.site, tr)
+        self.assertEqual(s.state("11"), "RUNNING")
+        s._submitted["20"] = time.time() + 1                 # submitted after the snapshot
+        self.assertEqual(s.state("20"), "PENDING")
+        s.cancel("11")
+        self.assertEqual(s.state("11"), "DONE")
+        self.assertEqual([c for c in tr.calls if "squeue" in c], tr.calls[:1])
+        self.assertIsNone(s.start_estimate("20"))           # no per-job squeue --start
+
+    def test_poll_interval_floor_and_override(self):
+        s = site_mod.Scheduler(site_mod.Site(name="t", scheduler="slurm", workdir=self.tmp, slurm={"poll_s": 5}),
+                               self.Tr())
+        self.assertEqual(s.poll_s(), site_mod.MIN_POLL_S)                 # a site file cannot ask more often
+        self.assertEqual(site_mod.Scheduler(self.site, self.Tr()).poll_s(), 300)
+        with mock.patch.dict(os.environ, {"EO_SLURM_POLL_S": "1200"}):
+            self.assertEqual(s.poll_s(), 1200)
+
+    def test_cached_snapshot_ages_out_after_poll_s(self):
+        tr = self.Tr("11 RUNNING\n")
+        s = site_mod.Scheduler(self.site, tr)
+        self.assertEqual(s.state("11"), "RUNNING")
+        with mock.patch.object(site_mod.time, "time", return_value=time.time() + 301):
+            tr.out = ""
+            self.assertEqual(s.state("11"), "DONE")                      # gone after the next query
+        self.assertEqual(len(tr.calls), 2)
+
+    def test_unreachable_is_unknown_and_not_retried_before_poll_s(self):
+        tr = self.Tr(link=True)
+        s = site_mod.Scheduler(self.site, tr)
+        for _ in range(20):
+            self.assertEqual(s.state("11"), "UNKNOWN")
+        self.assertEqual(len(tr.calls), 1)
+        tr2 = self.Tr(rc=1)
+        site_mod.Scheduler._SNAP.clear()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        s2 = site_mod.Scheduler(self.site, tr2)
+        for _ in range(20):
+            self.assertEqual(s2.state("11"), "UNKNOWN")
+        self.assertEqual(len(tr2.calls), 1)
 
 
 class SiteFile(unittest.TestCase):

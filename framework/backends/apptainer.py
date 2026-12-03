@@ -56,7 +56,7 @@ from .apptainer_site import Scheduler, Site, SiteError, Transport, fmt_time, par
 from .base import Backend, BackendError, EventLog, Plan, TransportFault, giveback_extension_s
 
 NODE_FILES = Path(__file__).resolve().parent / "apptainer_node"
-POLL_S = 3.0
+POLL_S = float(os.environ.get("EO_APPTAINER_POLL_S") or 3.0)   # seconds between two reads of a match's status files
 WALL_CAP_MARGIN_S = float(os.environ.get("EO_WALL_CAP_MARGIN_S", 300))
 LINK_WARN_S = float(os.environ.get("EO_LINK_WARN_S", 300))       # the submit side unreachable this long: said once
 LINK_PATIENCE_S = float(os.environ.get("EO_LINK_PATIENCE_S", 1800))  # after the match: how long to wait for it
@@ -740,10 +740,14 @@ class ApptainerBackend(Backend):
 
     def _await_start(self, h: ApptainerHandle) -> None:
         wait_s = float(self.site.slurm.get("queue_wait_s") or 21600) if self.site.scheduler == "slurm" else 300
-        t_end, last = time.time() + wait_s, 0.0
+        t_end, last, seen = time.time() + wait_s, 0.0, 0.0
         while True:
             stop.check()
             st = self.sched.state(h.jid)
+            if st == "PENDING" and self.site.scheduler == "slurm" and time.time() - seen >= 60:
+                seen = time.time()                 # the scheduler cache is minutes old: the job's own output file
+                if self.tr.exists(f"{h.rdir}/status/job.out"):      # (Slurm creates it at start) says it runs
+                    st = "RUNNING"
             if st == "RUNNING":
                 h.events.add("job_start", job=h.jid)
                 return
