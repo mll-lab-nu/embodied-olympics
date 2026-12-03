@@ -52,6 +52,9 @@ if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/ci/c
 # IPs, secret-shaped tokens, credential files; verbatim attributions in tools/ci/public_allowlist.txt. A failing check
 # (any finding fails); RO_PUBLIC_CLEAN_STRICT=0 makes it report-only for a local look. Bodies over 2 MiB (recorded
 # episodes) are skipped here.
+# unfilled placeholders in the docs (<CONTACT>, TODO- URLs, "to be added"): each must be in
+# tools/ci/placeholders_allowed.txt, where the owner's open items are listed until they are filled
+python3 "$root/tools/ci/check-placeholders.py" || rc=1
 # The repository's denylist holds generic rules only; a site's own names (hosts, clusters, people) come from a list
 # outside the repository named by RO_PUBLIC_DENYLIST (CI: set in the runners' environment).
 [ -n "${RO_PUBLIC_DENYLIST:-}" ] || echo "public-clean: generic rules only (RO_PUBLIC_DENYLIST names no site list)"
