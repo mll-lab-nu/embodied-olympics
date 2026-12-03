@@ -240,6 +240,7 @@ missing or built from another source, the Python path of the previous revision r
 | `EO_REPLAY_LOGS` | `/logs/agent` | Log directory of a frozen controller's replay launcher. | framework/ckpt/replay.py |
 | `EO_REPLAY_POLL_S` | `2` | Poll interval of a frozen controller's replay launcher. | framework/ckpt/replay.py |
 | `EO_PYTHON` | first Python >= 3.11 found | The interpreter `./eo` and the growth queue use. | eo, framework/growth/queue.py |
+| `EO_TRACEBACK` | unset | `1`: a command given a path it cannot read or write shows the traceback instead of one line. | framework/cli.py |
 | `EO_GROWTH_CONFIG_DIR` | unset | A directory of corrected re-test config files (`<name>.toml`), the second choice after the tree's own. | framework/growth/config.py, framework/growth/cli.py |
 | `EO_GROWTH_LAST_SPORTS` | empty | Comma list of sports whose re-test jobs the queue starts after all others. | framework/growth/queue.py |
 | `EO_GROWTH_TIME_LIMITS` | `<work>/time_limits.json` | The operator's file of per-sport scheduler time limits (minutes) for re-test jobs. | framework/growth/runjob.py |

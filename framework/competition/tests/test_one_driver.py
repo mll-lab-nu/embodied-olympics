@@ -28,7 +28,7 @@ from framework.competition.ledger import Ledger, LedgerError  # noqa: E402
 
 CHILD = """
 import os, sys, time
-sys.path.insert(0, os.environ["EO_REPO"])
+sys.path.insert(0, sys.argv.pop(1))
 os.environ.setdefault("EO_MAX_LOAD", "1000000"); os.environ["EO_OFFICIAL_HOSTS"] = ""
 from unittest import mock
 import framework.backends as B
@@ -60,16 +60,16 @@ class OneDriver(unittest.TestCase):
         self.state, self.runs = self.d / "state", self.d / "runs"
         rc, out = eo("plan", str(REPO / "competitions" / "example-time-trial.yaml"), "--state", str(self.state))
         self.assertEqual(rc, 0, out)
-        self.env = {**os.environ, "EO_REPO": str(REPO), "RCB_POOL_LEDGER": str(self.d / "pool.json"),
+        self.env = {**os.environ, "RCB_POOL_LEDGER": str(self.d / "pool.json"),
                     "EO_RUNS_DIR": str(self.runs), "FAKE_S": "6"}
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def child(self) -> subprocess.Popen:
-        return subprocess.Popen([sys.executable, "-c", CHILD, "comp", "run", str(self.state), "--runs", str(self.runs),
-                                 "--max", "1"], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                text=True)
+        return subprocess.Popen([sys.executable, "-c", CHILD, str(REPO), "comp", "run", str(self.state),
+                                 "--runs", str(self.runs), "--max", "1"], env=self.env, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
 
     def test_a_second_driver_is_refused_and_one_verdict_is_written(self):
         first = self.child()

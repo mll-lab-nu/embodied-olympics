@@ -38,7 +38,7 @@ def check_secret_file(path: str | os.PathLike, repo: Path = REPO) -> str | None:
         return inside_message(p)
     if stat.S_ISDIR(st.st_mode):
         return (f"credentials file {p} is a directory: give the file that holds the variables (KEY=value lines, "
-                "e.g. ~/.config/eo/claude.env, mode 600)")
+                "e.g. ~/.config/eo/seat.env, mode 600)")
     mode = stat.S_IMODE(st.st_mode)
     if mode & 0o077:
         return (f"credentials file {p} has mode {mode:03o}: its group or other users can read it; chmod 600 {p} "
