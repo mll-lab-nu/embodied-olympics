@@ -239,6 +239,42 @@ class FromVerdicts(unittest.TestCase):
             res = agg.result_from_verdict(v, row, self.duel)
             self.assertEqual(agg.summary_line(res, []), f"A 1:0 ({a}), B forfeited (resigned)")
 
+    def test_points_table_lower_is_better_scores(self):
+        """Season 1 billiards Open Arena (ANALYSIS-R3 11-09): the side scores are the balls LEFT, so the points
+        table's score difference must be against - for. Three entrants level on 3 points each: a beat b 2:3, b beat c
+        0:7, c beat a 1:6 (balls left). Higher-is-better reading: a +4, c +2, b -6 (a first); lower-is-better: b +6,
+        c -2, a -4 (b first). The default (higher) is unchanged."""
+        def bil(x, y, sx, sy):                   # x wins with sx balls left, y has sy left
+            return {"sides": {"A": x, "B": y}, "valid": {x: True, y: True}, "ranks": {x: 1, y: 2},
+                    "scores": {x: float(sx), y: float(sy)}, "platform": {}, "metrics": {}}
+        res = [bil("a", "b", 2, 3), bil("b", "c", 0, 7), bil("c", "a", 1, 6)]
+        hi = agg.rule_points_table(["a", "b", "c"], res)
+        self.assertEqual([r["entrant"] for r in hi["rows"]], ["a", "c", "b"])
+        self.assertEqual([r["score_difference"] for r in hi["rows"]], [4, 2, -6])
+        lo = agg.rule_points_table(["a", "b", "c"], res, lower_better=True)
+        self.assertEqual([r["entrant"] for r in lo["rows"]], ["b", "c", "a"])
+        self.assertEqual([r["score_difference"] for r in lo["rows"]], [6, -2, -4])
+        by = {r["entrant"]: r for r in lo["rows"]}
+        self.assertEqual((by["b"]["score_for"], by["b"]["score_against"]), (3, 9))   # the own scores stay as they are
+        self.assertIn("side scores are lower-is-better: score difference = score against - score for", lo["notes"])
+        self.assertFalse(any("lower-is-better" in n for n in hi["notes"]))
+        # p and q level on points (6) and on the score difference in both readings (-6 / +6); their head-to-head
+        # (p 1:4 win, q 0:2 win) is -1 for p read higher-is-better and +1 read lower-is-better
+        two = [bil("p", "q", 1, 4), bil("q", "p", 0, 2), bil("p", "r", 0, 5), bil("q", "r", 0, 7)]
+        hi2 = agg.rule_points_table(["p", "q", "r"], two)
+        lo2 = agg.rule_points_table(["p", "q", "r"], two, lower_better=True)
+        self.assertEqual([r["entrant"] for r in hi2["rows"]], ["q", "p", "r"])
+        self.assertEqual([r["entrant"] for r in lo2["rows"]], ["p", "q", "r"])
+        self.assertEqual(lo2["rows"][0]["decided_by"], "head-to-head score difference")
+
+    def test_side_scores_reads_the_definition(self):
+        """aggregate.side_scores in the definition switches points_table@1 (the board's tables and the knockout's
+        seeding) to the lower-is-better difference; absent: higher."""
+        self.assertFalse(agg.side_scores_lower(SimpleNamespace(aggregate={"rule": "points_table@1"})))
+        self.assertTrue(agg.side_scores_lower(SimpleNamespace(aggregate={"side_scores": "lower"})))
+        self.assertFalse(agg.side_scores_lower(SimpleNamespace(aggregate={"side_scores": "higher"})))
+        self.assertFalse(agg.side_scores_lower(SimpleNamespace()))
+
     def test_summary_lines(self):
         res = agg.result_from_verdict(H.verdict(self.fx | {"fixture_id": "DGP-F01"}, self.field,
                                                 ranks={s: i + 1 for i, s in enumerate("ABCDEFS1S2"[:6])} |

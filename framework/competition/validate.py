@@ -336,6 +336,12 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
             if t is not None and len(t.entrant_sides) != 2:
                 rep.error(f"aggregate.rule points_table@1 ranks duels: Task {key} has {len(t.entrant_sides)} entrant "
                           "sides")
+    if ag.get("side_scores") is not None:
+        from .aggregate import SIDE_SCORES  # noqa: PLC0415
+        if ag["side_scores"] not in SIDE_SCORES:
+            rep.error(f"aggregate.side_scores {ag['side_scores']!r}: one of {', '.join(SIDE_SCORES)}")
+        elif ag["side_scores"] == "lower" and ag.get("rule") != "points_table@1":
+            rep.warn(f"aggregate.side_scores lower is read by points_table@1 only, the rule is {ag.get('rule')}")
     if ag.get("missing", "no_result") != "no_result":
         rep.error("aggregate.missing: no_result")
     if ag.get("secondary") not in (None, "bradley_terry", "mean_point_share", "mean_metric"):

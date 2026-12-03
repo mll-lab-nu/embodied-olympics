@@ -46,6 +46,24 @@ class Define(unittest.TestCase):
         out = self.check_and_plan(rec, t)
         self.assertEqual(len(out["planned"]), 12)                    # 6 pairs x 1 seed x 2 seat orders
 
+    def test_side_scores_lower(self):
+        """--side-scores lower (billiards: the balls left) is written as aggregate.side_scores and validates;
+        the default writes nothing (every other definition unchanged); a bad value is refused."""
+        t = self.task("duel-demo-engineer")
+        rec = define.define(board="arena", task=t, entrants=self.ents, comp_id="arena-low", seeds="indices:3",
+                            season="s", rule="points_table@1", side_scores="lower")
+        self.assertEqual(rec["aggregate"]["side_scores"], "lower")
+        self.check_and_plan(rec, t)
+        plain = define.define(board="arena", task=t, entrants=self.ents, comp_id="arena-hi", seeds="indices:3",
+                              season="s", rule="points_table@1")
+        self.assertNotIn("side_scores", plain["aggregate"])
+        with self.assertRaises(define.DefineError):
+            define.define(board="arena", task=t, entrants=self.ents, comp_id="x", seeds="indices:3", season="s",
+                          side_scores="sideways")
+        bad = {**rec, "aggregate": {**rec["aggregate"], "side_scores": "sideways"}}
+        rep = validate.check(model.Competition(bad), {t.key: t}, {e.entrant: e for e in self.ents})
+        self.assertTrue(any("side_scores" in e for e in rep.errors), rep.errors)
+
     def test_arena_solo(self):
         t = self.task("solo-demo-athlete-l1")
         rec = define.define(board="arena", task=t, entrants=self.ents, comp_id="arena-solo", seeds="indices:1",

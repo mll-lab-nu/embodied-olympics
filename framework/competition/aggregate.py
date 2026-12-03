@@ -42,7 +42,9 @@ Rules (name@version; a version fixes the behaviour):
                                       only where the fixture allows a draw), loss 0; ties on points: score difference
                                       (the Verdict's side scores), head-to-head among the level entrants (points, then
                                       score difference), lots (sha256, league.lots); Bradley-Terry as a reference
-                                      column.
+                                      column. A sport whose side scores are lower-is-better (billiards: the balls
+                                      left) declares aggregate.side_scores = "lower" in the definition: its score
+                                      difference is then against - for, so the better score still sorts first.
                                       round_robin_knockout_serial@1 seeds its knockout by it; its standings are the
                                       knockout classification over the round-robin table.
     last_round@1                      a persistent solo series (open_board_serial@1): the last round's score, ties by
@@ -74,6 +76,15 @@ KNOCKOUT = "round_robin_knockout_serial@1"
 # a side's exits that forfeit the match (core/phases.py FORFEIT_REASONS): the Verdict's sides[*].exit
 FORFEIT_EXITS = ("no_show", "ready_timeout", "abandoned", "resigned", "clock")
 DRAW_RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", league.RULE, "points_table@1")
+# the direction of the Verdict's side scores (definition aggregate.side_scores): "higher" (goals, points, runs; the
+# default) or "lower" (billiards: the balls left in each group); points_table@1's score difference follows it
+SIDE_SCORES = ("higher", "lower")
+
+
+def side_scores_lower(comp) -> bool:
+    """Whether the definition declares lower-is-better side scores (aggregate.side_scores = "lower")."""
+    ag = getattr(comp, "aggregate", None) or {}
+    return (ag.get("side_scores") or "higher") == "lower"
 
 
 # ------------------------------------------------------------------ verdict -> result
@@ -530,12 +541,15 @@ def pt_outcome(res: dict) -> tuple | None:
 
 
 def rule_points_table(names: list, results: list, *, metric=None, secondary=None, salt: str = "",
-                      everyone: bool = False) -> dict:
+                      everyone: bool = False, lower_better: bool = False) -> dict:
     """points_table@1: win 3, draw 1 (a level result: only where the fixture allows a draw), loss 0. Ties on points:
     1. score difference (the Verdict's side scores: goals, points, games, ends), 2. head-to-head among the entrants
     still level (points, then score difference in the matches between them), 3. lots (league.lots: sha256 of
     `salt` and the entrant, fixed before the start, the same on every host). Every rank is distinct. `everyone`: list
-    entrants without a counted result too (0 points; seeding). secondary bradley_terry: a reference rating column."""
+    entrants without a counted result too (0 points; seeding). secondary bradley_terry: a reference rating column.
+    `lower_better`: the side scores are lower-is-better (definition aggregate.side_scores = "lower"; billiards: the
+    balls left), so the score difference (overall and head-to-head) is against - for; score_for / score_against
+    stay the side's own scores."""
     acc = {n: defaultdict(float) for n in names}
     games = defaultdict(list)
     missing = level = 0
@@ -566,14 +580,16 @@ def rule_points_table(names: list, results: list, *, metric=None, secondary=None
             r["points"] += pts
             r["sf"] += f
             r["sa"] += ag
-            games[me].append((op, f, ag, pts))
+            # head-to-head reads (for - against): a lower-is-better score enters with its sides swapped
+            games[me].append((op, ag, f, pts) if lower_better else (op, f, ag, pts))
     rows = []
     for n, r in acc.items():
         if not r.get("played") and not everyone:
             continue
         rows.append({"entrant": n, "played": int(r["played"]), "won": int(r["won"]), "drawn": int(r["drawn"]),
                      "lost": int(r["lost"]), "points": int(r["points"]), "score_for": league._num(r["sf"]),
-                     "score_against": league._num(r["sa"]), "score_difference": league._num(r["sf"] - r["sa"]),
+                     "score_against": league._num(r["sa"]),
+                     "score_difference": league._num(r["sa"] - r["sf"] if lower_better else r["sf"] - r["sa"]),
                      "_lots": league.lots(salt, n), "_ff": (int(r["w_o"]), int(r["no_show"]), int(r["forfeit"]))})
     primary = lambda r: (-r["points"], -r["score_difference"])  # noqa: E731
     sec = lambda r: (-r["_h2h"][0], -r["_h2h"][1], r["_lots"])  # noqa: E731
@@ -604,6 +620,8 @@ def rule_points_table(names: list, results: list, *, metric=None, secondary=None
                             + "; ".join(forfeits))
     out["notes"].append("order: points (win 3, draw 1, loss 0) > score difference > head-to-head (points, score "
                         "difference) > lots")
+    if lower_better:
+        out["notes"].append("side scores are lower-is-better: score difference = score against - score for")
     return out
 
 
@@ -617,7 +635,8 @@ def round_robin_table(comp, state, entrants: list, *, rating: bool = False) -> d
     """The round robin's points_table@1 with every entrant listed (the knockout's seeding and the published table:
     one function, one salt)."""
     return rule_points_table(list(entrants), [r.result for r in round_robin_rows(state)], everyone=True,
-                             secondary="bradley_terry" if rating else None, salt=f"{comp.id}|round_robin")
+                             secondary="bradley_terry" if rating else None, salt=f"{comp.id}|round_robin",
+                             lower_better=side_scores_lower(comp))
 
 
 def _knockout(comp, state, tasks, as_of) -> dict:
@@ -987,7 +1006,7 @@ def _aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_sta
                              gait=gait_tiebreak(task), salt=f"{comp.id}|{eq}|{sg}")
         elif r_id == "points_table@1":
             t = rule_points_table(names_in(names, g["results"]), g["results"], secondary=sec,
-                                  salt=f"{comp.id}|{eq}|{sg}")
+                                  salt=f"{comp.id}|{eq}|{sg}", lower_better=side_scores_lower(comp))
         else:
             t = RULE_FUNCS[r_id](names_in(names, g["results"]), g["results"], metric=metric, secondary=sec)
         t.update({"group": eq, "seed_group": sg, "tasks": g["tasks"], "rule": r_id, "fixtures": g["counts"],

@@ -162,6 +162,7 @@ properties:
       primary: {type: string, description: "Primary presentation (head-to-head matrix, points table, win rate)."}
       secondary: {type: [string, "null"], description: "Secondary scalar ranking (Bradley-Terry etc.)."}
       missing: {enum: [no_result], description: "How a fixture with no valid result after its reruns counts: recorded as \"no result\", a win or loss for no one."}
+      side_scores: {enum: [higher, lower], description: "Direction of the Verdict's side scores for points_table@1's score difference: higher (goals, points; the default) or lower (billiards: the balls left)."}
   entry_policy:
     type: object
     additionalProperties: false
