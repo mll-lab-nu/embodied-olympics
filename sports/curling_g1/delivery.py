@@ -1,5 +1,5 @@
-"""curling_g1: one delivery of a stone by the robot library's Unitree G1 in MuJoCo (shared spec:
-progress/reports/14-curling-g1-impl/design.md; feasibility: the step-0 spike, its configuration B).
+"""curling_g1: one delivery of a stone by the robot library's Unitree G1 in MuJoCo (feasibility:
+the step-0 spike, its configuration B).
 
 One delivery, both action levels:
   1. the slide pose (slide_pose.json): the left (sliding) foot flat on the ice, the right leg trailing on its toe, the

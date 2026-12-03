@@ -49,7 +49,7 @@ CAP = (3.0, 2.5, 1.0, 2.5)                          # validate.py's CONTROL enve
                                                     # 2026-10-31: at 2.5 it runs 2.2 m/s), the turn its training range's
 ACCEL = (5.0, 5.0, 10.0)                            # (yaw_ff on top of the heading's 1.57); the navigator caps forward
                                                     # and backward apart (vx_back_max_m_s)
-# The fixed v1 (iteration 8699) as B9 ran it at the 1.56 m net (113/300; dev/pingyue-bv-rx2 292198a87, 36134d81f):
+# The fixed v1 (iteration 8699) as B9 ran it at the 1.56 m net (113/300):
 # yaw_ff from its open-loop sweep in the match's world (it turns left as it runs, +0.17 rad/s at 1 m/s to +0.41 at 3,
 # at wz 0; these wz cancel it), vy_gain and LAG from navcal.py fit; kept for the faster runner of 2026-10-31
 # (iteration 10000; navcal.py: these lags reach the goal sooner than its fit's 0.4, 0.45, 0.25)

@@ -164,6 +164,29 @@ def hidden_cases(d: dict) -> str | None:
     return (((d.get("modes") or {}).get("low") or {}).get("cases") or {}).get("hidden")
 
 
+HIDDEN_WITHDRAWN = ("the hidden requests of the optional skill diagnostic are not distributed with this release "
+                    "(the public practice requests are)")
+
+
+def hidden_withdrawn(d: dict, sport_dir: Path) -> bool:
+    """True when sport.toml declares [modes.low.cases] hidden but the file is not in the tree while the public practice
+    file is: the release ships the skill diagnostic's public requests only (the key goes with the next lock revision)."""
+    cs = (((d.get("modes") or {}).get("low") or {}).get("cases") or {})
+    return bool(cs.get("hidden")) and not (Path(sport_dir) / cs["hidden"]).exists() \
+        and bool(cs.get("public")) and (Path(sport_dir) / cs["public"]).is_file()
+
+
+def skilleval_rows(rows, d: dict, sport_dir: Path):
+    """framework/skilleval/declare.check's rows with its "hidden and public files exist" row read for a tree without
+    the hidden requests (hidden_withdrawn): that row passes with HIDDEN_WITHDRAWN as its detail."""
+    out = []
+    for name, ok, det in rows:
+        if name.startswith("[modes.low.cases] hidden and public files exist") and hidden_withdrawn(d, sport_dir):
+            name, ok, det = "[modes.low.cases] the public practice file exists", True, HIDDEN_WITHDRAWN
+        out.append((name, ok, det))
+    return out
+
+
 def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool | None = None) -> Path:
     """Write the simulator directory of `sport` to `out` (replaced); with_tests: also the sport's tests/ and its
     black-box practice player directory (sport.toml [devworld.practice_player] dir: the tests play against it in-process; checks

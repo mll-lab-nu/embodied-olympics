@@ -21,6 +21,13 @@ described below are an earlier form that some existing low-level tasks still use
 open mode, raw commands always pass and the skill file becomes an optional on-board controller entry point; the
 deliverable becomes optional in the instructions) is a separate code change.
 
+**The hidden requests are not distributed with this release.** The paper uses no skill-diagnostic result and no
+official result depends on one, so the sports' `lowlevel/cases/hidden.jsonl` files are not in the tree; `sport.toml`
+still names the path (`[modes.low.cases] hidden`; the key goes with the next lock revision of the Tasks).
+`tools/skill_eval.py` then runs the API test on the public practice requests (`--set public`, its default when the
+hidden file is absent), and `tools/check` and `tools/ci/check-skilleval.py` accept the missing file. A seat never
+received the hidden requests, so matches are played and scored exactly as before.
+
 The name: this is the **mechanism of skill evaluation** (the contract base class, the toolkit manifest, hidden requests,
 the sandbox, the evaluator); the skill APIs themselves (contracts, platform implementations, hooks) stay in each sport.
 The sections in `sport.toml` are `[modes.high]` (the skill layer) and `[modes.low]` (the Engineer track).
@@ -63,7 +70,8 @@ sports/<sport>/
   lowlevel/evaluator.py   evaluation hooks: skill_spec(), platform(), api_case(case, skill), optional competition_match(skill, seed)
   lowlevel/reference/     our low-level reference solution, made with the manifest's tools only (rule 4)
   lowlevel/boundary/      the boundary baseline: tools only, no skill development (rule 5, API test ≈ 0)
-  lowlevel/cases/         hidden.jsonl (simulator side only), public.jsonl (the practice set, goes into the seat)
+  lowlevel/cases/         public.jsonl (the practice set, goes into the seat); hidden.jsonl (simulator side only;
+                          not distributed with this release)
   lowlevel/reference_results.json   results of the platform implementation / reference / boundary baseline (tools/skill_eval.py --record)
   [modes.low.inloop]      skill in the loop (optional; the core action no longer has to go through a skill): skills / step_every / free / noop / cpus / memory / reference_class / raw_rule
                           (framework/skilleval/declare.py); the low level of plugin.py uses inloop.layer_from_env(...); CONTRIBUTING.md
@@ -98,7 +106,7 @@ standard output and is written to `DIR/report.json`.
 
 The report holds two of the three numbers (the third is the match result itself, given by the verifier as usual):
 
-- **API test**: every hidden request runs through the sport's `api_case` and is judged by the contract; reports the
+- **API test**: every hidden request (in this release: every public practice request) runs through the sport's `api_case` and is judged by the contract; reports the
   success rate, each error (mean, median, p90, max), refused commands, the skill's errors and timeouts.
 - **Competition test**: the sport's `competition_match` has our fixed reference strategy call the player's
   implementation on every seed; reports the success rate and the mean score.

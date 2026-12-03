@@ -50,4 +50,4 @@ CPUs, the PNG included), each item put back alone, p50 / p99 ms and the mean pai
 the full G1 meshes 15.80 / 19.70 (+8.55); the 15 mm meshes 7.72 / 9.36 (+0.48); the dressing 11.81 / 14.63 (+4.53);
 the sand's grain 8.29 / 11.57 (+1.15); the full sky 11.74 / 13.29 (+4.48); the full sea 7.18 / 8.88 (+0.00, standard
 error 0.03; again in a second run: +0.00); msaa 4 10.07 / 15.97 (+2.8). So the sea is drawn as it is (sea.png
-removed); every other item stays out. Script and data: task 30's bench_vis.py (progress/reports/30-bv-card details).
+removed); every other item stays out. Measured with a render benchmark script (bench_vis.py).

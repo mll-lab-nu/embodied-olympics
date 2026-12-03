@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "racing_full-race-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:7170e99cc419c166fefb2c6eeb622ceb7c1d612a8cd37f3815261e47a34a8c94",
+   "source": "sha256:9d55aa335fa275b9fb2c081e92457b33fa7f4981d40853d8c3eea750e4baf07f",
    "stale": null
   },
   "resolver": "framework.task.lock",

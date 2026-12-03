@@ -106,12 +106,14 @@ class Identity(unittest.TestCase):
 
     def test_the_gate_prints_both_levels(self):
         import contextlib, io  # noqa: E401, PLC0415
-        succ = self.root / "succ.json"
-        succ.write_text(json.dumps({"schema": G.SUCC_SCHEMA, "successors": []}))
+        succ = self.root / "succ.json"           # this tree's declared successors (a copy, read through --successors)
+        declared = json.loads(G.SUCCESSORS.read_text())["successors"]
+        succ.write_text(json.dumps({"schema": G.SUCC_SCHEMA, "successors": declared}))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(G.main(["--successors", str(succ)]), 0)
-        self.assertIn("(equivalent 0, golden-equivalent 0)", out.getvalue())
+        n = {lv: sum(1 for s in declared if s.get("verdict") == lv) for lv in G.LEVELS}
+        self.assertIn(f"(equivalent {n['equivalent']}, golden-equivalent {n['golden-equivalent']})", out.getvalue())
 
     def test_preimage_change_is_a_change(self):
         r = G.compare({"t1": rel(A)}, {"t1": rel(A, pre={**PRE, "lock": B})}, [], self.root)

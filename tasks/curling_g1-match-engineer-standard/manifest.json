@@ -124,7 +124,6 @@
    "sports/curling_g1/deep.py",
    "sports/curling_g1/grade.py",
    "sports/curling_g1/lowlevel/boundary/throw.py",
-   "sports/curling_g1/lowlevel/cases/hidden.jsonl",
    "sports/curling_g1/lowlevel/evaluator.py",
    "sports/curling_g1/lowlevel/reference/data.json",
    "sports/curling_g1/lowlevel/reference/make_data.py",

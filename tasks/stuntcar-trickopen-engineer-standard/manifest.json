@@ -70,7 +70,6 @@
    "sports/stuntcar/builtin_players.py",
    "sports/stuntcar/grade.py",
    "sports/stuntcar/lowlevel/boundary/land.py",
-   "sports/stuntcar/lowlevel/cases/hidden.jsonl",
    "sports/stuntcar/lowlevel/evaluator.py",
    "sports/stuntcar/lowlevel/reference/land.py",
    "sports/stuntcar/lowlevel/reference_results.json",

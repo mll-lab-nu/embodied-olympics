@@ -92,7 +92,7 @@ def run(
     sport: str,
     skill: str,
     out: Path | None = None,
-    which: str = "hidden",
+    which: str | None = None,
     competition: bool = True,
     checks: bool = False,
     label: str | None = None,
@@ -105,6 +105,11 @@ def run(
     if not isinstance(lo, dict):
         raise SystemExit(f"{sport}: no [modes.low] in sport.toml (nothing to evaluate)")
     src = sportlib.SPORTS / sport
+    withdrawn = sportlib.hidden_withdrawn(d, src)
+    if which is None:                 # the hidden requests when the tree has them, else the public practice requests
+        which = "public" if withdrawn else "hidden"
+    if withdrawn and which != "public":
+        raise SystemExit(f"{sport}: {sportlib.HIDDEN_WITHDRAWN}; use --set public")
     named = {
         "reference": src / lo["reference"],
         "boundary": src / lo["boundary"],
@@ -249,7 +254,8 @@ def main(argv):
     ap.add_argument("sport")
     ap.add_argument("skill")
     ap.add_argument("--out")
-    ap.add_argument("--set", default="hidden", choices=["hidden", "public", "all"])
+    ap.add_argument("--set", default=None, choices=["hidden", "public", "all"],
+                    help="default: hidden when the tree has the hidden requests, else public")
     ap.add_argument("--no-competition", action="store_true")
     ap.add_argument("--checks", action="store_true")
     ap.add_argument("--label")

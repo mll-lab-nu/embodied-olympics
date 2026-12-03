@@ -1,4 +1,4 @@
-"""stuntcar: replica stunt elements (10-18; the reference video's stunts, internal design notes).
+"""stuntcar: replica stunt elements (the reference video's stunts).
 
   big vehicle  one semi tractor (cab, no trailer) parked crosswise on flat ground: height 3.5-4.5 m by seed (the video's
                ~4 m tractor; public size class, model not identified), 2.6 m deep along the jump, 7 m long across it;

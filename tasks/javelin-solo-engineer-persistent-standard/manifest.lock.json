@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "javelin-solo-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:491af31a72992708e9455f8ae876d12f32c0e5230df88d3b45324986b06ff311",
+   "source": "sha256:1766353beeafd7a7a6d02cfed02368b68920c9847ab5eae0047bb16cbfb046c3",
    "stale": null
   },
   "resolver": "framework.task.lock",

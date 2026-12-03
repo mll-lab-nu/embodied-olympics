@@ -2,7 +2,7 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "apptainer-gcp-chi2gpu-local",
+   "backend_id": "apptainer-gcp-2gpu-local",
    "code_sha": "27849fea7a8c54921884ee86cdb81ecc66f945eb",
    "gpus_per_seat": 1,
    "integrity": {
@@ -126,8 +126,8 @@
    "why": []
   },
   {
-   "backend_id": "compose-pingyue-ro-bvfl3",
-   "code_note": "dev/pingyue-bv-engineer 7b46e0ee1 (beachvolleyball-32, core 0.5.27 + core-1104 d12ebdcc9); the compose backend, eo run --persistent (position 1 of 1)",
+   "backend_id": "compose-fl-bv3",
+   "code_note": "the development tree 7b46e0ee1 (beachvolleyball-32, core 0.5.27 + core-1104 d12ebdcc9); the compose backend, eo run --persistent (position 1 of 1)",
    "code_sha": "7b46e0ee1",
    "gpus_per_seat": 1,
    "integrity": {
@@ -250,8 +250,8 @@
    "why": []
   },
   {
-   "backend_id": "compose-pingyue-ro-bvfl2",
-   "code_note": "dev/pingyue-bv-engineer 18da53683 (beachvolleyball-32, core 0.5.27); the compose backend (harbor gives the stub-load seat no solution_dir); the later merges of core-1104 change no task (generate check 102 match)",
+   "backend_id": "compose-fl-bv2",
+   "code_note": "the development tree 18da53683 (beachvolleyball-32, core 0.5.27); the compose backend (harbor gives the stub-load seat no solution_dir); the later merges of core-1104 change no task (generate check 102 match)",
    "code_sha": "18da53683",
    "gpus_per_seat": 1,
    "integrity": {

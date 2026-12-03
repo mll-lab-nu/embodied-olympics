@@ -2,7 +2,7 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "compose-kangrui-fl-tt",
+   "backend_id": "compose-fl-tt",
    "code_note": "the branch head 6c1d0d1a1 as committed (no local patch); compose backend after #679: each GPU seat its own MIG 2g.48gb+gfx instance by its MIG UUID (docker NVIDIA runtime device_ids), the in-seat gpu_probe passed (each seat can compute only on its own instance)",
    "code_sha": "6c1d0d1a1",
    "gpus_per_seat": 1,
@@ -127,7 +127,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-fl-tt",
+   "backend_id": "compose-fl-tt",
    "code_note": "the branch head 6c1d0d1a1 as committed (no local patch); compose backend after #679: each GPU seat its own MIG 2g.48gb+gfx instance by its MIG UUID (docker NVIDIA runtime device_ids), the in-seat gpu_probe passed (each seat can compute only on its own instance)",
    "code_sha": "6c1d0d1a1",
    "gpus_per_seat": 1,
@@ -252,7 +252,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-fl-tt",
+   "backend_id": "compose-fl-tt",
    "code_note": "the branch head 6c1d0d1a1 as committed (no local patch); compose backend after #679: each GPU seat its own MIG 2g.48gb+gfx instance by its MIG UUID (docker NVIDIA runtime device_ids), the in-seat gpu_probe passed (each seat can compute only on its own instance)",
    "code_sha": "6c1d0d1a1",
    "gpus_per_seat": 1,
@@ -336,7 +336,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-fl-tt",
+   "backend_id": "compose-fl-tt",
    "code_note": "the branch head 6c1d0d1a1 as committed (no local patch); compose backend after #679: each GPU seat its own MIG 2g.48gb+gfx instance by its MIG UUID (docker NVIDIA runtime device_ids), the in-seat gpu_probe passed (each seat can compute only on its own instance)",
    "code_sha": "6c1d0d1a1",
    "gpus_per_seat": 1,

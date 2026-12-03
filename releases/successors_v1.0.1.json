@@ -1,5 +1,191 @@
 {
  "schema": "eo-release-successors/1",
  "note": "Declared successors of v1.0.1 Task releases (tools/release/identity_gate.py). A Task whose release differs from releases/as_run_v1.0.1.json passes the gate only with an entry here, at one of two proof levels (the gate prints the count of each and lists every golden-equivalent one on every run). (1) Full equivalence: {\"task\": <task directory>, \"from\": <the as-run release>, \"to\": <the new release>, \"verdict\": \"equivalent\", \"certificate\": <path, relative to the repository, of an equivalence certificate with \"old\" = from, \"new\" = to, \"verdict\": \"equivalent\" and its conformance result (framework/task/release.py freeze --equivalence)>, \"why\": <one line>}. (2) Golden equivalence, conformance pending: {\"task\", \"from\", \"to\", \"verdict\": \"golden-equivalent\", \"golden\": {\"episodes\": N, \"bit_exact\": N} (the golden replays of the old and the new release, every episode bit-exact, N > 0), \"conformance\": \"not run\", \"why\": <one line: the change and why conformance is not run yet>, optional \"evidence\": <path of the replay report>}. Any other digest change fails. Tasks and Entries removed on purpose are declared in releases/retired_v1.0.1.json instead.",
- "successors": []
+ "successors": [
+  {
+   "task": "baseball-match-engineer-persistent-standard",
+   "from": "sha256:521bc1cff79679501e38d9501b4c381a408d7a83f7f27afb2d0f5cb6aa133a8c",
+   "to": "sha256:ad2dcef20b60582fc9e7bfce7b063668c7009c4202615568a7f6b927561bc36d",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 1,
+    "bit_exact": 1
+   },
+   "conformance": "not run",
+   "why": "unused hidden skill cases removed; conformance not run: the conformance of its non-persistent twin fails identically on the as-run release (obs, numeric: pre-existing), so it was not repeated",
+   "evidence": "releases/equivalence/baseball-match-engineer-persistent-standard.json"
+  },
+  {
+   "task": "baseball-match-engineer-standard",
+   "from": "sha256:18d7ea44ccae8764588d868e05037330862e1d75fbf2c0634fe0e891bb536013",
+   "to": "sha256:e75d790c82838f139eb748b46e4110bc82ce4e4c2443e2f4c2e6ceaf5dc8eeb3",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 1,
+    "bit_exact": 1
+   },
+   "conformance": "not run",
+   "why": "unused hidden skill cases removed; no passing conformance result: tools/conformance.py (ready, obs, manifest, numeric) was run on this successor and on the as-run release with the same outcome on both: ready and manifest pass, obs (practice and match status keys; a weight file the seat's toolkit does not declare) and numeric (sandbox and full-code digests) fail on both (pre-existing, unrelated to this change), so neither release has a passing conformance result",
+   "evidence": "releases/equivalence/baseball-match-engineer-standard.json"
+  },
+  {
+   "task": "basketball3x3-match-engineer-persistent-standard",
+   "from": "sha256:42e58e5e1a3a7067bf3b8996ac0e4d44a789256f68fb1527e6770638296360ef",
+   "to": "sha256:c37a073ee925e22c003e8a29dd9c34d25f4d4e8226750fc11ab533bbbddc3720",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 3,
+    "bit_exact": 3
+   },
+   "conformance": "not run",
+   "why": "unused hidden skill cases removed; conformance not run: its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host",
+   "evidence": "releases/equivalence/basketball3x3-match-engineer-persistent-standard.json"
+  },
+  {
+   "task": "basketball3x3-match-engineer-standard",
+   "from": "sha256:99cdd3625aa9d32906c83b75c4ee7e60de7a083340a77e9cfb8449117902ecd0",
+   "to": "sha256:0a193ac6b03e111aef6bc65e411e15d1ff210f79fd99e6d955a671497ff72230",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 3,
+    "bit_exact": 3
+   },
+   "conformance": "not run",
+   "why": "unused hidden skill cases removed; conformance not run: its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host",
+   "evidence": "releases/equivalence/basketball3x3-match-engineer-standard.json"
+  },
+  {
+   "task": "beachvolleyball-duel-engineer-persistent-standard",
+   "from": "sha256:590bef814fc86ae70e2e4f4bf72ceeeaf5335171b56439d384ffaee3afc16fd6",
+   "to": "sha256:537700a6293cd3cc018af10e81f88781fa51c0848d928ffbab5005682cfe7d3e",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 7,
+    "bit_exact": 7
+   },
+   "conformance": "not run",
+   "why": "comments only; conformance not run: its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host",
+   "evidence": "releases/equivalence/beachvolleyball-duel-engineer-persistent-standard.json"
+  },
+  {
+   "task": "beachvolleyball-duel-engineer-standard",
+   "from": "sha256:10f3e034eb5f5b62233c40eb79f24fd200c9f0a4837a288a11a0db60d7d75b67",
+   "to": "sha256:565225d36b26a756b258b7665d0fc20675aa7a665270336886d12db4b4ba1964",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 7,
+    "bit_exact": 7
+   },
+   "conformance": "not run",
+   "why": "comments only; conformance not run: its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host",
+   "evidence": "releases/equivalence/beachvolleyball-duel-engineer-standard.json"
+  },
+  {
+   "task": "beachvolleyball-match-engineer-standard",
+   "from": "sha256:d6962d5257a0574ec1d86a528547fa65d09b617e4b3f38afdbee261b629fa4a9",
+   "to": "sha256:c683a93302cbadd448765179cb23b7dcf5f1574b4222d507897384170a11693c",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 7,
+    "bit_exact": 7
+   },
+   "conformance": "not run",
+   "why": "comments only and unused hidden skill cases removed; conformance not run: its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host",
+   "evidence": "releases/equivalence/beachvolleyball-match-engineer-standard.json"
+  },
+  {
+   "task": "billiards_g1-eightball-engineer-standard",
+   "from": "sha256:3c51f83fb20f96cd9fc4b95b4238024b64251591ed3d66225c333eaa18d393bc",
+   "to": "sha256:cfcaf5f5bf5d2bb6bc410b57935a5874e43989775f6a4160a1a0bd3b17be8bcf",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 3,
+    "bit_exact": 3
+   },
+   "conformance": "not run",
+   "why": "unused hidden skill cases removed; conformance not run: its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host",
+   "evidence": "releases/equivalence/billiards_g1-eightball-engineer-standard.json"
+  },
+  {
+   "task": "curling_g1-duel-engineer-persistent-standard",
+   "from": "sha256:599d3e2f2ad17bc57df1d0d25d42fdc209e00a042fb8ce159d263bd03507cdbe",
+   "to": "sha256:0ec21d4478226a11dde98ceb6cf8b9d2d2beef0a06c75daa474f96e2f27aa020",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 8,
+    "bit_exact": 8
+   },
+   "conformance": "not run",
+   "why": "comments only; conformance not run: its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host",
+   "evidence": "releases/equivalence/curling_g1-duel-engineer-persistent-standard.json"
+  },
+  {
+   "task": "curling_g1-duel-engineer-standard",
+   "from": "sha256:ef11e3266e4d1e4caabd81bcefff3dc2a82dc6000a7f8c0a1b23bb2339a0b52a",
+   "to": "sha256:865f3228d8059074c8bd18d18173147524bc6a13cf2eb5527c76a1db42801a56",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 8,
+    "bit_exact": 8
+   },
+   "conformance": "not run",
+   "why": "comments only; conformance not run: its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host",
+   "evidence": "releases/equivalence/curling_g1-duel-engineer-standard.json"
+  },
+  {
+   "task": "curling_g1-match-engineer-persistent-standard",
+   "from": "sha256:56e8812d20cb7019172992478dc0ff18f8ffe32c96697222d2c7a77b0a299f83",
+   "to": "sha256:3d8ee215e3bc19082748640c5d82a31b6f928424b540381000272df051be5082",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 8,
+    "bit_exact": 8
+   },
+   "conformance": "not run",
+   "why": "comments only and unused hidden skill cases removed; conformance not run: its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host",
+   "evidence": "releases/equivalence/curling_g1-match-engineer-persistent-standard.json"
+  },
+  {
+   "task": "curling_g1-match-engineer-standard",
+   "from": "sha256:9f6c97971d75291785188dff4762f82b8b3d52cfa8dc1f0adf9adde3d034bf0a",
+   "to": "sha256:b4eb833349163d5ef6d5f55c7fb85b23e06fcc7c396e591c8d6b58b039f70f0c",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 8,
+    "bit_exact": 8
+   },
+   "conformance": "not run",
+   "why": "comments only and unused hidden skill cases removed; conformance not run: its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host",
+   "evidence": "releases/equivalence/curling_g1-match-engineer-standard.json"
+  },
+  {
+   "task": "drone-match-engineer-standard",
+   "from": "sha256:bdc203525ce63a5cde24c659a88fbddf5c164f9735929c49289143a2a7e80db8",
+   "to": "sha256:98b50e078517a7af770c8448053a122067830256c995ec9f7c3fb09ceed3b12e",
+   "verdict": "golden-equivalent",
+   "golden": {
+    "episodes": 9,
+    "bit_exact": 9
+   },
+   "conformance": "not run",
+   "why": "unused hidden skill cases removed; no passing conformance result: tools/conformance.py (ready, obs, manifest, numeric) was run on this successor and on the as-run release with the same outcome on both: ready, manifest and numeric pass, obs (practice and match status keys) fail on both (pre-existing, unrelated to this change), so neither release has a passing conformance result",
+   "evidence": "releases/equivalence/drone-match-engineer-standard.json"
+  },
+  {
+   "task": "stuntcar-trickopen-engineer-persistent-standard",
+   "from": "sha256:cbff13226e2d95ea2a3d57bff85e970b2af58b19ad17689d930d51095f9f2823",
+   "to": "sha256:5c71aef9cb4eab71dd483c3ece8a0abe21717e6e5f1ed14127e8762ecee34792",
+   "verdict": "equivalent",
+   "certificate": "releases/equivalence/stuntcar-trickopen-engineer-persistent-standard.json",
+   "why": "comments only; golden 4/4 bit-exact, conformance pass"
+  },
+  {
+   "task": "stuntcar-trickopen-engineer-standard",
+   "from": "sha256:3716f7671438eb2fb88134fe51af2fab0f526f1919d9c75a8a3721cc336596ac",
+   "to": "sha256:b114bc1386eb9d65e120193d69dc9bd842e1d4b2b7434b5cd2e40b87cb78b3c8",
+   "verdict": "equivalent",
+   "certificate": "releases/equivalence/stuntcar-trickopen-engineer-standard.json",
+   "why": "comments only; golden 4/4 bit-exact, conformance pass"
+  }
+ ]
 }

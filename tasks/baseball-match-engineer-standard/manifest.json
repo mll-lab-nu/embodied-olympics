@@ -219,7 +219,6 @@
    "sports/baseball/fielding.py",
    "sports/baseball/grade.py",
    "sports/baseball/lowlevel/boundary/pitch.py",
-   "sports/baseball/lowlevel/cases/hidden.jsonl",
    "sports/baseball/lowlevel/evaluator.py",
    "sports/baseball/lowlevel/practice_world.py",
    "sports/baseball/lowlevel/reference/pitch.py",

@@ -92,7 +92,6 @@
    "sports/javelin/builtin_players.py",
    "sports/javelin/grade.py",
    "sports/javelin/lowlevel/boundary/throw.py",
-   "sports/javelin/lowlevel/cases/hidden.jsonl",
    "sports/javelin/lowlevel/evaluator.py",
    "sports/javelin/lowlevel/reference/data.json",
    "sports/javelin/lowlevel/reference/throw.py",

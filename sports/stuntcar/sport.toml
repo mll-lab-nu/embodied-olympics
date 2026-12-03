@@ -1,5 +1,4 @@
-# stuntcar: a rocket (cold-gas) stunt car on seeded indoor stunt courses (docs/ARCHITECTURE.md §2, §7). Design,
-# sources and estimates: internal design notes (reader doc `stuntcar`), sections 2, 10, 11.
+# stuntcar: a rocket (cold-gas) stunt car on seeded indoor stunt courses (docs/ARCHITECTURE.md §2, §7).
 # Physics after the 2026-10-16 realism review: rocket-grade supply valves, valve lag, throttling cooling, per-seed
 # hidden thrust errors, CG shift with the air used, INS + GNSS observation; 10 nozzles in the official layout (10-17): 4 rear main bells, 4 at the wheel corners (down), 2 front yaw.
 # gen-2 (10-22): two flat-ground formats for the release, Engineer track first: `trickopen` (Task A, the trick show: open,
@@ -322,7 +321,7 @@ latency_steps = 2                     # L (core 0.4.0, the on-request camera): t
                                       # 40 % of the budget; L = 1 also held (a 2 ms margin). stuntcar-15: L = 5 for the chase
                                       # camera (p50 30 / p99 46 ms; L = 3 missed 26 %)
 
-[observation.camera_lod]              # the camera-only simplification (core 0.5.4; STUNTCAM 11-03, reader doc stuntcam): the
+[observation.camera_lod]              # the camera-only simplification (core 0.5.4): the
                                       # seat's driver image only, never the physics or the spectators' video; with the floor
                                       # without its mirror reflection (stunt.FLOOR_ONBOARD) one 320 x 240 image draws in p50 6
                                       # / p99 10 ms (the chase camera before: 27 / 51 ms; 12 llvmpipe CPUs, a lab workstation)

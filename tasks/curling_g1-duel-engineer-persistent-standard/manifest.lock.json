@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ceb904cfd1334bc300da6868b1c18e92d6a35e47dcfb889fd70bfaf148eafd6b",
+   "digest": "sha256:2f66cd3d1c716b415899671ce472df5bd54f05f608561b5995e89e4fe637535f",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-18"
   },
@@ -24,7 +24,7 @@
    "ref": "curling_g1-practice-player@curling_g1-18"
   },
   "practice_world": {
-   "digest": "sha256:d746f94f60539b1af29b01e9bfee282e8f0fbbacff854e5b55767a575b0b8cad",
+   "digest": "sha256:f0f7e9a44ebc49affb2021f466d5ce4c66852e929e1da792dc95303eb382965e",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-18"
   },
@@ -44,7 +44,7 @@
    "ref": "curling-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6bd4af5ce049d02f4797dd5c92621479c330da79887e500657ab5632c9a220d5",
+   "digest": "sha256:95b25fa5372d05dedb21c4f1992b82c73d5369b6f9847ed5f5c70a92e5e8e538",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "curling_g1-world-decl@curling_g1-18"
   },
   "world_plugin": {
-   "digest": "sha256:8718da0fe0da111a48ac77d0bd94fc6d79a5f0ab3cce81d4f36b0d497c66f46e",
+   "digest": "sha256:f814978d9b5e0692475822b9907906672cd10abed85cfd413d7d1eb70d7d2621",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-18"
   }
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "curling_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:cb2ff280ce5b60ceaa7812dd84e75004e65c791916ae54b09c7b65254a4c4fa2",
+   "source": "sha256:226c28c62c7efc823862ec8e477b6b570fa6f6d3910ff7d2795cbd7573c14a39",
    "stale": null
   },
   "resolver": "framework.task.lock",

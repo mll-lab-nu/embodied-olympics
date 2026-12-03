@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "case": "duel-low-s2-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "c9c68497926cfdf5"
+  },
+  {
+   "case": "duel-random-s3-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "72d60cdccb2edf45"
+  },
+  {
+   "case": "duel-s1-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "a8fa969b771addda"
+  },
+  {
+   "case": "duel-s5-B",
+   "diff": {},
+   "identical": true,
+   "state_sha": "fc37350191361b1b"
+  },
+  {
+   "case": "match-L1-s7212",
+   "diff": {},
+   "identical": true,
+   "state_sha": "dd36e85f5c3b8003"
+  },
+  {
+   "case": "match-L2-s7303",
+   "diff": {},
+   "identical": true,
+   "state_sha": "36c883576d028b89"
+  },
+  {
+   "case": "match-L3-s7424",
+   "diff": {},
+   "identical": true,
+   "state_sha": "8ceead7b4932ddf8"
+  },
+  {
+   "case": "match-low-L2-s7313",
+   "diff": {},
+   "identical": true,
+   "state_sha": "99a7ce380dcde98e"
+  }
+ ],
+ "conformance": null,
+ "golden": {
+  "cases": 8,
+  "identical": 8
+ },
+ "images": {
+  "new": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+  "old": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43"
+ },
+ "new": "sha256:0ec21d4478226a11dde98ceb6cf8b9d2d2beef0a06c75daa474f96e2f27aa020",
+ "old": "sha256:599d3e2f2ad17bc57df1d0d25d42fdc209e00a042fb8ce159d263bd03507cdbe",
+ "schema": "eo-task-equivalence/1",
+ "sport": "curling_g1",
+ "task_key": "curling-g1-duel-engineer-persistent",
+ "verdict": "incomplete"
+}

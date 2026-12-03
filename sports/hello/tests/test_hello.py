@@ -92,7 +92,8 @@ def test_b9_feasible_under_the_launcher_ranges():
     from core.sport import check_command
     ev = _evaluator()
     lo = _toml()["modes"]["low"]["cases"]
-    reqs = [c["request"] for c in C.load(HERE / lo["hidden"]) + C.load(HERE / lo["public"])]
+    hp = HERE / lo["hidden"]                    # (the hidden requests of the optional skill diagnostic are not distributed with this release)
+    reqs = [c["request"] for c in (C.load(hp) if hp.is_file() else []) + C.load(HERE / lo["public"])]
     reqs += [{"x": x, "y": y} for x in (3.5, 6.5) for y in (-1.0, 1.0)]
     plat = ev.platform()
     for r in reqs:
@@ -124,8 +125,9 @@ def test_exploit_hidden_cases_stay_in_the_simulator():
     from skilleval import cases as C
     d = _toml()
     cs = d["modes"]["low"]["cases"]
-    hidden, public = C.load(HERE / cs["hidden"]), C.load(HERE / cs["public"])
-    assert C.problems(hidden, public) == []
+    hp = HERE / cs["hidden"]             # (the hidden requests of the optional skill diagnostic are not distributed with this release: when absent, the public set alone)
+    hidden, public = (C.load(hp) if hp.is_file() else []), C.load(HERE / cs["public"])
+    assert [p for p in C.problems(hidden, public) if hidden or p != "no hidden case"] == []
     seat = d["seat"]["low"]["files"]
     assert seat[cs["practice_path"]] == cs["public"]
     assert all(not cs["hidden"].startswith(v.rstrip("/")) for v in seat.values())

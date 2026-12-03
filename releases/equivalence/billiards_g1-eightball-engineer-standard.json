@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "case": "duel-s1-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "b654b653555793ee"
+  },
+  {
+   "case": "eightball-L1-s2",
+   "diff": {},
+   "identical": true,
+   "state_sha": "efa9f04ab839286c"
+  },
+  {
+   "case": "eightball-L3-s1",
+   "diff": {},
+   "identical": true,
+   "state_sha": "45280dbba54948f2"
+  }
+ ],
+ "conformance": null,
+ "golden": {
+  "cases": 3,
+  "identical": 3
+ },
+ "images": {
+  "new": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
+  "old": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242"
+ },
+ "new": "sha256:cfcaf5f5bf5d2bb6bc410b57935a5874e43989775f6a4160a1a0bd3b17be8bcf",
+ "old": "sha256:3c51f83fb20f96cd9fc4b95b4238024b64251591ed3d66225c333eaa18d393bc",
+ "schema": "eo-task-equivalence/1",
+ "sport": "billiards_g1",
+ "task_key": "billiards-g1-eightball-engineer",
+ "verdict": "incomplete"
+}

@@ -1,0 +1,46 @@
+{
+ "cases": [
+  {
+   "case": "distanceflight-ref-low-L2-s1",
+   "diff": {},
+   "identical": true,
+   "state_sha": "43e46213d66c279d"
+  },
+  {
+   "case": "trick-random-low-L1-s1",
+   "diff": {},
+   "identical": true,
+   "state_sha": "65390b29b89fcd08"
+  },
+  {
+   "case": "trick-ref-low-L1-s1",
+   "diff": {},
+   "identical": true,
+   "state_sha": "997b04bcd442e94d"
+  },
+  {
+   "case": "trickopen-ref-low-L2-s1",
+   "diff": {},
+   "identical": true,
+   "state_sha": "9ae4372a50443e74"
+  }
+ ],
+ "conformance": {
+  "result": "pass",
+  "suite": "tools/conformance.py --task tasks/stuntcar-trickopen-engineer-persistent-standard --checks ready,obs,manifest,numeric ({'limits': True, 'obs': True, 'ready': True, 'manifest': True, 'numeric': True})"
+ },
+ "golden": {
+  "cases": 4,
+  "identical": 4
+ },
+ "images": {
+  "new": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+  "old": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43"
+ },
+ "new": "sha256:5c71aef9cb4eab71dd483c3ece8a0abe21717e6e5f1ed14127e8762ecee34792",
+ "old": "sha256:cbff13226e2d95ea2a3d57bff85e970b2af58b19ad17689d930d51095f9f2823",
+ "schema": "eo-task-equivalence/1",
+ "sport": "stuntcar",
+ "task_key": "stuntcar-trickopen-engineer-persistent",
+ "verdict": "equivalent"
+}

@@ -1,71 +1,133 @@
 # soccer_ssl: wheeled robot soccer 11 v 11 (RoboCup SSL Division A)
 
-Twenty-two SSL robots after TIGERs Mannheim's v2020 (`bodies/ssl_robot`) and an orange golf ball on the 12 x 9 m
-Division A field, under the SSL rulebook of 2026-09-19 with the deviations S1-S21 of `sport.toml`. Two halves of 300 s
-of playing time, a shoot-out when level, an automatic referee, and the robots' own ball placement after every stoppage
-(Division A, §5.2). Two formats, `match` and `duel` (Division A 11 v 11, SSL-Vision, Athlete and Engineer tracks;
-10-29).
-
-**Archived preview formats.** The seven preview formats (`match_cam`, `duel_cam`: the overhead camera images;
-`match_b`, `duel_b`, `team_b`: Division B 5 v 5, the last one a seat per robot with the team channel; `match_onboard`,
-`duel_onboard`: each robot's own front camera with wheel odometry) were removed on 10-29. They live on the branch and
-tag `archive/soccer_ssl-preview-formats` (main 984d5b065, the last commit with them); what they were and how to bring
-them back: internal design notes. `sim/division.py` still holds Division B's numbers: the
-rule tests (`tests/test_rules.py` and others) are written on its 9 x 6 m field.
+Twenty-two SSL robots after TIGERs Mannheim's v2020 design (`bodies/ssl_robot`) and an orange golf ball on the 12 x 9 m
+Division A field. The game follows the Rules of the RoboCup Small Size League (Division A, rulebook of 2026-09-19,
+github.com/RoboCup-SSL/ssl-rules commit 2ff4be0c) with the deviations S1-S21 declared in `sport.toml [[deviations]]`.
+Two formats, `match` (one team against the scripted team) and `duel` (one program per team, as in real SSL), each on
+the Athlete and the Engineer track, fresh and persistent. Players see what a real SSL team receives: SSL-Vision's
+detection packets, the automatic referee's tracker frame and the game controller's message.
 
 | task | format | seats |
 |---|---|---|
-| `soccer_ssl-match-athlete-standard` | `match` (A) | A (the blue team's coach) against the scripted yellow team (official levels 1-3, L1 < L2 < L3) |
-| `soccer_ssl-duel-athlete-standard` | `duel` (A) | A (blue) against B (yellow), one program per team as in real SSL |
-| `soccer_ssl-{match,duel}-athlete-persistent-standard` | `match`, `duel` (A) | the Series releases (the seat carries over) |
-| `soccer_ssl-{match,duel}-engineer[-persistent]-standard` | `match`, `duel` (A) | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' radio in the SSL simulation protocol (RobotControl), no move skill; fresh and persistent |
+| `soccer_ssl-match-athlete-standard` | `match` | A (the blue team's coach) against the scripted yellow team (official levels 1-3, L1 < L2 < L3, default 2) |
+| `soccer_ssl-duel-athlete-standard` | `duel` | A (blue) against B (yellow), one program per team |
+| `soccer_ssl-{match,duel}-athlete-persistent-standard` | `match`, `duel` | the persistent releases (the seat's workspace carries over from match to match) |
+| `soccer_ssl-{match,duel}-engineer[-persistent]-standard` | `match`, `duel` | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' radio in the SSL simulation protocol (`RobotControl`), no move skill; fresh and persistent |
 
-Perception (soccer_ssl-3, 10-22): Division A's main formats (match, duel; Athlete and Engineer) give the players
-what real SSL teams receive: SSL-Vision's detection packets (`sim/vision.py`: per camera and frame, ~66.7 Hz, 40 ms late,
-with the ER-Force simulator's RC2021 realism: noise, missed and false ball detections, occlusion, camera overlap), the
-automatic referee's tracker frame and the game controller's Referee message (deviation S2; `tests/test_vision.py`).
-No player images (the renderer draws the replay video only).
+## Rules and formats
 
-Practice world (`[devworld]`, core/practice.py): the match's world with public opponents only: `none` (the other
-team is off the field: its robots are not built; place your robots and the ball with /set), in the duels `self`, and `practice_player`: the black-box
-practice player (`[devworld.practice_player]`, since 11-03 the default and only one): TIGERs Mannheim's Sumatra run unmodified as
-a black box (`practice_player/champion.py`, its own container on the image ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra (tools/images/olympiad-ssl-sumatra: Sumatra's LICENSE, a NOTICE crediting TIGERs Mannheim and THIRD_PARTY.md inside), core/practice_player.py),
-commanding the other team of the duel's world from a player's observation (SSL-Vision, the game controller) at the Engineer level,
-ball placement and stop rules included; it runs no faster than real time and on the seat's vCPU (up to 8, about 2.3 on average
-under full load). Sumatra plans its own robots with TIGERs' entry for the v2020 robot our body copies and, since
-soccer_ssl-19a, predicts the other team's robots with our robot's limits (3.0 m/s, 4.7 m/s^2, braking 5.9 m/s^2), as
-TIGERs select the opponent's own entry in real matches; before, it kept the shipped selection (3.5 m/s^2) and took
-the other team's keeper for slower than it is. The scripted coach (`practice_player/coach.py`) is a screening baseline only. The scripted levels are
-official and never offered. Package 1 (open): the import boundary holds (`[package]`).
+- **Game.** Two halves of 300 s of playing time, a penalty shoot-out when level (its sudden death runs until one team
+  leads after the same number of attempts; a fixture that allows a draw ends level at full time as a draw). An
+  automatic referee and game controller run the game; after every stoppage the robots place the ball themselves
+  (Division A, §5.2), with a 30 s limit.
+- **Speed and contact.** Play has no speed limit. The referee calls a robot faster than 1.5 m/s in the STOP state
+  (§8.4.3.2, after a 2 s grace) and a collision closing faster than 1.5 m/s (a crash, §8.4.2.3: the faster robot).
+  Each is a foul; every third foul of a team is a yellow card (one robot fewer for 120 s of playing time); a third
+  card while two yellow cards are active is red (one robot fewer for the rest of the match). When a yellow card has
+  expired the platform brings the robot back for both teams alike, as the league's simulation controller does (S11):
+  after the team has been short for 3 s, in a stop at once, otherwise once the ball is at least 2 m from the halfway
+  line, on a free spot of the team's substitution area, one robot at a time. A red card's robot never returns.
+- **Pushing** (§8.4.1.2) is not called by default, as in the league's automatic refereeing (the TIGERs AutoReferee
+  ships its PushingDetector switched off, ER-Force's autoref has no pushing rule, and the game controller accepts an
+  automatic call only when both propose it). Contact between robots falls under the crash rule. A match configuration
+  can switch pushing calls on (`RCB_SSL_REFEREE_RULES=pushing=autoref`).
+- **Ball placement** (§5.2) counts once SSL-Vision shows the ball at the position: a ball detection within 0.15 m of
+  it in every frame delivered to the players for 0.2 s (at most one frame missed in a row), as the TIGERs AutoReferee
+  judges it on its camera-tracked ball.
+- **Own defense area** (§8.4.1). A field robot touching the ball while entirely inside its own defense area gives the
+  other team a penalty kick (not while robots of both teams touch the ball or an opponent touches the defender, the
+  TIGERs AutoReferee's exemptions); a robot whose centre is inside its own goal counts as inside. A field robot more
+  than 20 mm inside (or inside its own goal) for more than 3 s of running play is called once per stay: the team's
+  first call is a warning, every later one a yellow card (no foul, play goes on). Time while an opponent touches the
+  robot does not count; stops, ball placement, free kicks and kick-offs before the ball is in play, penalties and the
+  shoot-out are not judged. `RCB_SSL_REFEREE_RULES=defenders=touch` judges the touch only.
+- **Penalty kick.** After the normal start the keeper's save (the ball turned by at least 90 degrees after its
+  touch), the 10 s limit, a goal, the ball leaving the field and crashes end the kick. Ball moving backwards,
+  excessive dribbling and ball speed are not called during a penalty, as no auto-referee proposes them in the PENALTY
+  state. Positions (keeper on its goal line, the others 1 m behind the ball) are checked before the normal start only.
+- **Ball holding** (§8.4.1.3; S1). Two robots of a team within 0.15 m of the ball for 1 s are called, except while an
+  opponent touches the ball or has its centre within 0.30 m of it; the keeper with any part inside its own defense
+  area is never one of the holders.
+- **Possession.** Dribbling ends after 1 m (§8.4.1.8; only the carrier's own dribbling counts, the distance it is
+  pushed by an opponent does not); a ball that moves less than 0.1 m for 5 s stops the game for no progress (force
+  start, §8.1); in a stop every robot keeps 0.5 m from the ball, and robots still closer when the stop ends are moved
+  away with one foul for their team (S1); the same team on the ball at two no-progress stops in a row gives the other
+  team a free kick (S21). A held ball stays visible to SSL-Vision from the cameras in front of the holder (at most
+  19.8 % of it inside the robot seen from above, §3.2.4). Tests: `tests/test_holding.py`.
+- **Game controller message.** `gc` is what ssl-game-controller v3.20.2 sends: `next_command` only while a command is
+  pending (stop, ball placement, kick-off or penalty preparation; in the shoot-out the next team's penalty);
+  `current_action_time_remaining` (the free kick's 5 s, the kick-off's or penalty's 10 s, counting down and below 0
+  while the game runs on under the same command; 10 s in a preparation; the placement's time left; 0 in a stop);
+  `designated_position` only while a command is pending; `game_events` since the last running command (type,
+  created_timestamp, the event's message with by_team, by_bot, location). Checked against the real game controller
+  (`gc_v3_20_2_reference.json` in the tests' data directory).
+- **Timing.** Real time (x1). Preparation 30 min on the Athlete track, 1 h on the Engineer track. Reviews of 300 s
+  after goals (at most 8 reviewed) and 600 s at half time. Worst case 3600 s of game time (S18); a typical match runs
+  1600-2200 s of game time (27-37 min).
 
-| File | Part of contract ② | What it is |
-|---|---|---|
-| `sport.toml` | declarations | rulebook and deviations (S1-S21; S3, S6, S17 archived with the previews), `[body]` ssl_robot, formats match and duel, `[devworld]` / `[package]` (the practice world), modes (`[modes.high]`: the skill API), timing (x10, reviews of 600 s), observation whitelist, rule constants (`[spec]`, `[spec_low]`), tiebreaks, exploits (E1-E15; E11 archived), players, fairness, official seeds, tasks, capabilities |
-| `lowlevel_api.py` | actions of the low level (single source) | the Engineer track's contract: one `RobotControl` of the SSL simulation protocol per act (protobuf JSON; each robot's `RobotCommand`: `move_command.local_velocity` forward / left / angular, `kick_speed`, `kick_angle`, `dribbler_speed`), the parser (`parse`), the robot handler's `substitute`; the semantics of the ER-Force simulator's robot, the limits, the silence rule (= `[timing] failure_rule`), the feedback; `/spec control_contract` |
-| `skill_api.py` | actions (single source) | the skill contract: `move(x, y, theta, t, v_end, max_speed, avoid)`, `kick(speed, mode, armed_for)`, `dribble(rpm)` as `SkillContract`s, the robot handler's `substitute(to)` and the `batch` envelope; ranges, timing, feedback, control authority, failure handling (P1-P6); the scripted team's interface |
-| `plugin.py` | world, actions, referee, observation | `SSLMatch` around `sim/world.py` `World`; `SkillLayer` (schema generated from the contract; `check_act` for players and the scripted team alike); units (goal, half time, full time before a shoot-out, each shoot-out kick); tiebreaks; observation; the four overhead cameras (`sim/camera.py camera_defs()`) drawn from `scene()` and `render_state()` (the world 4 control steps ago) |
-| `sim/` | world | division (the A / B parameters), field (even venue lighting), ball, world (`World.execute`, vision frames, own-state, truth and referee views, the robot handler), referee, frames, cameras, the stand-in robot |
-| `grade.py` | reward fields | goals for and against, goal margin, fouls, cards per seat; the shoot-out; how the match ended |
-| `tests/test_plugin.py` | exploit list | one test per `[[exploits]]` entry, the contract against the robot and the field, the B9 probe (`[modes] b9_test`) |
-| `tests/test_engineer.py` | exploit list (E13, E14) | the low level: the contract against the robot and the plugin, the protocol message in both JSON namings and its refusals, the whole-command and armed-kick semantics, the real limits under random commands, a base controller blind to the ball and the others, the silence rule, the Engineer oracle |
-| `tests/test_division_a.py` | world | Division A's rules: field, 11 robots, timings, no aimless kick, robot ball placement, goal substitution area |
-| `tests/test_rules.py`, `test_field_ball.py`, `test_smoke.py` | world | line B's rule tests and smoke matches (Division B positions; the shared referee logic) |
-| `builtin_players.py`, `opponents/` | built-in players | line D: the camera-only reference player; the scripted team `ScriptedTeam(level, team, rng)` |
-| `practice_player/champion.py` | practice player | the practice opponent `practice_player`: TIGERs Sumatra behind its own bridge (no official code), never in the sim or the seat; `screen/champion_practice.py`, `tests/test_champion.py` |
-| `practice_player/coach.py` | screening baseline | a camera-only coach of its own (no official code), never offered since 11-03; `screen/practice_player_run.py` measures it, `tests/test_practice_player.py` |
+All rule constants are in `sport.toml [spec]` (Engineer: `[spec_low]`); the tiebreaks in `[tiebreaks]`; the exploits
+E1-E15 in `[[exploits]]`.
+
+## Interface
+
+- **Frames.** Commands and the observation are in your team's frame (you attack +x); `observation.frame.attack_sign`
+  maps to the world frame. The ends change at half time.
+- **Observation** (`sport.toml [observation]`, `[own_state]`). SSL-Vision's detection packets (`sim/vision.py`: per
+  camera and frame, 66.7 Hz, 40 ms late, with the ER-Force simulator's RC2021 realism: noise, missed and false ball
+  detections, occlusion, camera overlap; S2, `tests/test_vision.py`), the automatic referee's tracker, the game
+  controller's message, the referee's information and the unit's events. Of your own robots only their radio feedback
+  (dribbler, capacitor, armed kick, break beam, the command in force): their pose and velocity come from the
+  detections like everything else (S14). No player images; the renderer draws the replay video only.
+- **Athlete track** (`skill_api.py`, the single source of ranges, timing, feedback and failure handling). One command
+  per robot (`entity` "0"-"10", "0" is the keeper): `move` (pose; optional arrival game time `t`, arrival velocity
+  `v_end`, cruise limit `max_speed` 0.1-3 m/s, `avoid` circles `[x, y(, r)]` passed along their tangents), `kick`
+  (speed, flat or chip, now or armed for a time: it fires when the ball blocks the break beam), `dribble` (bar speed),
+  `substitute` (off: the robot handler; on is answered `automatic`), `batch` (up to 11 commands at one boundary). A
+  command takes effect at the next 10 ms control step; the reply carries its status (`ok`, `late` with `eta`,
+  `clipped`, `kicker_not_ready` with `wait_s`, ...). The platform does not slow robots down or steer them around
+  others; `max_speed` and `avoid` are the move's options for that.
+- **Engineer track** (`lowlevel_api.py`, deviation S19). An act is one `RobotControl` of the SSL simulation protocol
+  (github.com/RoboCup-SSL/ssl-simulation-protocol) in protobuf JSON: per robot a `RobotCommand` with
+  `move_command.local_velocity` (forward, left, angular), `kick_speed` / `kick_angle` (0 flat, > 0 chip at 45 deg) and
+  `dribbler_speed` (rpm). As in the ER-Force simulator a RobotCommand is the robot's whole command (a field left out is
+  off), `kick_speed > 0` keeps the kicker armed while the command is current, and a robot drops its command 0.1 s
+  after the last one (it brakes to rest, event `base_timeout`). The base follows at the real limits (3 m/s,
+  4.7 m/s^2, braking 5.9 m/s^2, jerk 235 m/s^3; 20 rad/s, 50 rad/s^2); larger values are held at them. The toolkit
+  (`seat/toolkit.toml`) holds the batched training twin `seat/ssltwin` (torch, GPU or CPU; its `README.md`).
+- **Scripted team** (format `match`): `opponents.ScriptedTeam(level, "yellow", rng)` plays as a player seat (its own
+  process, its commands through the same `check_act` and `World.execute` as a player's, at the player's latency). It
+  plays through the skills at both tracks.
+- **Practice world** (`[devworld]`, `core/practice.py`): the match's world with public opponents only: `none` (the
+  other team is off the field; place your robots and the ball with /set), `self` in the duel, and `practice_player`.
+
+## Practice player and champion software
+
+The practice player is TIGERs Mannheim's Sumatra (the AI of the RoboCup SSL Division A champions), run unmodified as a
+black box (`practice_player/champion.py`, `[devworld.practice_player]`). It commands the other team of the practice
+world from a player's observation (SSL-Vision, the game controller) at the Engineer level, ball placement and stop rules
+included, at no more than real time on the seat's vCPU (up to 8; about 2.3 on average under full load). Sumatra plans
+its own robots with TIGERs' entry for the v2020 robot and predicts the other team with this robot's limits (3.0 m/s,
+4.7 m/s^2, braking 5.9 m/s^2). It runs from the image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0`
+(recipe `tools/images/olympiad-ssl-sumatra/`: Sumatra's LICENSE, a NOTICE crediting TIGERs Mannheim and
+THIRD_PARTY.md inside).
+
+The same Sumatra is the held-out champion software of the match format (platform level 4, `opponents/sumatra.py`,
+8 vCPU): never a task level and never offered to a seat. Matches against it run in
+`ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0` (the same image plus the native layer);
+`tools/continual/champion_task.py` writes its task (`tools/continual/README.md`, "Against the champion software").
+The scripted coach `practice_player/coach.py` is a screening baseline only.
 
 ## Levels
 
-The `match` format's scripted yellow team plays at level 1, 2 or 3 (`RCB_LEVEL`); all three are official since
-soccer_ssl-14 (11-06; L1 was a warm-up level before). They differ only in their play (`opponents/__init__.py`):
-L1 reacts 0.4 s late, drives at most 1.5 m/s, sends its two robots nearest the ball after it and never passes; L2 reacts
-0.2 s late at 2.5 m/s, marks man to man with a double press, passes and defends shots (planning keeper, wall); L3 adds
-no reaction delay, 3 m/s, tight marking and a blocker. The practice player (TIGERs Sumatra) is no level a seat meets.
+The `match` format's scripted team plays at level 1, 2 or 3 (`RCB_LEVEL`, default 2); all three are official. They
+differ only in their play (`opponents/__init__.py`): L1 reacts 0.4 s late, drives at most 1.5 m/s, sends its two
+robots nearest the ball after it and never passes; L2 reacts 0.2 s late at 2.5 m/s, marks man to man with a double
+press, passes and defends shots (planning keeper, wall); L3 adds no reaction delay, 3 m/s, tight marking and a blocker.
 
-Ladder (11-06; fresh seeds 61101-61120; `screen/ownstate_run.py`: whole matches through the plugin's match format,
-SSL-Vision, own robots from vision as in the release, 2 x 300 s, the 10-goal end, no shoot-out so a level score is a
-draw; each pair in both colours, the kick-off alternating with the seed). Share = (wins + draws / 2) / games, Wilson
-95 %; margin = goals per match of the first-named team, bootstrap 95 %:
+Ladder on fresh seeds 61101-61120 (`screen/ownstate_run.py`: whole matches through the plugin's match format,
+SSL-Vision, own robots from vision, 2 x 300 s, the 10-goal end, no shoot-out so a level score is a draw; each pair in
+both colours, the kick-off alternating with the seed). Share = (wins + draws / 2) / games, Wilson 95 %; margin = goals
+per match of the first-named team, bootstrap 95 %:
 
 | pair | games | W-D-L | share [95 %] | margin [95 %] |
 |---|---|---|---|---|
@@ -76,126 +138,83 @@ draw; each pair in both colours, the kick-off alternating with the seed). Share 
 | Engineer reference vs L2 | 20 | 20-0-0 | 1.00 [0.84, 1.00] | +9.30 [+8.75, +9.75] |
 | Engineer reference vs L3 | 20 | 20-0-0 | 1.00 [0.84, 1.00] | +3.85 [+3.20, +4.50] |
 
-L2 beats L1 and L3 beats L2 with both intervals above an even share and above a zero margin; L1 is the weakest level
-but plays real matches (it drew 12 and won 3 of its 40 against L2). The Engineer reference (`builtin_players`,
-the Engineer track's oracle, `ref_low`) wins every match at every level, so its win rate cannot fall; its margin does
-(+9.95, +9.30, +3.85 goals a match; the 10-goal end in 20, 14, 0 of 20) and the goals it
-concedes rise (0.05, 0.05, 1.05).
-The practice player (TIGERs Sumatra, `[devworld.practice_player]`; here in seat A on the served real-time path, `tools/ssl_tigers/run_game.py`, 12 vCPU; seeds 61101-61110, kick-off alternating, the shoot-out played): vs L1 9-1-0 in regular time (58:7, the draw won on penalties), vs L2 10-0-0 (35:2), vs L3 3-4-3 (16:17; 4 won and 6 lost with the shoot-outs). L3 and the practice player are about level (as in the 11-01 measurement on soccer_ssl-10: 8-4-4); the practice player is no official level and never meets a seat officially.
+L2 beats L1 and L3 beats L2 with both intervals above an even share and a zero margin. The Engineer reference
+(`builtin_players`, the Engineer oracle) wins every match at every level; its margin falls with the level (the 10-goal
+end in 20, 14, 0 of 20) and the goals it concedes rise (0.05, 0.05, 1.05 a match).
 
-## The interface in short
+The practice player in seat A on the served real-time path (`tools/ssl_tigers/run_game.py`, 12 vCPU; seeds
+61101-61110, kick-off alternating, shoot-out played): vs L1 9-1-0 in regular time (58:7), vs L2 10-0-0 (35:2), vs L3
+3-4-3 (16:17; 4 won and 6 lost with the shoot-outs). L3 and the practice player are about level.
 
-- **Frames.** Commands and the observation are in your team's frame (you attack +x); the camera images are in the
-  world frame; `observation.frame.attack_sign` maps them (team = attack_sign x world for x, y). The ends change at half
-  time.
-- **Commands** (one per robot; `entity` = the robot's number, "0"-"10" in Division A, "0" is the keeper): `move` (pose; optional arrival game
-  time `t` and arrival velocity `v_end`; optional cruise speed limit `max_speed`, 0.1-3 m/s, omitted: the robot's full
-  3 m/s; optional `avoid`, circles `[x, y(, r)]` the robot goes around along their tangents: the player's own
-  positions, the controller still reads no ball and no other robot), `kick` (speed, flat or chip, now or armed for a time: it fires when the ball
-  blocks the robot's break beam), `dribble` (bar speed), `substitute` (off: the robot handler; on is answered `automatic`: robots come back by the platform, below), `batch` (several
-  robots at one boundary, up to 11 commands). A command takes effect at the next 10 ms control step; the reply carries its status
-  (`ok`, `late` with the planned `eta`, `clipped`, `kicker_not_ready` with `wait_s` ...).
-- **Speed and contact.** Play has no speed limit. The referee calls two speed rules, as the SSL automatic referee
-  does: a robot faster than 1.5 m/s in the STOP state (§8.4.3.2, after a 2 s grace) and a collision closing faster
-  than 1.5 m/s (a crash, §8.4.2.3: the faster robot). Each is a foul; every third foul of a team is a yellow card (one
-  robot fewer for 120 s of playing time), a third card while two yellow cards are active is red (one robot fewer for
-  the rest of the match). When a yellow card has expired the platform brings the team's robot back, for both teams
-  alike, as the league's simulation controller does (soccer_ssl-17, S11): after the team has been short for 3 s, in a
-  stop at once, otherwise once the ball is at least 2 m from the halfway line, on a free spot of the team's
-  substitution area by the halfway line, one robot at a time; a red card's robot never returns. Before, only the
-  robot handler's `substitute` (on) brought a robot back, at once, so the scripted levels and the practice player
-  (no robot handler) lost a robot for the rest of the match with every card the referee served. The platform does
-  not slow robots down or steer them around other robots; `max_speed` and `avoid` are the move's options for that.
-- **Pushing (soccer_ssl-18).** Pushing an opponent (§8.4.1.2) is not called, as in the league's automatic
-  refereeing: the TIGERs AutoReferee ships its PushingDetector switched off, ER-Force's autoref has no pushing rule,
-  and the game controller accepts an automatic call only when both propose it (human referees called 0-2 pushes per
-  RoboCup in 2022-2025). Contact between robots is governed by the crash rule above. Distance a ball carrier is pushed
-  by an opponent does not count towards its excessive dribbling (§8.4.1.8): only the carrier's own dribbling does
-  (S1, since soccer_ssl-17; up to soccer_ssl-14 a carrier pushed 1 m from behind was called for dribbling). A match
-  configuration can switch pushing calls on (`RCB_SSL_REFEREE_RULES=pushing=autoref`: the PushingDetector, the
-  robot whose opponent it moved more than 0.2 m away from itself, or into its own defense area; a stopping foul);
-  soccer_ssl-17 did so by default.
-- **Ball placement on the cameras' ball (soccer_ssl-18).** A robot ball placement (§5.2) counts only once SSL-Vision
-  shows the ball at the position: a ball detection within 0.15 m of it in every frame delivered to the players for
-  0.2 s (at most one frame missed in a row), as the TIGERs AutoReferee judges the placement on its camera-tracked
-  ball. A ball hidden under the placer's body does not count; the placement goes on, with the 30 s limit unchanged.
-  Before, the true ball decided, and a free kick could begin before any team saw the ball at the kick point.
-- **Own defense area (soccer_ssl-19).** Robots other than the keeper must stay out of their own defense area (§8.4.1
-  Multiple Defenders: "best-effort to fully stay outside"; an infraction is unsporting behaviour, §8.3). Touching the
-  ball while entirely inside gives the other team a penalty kick, as both auto-referees judge it (not while robots of
-  both teams touch the ball or an opponent touches the defender: the TIGERs AutoReferee's exemptions); a robot whose
-  centre is inside its own goal counts as inside. The scripted levels and the reference team drive a field robot
-  out after 1 s in their own area. Staying is judged too: a field robot more than 20 mm inside (or inside its
-  own goal) for more than 3 s of running play is called, the team's first call a warning, every later one a yellow
-  card (no foul, the game goes on), each robot once per stay: it is called again only after it has left the area and
-  come back and stayed 3 s again; time while an opponent touches the robot does not count, and stops, ball
-  placement, free kicks and kick-offs before the ball is in play, penalties and the shoot-out are not judged (robots
-  reposition then: TIGERs Sumatra crosses its own area in stops for up to 4.6 s; its longest stay in running play in
-  15 recorded games was 2.1 s, so it is never called). Up to soccer_ssl-18 only the touch was called, and a program
-  kept six robots on its own goal line for whole matches. `RCB_SSL_REFEREE_RULES=defenders=touch` keeps the old judgement.
-- **Penalty kick (soccer_ssl-19).** After the normal start a penalty kick is judged as the league's automatic
-  refereeing judges it: the keeper's save (the ball turned by at least 90 degrees after the keeper's touch), the 10 s
-  limit, a goal, the ball leaving the field and crashes end it. The ball moving backwards, excessive dribbling and the
-  ball speed are not called during a penalty: no auto-referee proposes them in the PENALTY state (the TIGERs
-  AutoReferee runs its dribbling and ball-speed detectors in RUNNING only, and its game state stays PENALTY for the
-  whole kick). The positions (keeper on its goal line, the others 1 m behind the ball) are checked before the normal
-  start only, as the game controller does. Up to soccer_ssl-18 the ball moving back more than 5 cm, a dribble over
-  1 m and a kick over 6.5 m/s each ended the kick; in the 2023-26 Division A logs the kickers that scored dribbled
-  2.4-5.3 m first.
-- **Ball holding (soccer_ssl-19).** Two robots of a team within 0.15 m of the ball for 1 s are called for ball
-  holding (§8.4.1.3 "Robots must not surround the ball to prevent access by others"; S1), but not while an opponent
-  touches the ball or has its centre within 0.30 m of it (it is contesting the ball), and the keeper with any part of
-  it inside its own defense area is never one of the holders. The league's automatic refereeing does not call ball
-  holding (it is the human referee's call), and real TIGERs Mannheim drew none in 23 team-games in 2023-26. Up to
-  soccer_ssl-18 an attacker pressing the ball between two defenders side by side earned a foul against them.
-- **The game controller's message (soccer_ssl-19).** `gc` is what ssl-game-controller v3.20.2 sends: `next_command`
-  only while a command is pending (stop, ball placement, kick-off or penalty preparation; in the shoot-out the next
-  team's penalty), `current_action_time_remaining` the free kick's 5 s, the kick-off's or penalty's 10 s, counting
-  down (and below 0 while the game runs on under the same command), 10 s in a preparation, the placement's time left,
-  0 in a stop; `designated_position` only while a command is pending; `game_events` the game controller's game
-  events since the last running command (type,
-  created_timestamp, the event's own message with by_team, by_bot, location). Up to soccer_ssl-18 the last free kick
-  stayed the next command through the shoot-out, the action time was 0 and the Sumatra bridges dropped the game
-  events, so the practice player (TIGERs Sumatra) never took its shoot-out kicks, never delayed a free kick and never
-  held a goal shot after its own non-stopping foul (§7).
-- **Possession (soccer_ssl-9).** Nobody may sit on the ball. Dribbling ends after 1 m (§8.4.1.8); a ball that moves
-  less than 0.1 m for 5 s stops the game for no progress (force start, §8.1); in the stop every robot keeps 0.5 m
-  from the ball, and robots still closer when the stop ends are moved away by the robot handler with one foul for
-  their team (S1); the same team on the ball at two no-progress stops in a row gives the other team a free kick
-  (S21). A held ball stays visible to SSL-Vision from the cameras in front of the holder (at most 19.8 % of it inside
-  the robot seen from above, §3.2.4). Tests: `tests/test_holding.py`.
-- **Observation.** SSL-Vision's detection packets (66.7 Hz, 40 ms late, RC2021 noise), the automatic referee's
-  tracker, the game controller's message; your robots' radio feedback only (dribbler, capacitor, armed kick, break
-  beam, the command in force; since soccer_ssl-12 NO pose and NO velocity: your robots are in the detections as
-  everything else, S14, `sport.toml [own_state]`; the built-in teams track them with `builtin_players.OwnTracker`);
-  the referee's information; the unit's events. No ball, robot or opponent coordinates outside the detections and the
-  tracker.
-- **The Engineer track** (action level `low`, `lowlevel_api.py`, deviation S19, soccer_ssl-10): no `move`. An act is
-  one `RobotControl` of the SSL simulation protocol (github.com/RoboCup-SSL/ssl-simulation-protocol) in protobuf JSON,
-  as a team's software sends it to the league's simulators: per robot a `RobotCommand` with
-  `move_command.local_velocity` (forward, left, angular in its own frame), `kick_speed` / `kick_angle` (0 flat, > 0
-  chip at 45 deg) and `dribbler_speed` (rpm). As in the ER-Force simulator's robot a RobotCommand is the robot's whole
-  command (a field left out is off), `kick_speed > 0` keeps the kicker armed while the command is current, and a robot
-  drops its command 0.1 s after the last one (it brakes to rest, `base_timeout`; dribbler off, kicker disarmed). The
-  base follows at the real limits (3 m/s, 4.7 m/s^2, braking 5.9 m/s^2, jerk 235 m/s^3; 20 rad/s, 50 rad/s^2); values
-  beyond them are held at them. The robot handler's `substitute` stays its own request. The scripted levels still play
-  through the skills inside the world. The oracle is the reference's decisions as RobotCommands, its moves lowered by
-  `builtin_players.BaseDriver` (`LowLevel`; worldrun variant `reference_low`).
-- **The scripted team** (match format) is line D's `opponents.ScriptedTeam(level, "yellow", rng)`, called every
-  control step with `World.truth_view("yellow")`; its act bodies pass the same `check_act` and `World.execute` as a
-  player's. Without `opponents/` the plugin falls back to `Placeholder` (a keeper and a ball chaser; not a level).
+## Files
 
-## Run
+| File | What it is |
+|---|---|
+| `sport.toml` | rulebook and deviations (S1-S21), `[body]` ssl_robot, formats, platform seat, `[devworld]` / `[package]` (the practice world), modes, timing, observation and `[own_state]`, rule constants (`[spec]`, `[spec_low]`), tiebreaks, exploits E1-E15, players, fairness, official and hidden seeds, tasks, capabilities, machine sizes |
+| `plugin.py` | `SSLMatch` around `sim/world.py`: the skill layer (`SkillLayer`, schema from the contract), units (goal, half time, full time, each shoot-out kick), tiebreaks, observation, the practice hooks, the platform seat |
+| `skill_api.py` | the Athlete track's skill contract: `move`, `kick`, `dribble`, `substitute`, `batch` (ranges, timing, feedback, control authority, failure handling) |
+| `lowlevel_api.py` | the Engineer track's contract: one `RobotControl` per act, its parser, the robot handler's `substitute`, the robot's semantics and limits, the silence rule |
+| `sim/` | the world: `division.py` (Division A and B parameters), `field.py`, `ball.py`, `world.py` (`World.execute`, own-state, truth and referee views, robot handler), `referee.py`, `vision.py` / `vision_proc.py` (SSL-Vision), `camera.py`, `frames.py`, `goal_chain.py` (each goal's touch chain), `stub_robot.py` |
+| `opponents/` | the scripted levels (`__init__.py`: `ScriptedTeam`) and the champion software (`sumatra.py`, level 4) |
+| `builtin_players.py` | the reference players (`ReferencePlayer`, the Engineer oracle via `BaseDriver`, `OwnTracker`) and the levels' shared behaviour |
+| `practice_player/` | `champion.py` (TIGERs Sumatra behind its own bridge; never in the simulator or the seat), `coach.py` (screening baseline) |
+| `grade.py` | reward fields: goals for and against, goal margin, fouls, cards per seat, the shoot-out, how the match ended |
+| `seat/` | the Engineer toolkit: `toolkit.toml`, `ssltwin/` (the batched training twin and its parity check) |
+| `golden/` | golden replays: `match-L2-s1-reference`, `duel-s1-A-reference` |
+| `screen/` | screening scripts (ladder `ownstate_run.py`, `worldrun.py`, `champion_practice.py`, `practice_player_run.py`, drills, batch and diagnostic runners) |
+| `diagnose.py` | capability diagnostics from a recorded match (analysis only, never in the match path) |
+| `spectator_view.py` | the replay video's scene with robot numbers (spectators only) |
+| `series_stats.py`, `retest.toml`, `retest_metrics.py` | the persistent series feed and the growth re-test |
+| `seed_commitments.json`, `fullload.json` | public commitments of the hidden seeds; the full-load test rows |
+| `tests/` | `test_plugin.py` (exploits, contract, B9 probe), `test_engineer.py` (the low level), `test_division_a.py` (Division A rules), `test_rules.py` / `test_field_ball.py` / `test_smoke.py` (shared referee logic on Division B's 9 x 6 m field, `sim/division.py`), `test_vision.py`, `test_holding.py`, `test_ownstate.py`, `test_champion.py`, `test_sumatra_level.py`, `test_practice_player.py`, `test_gpu_twin.py`, `test_native_*.py`, `test_platform_seat.py`, `test_specleak.py`, `test_wire_identity.py`, `test_players.py`, `test_diagnose.py` |
+
+## Running the checks
 
 ```bash
 python3 sports/soccer_ssl/tests/test_division_a.py        # in the sim image (mujoco, numpy): Division A's rules
 python3 sports/soccer_ssl/tests/test_plugin.py            # the plugin (exploit tests)
 python3 sports/soccer_ssl/tests/test_engineer.py          # the Engineer track's low level
 PYTHON=python3.12 tools/check soccer_ssl --stages 1,2,3
-python3 tools/generate.py soccer_ssl && (cd tasks && harbor add --scan .)
+python3 tools/golden.py replay soccer_ssl
+MUJOCO_GL=egl python3 tools/play_local.py soccer_ssl --format match --level low --opponent-level 1 --out runs/ssl-match
 ```
 
-Known gaps (internal report): `tools/check` stage 1 looks `[body]` up in `bodies/__init__.py BODIES`
-only (ssl_robot is in `PLANAR`: a shared PR); a full
-in-process match draws about 14000 observations per seat, so stage 2 runs for hours; the two teams' identical images
-are drawn twice (a shared core PR could draw them once per step).
+An in-process match takes about 4 CPU minutes of world and draws about 14000 observations per seat, so stage 2 of
+`tools/check` runs for hours. The `play_local.py` game (Engineer reference against L1) takes a few minutes. Matches
+at x1 ran stably with 4 world vCPU, the fewest tested (`[machine]`).
+
+## Revision history
+
+- soccer_ssl-19a (2026-11-23): the practice player predicts the other team's robots with this robot's limits (3.0 m/s,
+  4.7 m/s^2, braking 5.9 m/s^2); rules, world, observation and actions unchanged.
+- soccer_ssl-19 (2026-11-21): the game controller's message follows ssl-game-controller v3.20.2; robots may not stay
+  in their own defense area; penalty kicks judged as the league's auto-referees judge them; no ball holding while an
+  opponent contests the ball or by the keeper in its own area; the shoot-out's sudden death runs until decided; the
+  practice player's vision filter runs threaded.
+- soccer_ssl-18 (2026-11-20): pushing is not called by default; ball placement counts once the cameras see the ball.
+- soccer_ssl-17 (2026-11-20): a ball can no longer lodge inside a robot (ssl_robot ssl-5); robots come back after a
+  card for every team alike (S11); a pushed carrier's travel does not count as dribbling.
+- soccer_ssl-14 (2026-11-06): all three scripted levels official, L1 < L2 < L3; the practice player stays off the
+  ladder.
+- soccer_ssl-13 (2026-11-05): before the restart the referee checks a ball the robots left as it checks one it placed.
+- soccer_ssl-12 (2026-11-04): own robots only through SSL-Vision (S14, `[own_state] default = "vision"`); seat
+  toolkit 1.4.0.
+- soccer_ssl-11d (2026-11-02): `[capabilities]` follows the release card's capability contract (declaration only).
+- soccer_ssl-11c (2026-11-03): every goal's touch chain recorded (`sim/goal_chain.py`; data only).
+- soccer_ssl-11b (2026-11-03): the seat's twin defaults to the match's 11 v 11 (toolkit 1.3.0).
+- soccer_ssl-11a (2026-11-03): the Engineer tasks prepare 1 h.
+- soccer_ssl-11 (2026-11-01): built-in teams' free kicks near the goal line play the ball back into the field; faster
+  Engineer reference; placement interference timed over the whole team; keeper and short-handed play of L2 / L3.
+- soccer_ssl-10a (2026-11-01): crashes and pushing judged as real matches judge them (both auto-referees).
+- soccer_ssl-10 (2026-11-01): the Engineer command is the SSL simulation protocol's `RobotControl`; referee measures
+  follow the TIGERs AutoReferee.
+- soccer_ssl-9a (2026-10-28): a fixture that allows a draw ends a level match as a draw (S5); half-time review 600 s.
+- soccer_ssl-9 (2026-10-28): no indefinite possession (a held ball stays visible; stop distance; repeated no-progress
+  stops give a free kick, S21).
+- soccer_ssl-8 (2026-10-26): robots accelerate at 4.7 and brake at 5.9 m/s^2 (ssl_robot ssl-3); L2 / L3 shot defence.
+- soccer_ssl-7 (2026-10-26): the L2 / L3 keeper plans its save.
+- soccer_ssl-6 (2026-10-25): command delay of one 10 ms step for every seat and the scripted team.
+- soccer_ssl-5 (2026-10-25): `move` takes optional `max_speed` and `avoid`; the two 1.5 m/s rules stated in the contract.
+- soccer_ssl-4 (2026-10-24): the scripted team under the player's timing.
+- soccer_ssl-3 (2026-10-22): SSL-Vision detections, the tracker and the game controller message as the perception.
+- soccer_ssl-2: Division A 11 v 11 the main configuration (robot ball placement).

@@ -198,7 +198,6 @@
    "sports/beachvolleyball/grade.py",
    "sports/beachvolleyball/levels.py",
    "sports/beachvolleyball/lowlevel/boundary/hit.py",
-   "sports/beachvolleyball/lowlevel/cases/hidden.jsonl",
    "sports/beachvolleyball/lowlevel/evaluator.py",
    "sports/beachvolleyball/lowlevel/practice_world.py",
    "sports/beachvolleyball/lowlevel/reference/hit.py",

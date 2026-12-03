@@ -127,7 +127,6 @@
    "sports/basketball3x3/coach.py",
    "sports/basketball3x3/grade.py",
    "sports/basketball3x3/lowlevel/boundary/throw.py",
-   "sports/basketball3x3/lowlevel/cases/hidden.jsonl",
    "sports/basketball3x3/lowlevel/evaluator.py",
    "sports/basketball3x3/lowlevel/reference/builtin_players.py",
    "sports/basketball3x3/lowlevel/reference/throw.py",

@@ -24,8 +24,8 @@ LEVELS = {   # seed: the level's default; a match replaces it with its own seed 
     # player's error (noise_scale, curling.Match._noise), level 2 at the player's, level 3 cancels its own (D11).
     # Until curling_g1-16 level 1 was the situation planner (plan_l3) one ply deep at the player's error and level 3
     # also read the player's spins; the frozen entrants' score share was then the same against levels 1 and 2 (the
-    # entrants' results follow the opponent's execution error far more than its decisions: LADDERFIX-CURLING 11-13,
-    # review-notes/screening/ladderfix_1113/curling). Default seeds kept (7202, 7303, 7404).
+    # entrants' results follow the opponent's execution error far more than its decisions:
+    # the level-ladder screening of curling_g1-16). Default seeds kept (7202, 7303, 7404).
     1: {"seed": 7202, "guards": True, "deep": True, "cancels_noise": False, "reads_commands": False, "noise_scale": 3.0,
         "min_reads": 5, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
     # level 2: curling_g1-13's level 2 unchanged (the deep search at the player's execution error)

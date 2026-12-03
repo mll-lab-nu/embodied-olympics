@@ -12,12 +12,12 @@ to find it. Played matches keep the revision they ran on: a rule fix applies to 
 | `v1.0.0-rc4` | 2026-11-07 | The tree of the official evaluation: the matches of the paper's Episodic and Continual boards; every real-time sport at full speed (1/1), curling and billiards turn-based |
 | `v1.0.0-rc6` | 2026-11-07 | `v1.0.0-rc4` + full-size racing `racing-full-5.5` (the six-car race's scoring hook and broadcast view; play unchanged); the full-size racing matches of the evaluation ran on it |
 | `v1.0.0` | 2026-11-19 | The first edition's code: `v1.0.0-rc6` + full-size racing's seven-car Episodic race (format `race7`, `racing-full-5.6`; the other formats play unchanged) + the Checkpoint Evaluation (replays of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, levels used only in Checkpoint Evaluation, the growth runner) and public-release hygiene. Official levels of badminton (G1) and curling changed for Checkpoint Evaluation (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
-| `v1.0.1` | (tag pending) | `v1.0.0` + Continual Learning Wheeled Soccer: `soccer_ssl-19a`, the seven-match series of the paper ([open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5) and the series driver `tools/continual/` and the Open Ranking Protocol v1.5 (`tools/openrank`; seven matches per Continual series); fixes of other sports made after the first edition (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below). The paper's series ran on commit `8ee246ec`, an earlier commit of this release; every Task release digest and every Entry digest of tag `v1.0.1` equals the as-run value (`releases/as_run_v1.0.1.json`; check: `python3 tools/release/identity_gate.py` and `python3 tools/release/entry_gate.py`) |
+| `v1.0.1` | (tag pending) | `v1.0.0` + Continual Learning Wheeled Soccer: `soccer_ssl-19a`, the seven-match series of the paper ([open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5) and the series driver `tools/continual/` and the Open Ranking Protocol v1.5 (`tools/openrank`; seven matches per Continual series); fixes of other sports made after the first edition (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below). The paper's series ran on commit `8ee246ec`, an earlier commit of this release; every Task release digest and every Entry digest of tag `v1.0.1` equals the as-run value (`releases/as_run_v1.0.1.json`; check: `python3 tools/release/identity_gate.py` and `python3 tools/release/entry_gate.py`), except the 15 declared successor releases whose files lost internal comments or the unused hidden skill cases (section "v1.0.1: successor releases of 15 Tasks") |
 
 The release evaluates the **Engineer** track (the agent builds the robot's control itself; [ARCHITECTURE.md](ARCHITECTURE.md),
 section 4). The first edition's Athlete Task releases are retired from `tasks/`
 (`releases/retired_v1.0.1.json`); `tools/generate.py` still writes them on demand into `build/tasks/`, with the same
-release digests.
+release digests, except `drone-match-athlete-standard` (its successor release: section "v1.0.1: successor releases of 15 Tasks").
 
 ## Sport revisions per tag
 
@@ -80,6 +80,62 @@ changes:
   from tag `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`; its seven-car Episodic race: `v1.0.0`), as the table above maps.
 - **Known limitation:** golden replays reproduce only on CPUs with AVX-512, and portable replays need AVX2 and FMA; the
   next version records goldens in the portable mode.
+
+## v1.0.1: successor releases of 15 Tasks
+
+Two clean-ups made for the public release touch files that belong to 15 Task releases of `tasks/` (and to one retired
+Athlete Task). Neither changes what a seat sees, how a match is run or how it is scored:
+
+- **Comments only** (beach volleyball, curling (G1), stunt car: all 9 of their Tasks). Comment and docstring text in
+  simulator files named internal pages, review directories and a development branch; that text is gone. Every edited
+  Python file has the same syntax tree once its docstrings are blanked, `sport.toml` parses to the same table,
+  and the other two files are text notes (beach volleyball's `camera_lod/NOTICE.md` and `runner/README.md`).
+- **Unused hidden skill cases removed** (the 9 Tasks of `tasks/` with a scripted opponent in the sports that had them,
+  and the retired `drone-match-athlete-standard`). The hidden requests of the optional post-match skill diagnostic
+  (`sports/*/lowlevel/cases/hidden.jsonl`; [framework/skilleval/README.md](../framework/skilleval/README.md)) never
+  reached a seat and never entered a score, and no result of the paper uses them. They were part of the digest of the
+  sport's private files that a Task with a scripted opponent records, so those releases change.
+
+**Matches already played keep the release ids they ran on** (the as-run digests, `releases/as_run_v1.0.1.json`).
+They are never re-scored, and they are reproduced from the as-run commit `8ee246ec`. **New matches use the successor
+releases** below. Each successor is declared with its proof in `releases/successors_v1.0.1.json`, which
+`tools/release/identity_gate.py` checks; certificates and replay reports are in `releases/equivalence/`.
+
+The proof column says exactly what was run:
+
+- **golden**: every golden episode of the sport replayed through the as-run release's simulator and through the
+  successor's, each in its own pinned image, and compared field by field (`python3 -m framework.task.equivalence
+  certify OLD NEW`); "bit-exact" means every field equal.
+- **conformance**: `tools/conformance.py` on the successor (checks named in the certificate). An **equivalent** row
+  has a passing run; a **golden-equivalent** row has none, for the reason given.
+- Also run, not in the table: a fixed-seed in-process match of the built-in players (`tools/play_local.py`) gives the
+  same final state digest on the as-run tree and on this one for curling (G1) (match and duel), stunt car (trick show), the drone (match) and baseball (match).
+
+| Task | As-run release | Successor release | What changed | Proof |
+|---|---|---|---|---|
+| `baseball-match-engineer-persistent-standard` | `sha256:521bc1cff7967950…` | `sha256:ad2dcef20b60582f…` | unused hidden skill cases removed | golden-equivalent: golden 1/1 bit-exact; conformance not run (the conformance of its non-persistent twin fails identically on the as-run release (obs, numeric: pre-existing), so it was not repeated) |
+| `baseball-match-engineer-standard` | `sha256:18d7ea44ccae8764…` | `sha256:e75d790c82838f13…` | unused hidden skill cases removed | golden-equivalent: golden 1/1 bit-exact; no passing conformance result (tools/conformance.py (ready, obs, manifest, numeric) was run on this successor and on the as-run release with the same outcome on both: ready and manifest pass, obs (practice and match status keys; a weight file the seat's toolkit does not declare) and numeric (sandbox and full-code digests) fail on both (pre-existing, unrelated to this change), so neither release has a passing conformance result) |
+| `basketball3x3-match-engineer-persistent-standard` | `sha256:42e58e5e1a3a7067…` | `sha256:c37a073ee925e22c…` | unused hidden skill cases removed | golden-equivalent: golden 3/3 bit-exact; conformance not run (its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host) |
+| `basketball3x3-match-engineer-standard` | `sha256:99cdd3625aa9d329…` | `sha256:0a193ac6b03e111a…` | unused hidden skill cases removed | golden-equivalent: golden 3/3 bit-exact; conformance not run (its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host) |
+| `beachvolleyball-duel-engineer-persistent-standard` | `sha256:590bef814fc86ae7…` | `sha256:537700a6293cd3cc…` | comments only | golden-equivalent: golden 7/7 bit-exact; conformance not run (its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host) |
+| `beachvolleyball-duel-engineer-standard` | `sha256:10f3e034eb5f5b62…` | `sha256:565225d36b26a756…` | comments only | golden-equivalent: golden 7/7 bit-exact; conformance not run (its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host) |
+| `beachvolleyball-match-engineer-standard` | `sha256:d6962d5257a0574e…` | `sha256:c683a93302cbadd4…` | comments only and unused hidden skill cases removed | golden-equivalent: golden 7/7 bit-exact; conformance not run (its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host) |
+| `billiards_g1-eightball-engineer-standard` | `sha256:3c51f83fb20f96cd…` | `sha256:cfcaf5f5bf5d2bb6…` | unused hidden skill cases removed | golden-equivalent: golden 3/3 bit-exact; conformance not run (its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host) |
+| `curling_g1-duel-engineer-persistent-standard` | `sha256:599d3e2f2ad17bc5…` | `sha256:0ec21d4478226a11…` | comments only | golden-equivalent: golden 8/8 bit-exact; conformance not run (its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host) |
+| `curling_g1-duel-engineer-standard` | `sha256:ef11e3266e4d1e4c…` | `sha256:865f3228d8059074…` | comments only | golden-equivalent: golden 8/8 bit-exact; conformance not run (its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host) |
+| `curling_g1-match-engineer-persistent-standard` | `sha256:56e8812d20cb7019…` | `sha256:3d8ee215e3bc1908…` | comments only and unused hidden skill cases removed | golden-equivalent: golden 8/8 bit-exact; conformance not run (its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host) |
+| `curling_g1-match-engineer-standard` | `sha256:9f6c97971d752917…` | `sha256:b4eb833349163d5e…` | comments only and unused hidden skill cases removed | golden-equivalent: golden 8/8 bit-exact; conformance not run (its conformance stack needs 44 logical CPUs (world + seats + platform seat), the release host has 32: to be run on a larger host) |
+| `drone-match-engineer-standard` | `sha256:bdc203525ce63a5c…` | `sha256:98b50e078517a7af…` | unused hidden skill cases removed | golden-equivalent: golden 9/9 bit-exact; no passing conformance result (tools/conformance.py (ready, obs, manifest, numeric) was run on this successor and on the as-run release with the same outcome on both: ready, manifest and numeric pass, obs (practice and match status keys) fail on both (pre-existing, unrelated to this change), so neither release has a passing conformance result) |
+| `stuntcar-trickopen-engineer-persistent-standard` | `sha256:cbff13226e2d95ea…` | `sha256:5c71aef9cb4eab71…` | comments only | equivalent: golden 4/4 bit-exact, conformance pass (`tools/conformance.py --task tasks/stuntcar-trickopen-engineer-persistent-standard --checks ready,obs,manifest,numeric ({'limits': True, 'obs': True, 'ready': True, 'manifest': True, 'numeric': True})`) |
+| `stuntcar-trickopen-engineer-standard` | `sha256:3716f7671438eb2f…` | `sha256:b114bc1386eb9d65…` | comments only | equivalent: golden 4/4 bit-exact, conformance pass (`tools/conformance.py --task tasks/stuntcar-trickopen-engineer-standard --checks ready,obs,manifest,numeric ({'limits': True, 'obs': True, 'ready': True, 'manifest': True, 'numeric': True})`) |
+
+Full digests: `releases/successors_v1.0.1.json`. The stunt car pair is also registered as frozen in the release
+registry (`releases/stuntcar-trickopen-engineer*/`), the successor certified against the as-run release in one
+equivalence class; the other successors stay candidate releases (a golden-equivalent proof, or a lock gap: the
+match Tasks' per-match level, cannot be frozen).
+
+The retired `drone-match-athlete-standard` (written on demand into `build/tasks/`) has the successor release
+`sha256:ebaf73fd30d010bdcda1fb510c0f6323127f67abff00aaca532fe6c1a3471af0` (as-run `sha256:bb8db7669fc8b7ea3cceadfa451a1d52d289f44291551b90303558a5ae74ff74`; unused hidden skill cases removed; golden 9/9 bit-exact, conformance not run; `releases/equivalence/drone-match-athlete-standard.json`)..
 
 ## The result sets
 

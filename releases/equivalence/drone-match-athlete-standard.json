@@ -1,0 +1,73 @@
+{
+ "cases": [
+  {
+   "case": "duel-high-ref-random-s5",
+   "diff": {},
+   "identical": true,
+   "state_sha": "2e7ee87d6f3f7f93"
+  },
+  {
+   "case": "duel-low-random-s4",
+   "diff": {},
+   "identical": true,
+   "state_sha": "40eef19822c41cad"
+  },
+  {
+   "case": "heat-high-ref-s3",
+   "diff": {},
+   "identical": true,
+   "state_sha": "ab9b95c1fa8bd84d"
+  },
+  {
+   "case": "match-high-ref-s1",
+   "diff": {},
+   "identical": true,
+   "state_sha": "eb6bad0e4c0285df"
+  },
+  {
+   "case": "match-low-l3-rl-random-s2",
+   "diff": {},
+   "identical": true,
+   "state_sha": "3db5169095d29076"
+  },
+  {
+   "case": "match-low-random-s3",
+   "diff": {},
+   "identical": true,
+   "state_sha": "d0f456eb2d49908a"
+  },
+  {
+   "case": "race-high-ref-random-s2",
+   "diff": {},
+   "identical": true,
+   "state_sha": "76a4c1f7416c78c7"
+  },
+  {
+   "case": "racing-high-random-s1",
+   "diff": {},
+   "identical": true,
+   "state_sha": "00a2ca3794018a50"
+  },
+  {
+   "case": "racing-low-random-s2",
+   "diff": {},
+   "identical": true,
+   "state_sha": "f7f3264fb4d58981"
+  }
+ ],
+ "conformance": null,
+ "golden": {
+  "cases": 9,
+  "identical": 9
+ },
+ "images": {
+  "new": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+  "old": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43"
+ },
+ "new": "sha256:ebaf73fd30d010bdcda1fb510c0f6323127f67abff00aaca532fe6c1a3471af0",
+ "old": "sha256:bb8db7669fc8b7ea3cceadfa451a1d52d289f44291551b90303558a5ae74ff74",
+ "schema": "eo-task-equivalence/1",
+ "sport": "drone",
+ "task_key": "drone-match-athlete",
+ "verdict": "incomplete"
+}

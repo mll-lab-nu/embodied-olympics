@@ -120,7 +120,7 @@
   },
   "legacy_task_id": "billiards_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:c3b632399c8ec3eb8d3747f7ad5abde17c0d128aac924d6fbdab21461fc75512",
+   "source": "sha256:814af9b6019c12a91b6892c3d91584e730ae6289a0d90925b5e38492ef57559f",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -1,6 +1,7 @@
 """B9 of tennis_g1 (the feasibility gate; release plan 4.2 item 1: an upper-bound player under the real limits returns
 at least 90 % of the legal serves): the record tests/b9_record.json is built from the evidence in tests/b9/ (gzipped,
-byte-identical copies of the result JSONs of the runs below) by this module, and test_tennis_g1.py recomputes it.
+copies of the result JSONs of the runs below, with the run hosts' working-directory prefixes in
+their arguments written as <work>/) by this module, and test_tennis_g1.py recomputes it.
 
 The player: two G1s driven by our trained controller (trained/weights.toml: rally_f3 for the rally and the return since
 tennis_g1-6, rally_c3 before; serve_s1c2 for the drop serve) through this world's joint interface, judged by this world's referee (sim/referee.py),

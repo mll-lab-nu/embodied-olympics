@@ -2,7 +2,7 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "compose-kangrui-fl-athletics",
+   "backend_id": "compose-fl-athletics",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 10632,
@@ -124,7 +124,7 @@
    "why": []
   },
   {
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "SOLOCARD 11-06, pair SH: a 100m and a 110mh solo at once on the two MIG halves of one card (seats both at full load together 400 s); world CPU (5 s samples) max 1.0 core of 6, CPU pressure 0; the other half's seat at full load during 100 of its 132 s of match",
    "gpus_per_seat": 1,
    "integrity": {
@@ -207,7 +207,7 @@
    "why": []
   },
   {
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "SOLOCARD 11-06 re-test, pair SP3: a persistent 110mh solo on one MIG half, then a persistent 100m solo on the other half of the same card; this row = the 100m half, its whole match (132 s) played while the 110mh half's seat ran at full load; the 110mh half also passed (lag p99/max 0.1/1.8 ms). World CPU during play at most 1 core of 6, CPU pressure 0 then; after match_end the series video draws on all 6 for ~30 s (CPU pressure up to 17 % then; accepted)",
    "gpus_per_seat": 1,
    "integrity": {
@@ -290,7 +290,7 @@
    "why": []
   },
   {
-   "backend_id": "compose-kangrui-fl-athletics",
+   "backend_id": "compose-fl-athletics",
    "gpus_per_seat": 1,
    "integrity": {
     "acts": 10460,
@@ -412,7 +412,7 @@
    "why": []
   },
   {
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "SOLOCARD 11-06, pair SH: a 100m and a 110mh solo at once on the two MIG halves of one card (seats both at full load together 400 s); world CPU (5 s samples) max 1.0 core of 6, CPU pressure 0; the other half's seat at full load during its whole match (172 s)",
    "gpus_per_seat": 1,
    "integrity": {
@@ -495,7 +495,7 @@
    "why": []
   },
   {
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "SOLOCARD 11-06, pair SP2: a persistent 100m and a persistent 110mh solo at once on the two MIG halves of one card (seats both at full load together 460 s); world CPU during play about 1 core of 6; after match_end the series video uses all 6 for ~30 s; the other half's seat at full load during its whole match (129 s)",
    "gpus_per_seat": 1,
    "integrity": {

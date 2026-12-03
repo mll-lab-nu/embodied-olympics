@@ -2,7 +2,7 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "amfootball/v2 bc6cd8a7d (amfootball-1, 8 v 8; x1 steps 1+2: duel seats 12 / world 20, match world 20, head cameras at 25 Hz (core 0.5.35 placeholder, 0.5.37 since the merge after batch 2), render 3 workers x 8 procs x LP 1)",
    "code_sha": "bc6cd8a7dc80febd0e1bd101cf5a92ab84de8f72",
    "gpus_per_seat": 1,
@@ -126,7 +126,7 @@
    "why": []
   },
   {
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "main 61103b02d (tag v1.0.0-rc1; amfootball-1, 8 v 8, duel seats 12 / world 20, head cameras at 25 Hz, core 0.5.37); persistent, post-match 25 fps video complete (55 283 frames)",
    "code_sha": "61103b02d",
    "gpus_per_seat": 1,
@@ -251,7 +251,7 @@
    "why": []
   },
   {
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "amfootball/v2 bc6cd8a7d (amfootball-1, 8 v 8; x1 steps 1+2: duel seats 12 / world 20, match world 20, head cameras at 25 Hz (core 0.5.35 placeholder, 0.5.37 since the merge after batch 2), render 3 workers x 8 procs x LP 1)",
    "code_sha": "bc6cd8a7dc80febd0e1bd101cf5a92ab84de8f72",
    "gpus_per_seat": 1,

@@ -1,8 +1,7 @@
 """curling_g1: the platform's high-level delivery skill (Agent as Athlete): a throw {speed, angle, spin} at the release
 line -> the low level's deliver command {accel, angle, release_s, start_x, plan: {k0, rows, tau}} (delivery.py) that
 releases the stone so, at the planners' ideal release point P(angle) = (y_r tan(angle), y_r) (curling.py
-release_point), from a calibration of the noiseless delivery (calibration.json; shared spec:
-progress/reports/14-curling-g1-impl/design.md). The skill lets go at release_s = delivery.Delivery.planned_release_s of
+release_point), from a calibration of the noiseless delivery (calibration.json). The skill lets go at release_s = delivery.Delivery.planned_release_s of
 the push-off: when the declared slide brings the stone's centre to the release line y_r (1.41 m before the near hog
 line by the stone's front edge).
 
