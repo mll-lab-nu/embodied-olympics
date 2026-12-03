@@ -14,15 +14,27 @@ The Task is the persistent Engineer match task (soccer_ssl-match-engineer-persis
      "level": 4), as the Checkpoint Evaluation plays Sumatra; the format's official levels stay L1-L3.
 Nothing in sports/, core/ or framework/ is edited: the edits apply to the written package only. Variants are never
 committed (tools/generate.py): write it before a series with this script; it checks the release digest against the
-one the v1.0.1 series ran on (AS_RUN_RELEASE) and says so when they differ.
+one the v1.0.1 series ran on (AS_RUN_RELEASE) and exits 1 when they differ.
 
-    python3 tools/continual/champion_task.py            write tasks/<VID>/ and verify it
+Why it wraps generator functions: tools/generate.py has no variant input for a world image, a dev seed list or the
+opponent's wording, and the Task's lock and release digest must be the generator's own (editing the written files
+afterwards would break the lock). So for the one call of write_task, hooked() swaps six of the generator's steps
+for wrappers that change exactly these three things, and puts the originals back afterwards. Each text edit must
+match exactly once, so a generator whose wording moved fails loudly instead of writing another Task. A later
+generator revision should take these as variant inputs and retire this script.
+
+    python3 tools/continual/champion_task.py            write tasks/<VID>/ and verify it (exit 1 if its release is
+                                                        not the as-run one)
+    python3 tools/continual/champion_task.py --allow-other-release
+                                                        the same, exit 0 on another release (a practice Task on a
+                                                        changed tree; its matches are not the series' Task)
     python3 tools/continual/champion_task.py --diff F   also write the instruction diff (base vs variant) to F
 Python >= 3.11 with numpy (as tools/generate.py).
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
 import json
 import sys
@@ -95,10 +107,21 @@ def apply(where: str, text: str) -> str:
     return text
 
 
-def hook() -> None:
-    """The generator's own steps, wrapped for this one Task (see the module text)."""
+_HOOKED = False
+
+
+@contextlib.contextmanager
+def hooked():
+    """The generator's own steps, wrapped for this one Task while the block runs (see the module text); the originals
+    are put back afterwards. Never nested."""
+    global _HOOKED
+    if _HOOKED:
+        raise RuntimeError("champion_task.hooked() is already active")
     official_tag = G.sportlib.decl(SPORT)["sport"]["image"]
-    _resolve = G.task_images.resolve
+    saved = [(G.task_images, "resolve"), (G, "task_v1"), (G.task_instruction, "render"), (G.task_rules, "rules_md"),
+             (G, "practice_readme"), (G.sportlib, "assemble_sim")]
+    orig = [getattr(obj, name) for obj, name in saved]
+    _resolve, _v1, _render, _rules, _readme, _assemble = orig
 
     def resolve(tag, *k, **kw):
         if str(tag) == official_tag:                 # the world's image (and the practice service's, the same tag)
@@ -107,30 +130,16 @@ def hook() -> None:
                 raise EditError(f"{SUMATRA_TAG} is pinned to {pin['digest']}, want {SUMATRA_DIGEST}")
             return pin
         return _resolve(tag, *k, **kw)
-    G.task_images.resolve = resolve
-
-    _v1 = G.task_v1
 
     def task_v1(d, t, tid):
         v1 = _v1(d, t, tid)
         v1["ts"]["seeds"] = dict(v1["ts"]["seeds"], dev=list(DEV_SEEDS))
         return v1
-    G.task_v1 = task_v1
-
-    _render = G.task_instruction.render
-    G.task_instruction.render = lambda *k, **kw: apply("instruction", _render(*k, **kw))
-    _rules = G.task_rules.rules_md
-    G.task_rules.rules_md = lambda *k, **kw: apply("rules", _rules(*k, **kw))
-
-    _readme = G.practice_readme
 
     def practice_readme(d, t, tree):
         _readme(d, t, tree)
         p = Path(tree) / "README.md"
         p.write_text(apply("readme", p.read_text()))
-    G.practice_readme = practice_readme
-
-    _assemble = G.sportlib.assemble_sim
 
     def assemble_sim(sport, dest, *k, **kw):
         out = _assemble(sport, dest, *k, **kw)
@@ -138,14 +147,25 @@ def hook() -> None:
             p = Path(dest) / rel
             p.write_text(apply(f"file:{rel}", p.read_text()))
         return out
-    G.sportlib.assemble_sim = assemble_sim
+
+    wrapped = [resolve, task_v1, lambda *k, **kw: apply("instruction", _render(*k, **kw)),
+               lambda *k, **kw: apply("rules", _rules(*k, **kw)), practice_readme, assemble_sim]
+    _HOOKED = True
+    try:
+        for (obj, name), fn in zip(saved, wrapped):
+            setattr(obj, name, fn)
+        yield
+    finally:
+        for (obj, name), fn in zip(saved, orig):
+            setattr(obj, name, fn)
+        _HOOKED = False
 
 
-def write() -> Path:
+def write() -> tuple[Path, str]:
     t = dict(G.tasks_of(SPORT))[BASE]
     vt = {**t, "_variant": {}, "_variant_of": BASE, "_variant_id": VID}
-    hook()
-    out = G.write_task(SPORT, VID, vt, G.out_root(SPORT))
+    with hooked():
+        out = G.write_task(SPORT, VID, vt, G.out_root(SPORT))
     import subprocess  # noqa: PLC0415  (a directory default ACL without `other` makes the seat's site-packages
     subprocess.run(["chmod", "-R", "go+rX", str(out)], check=True)   # unreadable for the seat's non-root user)
     from framework.task import verify  # noqa: PLC0415
@@ -159,10 +179,18 @@ def write() -> Path:
     print(json.dumps({"task": VID, "dir": str(out), "release": rep["release"], "task_key": ts.get("task_key"),
                       "official_runtime": lock["artifacts"]["official_runtime"], "dev_seeds": ts["seeds"]["dev"],
                       "edits": len(EDITS), "as_run": rep["release"] == AS_RUN_RELEASE}, indent=1))
-    if rep["release"] != AS_RUN_RELEASE:
-        print(f"{VID}: release {rep['release']} differs from the v1.0.1 series' {AS_RUN_RELEASE}: a match on it is "
-              "not the series' Task (the tree changed since)", file=sys.stderr)
-    return out
+    return out, rep["release"]
+
+
+def verdict(release: str, allow_other: bool) -> int:
+    """0 when the written Task is the one the v1.0.1 series ran on; else 1 (0 with allow_other, with a warning)."""
+    if release == AS_RUN_RELEASE:
+        return 0
+    print(f"{VID}: release {release} differs from the v1.0.1 series' {AS_RUN_RELEASE}: a match on it is not the "
+          "series' Task (the tree changed since)" + ("; written anyway (--allow-other-release)" if allow_other else
+                                                     "; pass --allow-other-release to use it for practice"),
+          file=sys.stderr)
+    return 0 if allow_other else 1
 
 
 def diff_md(out: Path, path: Path) -> None:
@@ -175,11 +203,12 @@ def diff_md(out: Path, path: Path) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--diff", default=None)
+    ap.add_argument("--allow-other-release", action="store_true")
     a = ap.parse_args()
-    out = write()
+    out, release = write()
     if a.diff:
         diff_md(out, Path(a.diff))
-    return 0
+    return verdict(release, a.allow_other_release)
 
 
 if __name__ == "__main__":

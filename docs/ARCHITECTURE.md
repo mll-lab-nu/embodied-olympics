@@ -115,7 +115,8 @@ The framework packages:
    early) are valid losses. `eo judge RUN_DIR` reproduces a verdict from the sealed evidence.
 5. **Analyze.** `eo analyze` writes a per-Run analysis; a Competition aggregates verdicts into standings
    (`eo comp aggregate`). Results with different versions (protocol, core, sport revision, entry configuration,
-   players' renderer) are never ranked together.
+   players' renderer) are never ranked together, except Task releases certified equivalent
+   ([OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md), section 8.6).
 
 **Determinism.** Random numbers come only from the core, by name (`core.rng.stream(cfg, name)`); the state hash
 covers everything that affects the score; float settings are recorded per Run. Every sport carries golden replays
@@ -283,7 +284,8 @@ The commands that check each one, and the shared resource settings: [STANDARDS.m
 **Tool rules**
 1. A tool imports no simulator and never affects a result; the broadcast log is write-only.
 2. No hard-coded host paths or machine names.
-3. Results record the versions; results of different versions are not ranked together.
+3. Results record the versions; results of different versions are not ranked together (except certified-equivalent
+   Task releases, protocol section 8.6).
 4. A season is frozen: tasks do not change during it and reruns use the same version. Official matches use the
    registered hidden seeds; the private seed set never enters the repository.
 
@@ -315,7 +317,7 @@ section 5.
 ## 8. Running it locally
 
 Requirements: Python >= 3.11 (the tools use `tomllib`), Docker with compose v2, and the simulator images
-(`ghcr.io/mll-lab-nu/eai-olympiad*`, recipes in `tools/images/`). Model entries also need the pinned Harbor fork and
+(the pull list in [QUICKSTART.md](QUICKSTART.md), section 0; recipes in `tools/images/`). Model entries also need the pinned Harbor fork and
 your own model credentials, passed as files only.
 
 ```bash

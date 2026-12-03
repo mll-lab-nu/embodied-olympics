@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make sure no saved rollout contains a model-API key or a login token (a runner-side tool: scripts/run_agent_batch.sh).
+"""Make sure no saved rollout contains a model-API key or a login token (a runner-side tool, run on a run directory).
 
   scan_secrets.py <dir> [--env-file ../.env ...] [--var NAME ...] [--codex-auth ~/.codex/auth.json ...] [--redact]
 

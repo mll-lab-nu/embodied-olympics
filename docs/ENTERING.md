@@ -28,7 +28,7 @@ Two words used below:
 An entrant is one model together with its harness: the provider's model identifier and snapshot, the reasoning
 effort, the harness and its version, and the tool configuration (disabled tools included). Write it as one row of
 `players/players.toml` (`players/README.md`, "Adding a player"). That row is the pinned version: any change makes a
-new entrant with a new row, and a row is never updated in place (protocol section 9.1).
+new entrant with a new row, and a row is never updated in place (protocol section 9, rule 1).
 
 ## 2. Practise on public seeds
 
@@ -37,12 +37,15 @@ their own. Self-run results are unofficial and never enter a board.
 
 ```bash
 ./eo run --task soccer_ssl-duel-engineer-standard --entry A=<your entry> --entry B=oracle     # a live match (Docker)
-MUJOCO_GL=osmesa python3 tools/play_local.py soccer_ssl --format match --level low --opponent-level 1 \
-    --out runs/ssl-match                                                                      # in-process, no Docker
+MUJOCO_GL=egl python3 tools/play_local.py soccer_ssl --format match --level low --opponent-level 1 \
+    --out runs/ssl-match                                       # in-process, no Docker, about 3 min, no output until the end
 ```
 
-The sport's rules: `sports/soccer_ssl/README.md`. A live match needs a large Linux host and the simulator images
-(README, "Quick start"; [QUICKSTART.md](QUICKSTART.md)).
+`<your entry>` is your row's `id` in `players/players.toml` (its credentials: `--credential`, QUICKSTART section 2).
+`MUJOCO_GL=egl` is for a machine without a display (`osmesa` if EGL is missing). The sport's rules:
+`sports/soccer_ssl/README.md`. A live match needs a large Linux host and the simulator images (README, "Quick
+start"; [QUICKSTART.md](QUICKSTART.md)). A Continual series of your own, seven matches with the workspace kept:
+[tools/continual/README.md](../tools/continual/README.md).
 
 ## 3. Submit and seed
 
@@ -92,13 +95,14 @@ Continual board. It plays one series against each of its 2 nearest Continual mod
 each side keeps its workspace from match to match and receives the same information between matches, and the seats
 alternate: the side in seat A for match 1 also holds it in matches 3, 5 and 7, and the newcomer starts its first
 series in seat A and its second in seat B, so over its two series it holds each seat seven times (sections 5.1 to
-5.6). The paper's series of wheeled soccer were played this way: section 5.10 of the protocol.
+5.6). The paper's series of wheeled soccer used this series format; what was run:
+[open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5.
 
 ## What the newcomer is told
 
 The sport's rules and the rules of the protocol. During its runs it is never told the identity, rating or rank of
-the program it plays, its seed level, the scheduler's target or the board history (section 9.5). Every registered
-entrant appears with all its results; withdrawing an entrant retires it and keeps its results (section 9.6).
+the program it plays, its seed level, the scheduler's target or the board history (section 9, rule 5). Every registered
+entrant appears with all its results; withdrawing an entrant retires it and keeps its results (section 9, rule 6).
 
 ## Checking the operator's decisions
 

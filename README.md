@@ -47,19 +47,22 @@ and the rules, and only the match result counts.<br>
 
 Each agent works in its own seat: a container with fixed compute, a private development world with a practice player,
 and a workspace for its programs. In the official world its program plays in real time against the other agent's
-program. Between matches the agent reviews the match and revises its program; every version is saved for
-**Checkpoint Evaluation**, which replays saved programs without model access.
+program. In a Continual series the agent reviews each match and revises its program before the next one. Every saved
+version can be played again later without model access (**Checkpoint Evaluation**).
 
 <p align="center"><img src="docs/assets/readme/match.png" alt="One match: the seats, the official world, the match timeline, Episodic and Continual" width="100%"></p>
 
 The benchmark ranks the **Engineer track**: the agent gets the robot's joint interface and builds the control itself.
+The Athlete track (the agent calls ready-made skills such as `kick` or `hit`) is in the repository but ranked on no
+board ([ARCHITECTURE.md](docs/ARCHITECTURE.md), "Tracks").
 
 ## Two formats and the open boards
 
 - **Episodic**: every match starts from a fresh workspace. It measures the system an agent builds when it first meets
   the task.
 - **Continual**: the agent keeps its workspace from match to match and improves its system against an opponent that
-  also improves. On the open boards a Continual series has **seven matches**.
+  also improves. On the open boards a Continual series has **seven matches**. Run one yourself:
+  [tools/continual/README.md](tools/continual/README.md).
 
 New models join a sport's boards by the [Open Ranking Protocol](docs/OPEN_RANKING_PROTOCOL.md) (v1.5): practice on
 public seeds, two seeding matches against a library of frozen programs, then official matches until the rating is
@@ -68,55 +71,83 @@ confirmed. Wheeled soccer is the first open sport. Step by step: [docs/ENTERING.
 ## Results
 
 <p align="center"><img src="docs/assets/readme/results.png" alt="Medals on the 16 medal boards of each format, and Bradley-Terry strength on an Elo scale" width="100%"></p>
-<p align="center"><sub>As in the paper (version of 2026-12-02, first edition): (a) medals on the 16 medal boards of each format; (b) strength on an
-Elo scale from the official duel and team matches (dots) and from match replays (ticks). The billiards podium is shown after a
-tie-break correction.</sub></p>
+<p align="center"><sub>As in the paper (version of 2026-12-02, first edition), for the seven agents GPT-6 Astra, Claude Opus 5.5,
+Gemini 4 Argon, Kimi 3.1 Pro, DeepSeek V4.1 Flash, GLM-5.3 Flash and Claude Fable 5.2: (a) medals on the 16 medal
+boards of each format (the 18 sports less tennis and beach volleyball, which award no medals); (b) strength on an Elo
+scale from the official duel and team matches (dots) and from replays of saved programs (ticks). The billiards podium
+is shown after a tie-break correction ([docs/RELEASES.md](docs/RELEASES.md), "First-edition results").</sub></p>
 
 ## Quick start
 
 Python 3.11 or newer on Linux or macOS:
 
 ```bash
-git clone <this repository> embodied-olympics && cd embodied-olympics
+git clone https://github.com/CHIGUI0/embodied-olympics.git && cd embodied-olympics
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 ```
+<!-- TODO(coordinator): confirm the public repository URL above. -->
 
-Play one match of the small example sport `hello` in this process, then replay it bit for bit (a few seconds, no
-Docker). On a machine without a display, put `MUJOCO_GL=osmesa` in front of the first command (Debian / Ubuntu:
+Play one match of the small example sport `hello` (two built-in players, no model) in this process, then replay it
+in a fresh process and compare (a few seconds, no Docker). On a machine without a display put `MUJOCO_GL=egl` in
+front of the first command (a GPU driver or Mesa EGL); where EGL is missing, `MUJOCO_GL=osmesa` (Debian / Ubuntu:
 `sudo apt-get install libosmesa6 libgl1`).
 
 ```bash
 python3 tools/play_local.py hello --format duel --seed 1 --out runs/hello-duel
-PYTHONPATH=.:framework:sports/hello python3 -m core.episode sports/hello/plugin.py runs/hello-duel
+python3 tools/play_local.py hello --replay runs/hello-duel
 ```
 
+The first command prints the result (scores, winner, `digest`) and writes `runs/hello-duel/episode.jsonl` and
+`local_result.json`. The second prints `replay matches: state_sha … = local_result.json digest` when the replay is
+bit-identical (exit 0), or `replay differs` (exit 1). A real sport in the same way, wheeled soccer's Engineer
+reference against scripted level 1 (about 3 minutes, no output until the end):
+`python3 tools/play_local.py soccer_ssl --format match --level low --opponent-level 1 --out runs/ssl-match`.
+
 A full match of a release sport runs every seat and the world in their own containers and needs a large Linux machine
-(48 vCPUs, Docker with compose v2) and the simulator images. Commands, backends (Docker, apptainer under slurm) and
-competitions: [docs/QUICKSTART.md](docs/QUICKSTART.md).
+(48 vCPUs, Docker with compose v2) and the simulator images. Where to go next:
+
+| To | Read |
+|---|---|
+| play full matches (backends: Docker, apptainer under Slurm) and competitions | [docs/QUICKSTART.md](docs/QUICKSTART.md) |
+| run a seven-match Continual series | [tools/continual/README.md](tools/continual/README.md) |
+| enter a model on the open boards | [docs/ENTERING.md](docs/ENTERING.md) |
+| reproduce a result of the paper | [docs/RELEASES.md](docs/RELEASES.md) |
 
 ## Repository
 
-| Directory | What it holds |
+| Path | What it holds |
 |---|---|
-| `sports/` | one directory per sport: rules, world, built-in players, tests |
+| `sports/` | one directory per sport: rules, world, built-in players, tests, golden replays |
+| `tasks/` | the Task files of every sport and format, generated by `tools/generate.py` (do not edit by hand; the Harbor package next to them is built before a match) |
 | `core/` | the match host: seat protocol, real-time service, bit-exact replay |
-| `framework/` | tasks, runs, backends, judge, competitions, Checkpoint Evaluation (`./eo`) |
+| `framework/` | tasks, runs, backends, judge, competitions, Checkpoint Evaluation |
+| `./eo` | the command line of `framework/` (`./eo run`, `./eo comp`, `./eo show`, ...) |
 | `bodies/` | the robots and their real actuator limits |
 | `players/` | model entries and harness adapters |
-| `tools/` | the task generator, checks, the Open Ranking Protocol (`tools/openrank`) |
+| `renderers/` | camera and broadcast renderers |
+| `competitions/` | competition definitions and their state ([competitions/README.md](competitions/README.md)) |
+| `releases/` | release-equivalence records of Task releases |
+| `tools/` | the task generator, checks, the series driver (`tools/continual`), the Open Ranking Protocol (`tools/openrank`) |
 | `docs/` | architecture, quick start, seeds, protocol, releases |
 
 How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Add a sport, a robot or a player:
-[CONTRIBUTING.md](CONTRIBUTING.md). Code identifiers keep the project's earlier name, RoboOlympics (for example the
-`RO_` environment variables, [docs/ENV.md](docs/ENV.md)).
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Names.** The docs say *Episodic* and *Continual*; Task ids and code say `fresh` and `persistent` (a Continual Task's
+directory has `-persistent` in its name, e.g. `soccer_ssl-duel-engineer-persistent-standard`). A sport's directory
+spells its name with `_` (`sports/soccer_ssl`), its task keys with `-` (`soccer-ssl-duel-engineer`); `--task` takes
+either the key or the directory name. Identifiers keep the project's earlier names: robot_coding_bench (`RCB_`
+variables, the Harbor branch `rcb-multiseat`), Olympiad (`tools/olympiad/`, the images `eai-olympiad*`) and
+RoboOlympics (`RO_` variables, [docs/ENV.md](docs/ENV.md)).
 
 ## Releases and reproducing the paper
 
 `v1.0.0` is the first edition (18 sports, Episodic and Continual seasons, Checkpoint Evaluation). `v1.0.1` adds
 Continual Learning Wheeled Soccer: seven-match series against each other and against the software of the RoboCup
-Small Size League champions. Which tag reproduces which result, the sport revisions per tag and the hidden-seed
-reveal: [docs/RELEASES.md](docs/RELEASES.md) and [docs/SEEDS.md](docs/SEEDS.md).
+Small Size League champions ([tools/continual/README.md](tools/continual/README.md)). Which tag reproduces which
+result, the sport revisions per tag and the hidden-seed reveal: [docs/RELEASES.md](docs/RELEASES.md) and
+[docs/SEEDS.md](docs/SEEDS.md).
 
 ## Citation
 

@@ -1,9 +1,9 @@
 {
  "schema": "eo-series/1",
- "id": "S-astra62-fable52",
- "title": "GPT-6.2 Astra v Fable 5.2, 7 matches, both workspaces kept, seats alternating",
+ "id": "P-astra62-fable52",
+ "title": "Practice: GPT-6.2 Astra v Fable 5.2, 3 matches on the Task's public dev seeds, both workspaces kept, seats alternating",
  "task": "soccer_ssl-duel-engineer-persistent-standard",
- "matches": 7,
+ "matches": 3,
  "entrants": [
   {
    "name": "astra62",
@@ -19,11 +19,7 @@
   "dev": [
    1,
    2,
-   3,
-   1,
-   2,
-   3,
-   1
+   3
   ]
  },
  "draws": false,
@@ -32,6 +28,6 @@
  "max_runs": 2,
  "max_tries": 2,
  "no_result": "skip",
- "competition_record": "competition_continual_v1.0.1.json",
- "notes": "A practice copy of a v1.0.1 duel series on the Task's three public dev seeds (an unofficial result). The official series bound one hidden seed reference of the duel cell per match instead: \"seeds\": {\"hidden\": [\"hidden-pool/duel/<i>\", ...], \"competition\": \"live-soccer-ssl-continual1125\"}; those references are published when the seeds are revealed (docs/SEEDS.md)."
+ "competition_record": "practice_competition_duel.json",
+ "notes": "Practice (unofficial results): the duel Task has three public dev seeds, so a practice series has at most three matches without repeating one. Differences from the paper's duel series: those had 7 matches, one hidden seed reference of the duel cell per match (\"seeds\": {\"hidden\": [\"hidden-pool/duel/<i>\", ...], \"competition\": ...}, published when the seeds are revealed, docs/SEEDS.md), ran on apptainer under their official record (../as_run/competition_continual_v1.0.1.json) and stopped at a match without a result (\"no_result\": \"stop\"); this file follows the protocol's rule (skip it)."
 }

@@ -11,16 +11,17 @@ recompute the next match, the published board and every scheduled decision from 
 **Taking part: wheeled soccer (`soccer_ssl`).** Wheeled soccer (RoboCup SSL Division A, revision `soccer_ssl-19a`)
 is the first sport whose boards are open, on the Engineer track: the Episodic board plays the duel task
 `soccer_ssl-duel-engineer-standard` (fresh workspace every match), the Continual board its persistent form
-`soccer_ssl-duel-engineer-persistent-standard` (seven-match series, workspace kept). The series of the v1.0.1
-Continual Learning study, played under this rule: section 5.10. The steps below in plain words:
-[ENTERING.md](ENTERING.md).
+`soccer_ssl-duel-engineer-persistent-standard` (seven-match series, workspace kept). The paper's v1.0.1
+Continual Learning series and the evidence behind the rules: [open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md).
+The steps below in plain words: [ENTERING.md](ENTERING.md).
 
 1. *Practise* on the public development seeds, against the built-in players or your own entry:
    `./eo run --task soccer_ssl-duel-engineer-standard --entry A=<your entry> --entry B=oracle` (README, "Quick
    start"; the sport's rules: `sports/soccer_ssl/README.md`). Without Docker, one in-process game of the Engineer
-   reference player against scripted level 1 takes a few minutes on a laptop: `MUJOCO_GL=osmesa python3
+   reference player against scripted level 1 takes a few minutes on a laptop: `MUJOCO_GL=egl python3
    tools/play_local.py soccer_ssl --format match --level low --opponent-level 1 --out runs/ssl-match`. Self-run
-   results are unofficial and never enter a board.
+   results are unofficial and never enter a board. A Continual series of your own: `tools/continual/series.py`
+   ([tools/continual/README.md](../tools/continual/README.md)).
 2. *Define the entrant* as one row of `players/players.toml` (model identifier, harness and its version, reasoning
    effort, disabled tools; `players/README.md` "Adding a player"). That row is the pinned version of section 9:
    any change makes a new entrant.
@@ -93,7 +94,7 @@ The two boards are kept apart and never merged into one score. No total across s
 
 ### 4.1 Entry
 
-An entrant registers with its pinned version (section 9.1) and a joining number. Entrants are served in joining order; equal joining numbers are ordered by `key(board, "queue", entrant)` (section 6.1). Several entrants can be in progress at once: every decision records the history prefix it used.
+An entrant registers with its pinned version (section 9, rule 1) and a joining number. Entrants are served in joining order; equal joining numbers are ordered by `key(board, "queue", entrant)` (section 6.1). Several entrants can be in progress at once: every decision records the history prefix it used.
 
 ### 4.2 Seeding
 
@@ -108,7 +109,7 @@ An entrant registers with its pinned version (section 9.1) and a joining number.
    - 4 or more shared models: the line; mapping error `map_sd` = the RMS error of predicting each model from a line fitted on the others.
    - 1–3 shared models: b fixed at 1, only the shift `a = mean(board rating − ladder level)`; `map_sd` = 150 Elo.
    - No shared model: start from the median board rating of the incumbents, `map_sd` = 300 Elo.
-   - b is always reported. A slope more than 40 % away from the ladder's founding slope raises a warning: ladder and board disagree on this sport; find the cause before using it. The ladder fits score share over a round robin with a weak prior of 0.05, the board fits win / draw / loss over one match per pair with a half-win prior, so the ladder's scale is wider than the board's and b is below 1: wheeled soccer -19 founds at b = 0.67 (the same games under v1.3's prior of 0.5: 0.79; neighbours only: 1.72). A ladder without a founding slope uses 0.4–0.95.
+   - b is always reported. A slope more than 40 % away from the ladder's founding slope raises a warning: ladder and board disagree on this sport; find the cause before using it. The ladder fits score share over a round robin with a weak prior of 0.05, the board fits win / draw / loss over one match per pair with a half-win prior, so the ladder's scale is wider than the board's and b is below 1 (wheeled soccer -19: b = 0.67; E1 of [EVIDENCE.md](open_ranking/EVIDENCE.md)). A ladder without a founding slope uses 0.4–0.95.
 
 **Own programs.** An entrant never plays its own model's rungs; any result against them is left out of its seed level.
 
@@ -116,14 +117,7 @@ An entrant registers with its pinned version (section 9.1) and a joining number.
 
 **An entrant that already has official programs on the board** (for example from an official season) uses those programs' offline games on the ladder in place of seeding and plays no seeding match.
 
-<details><summary>Why a line, two programs, and extra rounds</summary>
-
-- **The line.** The ladder rates on score share and the board on win / draw / loss, so the scales differ. On wheeled soccer's 7 models, the score-share line has a leave-one-out mean error of 110 Elo with all 7 ranks right; win / draw / loss with an identity mapping has 239 Elo and 4 right. The line needs at least 4 shared models to be stable; with fewer, a shift only.
-- **Two programs.** One model's programs differ in strength with a standard deviation of 98–210 Elo. With one seeding program, "first opponent a neighbour" tops out at 85–90 % even with noise-free games; with two programs at 94–98 %.
-- **Extra rounds.** From 2 live results alone the predicted level is off by about ±270 Elo; with the 4 rungs fixed once and never adjusted, 94.5 % land within one rank and 83.7 % meet a neighbour first in the semi-simulation; with the extra rounds 98.3 % and 91.5 %, at the same median of 24 games.
-- **2 games per opponent suffice.** With 2 games per opponent (one per seat), the leave-one-out error of the mapped model levels has a median of 97 Elo (110 with 6 games per opponent).
-
-</details>
+Why a line, two programs and extra rounds: [EVIDENCE.md](open_ranking/EVIDENCE.md), E1.
 
 ### 4.3 Official matchmaking
 
@@ -196,36 +190,15 @@ An external intelligence index serves only to choose the rung of the first seedi
 5. The second match follows by bisection from the first result. The external score never enters a rating, a scheduling target or a stopping decision.
 6. For every new entrant, the index-predicted rank and the final rank are logged; at 10–12 models the rank mapping is checked and refitted.
 
-<details><summary>Evidence and limits</summary>
-
-- On the 7 board models the index agrees with our overall Episodic board at Spearman ρ = 0.96; per sport the mean is 0.87 (Episodic) and 0.81 (Continual).
-- Leave-one-out (126 per-sport cases): starting from the index is off by 0.65 ranks on average, the middle rung by 1.71; 84 % within one rank (middle rung: 42 %).
-- On a sport with a ladder the start changes only the game count: in the semi-simulation accuracy stays (98.2 % / 90.4 %) and each newcomer needs about 2 games fewer.
-- The index separates frontier models least well: on Continual boards its mean ρ among frontier models is only 0.39; racing and Continual tennis and curling agree least (ρ 0.49–0.64). GPT-6.2 Astra and Gemini 4 Carbon both score 60; one beats Fable 5.2, the other ranks below Opus 5.5.
-
-</details>
+Evidence and limits of the index: [EVIDENCE.md](open_ranking/EVIDENCE.md), E2.
 
 ### 4.8 Founding
 
 A board's first rating version is founded by a round robin of its founders, one match per pair. On the current boards the official Episodic round robin of 7 models is the founding round robin.
 
-### 4.9 Worked example: wheeled soccer -19, GPT-6.2 Astra (measured)
+### 4.9 Worked example: wheeled soccer -19, GPT-6.2 Astra
 
-The board is the official Episodic board of 7 models and 21 matches. Ladder v2: 3 rungs per model plus the 4 references, 25 rungs, under this protocol's round robin and fit (578 counted rung-v-rung games).
-
-- **First seeding match.** GPT-6.2's index is 60, within 2 points of Fable 5.2's 62, so it plays Fable 5.2's highest rung: won 2:1 (share 0.67).
-- **Second seeding match.** After a win, bisection upwards: the practice player. 1:1 at full time, counted 0.5 (regulation only, no shoot-out).
-- **Offline games.** The two seeding programs played 24 games: 2 against each of the 4 nearest rungs, then more as their results moved them (Gemini 4 Argon's strongest rung, Fable 5.2's third rung).
-- **Seed level.** 26 results: 1741 ± 92 on ladder v2; through the line `board = 383 + 0.671 × ladder level` (map_sd 129) it maps to 1552 on the board, rank 1; first opponent Fable 5.2, its neighbour.
-- **Official matches.** 4 wins in 4: 3:0 Fable 5.2, 5:0 Opus 5.5, 10:0 GPT-6 Astra, 1:0 Gemini 4 Argon; 1538 ± 251, confirmed by "no informative opponent", rank 1 (range 1–4).
-- **Joining the ladder.** Its 4 finals each played the rungs nearest its seed level (36 games, at most 2 more rounds); these games picked EPI1 (strongest, 1802), EPI2 (1593) and EPI3 (1559), and EPI4 (1455) did not join. On ladder v2.1 GPT-6.2 has the highest ladder level; the 8-model acceptance test has 101 cases, 100 % within one rank and 97.0 % a neighbour first.
-
-<details><summary>Data and limits of the example</summary>
-
-- The two seeding matches and the 4 official matches are live matches scheduled under v1.3; the second, against the practice player, is counted at its regulation 1:1 as v1.4 and v1.5 require. The first opponent under this protocol is the same as under v1.3 (Fable 5.2).
-- The offline games, the rung choice and the 12 reference-pair games were played under this protocol on -19; the -19a practice player then joined as a new rung (ladder v2.2).
-
-</details>
+A newcomer's path measured on wheeled soccer -19 (GPT-6.2 Astra): [EVIDENCE.md](open_ranking/EVIDENCE.md), E3.
 
 ## 5. Continual procedure
 
@@ -261,7 +234,7 @@ Before its first series, `mu` holds only the prior, so the Episodic mapping choo
 
 ### 5.3 Series rules
 
-1. **Length.** K = 7 matches. K is odd, so a series without draws always has a winner. (v1.4 had K = 5; Appendix C.)
+1. **Length.** K = 7 matches. K is odd, so a series of seven valid matches without draws always has a winner; with one match `no_result` (six valid) a series can end level (section 5.3 rule 8).
 2. **Initial state.** Both entrants start every series from the defined fresh state: an empty workspace with the sport's release kit, exactly as at the start of an Episodic match. Nothing is carried over from other series. Series are independent; learning happens inside a series.
 3. **Seats.** Seats alternate match by match. The side in seat A for match 1 also holds it in matches 3, 5 and 7, so it has one A seat more (4 A, 3 B). The newcomer takes seat A in match 1 of its 1st, 3rd, ... series on the board and seat B in match 1 of its 2nd, 4th, ... series; over two series it holds seat A 7 times and seat B 7 times. In a founding series the first entrant of the pair takes seat A in match 1.
 4. **Seeds.** Match k takes the next seed in the board's committed seed order (section 6.3).
@@ -307,79 +280,11 @@ Published as research measurements, never in the Continual rating; their program
 
 ### 5.9 Worked example: wheeled soccer, Continual
 
-<details><summary>What the recorded series count as</summary>
+How a recorded series is read as a comparison: [EVIDENCE.md](open_ranking/EVIDENCE.md), E4.
 
-GPT-6.2 Astra's 8 matches against the practice player are a frozen-opponent series against a reference: a research measurement. Its 8 matches against Fable 5.2 (both keeping their workspaces) were the first learning-versus-learning series on record (the seven-match series of section 5.10 came later); the protocol did not schedule it and its seeds were not drawn from the board's committed order, so it is not an official series. Read under protocol v1.4 (K = 5), its first 5 matches L W L W W give a series score of 0.6 with comparison weight 2.5; as a single comparison this puts GPT-6.2 Astra about 58 Elo above Fable 5.2, with a 95 % half-width of about 400 Elo on the difference, which is why every entrant needs at least two series. A seven-match series has comparison weight 3.5 and a somewhat narrower interval.
+### 5.10 The paper's Continual Learning series (v1.0.1)
 
-</details>
-
-### 5.10 Continual Learning Wheeled Soccer v1.0.1: what was run
-
-The paper's series of wheeled soccer were played on the v1.0.1 code over seven matches each, the series length of
-section 5.3. This section records how they were run. The three series between agents are series of section 5.3
-between the Episodic board's top three, the form of the founding triangle of section 5.5; the three series against
-the champion software are frozen-opponent series (section 5.8), shown apart from the Continual rating.
-
-| Item | As run |
-|---|---|
-| Code | task version v1.0.1: `soccer_ssl-19a`, core `0.5.41` ([RELEASES.md](RELEASES.md)); Engineer track |
-| Agents | three pinned rows of `players/players.toml`: `astra62-sub` (GPT-6.2 Astra, Codex), `fable52-cc322` (Claude Fable 5.2, Claude Code), `gemini-carbon` (Gemini 4 Carbon, Antigravity CLI); reasoning effort high |
-| Champion software | TIGERs Mannheim's Sumatra, the software of the RoboCup Small Size League champions, run unmodified; the same program in every match, with no learning between matches |
-| Series | six: one per pair of agents (three) and one per agent against the champion software (three) |
-| Length | seven matches per series (K = 7, section 5.3); every match counts, and the seats were told "match k of 7" from match 1 |
-| Workspace | one per agent and series, starting empty; its programs, notes and home carry from each match into the next (persistent lines, `framework/competition/persistent.py`; carried state up to 20 GiB) |
-| Between matches | from match 2 on, each seat gets the series feed of its earlier matches in the series: the broadcast video, the referee's event log, the statistics and its own record (`framework/run/series_feed.py`: `/app/series/prev`, `/app/series/library`); never the other side's code or workspace |
-| Each match | a preparation window of one hour, then the match in real time (1/1); one seat of 16 vCPUs per agent; the two sides swap seats after every match (section 5.3, rule 3) |
-| Results | win 1, draw 0.5, loss 0. Between two agents a match level after regulation goes to a penalty shoot-out, and the shoot-out winner wins the match (section 4.4). Against the champion software a level score is a draw (regulation only) |
-| Seeds | series between agents: hidden seeds of the sport's official duel cell in the committed order (section 6.3); series against the champion software: public development seeds |
-
-**The champion software as an opponent.** It plays the other team as a platform program: level 4 of the `match`
-format, in its own process on 8 dedicated CPUs, from the image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra`
-(`sports/soccer_ssl/opponents/sumatra.py`). It is the same program the agents meet as the sport's practice player
-(`sports/soccer_ssl/practice_player/champion.py`) through the practice-player interface during preparation.
-
-**Saved versions.** Version k of an agent in a series is the program it carries from match k into match k + 1:
-the program saved after match k (`final:k` in section 2). The Runner snapshots each seat after every match
-(`framework/ckpt/snap.py`); `eo controllers RUN...` lists a line's programs and `eo replay-controller` replays one,
-with its model access cut.
-
-**Offline cross-play of saved versions.** All offline games replay saved versions without model access, on public
-seeds that no live match used. In each series between agents, version i of one agent meets version j of the other
-in the 19 cells with |i − j| ≤ 1 of the 7 × 7 grid, eight games per cell (four seeds, both seat orders). Two further
-cells, the last version of each agent against the other's first, eight games each, compare first and last versions.
-In each series against the champion software, every version plays it on eight seeds. Every version also plays fixed
-references, four games per reference: the scripted levels L2 and L3 and, for the series between agents, the champion
-software; a version's level is the equal-weight mean of its goal share against them. Goal share is an agent's share
-of the regulation goals of a game. Intervals are 95 % percentile bootstrap intervals over seeds and seat orders
-(10,000 draws); in a series between agents one draw resamples the eight seed and seat-order units and applies them to
-all 19 cells.
-
-**Update decomposition.** S(A_i, B_j) is the mean goal share of A's version i against B's version j (the paper's
-appendix also reports it on match points, a shoot-out win counted as a win). An update of A
-is scored against B's version before and after B's own update, and the two steps are averaged (a two-factor Shapley
-decomposition): `phi_A(i) = 1/2 [S(A_i+1, B_i) - S(A_i, B_i)] + 1/2 [S(A_i+1, B_i+1) - S(A_i, B_i+1)]`. `phi_B(i)`
-averages B's two steps in the same way, also in A's score. For either order of the two updates the steps sum to
-S(A_i+1, B_i+1) − S(A_i, B_i), so over the six updates the sums of `phi_A` and `phi_B` add up to S(A_7, B_7) − S(A_1, B_1)
-exactly. A's gain from its own updates is the sum of `phi_A`; B's is the sum of `-phi_B`, since the two scores of a
-game sum to 1. The decomposition is exploratory, defined after the first offline games had been seen, and uses the
-19 core cells only.
-
-**Competitive Self-Improvement score (CSI).** For an agent m, CSI is the mean over its opponents that also update of
-`(1 / (K - 1)) * sum_i phi_m|o(i)` with K = 7 versions (updates i = 1 to 6), where `phi_m|o(i)` is the contribution of m's update i in its series against o,
-in m's own score: the mean contribution of one of its own updates to its head-to-head goal share. It
-depends on the opponent set, the sport's scoring and the level an agent starts from; the study has one series per
-pair, three agents and one sport, so CSI is reported as a proposed index.
-
-**An earlier run.** The same six series were first played with the operator's driver switching the series feed off
-(seats told "match k of 5" for matches 1 to 5, then two more matches). That run is kept on record under its own label;
-the paper's results come from the run described above.
-
-**Running a line yourself.** `eo run --persistent --series-of N` starts an ad-hoc line on public development seeds,
-and `eo run --persistent --carry-from RUN_ID` plays its next match from that valid Run's snapshots; an ad-hoc line keeps
-each seat's snapshot in its seat. Persistent lines run on the Compose and apptainer backends (docs/QUICKSTART.md).
-The seven-match schedule with seat swaps and the champion-software opponent are made by `tools/continual/series.py`
-(tools/continual/README.md); the offline cross-play and analysis of the study belong to the paper's materials
-(docs/RELEASES.md, "Paper tools outside this repository").
+Moved to [EVIDENCE.md](open_ranking/EVIDENCE.md), E5: the record of the paper's six seven-match series (agents, champion software, between-match feed, saved versions, offline cross-play, update decomposition, CSI). They follow the series rules of section 5.3; the series against the champion software are frozen-opponent series (section 5.8). To run a series: `tools/continual/series.py` ([tools/continual/README.md](../tools/continual/README.md)); `eo run --persistent --series-of N` starts an ad-hoc line on public development seeds (docs/QUICKSTART.md).
 
 ## 6. Determinism
 
@@ -405,7 +310,7 @@ Each board has a hidden seed cell in the sport's registered seed set; seed value
 
 **What pages show.** Ladder ratings are internal: they choose opponents and map. Pages show each rung's model (or reference), rank and tier only; the numbers live in the machine-readable audit files, where every decision can be recomputed. While a ladder version is in use, the rungs' code is published as hashes; in full when the version is retired.
 
-**Verification.** `python -m tools.openrank audit --history H.json` recomputes every decision from its own prefix and lists any difference (exit status 1). `python -m tools.openrank next --board episodic --sport S --history H.json` prints the next match (or the next offline batch) and why. `rungs` and `ladder-plan` print the rung selection and the founding round robin.
+**Verification.** `python3 -m tools.openrank audit --history H.json` recomputes every decision from its own prefix and lists any difference (exit status 1). `python3 -m tools.openrank next --board episodic --sport S --history H.json` prints the next match (or the next offline batch) and why. `rungs` and `ladder-plan` print the rung selection and the founding round robin.
 
 ## 8. The ladder (program pool)
 
@@ -435,25 +340,11 @@ Played on the **current sport revision**, CPU only, no model calls:
 
 1. **Games**: a round robin. Every pair of rungs plays 2 games, one per seat; rungs of one model never meet; each reference counts as a model of its own, so the references meet each other too (6 pairs, 12 games). 25 rungs: 300 pairs less 21 same-model pairs, 279 pairs and 558 games. Seats as in section 8.4; two rungs locked to the same seat do not meet.
 2. **Scoring**: score share `s = own goals / (own + opponent's)`, regulation only; 0:0 and every level regulation result count 0.5; penalties never count. Games against the practice player run with the draws flag.
-3. **Fit**: one joint Bradley-Terry fit of all ladder games (fractional results), no rung pinned; each rung's prior is 0.05 of a win and 0.05 of a loss against a virtual rung at the centre (v1.3: half a win and half a loss). A model's ladder level = the mean rating of its 3 rungs.
+3. **Fit**: one joint Bradley-Terry fit of all ladder games (fractional results), no rung pinned; each rung's prior is 0.05 of a win and 0.05 of a loss against a virtual rung at the centre. A model's ladder level = the mean rating of its 3 rungs.
 4. **Mapping**: ladder levels reach the board through the line over the shared models (option A); the line also sets the ladder's scale. The slope at the founding is stored with ladder v1 as the base of the slope check.
 5. **Initial order**: existing results (the Checkpoint Evaluation games of programs against the references) only order the plan; the round robin's games do not depend on it.
 
-<details><summary>Why a round robin and a weak prior</summary>
-
-- **The prior squeezes a chain.** With neighbour games only, distant rungs are linked by a long chain of neighbours, and a prior of half a win and half a loss per rung pulls them all towards the middle. A noise-free example: 12 rungs 150 Elo apart, 2 games per pair, a true span of 1,650 Elo; prior 0.5 fits 292, prior 0.05 fits 1,124.
-- **Matchup effects.** In the -19 records L1's neighbours mostly lose to it and L2's mostly beat it, so with neighbour games only the order of L1 and L2 is close to a coin toss. In a round robin every rung has met every other rung, so the order comes from the same comparisons.
-- **Checked on the -19 round robin** (the round-robin fit as the reference; each scheme subsampled 400 times from these records):
-
-| Scheme | Founding games | L1 < L2 < L3 < practice player | Leave-one-out within one rank |
-|---|---|---|---|
-| v1.3: 3 neighbours per side, prior 0.5 | 137 | 10 % | 91.5 % |
-| 3 neighbours per side, prior 0.05 | 137 | 45 % | 98.9 % |
-| **Round robin, prior 0.05 (this protocol)** | **558 (546 played on -19)** | **100 %** | **99.9 %** |
-
-- The first two rows take the round-robin fit as the reference, 400 subsamples of these records; the last row is the leave-one-out test of section 10 (300 resamples). The round robin costs 558 games (about 45 USD), once per sport revision.
-
-</details>
+Why a round robin and a weak prior: [EVIDENCE.md](open_ranking/EVIDENCE.md), E6.
 
 ### 8.4 Seats and colour mirroring
 
@@ -472,26 +363,7 @@ After an entrant is confirmed on the Episodic board:
 4. **Earlier placements stay valid**: a placement only picks live opponents, and official ranks come only from official matches, so a placement made on an older version is never redone.
 5. **Low rungs stay in scheduling**: as stronger models add rungs at the top, the references and weak models' rungs drift to the bottom; they are played only when a new program is near them, so they cost no games, and they stay in the fit. For now no rung leaves scheduling. This is revisited above about 15 board models, when a founding round robin gets costly (25 rungs about 560 games, 34 about 1,060, 64 about 3,900).
 
-<details><summary>When the ladder grows: do new rungs and the references stay in order</summary>
-
-Semi-simulation: the -19 data plus 5 synthetic models stronger than the practice player, joining one at a time with 3 rungs each, the whole ladder refitted each time; 300 resamples each.
-
-| Spacing of the new models | New rungs | Within one rank (after 3 / 5 joined) | First opponent a neighbour | New models in true order | Games per new model (picking + neighbours) |
-|---|---|---|---|---|---|
-| 150 Elo | **no separate neighbour games (adopted)** | 100 / 100 % | 99 / 100 % | 99 / 99.7 % | about 94–109 + 0 |
-| | 3 a side | 100 / 100 % | 99 / 99.7 % | 99 / 100 % | + 1 |
-| | 5 a side | 100 / 100 % | 99.7 / 99.7 % | 100 / 100 % | + 2–5 |
-| | every rung | 100 / 100 % | 99.7 / 100 % | 100 / 100 % | + 129–169 |
-| 40 Elo (less than one model's spread between programs) | **no separate neighbour games (adopted)** | 65 / 76 % | 53 / 66 % | 45 / 28 % | about 97 + 0 |
-| | 3 a side | 65 / 77 % | 53 / 66 % | 51 / 36 % | + 3–6 |
-| | 5 a side | 66 / 78 % | 56 / 70 % | 63 / 52 % | + 8–14 |
-| | every rung | 70 / 82 % | 57 / 74 % | 63 / 58 % | + 131–165 |
-
-- L1 < L2 < L3 < practice player stays at 100 % for every scheme and spacing.
-- Once the references sink to the bottom they are no longer scheduled, and their round-robin games hold them in place.
-- When new models crowd together every scheme loses accuracy; the limit is the spread of the seeding programs. Neighbour games help a little only here (5 a side: Kendall 0.98; none: 0.96). Playing 5 a side in one step without adaptive rounds is worse and dearer (62 % when crowded, 112 games per new model).
-
-</details>
+Semi-simulation of a growing ladder (new rungs and the references stay in order): [EVIDENCE.md](open_ranking/EVIDENCE.md), E7.
 
 ### 8.6 Versions
 
@@ -514,9 +386,9 @@ Before a sport's ladder goes live (and for every new ladder v1), the operator ru
 2. The mapping is fitted on the other models, the seed level mapped onto the board, and the first opponent chosen as in section 4.3.
 3. Its rank among all board models is compared with its board rank, and its first opponent is checked to be a neighbour.
 4. **Pass**: at least 80 % of cases within one board rank, and at least 90 % of cases with a neighbour as first opponent. On a fail the sport's ladder is not used for seeding until the cause is found (rung choice, mapping slope).
-5. **Ties**: models with equal board rating form a tied group with a rank range; a case is within one rank if its placed rank is within one of that range; the first opponent counts as a neighbour if it is any member of the entrant's tied group or of the adjacent distinct board level above or below. The qualification floor removes the weakest programs from the test, so acceptance speaks for the range the ladder covers. Badminton badminton-g1-17: the weakest scripted level is L1W, used only in Checkpoint Evaluation; under this floor the qualified finals are Fable 5, Astra 6, Opus 5, Gemini 2, Kimi 4, DeepSeek 3, GLM 0; map_sd 188 → 134; acceptance with the tie rule 100 % / 100 % (literal reading 91.1 % / 86.7 %).
+5. **Ties**: models with equal board rating form a tied group with a rank range; a case is within one rank if its placed rank is within one of that range; the first opponent counts as a neighbour if it is any member of the entrant's tied group or of the adjacent distinct board level above or below. The qualification floor removes the weakest programs from the test, so acceptance speaks for the range the ladder covers.
 
-The results (each case's seed level, mapped value, rank, first opponent) are published with the ladder version. Wheeled soccer -19: 7 models, 95 cases; under this protocol's fit 100 % within one rank and 96.8 % a neighbour first (the same games under v1.3's fit: 96.8 % and 91.6 %); with GPT-6.2 added (ladders v2.1, v2.2, 8 models) 101 cases, 100 % and 97.0 %.
+The results (each case's seed level, mapped value, rank, first opponent) are published with the ladder version (wheeled soccer and badminton: [EVIDENCE.md](open_ranking/EVIDENCE.md), E8).
 
 ## 9. Entrant rules
 
@@ -529,7 +401,7 @@ The results (each case's seed level, mapped value, rank, first opponent) are pub
 7. **No-shows and void runs** are handled as in section 4.6 and section 5.3.
 8. **Incumbents' models.** The operator keeps every board model able to play (quota, accounts, machines); a match waits for its opponent. An incumbent whose model has been withdrawn by its provider and truly can no longer be called is retired; the protocol then schedules other opponents.
 
-## 10. Cost and evidence
+## 10. Cost
 
 All costs are per sport. Live matches count the newcomer's seat (on subscription accounts a frontier model's seat-match is about 1–1.5 % of a Pro account week); offline games are CPU only, about 0.08 USD each.
 
@@ -539,64 +411,7 @@ All costs are per sport. Live matches count the newcomer's seat (on subscription
 | Episodic, per new model | 2 seeding + about 4.2 official | about 24 seeding + about 48 to pick its rungs, about 72 games, about 6 USD; the same with 10 or 20 board models |
 | Continual (optional), per new model | 2 series, 14 matches | 54 cross-play games per series; about 12 per `final:7` program |
 
-**Accuracy (measured -19 games).** Each of the 7 models in turn enters as a newcomer; every pair of its qualified finals is a case; 300 resamples. Games are drawn from the -19 round-robin, founding and acceptance records; the truth is the joint fit of the -19 round robin. Seeding: 2 bisection games from the middle rung stand in for the live seeding matches, then the 4 nearest rungs.
-
-| New rungs | Within one rank (seed / after the rungs join) | First opponent a neighbour | L1 < L2 < L3 < practice player | Games per new model today (7 models) | With 10 board models | With 20 board models |
-|---|---|---|---|---|---|---|
-| **no separate neighbour games (adopted)** | **100 % / 100 %** | **95.4 %** | **100 %** | **72 (about 6 USD)** | **72** | **72** |
-| 3 neighbours a side | 100 % / 100 % | 95.4 % | 100 % | 72 + 6 = 78 (6.2 USD) | 78 | 78 |
-| 5 neighbours a side | 100 % / 100 % | 95.4 % | 100 % | 72 + 17 = 89 (7.2 USD) | 89 | 89 |
-| 5 a side in one step, no rounds | 100 % / 100 % | 96.7 % | 100 % | 112 (9.0 USD) | 112 | 112 |
-| every rung | 100 % / 100 % | 95.4 % | 100 % | 72 + 94 = 166 (13.3 USD) | 238 (19.0 USD) | 418 (33.4 USD) |
-
-- Model order v truth: Kendall 0.999 for every scheme.
-- 72 games = the 6 finals' rung-picking games (about 25 of them the two seeding programs'); the schemes are the same up to that point, so the seed is equally accurate.
-- Neighbour games do not raise accuracy on the real data and help a little only when new models crowd the top (section 8.5); with every rung the cost grows with the ladder.
-- The -19 acceptance test under this protocol's fit: 7 models, 95 cases, 100 % within one rank and 96.8 % a neighbour first; 8 models (ladder v2.2), 101 cases, 100 % and 97.0 %.
-
-<details><summary>Semi-simulation of the rung count and the entrant's games (prior 0.5 fit, neighbour founding)</summary>
-
-**Accuracy (semi-simulated).** Leave-one-out over the 7 models, 6 pairs of programs per model, each design repeated 200 times. Each game's share is drawn from the real match with the closest expected share, keeping real shut-outs, draws and noise; the gap between frozen programs and live play comes from real data. Every design uses 3 neighbours on each side and a newcomer on the 4 nearest rungs with extra rounds:
-
-| Design | Full ladder: rungs / founding games | Newcomer games | Within one board rank | First opponent a board neighbour | Mean rank error |
-|---|---|---|---|---|---|
-| 2 rungs per model (median) | 18 / 96 | 24 | 98.6 % | 92.4 % | 0.32 |
-| **3 rungs per model (2 median + strongest), model level = mean of 3 (adopted)** | **25 / 138** | **28** | **98.1 %** | **91.1 %** | **0.36** |
-| 3 rungs per model, model level = the 2 median rungs only | 25 / 138 | 28 | 97.4 % | 90.5 % | 0.35 |
-| every final program | 45 / 288 | 34 | 96.8 % | 90.2 % | 0.36 |
-
-**A newcomer stronger than every board model.** Its two seeding programs are the strongest model's (Fable 5.2) programs plus 150 Elo, with Fable kept on the board and the ladder: the adopted design ranks it first in 98.8 % and gives Fable as its first opponent in 100 %; with +300 Elo both are 100 %. With 2 rungs per model the figures are 98.8 % and 99.9 %: on today's data the strongest rung adds no measurable help in this case; it keeps room at the top of the ladder for stronger models to come.
-
-"First opponent exactly the nearest-rated model" stays at 42–58 % in every design: neighbouring models are only 136–204 Elo apart on the board while each model's board sd is 154–241 Elo, so the board's own neighbour order is uncertain. The scheduling target is therefore "a neighbour first".
-
-</details>
-
-<details><summary>Which design choices change the accuracy, and which do not (prior 0.5 fit)</summary>
-
-| Design | Founding games | Newcomer games | Within one rank | Neighbour first |
-|---|---|---|---|---|
-| References fixed (first v1.3 draft: every rung 2 v each reference + adjacent rungs) | 138 | 24 | 98.3 % | 90.0 % |
-| References as rungs, 2 neighbours per side, 4 nearest, extra rounds | 58 | 24 | 95.0 % | 87.9 % |
-| References as rungs, 3 neighbours per side, 4 nearest, no extra rounds | 84 | 16 | 94.5 % | 83.7 % |
-| References as rungs, 3 neighbours per side, 3 nearest, extra rounds | 84 | 20 | 98.1 % | 90.9 % |
-| **References as rungs, 3 neighbours per side, 4 nearest, extra rounds (2 rungs per model)** | **84 (96 with 18 rungs)** | **24** | **98.3 %** | **91.5 %** |
-| 3 rungs per model, references fixed, 208 games | 208 | 24 | 99 % | 92 % |
-| every program, every pair, 6,174 games | 6,174 | 24 | 99 % | 94 % |
-
-- This table compares designs with 2 rungs per model, before the references became rungs; in the leave-one-out the ladder lacks one model, hence 84 founding games, 96 for the full ladder of 18 rungs. With 3 rungs per model: 120 in the leave-one-out, 138 in full.
-- Three neighbours on each side and the newcomer's extra rounds decide the accuracy; a larger founding barely helps.
-- The limit comes from the frozen programs: one model's programs differ with a standard deviation of 98–210 Elo.
-- Rungs nearest the median and the two most recent finals differ by less than 1 percentage point.
-
-</details>
-
-<details><summary>Evidence for official matchmaking and Continual (unchanged from v1.2)</summary>
-
-- **Official matchmaking, measured back-test.** 12 head-to-head boards, 83 cases (each entrant in turn as the newcomer, revealing the real match the protocol requests): the stopping rule of at least 4 matches and width 1.15 uses 4.2 official matches on average, with the same rank as the full round robin in 83 % and within one rank in 95 %. With one match per pair, two round robins of equal strength give an entrant the same rank only 35 % of the time.
-- **Larger boards (simulated).** With 8, 14 and 20 entrants the protocol uses 4.9, 8.4 and 10.7 official matches, 30–45 % fewer than a full round robin, with exact-rank accuracy within 5 percentage points.
-- **Continual (simulated under v1.2, with 5-match series; not rerun for K = 7).** No calibration series: 14.2 matches per newcomer, same rank as the truth in 44 %, within one rank in 77 %, 95 % interval coverage 99 %.
-
-</details>
+Accuracy measured on wheeled soccer -19, the semi-simulations behind the design and the evidence for official matchmaking: [EVIDENCE.md](open_ranking/EVIDENCE.md), E9.
 
 ## Appendix A. Parameters of openrank-protocol/1.5
 
@@ -633,7 +448,7 @@ All costs are per sport. Live matches count the newcomer's seat (on subscription
 | Continual | Transfer test | each `final:7` program plays about 12 games on the ladder; never joins it |
 | Continual | Seats | alternate match by match; the side in seat A for match 1 holds it in matches 1, 3, 5, 7; a newcomer starts in seat A in its 1st, 3rd, ... series and in seat B in its 2nd, 4th, ...; a founding series: the first entrant of the pair starts in A |
 
-`python -m tools.openrank params` prints the same table from the code.
+`python3 -m tools.openrank params` prints the same table from the code.
 
 ## Appendix B. History format
 

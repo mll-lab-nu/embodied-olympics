@@ -1,5 +1,5 @@
-"""check-public-clean.py: the allow marker and the verbatim-attribution allowlist (tools/ci/public_allowlist.txt).
-Every file here is made up, in a temporary git work tree.
+"""check-public-clean.py: the allow marker, the verbatim-attribution allowlist (tools/ci/public_allowlist.txt) and a
+denylist kept outside the repository (--denylist). Every file here is made up, in a temporary git work tree.
     python3 tools/ci/test_public_clean.py"""
 import json
 import subprocess
@@ -9,7 +9,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 CHECK = REPO / "tools/ci/check-public-clean.py"
-NAME = "Ch" + "i"                          # the denylist's person rule (spelled apart: this file is scanned too)
+NAME = "Zor" + "blax"                      # a made-up person (spelled apart: this file is scanned too)
+DENY = f"person  review  \\b{NAME}\\b  {NAME.lower()}\n"   # a site list as it lives outside the repository
 
 
 def run(files: dict, allow: str) -> tuple[int, dict]:
@@ -19,11 +20,15 @@ def run(files: dict, allow: str) -> tuple[int, dict]:
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_text(text)
         (root / "allow.txt").write_text(allow)
+        deny = Path(d + "-deny.txt")
+        deny.write_text(DENY)
         subprocess.run(["git", "init", "-q"], cwd=root, check=True)
         subprocess.run(["git", "add", "-A"], cwd=root, check=True)
         out = root / "out.json"
         p = subprocess.run([sys.executable, str(CHECK), "--root", str(root), "--allowlist", str(root / "allow.txt"),
-                            "--json", str(out), "--category", "denylist"], capture_output=True, text=True)
+                            "--denylist", str(deny), "--json", str(out), "--category", "denylist"],
+                           capture_output=True, text=True)
+        deny.unlink()
         return p.returncode, json.loads(out.read_text())
 
 
@@ -42,6 +47,21 @@ def test_allowlist_matches_file_category_and_line():
 def test_no_allowlist_rule_no_exception():
     rc, out = run({"LICENSE": f"Copyright (c) 2026 {NAME} Example\n"}, "# nothing\n")
     assert rc == 1 and len(out["findings"]) == 1 and out["allowed"] == []
+
+
+def test_repository_list_is_generic():
+    """The repository's own denylist names no person: without an outside list the made-up name passes."""
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        (root / "a.md").write_text(f"by {NAME}\n")
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+        p = subprocess.run([sys.executable, str(CHECK), "--root", str(root), "--category", "denylist"],
+                           capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
+        assert p.returncode == 0, p.stdout[-400:]
+    rules = [x.split()[0] for x in (REPO / "tools/ci/public_denylist.txt").read_text().splitlines()
+             if x.strip() and not x.startswith("#")]
+    assert set(rules) <= {"path", "email"}, rules
 
 
 def test_clean_tree_passes():
