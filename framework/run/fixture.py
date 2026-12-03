@@ -137,6 +137,11 @@ def validate(fx: dict, task=None) -> list[str]:
             bad.append("an official fixture names its competition")
     if seed.get("kind") == "hidden" and "value" in seed:
         bad.append("a hidden seed is bound by reference only")
+    if seed.get("kind") == "hidden":
+        from . import tasks as _tasks  # noqa: PLC0415
+        why = _tasks.hidden_ref_problem(str(seed.get("ref") or ""), task)
+        if why:
+            bad.append(why)
     seats, codes = fx.get("seats") or {}, fx.get("codes") or {}
     if set(codes) != set(seats):
         bad.append("codes must name exactly the fixture's seats")

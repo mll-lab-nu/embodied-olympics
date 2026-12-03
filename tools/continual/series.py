@@ -76,7 +76,6 @@ if str(REPO) not in sys.path:
 SCHEMA = "eo-series/1"
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,40}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,60}$")
-HIDDEN_REF_RE = re.compile(r"^hidden-pool/[a-z0-9_-]+/[0-9]+$")
 KEYS = {"schema", "id", "title", "task", "matches", "entrants", "seats", "first", "seeds", "level", "platform_cpus",
         "draws", "series_feed", "save_everything", "max_runs", "max_tries", "no_result", "competition_record", "notes"}
 TEXT_KEYS = ("title", "notes")          # free text: changing them does not change the series (resume compares the rest)
@@ -152,6 +151,10 @@ def check_resolved(s: dict) -> list[str]:
         off = sorted({x for x in dev[:s["matches"]] if tv.dev_seeds and x not in tv.dev_seeds})
         if off:
             bad.append(f"seeds.dev: {off} are not the Task's public dev seeds {list(tv.dev_seeds)}")
+        for x in ((s.get("seeds") or {}).get("hidden") or [])[:s["matches"]]:
+            why = tasks.hidden_ref_problem(x, tv)
+            if why:
+                bad.append(f"seeds.hidden: {why}")
     try:
         resolve_entries(s)
     except SeriesError as e:
@@ -227,14 +230,22 @@ def check(s) -> list[str]:
             bad.append("seeds.competition: only with hidden seed references (a dev-seed series is unofficial)")
     else:
         refs = seeds["hidden"]
-        if not isinstance(refs, list) or not all(isinstance(x, str) and HIDDEN_REF_RE.match(x) for x in refs):
-            bad.append("seeds.hidden: a list of references hidden-pool/<cell>/<index> only")
+        from framework.run import tasks as _tasks  # noqa: PLC0415  (the Runner's own reading of a reference)
+        probs = [p for x in (refs if isinstance(refs, list) else [None])
+                 if (p := (_tasks.hidden_ref_problem(x) if isinstance(x, str) else f"{x!r} is not a string"))]
+        if not isinstance(refs, list) or probs:
+            bad.append("seeds.hidden: a list of references hidden-pool/<cell>[/l<level>]/<index> only"
+                       + (f" ({probs[0]})" if probs else ""))
         else:
             if len(refs) < k:
                 bad.append(f"seeds.hidden: {len(refs)} references for {k} matches")
-            rep = sorted({x for x in refs[:k] if refs[:k].count(x) > 1})
+            seen: dict = {}
+            for x in refs[:k]:                      # repeated after canonicalisation: the seed the Runner resolves
+                seen.setdefault(_tasks.hidden_seed_key(x), []).append(x)
+            rep = [v for v in seen.values() if len(v) > 1]
             if rep:
-                bad.append(f"seeds.hidden: {rep} repeated (an official series never uses a seed twice)")
+                bad.append(f"seeds.hidden: repeated seed: {', '.join(' = '.join(v) for v in rep)} resolve to the same seed (the Runner "
+                           "reads the index and level only; an official series never uses a seed twice)")
         if not (isinstance(seeds.get("competition"), str) and seeds["competition"]):
             bad.append("seeds.hidden: an official fixture names its competition (seeds.competition, a string)")
     if s.get("level") is not None and not _int(s["level"]):

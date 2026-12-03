@@ -490,3 +490,33 @@ def parse_hidden_ref(ref: str) -> tuple[str, int, int | None]:
     if lm:
         return f"{lm.group(1)}/L{lm.group(2)}", idx, int(lm.group(2))
     return cell, idx, None
+
+
+def hidden_seed_key(ref: str) -> tuple[int, int | None]:
+    """The seed a hidden reference resolves to, as the Runner resolves it (tools/seeds.py resolve TASK INDEX
+    [--level L]: the Task, the index as an integer and the level; the cell's name is not used). Two references with
+    the same key are the same seed: hidden-pool/duel/1 and hidden-pool/duel/01 (and, on one Task, any other cell
+    with index 1). ValueError for a reference the Runner cannot resolve."""
+    _, idx, level = parse_hidden_ref(ref)
+    return idx, level
+
+
+def canonical_hidden_ref(ref: str) -> str:
+    """hidden-pool/<cell lowercased>/<index without leading zeros> (ValueError when not a reference)."""
+    cell, idx, _ = parse_hidden_ref(ref)
+    return hidden_ref(cell, idx)
+
+
+def hidden_ref_problem(ref: str, task=None) -> str | None:
+    """Why a hidden reference cannot bind a seed (one line), or None: not resolvable, or (with the Task) a pool other
+    than the Task's own cell(s)."""
+    try:
+        cell, _, _ = parse_hidden_ref(ref)
+    except ValueError:
+        return f"{ref!r} is not a hidden seed reference (hidden-pool/<cell>[/l<level>]/<index of 1-4 digits>)"
+    pools = [str(c).lower() for c in (getattr(task, "hidden_cells", None) or
+                                       ([task.seed_cell] if getattr(task, "seed_cell", None) else []))]
+    base = cell.split("/")[0].lower()
+    if task is not None and pools and base not in pools:
+        return f"{ref!r}: pool {base!r} is not the Task's hidden cell ({', '.join(sorted(set(pools)))})"
+    return None

@@ -89,6 +89,27 @@ class Check(unittest.TestCase):
         self.assertEqual(S.check([1, 2]), ["the series file must be a JSON object (an eo-series/1 record), not a list"])
         self.assertEqual(S.check(series_file("k", draws=False, save_everything=True)), [])
 
+    def test_equivalent_hidden_references_are_one_seed(self):
+        """The Runner resolves Task + integer index (+ level): duel/1, duel/01 and other/1 are one seed; a five-digit
+        index is no reference; a level cell (match/l4/1) is one."""
+        same = series_file("k", seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/duel/01", "hidden-pool/other/1"],
+                                       "competition": "c"})
+        self.assertTrue(any("resolve to the same seed" in p for p in S.check(same)), S.check(same))
+        five = series_file("k", seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/duel/2", "hidden-pool/duel/12345"],
+                                       "competition": "c"})
+        self.assertTrue(any("not a hidden seed reference" in p for p in S.check(five)))
+        lvl = series_file("k", seeds={"hidden": ["hidden-pool/match/l4/1", "hidden-pool/match/l4/2",
+                                                 "hidden-pool/match/l4/3"], "competition": "c"})
+        self.assertEqual(S.check(lvl), [])
+
+    def test_hidden_reference_of_another_pool_refused_on_the_task(self):
+        ex = S.load(REPO / "tools" / "continual" / "examples" / "duel_series.json")
+        s = dict(ex, seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/match/2", "hidden-pool/duel/3"],
+                            "competition": "c"})
+        self.assertTrue(any("is not the Task's hidden cell" in p for p in S.check_resolved(s)), S.check_resolved(s))
+        s["seeds"]["hidden"][1] = "hidden-pool/duel/2"
+        self.assertEqual(S.check_resolved(s), [])
+
     def test_hidden_references_never_repeat(self):
         rep = series_file("k", seeds={"hidden": ["hidden-pool/duel/1"] * 3, "competition": "c"})
         self.assertTrue(any("repeated" in p for p in S.check(rep)))
@@ -121,6 +142,21 @@ class Drive(Base):
 
     def fixture(self, st_dir, k, t):
         return json.loads((st_dir / "fixtures" / f"T1-m{k}-t{t}.json").read_text())
+
+    def test_an_official_fixture_names_its_tasks_pool(self):
+        """framework/run/fixture.validate: an official Fixture's hidden reference must be resolvable and of the
+        Task's own cell (one place, the one the Runner reads)."""
+        from framework.run import entries, fixture as fx  # noqa: PLC0415
+        tv = self.view(TT)
+        seats = dict(zip(tv.seats, (entries.resolve("oracle"), entries.resolve("nop"))))
+        cell = (tv.hidden_cells or [tv.seed_cell])[0]
+        ok = fx.make(tv, seats, kind="official", seed={"kind": "hidden", "ref": f"hidden-pool/{cell}/1"},
+                     competition="c")
+        self.assertEqual([p for p in fx.validate(ok, tv) if "hidden" in p], [])
+        with self.assertRaisesRegex(fx.FixtureError, "is not the Task's hidden cell"):
+            fx.make(tv, seats, kind="official", seed={"kind": "hidden", "ref": "hidden-pool/zzz/1"}, competition="c")
+        ok["seed"] = {"kind": "hidden", "ref": "hidden-pool/zzz/1"}
+        self.assertTrue(any("is not the Task's hidden cell" in p for p in fx.validate(ok, tv)))
 
     def test_three_matches_carried_by_entrant(self):
         tv = self.view(TT)
