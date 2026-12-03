@@ -28,7 +28,7 @@
  "save_everything": true,
  "max_runs": 2,
  "max_tries": 2,
- "no_result": "skip",
+ "no_result": "stop",
  "competition_record": "practice_competition_champion.json",
- "notes": "Practice (unofficial results), set up as the paper's series against the champion software with the series feed: write the Task first (python3 tools/continual/champion_task.py); level 4 = TIGERs Sumatra in the platform seat on 8 CPUs of its own; a level match at full time is a draw (no shoot-out); public dev seeds 1-7, as the paper's series. Differences from the paper's series: those ran on apptainer under their record (../as_run/competition_champion_v1.0.1.json) and stopped at a match without a result (\"no_result\": \"stop\"); this file follows the protocol's rule (skip it)."
+ "notes": "Practice (unofficial results), set up as the paper's series against the champion software with the series feed: write the Task first (python3 tools/continual/champion_task.py); level 4 = TIGERs Sumatra in the platform seat on 8 CPUs of its own; a level match at full time is a draw (no shoot-out); public dev seeds 1-7, as the paper's series. Differences from the paper's series: those ran on apptainer under their record (../as_run/competition_champion_v1.0.1.json); like them, this file stops at a match without a result (\"no_result\": \"stop\": the operator looks at it and decides, e.g. ./eo series retry) instead of the protocol's rule (\"skip\")."
 }

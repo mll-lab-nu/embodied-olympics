@@ -913,7 +913,7 @@ class RunnerInterrupted(KeyboardInterrupt):
 
 
 def stop_on_signals(cooperative: bool = False) -> None:
-    """SIGTERM and SIGINT stop the runner cleanly (KeyboardInterrupt in the main thread: the backend collects and
+    """SIGTERM, SIGHUP and SIGINT stop the runner cleanly (KeyboardInterrupt in the main thread: the backend collects and
     releases the Run's containers, networks and reservation, the Run is sealed and judged void). SIGINT is restored
     too: a runner started in the background by a non-interactive shell ignores it otherwise. cooperative (eo comp run,
     Runners in worker threads): the signal sets framework.run.stop.STOP instead, and every Runner stops at its next
@@ -928,6 +928,7 @@ def stop_on_signals(cooperative: bool = False) -> None:
         stop.STOP.set()
     handler = stop_later if cooperative else stop_now
     signal.signal(signal.SIGTERM, handler)
+    signal.signal(signal.SIGHUP, handler)    # a dropped ssh session: stop cleanly (cancel the job), never die silently
     signal.signal(signal.SIGINT, handler if cooperative else signal.default_int_handler)
 
 

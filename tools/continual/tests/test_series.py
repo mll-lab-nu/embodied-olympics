@@ -530,6 +530,107 @@ class Drive(Base):
                 self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
                 self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
 
+    def test_an_infrastructure_outage_counts_no_try_and_stops(self):
+        """The review's S1: matches 1-2 valid, then the backend fails every Run before its match starts
+        (provision_error: judged void on a platform fault, no match_start). The series stops with exit 6 and one line;
+        no try counts and no match becomes no_result; once the backend works the same command finishes the series.
+        A Run whose match did start and then failed on the platform still counts as a try (unchanged)."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=4, max_tries=1, seeds={"dev": [1, 2, 3, 1]})
+        lines = []
+        drv = self.drive(s, scripts=[{1: "valid"}, {1: "valid"}, {1: "provision_error"}, {1: "provision_error"}])
+        drv._log = lines.append
+        self.assertEqual(drv.run(), S.EXIT_ERROR)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([st["matches"][k].get("status") for k in "12"], ["valid", "valid"])
+        self.assertEqual((st["matches"]["3"]["tries"], st["matches"]["3"].get("status"), st["status"]),
+                         (0, None, "error"))
+        self.assertNotIn("4", st["matches"])
+        self.assertTrue(any("ended before its match started" in x and "does not count" in x for x in lines), lines)
+        self.assertEqual(self.drive(s).run(), 0)                      # the backend works again: the series goes on
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([(st["matches"][k]["status"], st["matches"][k]["tries"]) for k in "1234"],
+                         [("valid", 1)] * 4)
+        self.tmp2 = self.tmp / "b"
+        s2 = series_file(tv.key, matches=1, max_tries=1)
+        d2 = S.Series(s2, self.tmp2 / "st", self.tmp2 / "runs", lambda rows: FakeBackend(script={1: "platform_fault"}),
+                      runner_kw={"log": lambda *a: None, "refused_wait_s": 0})
+        self.assertEqual(d2.run(), S.EXIT_VOID)                       # started, then failed: a try, as before
+        st = json.loads((self.tmp2 / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("no_result", 1))
+
+    def test_retry_clears_k_and_the_later_matches_when_none_is_valid(self):
+        """The review's S1 recovery: matches 3-5 used their tries (no_result); `retry --match 3` clears 3, 4 and 5
+        together and the series is played on from match 3; with a valid match 4 the same retry is refused."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=5, max_tries=1, seeds={"dev": [1, 2, 3, 1, 2]})
+        bad = {1: "platform_fault"}
+        self.assertEqual(self.drive(s, scripts=[{1: "valid"}, {1: "valid"}, bad, bad, bad]).run(), S.EXIT_VOID)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([st["matches"][k]["status"] for k in "12345"],
+                         ["valid", "valid", "no_result", "no_result", "no_result"])
+        line = S.retry(self.tmp / "st", 3, "the cluster's image store was down")
+        self.assertIn("later matches ['4', '5'] cleared with it", line)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([(st["matches"][k].get("status"), st["matches"][k]["tries"]) for k in "345"], [(None, 0)] * 3)
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([st["matches"][k]["status"] for k in "12345"], ["valid"] * 5)
+        with self.assertRaisesRegex(S.SeriesError, "never played again"):
+            S.retry(self.tmp / "st", 3)
+        sp = self.tmp / "st" / "state.json"                           # 3 no_result under a valid 4: refused
+        st["matches"]["3"].update(status="no_result")
+        sp.write_text(json.dumps(st))
+        with self.assertRaisesRegex(S.SeriesError, r"later matches \['4', '5'\] hold a valid verdict"):
+            S.retry(self.tmp / "st", 3)
+
+    def test_a_run_left_running_as_a_job_is_never_played_beside(self):
+        """The review's S2: the driver died (SIGHUP, OOM, reboot) while its Run was running as Slurm job 4242. The same
+        command refuses with one line naming the job and what to do; with --abandon-running (after scancel) the match
+        is played again, that Run counting as no result."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+
+        def left_running(rd):
+            r = json.loads((rd / "run.json").read_text())
+            r.update(state="running", verdict=None, outcome={"valid": False, "rerun": "none", "next_run": None})
+            (rd / "run.json").write_text(json.dumps(r))
+            (rd / "verdict.json").unlink()
+            with open(rd / "platform" / "events.jsonl", "a") as f:
+                f.write(json.dumps({"ev": "job_submitted", "job": "4242", "scheduler": "slurm"}) + "\n")
+        with self._die_after(left_running):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        with self.assertRaises(S.SeriesError) as e:
+            self.drive(s).run()
+        self.assertIn("job 4242", str(e.exception))
+        self.assertIn("scancel 4242", str(e.exception))
+        self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+        d = S.Series(s, self.tmp / "st", self.tmp / "runs", lambda rows: FakeBackend(),
+                     runner_kw={"log": lambda *a: None, "refused_wait_s": 0}, abandon_running=True)
+        self.assertEqual(d.run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+        with redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):
+            S.main(["run", "--help"])
+        self.assertIn("--abandon-running", out.getvalue())
+
+    def test_sighup_stops_the_runner_like_sigterm(self):
+        """A dropped ssh session (SIGHUP) stops the runner through the same clean path as SIGTERM (the job is
+        cancelled and the Run sealed), instead of killing the driver and leaving the job running."""
+        import signal  # noqa: PLC0415
+        from framework.run import runner, stop  # noqa: PLC0415
+        old = {sg: signal.getsignal(sg) for sg in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)}
+        try:
+            runner.stop_on_signals()
+            self.assertIs(signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM))
+            with self.assertRaises(KeyboardInterrupt):
+                signal.raise_signal(signal.SIGHUP)
+        finally:
+            for sg, h in old.items():
+                signal.signal(sg, h)
+            stop.STOP.clear()
+
     def test_a_started_state_without_its_runs_directory_is_refused(self):
         """A state written without "runs_dir" (an earlier layout) that has started is never resumed against whatever
         directory this start names: refused with one line; a fresh state records its directory."""
@@ -744,7 +845,7 @@ class Drive(Base):
         before = (self.tmp / "st" / "state.json").read_text()
         st = json.loads(before)
         self.assertEqual([st["matches"][k]["status"] for k in "12"], ["no_result", "valid"])
-        with self.assertRaisesRegex(S.SeriesError, r"later matches \['2'\] already ran"):
+        with self.assertRaisesRegex(S.SeriesError, r"later matches \['2'\] hold a valid verdict"):
             S.retry(self.tmp / "st", 1)
         self.assertEqual((self.tmp / "st" / "state.json").read_text(), before)
 

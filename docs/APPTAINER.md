@@ -43,6 +43,14 @@ sharing the site's connection get "Session open refused by peer". With `ssh_mult
 new connection opens unattended. A site whose connection you open yourself (password + 2FA, a ControlMaster in your
 ssh config) keeps `ssh_multiplex = false` and its one shared connection; the tag is then ignored, with a warning.
 
+## Long series on a cluster
+
+Start a series driver (`./eo series run ... --backend apptainer --scheduler slurm`) under `tmux` or `nohup` on the
+submit side. A dropped ssh session stops it cleanly (SIGHUP: the Run's job is cancelled and the Run sealed void, no
+try counted); a driver killed without warning (out of memory, a reboot) can leave the job playing the match. The next
+start then refuses with one line naming the job: `scancel <job>` (or let it end), then start the same command again
+with `--abandon-running`.
+
 ## Scheduler queries, image builds and checks
 
 - One `squeue -u $USER` per `[slurm] poll_s` (default 300 s, at least 60; `EO_SLURM_POLL_S`) for every match driver
