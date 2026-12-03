@@ -1,7 +1,7 @@
 """stuntcar: the world and the referee (MuJoCo). A rocket (cold-gas) stunt car jumps a row of parked vehicles off a
 curved kicker in a closed indoor arena, may roll in the air, and lands on the flat deck (levels 1, 2) or on a downhill
-landing hill (level 3). Design and every parameter's source or estimate: internal design notes
-(reader doc `stuntcar`), sections 2 and 10 (the realism review: rocket-grade valves, side nozzles).
+landing hill (level 3). Every parameter's source or estimate is noted where it is set (the realism review: rocket-grade
+valves, side nozzles).
 
   Car      one sprung chassis (free body; its centre of mass and inertia follow the air used: two tanks behind the
            seats) on four suspended, driven wheels (sphere contacts, motor torque <= 2500 N m each)
@@ -34,7 +34,7 @@ a landing load above SCORE crash_land_g (10 g; the 10 ms mean vertical load in t
 through course["features"]), fan.py (the underbody suction fan: Run.fan, applied every control step), replica.py (the
 replica skills and a scripted reference per stunt), replica_render.py (a rough MuJoCo preview); fills by pressure up
 to the rated 690 bar (Tanks.at_pressure), a pressure-dependent Joule-Thomson drop (jt_drop), the wall setup of the car
-(CAR_SETUPS). Notes: internal design notes; page :8042/stuntcar/replica/ (internal).
+(CAR_SETUPS).
 """
 from __future__ import annotations
 

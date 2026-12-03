@@ -1,5 +1,4 @@
-"""stuntcar: the underbody suction fan (10-18, replica stunts; internal design notes and the internal
-page :8042/stuntcar/refvideo/ section 6). Every number is an estimate unless marked "read": the maker published only
+"""stuntcar: the underbody suction fan (replica stunts; the reference video's launch-stream telemetry). Every number is an estimate unless marked "read": the maker published only
 "a fan suction system on the bottom of the car that can pull up to 2 G's" and the HUD showed the downforce (kg).
 
 Model (one control step, dt):
