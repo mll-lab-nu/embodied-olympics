@@ -207,8 +207,8 @@ class Credentials(unittest.TestCase):
         self.assertEqual(ms.credential_sources("A", luna, None, []), [])
         opus = entries.resolve("opus")
         rows = ms.credential_sources("B", opus, None, [{"seat": "B", "var": "CLAUDE_CODE_OAUTH_TOKEN", "file": "/x",
-                                                         "from": "CLAUDE_TOKEN_KANGRUI"}])
-        self.assertEqual([(r["to"], r["from"]) for r in rows], [("CLAUDE_CODE_OAUTH_TOKEN_B", "CLAUDE_TOKEN_KANGRUI")])
+                                                         "from": "CLAUDE_TOKEN_SECOND_ACCOUNT"}])
+        self.assertEqual([(r["to"], r["from"]) for r in rows], [("CLAUDE_CODE_OAUTH_TOKEN_B", "CLAUDE_TOKEN_SECOND_ACCOUNT")])
 
     def test_values_stay_in_the_child(self):
         """The loader exports the value to the command it runs; this process sees only names."""

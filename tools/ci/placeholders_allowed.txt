@@ -1,0 +1,26 @@
+# Placeholders tools/ci/check-placeholders.py accepts, one per line: <path glob> <placeholder text>.
+#
+# Command-line metavariables (these stay):
+docs/ENV.md <SEAT>
+docs/ENV.md <VAR>
+docs/ENV.md <KIND>
+docs/ENV.md <ROLE>
+docs/STANDARDS.md <SEAT>
+#
+# The owner's open items before the public release. Remove each line when its placeholder is filled; a release
+# with any of them left is a release with a forgotten placeholder.
+README.md TODO(coordinator)
+README.md https://TODO-paper-url
+README.md https://TODO-dataset-url
+README.md https://TODO-film-url
+README.md <AUTHORS>
+README.md <ARXIV_ID>
+README.md <CONTACT>
+README.md to be added
+docs/QUICKSTART.md TODO(coordinator)
+docs/ENTERING.md <BOARD_DATA_URL>
+docs/ENTERING.md to be added
+docs/RELEASES.md tag pending
+docs/RELEASES.md <DATASET_URL>
+docs/RELEASES.md <PAPER_MATERIALS_URL>
+docs/RELEASES.md to be added

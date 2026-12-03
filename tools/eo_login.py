@@ -7,7 +7,7 @@ Prints (and with --run, runs in this terminal) the vendor's own login with HOME=
 login lands in files under <dir> (never your OS keyring, never your everyday login), owner-only (umask 077), and then
 the table to put in ~/.config/eo/credentials.toml. Interactive logins (a URL to open and a code to paste back) need a
 real terminal: run it in your own shell or tmux, not through an agent. Nothing here reads, prints or copies a secret.
-Vendors and modes: players/credentials.py VENDORS; template: docs/credentials.example.toml.
+Vendors and modes: players/credentials.py VENDORS; template: players/credentials.example.toml.
 """
 from __future__ import annotations
 

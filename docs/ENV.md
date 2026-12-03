@@ -85,6 +85,7 @@ missing or built from another source, the Python path of the previous revision r
 | `EO_WIRE` | on | `0` at the world or at the seat: plain replies, no delta observation replies (`core/wire.py`). | core/wire.py, core/client.py |
 | `EO_WIRE_CHECK` | unset | `1`: the world re-encodes every delta item at every use and counts changes (a test guard). | core/wire.py |
 | `EO_WIRE_LOG` | `0` | Print the delta replies' counters to stderr every N delta replies. | core/wire.py |
+| `EO_WRITE_SAMPLES` | unset | `1`: the protocol tests rewrite the sample history `tools/openrank/examples/history_episodic.json`. | tools/openrank/tests/test_protocol.py |
 | `EO_EARLY_FINISH` | off | `1`: an act's request id is finished in the lock section that composes its reply (one lock section less; off by default: no measured gain on top of the other changes). | core/acts.py |
 | `EO_NATIVE_TRAJ` | on | `0`: soccer_ssl's move planner bisection in Python, not in `_ro_traj`. | core/natives.py, bodies/ssl_robot/native.py |
 | `EO_NATIVE_STEP` | on | `0`: soccer_ssl's physics loop and step helpers in Python, not in `_ro_sslstep`. | core/natives.py, bodies/ssl_robot/native.py, bodies/ssl_robot/rows.py, bodies/ssl_robot/body.py, sports/soccer_ssl/sim/world.py |

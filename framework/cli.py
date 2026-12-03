@@ -42,6 +42,47 @@ from pathlib import Path
 PACKAGES = ("task", "entry", "world", "judge", "competition", "analyze", "ckpt", "growth")
 
 
+def _public_entry_ids() -> list[str]:
+    """The entries a newcomer is meant to use: players/players.toml's board entrants and built-in players (its
+    sections' headers), not its test seats and earlier configurations."""
+    import re  # noqa: PLC0415
+    p = Path(__file__).resolve().parents[1] / "players" / "players.toml"
+    out, keep = [], False
+    try:
+        lines = p.read_text().splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        if line.startswith("# ") and line[2:3].isupper() and ":" in line:
+            keep = line[2:].startswith(("Board entrants", "Built-in players"))
+        m = re.match(r'^id\s*=\s*"([^"]+)"', line)
+        if m and keep:
+            out.append(m.group(1))
+    return out
+
+
+def _resolve_entry(entries_mod, spec: str):
+    try:
+        return entries_mod.resolve(spec)
+    except KeyError:
+        pub = _public_entry_ids()
+        raise SystemExit(f"eo run: no entry {spec!r} in players/players.toml"
+                         + (f"; for example {', '.join(pub)}" if pub else "")
+                         + " (every row: python3 players/players.py list)") from None
+    except (FileNotFoundError, ValueError) as e:
+        raise SystemExit(f"eo run: entry {spec!r}: {str(e).splitlines()[0][:200]}") from None
+
+
+def _resolve_task(tasks_mod, ref: str):
+    try:
+        return tasks_mod.resolve(ref)
+    except FileNotFoundError:
+        raise SystemExit(f"eo run: no task {ref!r}: a directory name under tasks/ (ls tasks/) or its task key "
+                         "(taskspec.json task_key)") from None
+    except ValueError as e:
+        raise SystemExit(f"eo run: task {ref!r}: {str(e).splitlines()[0][:200]}") from None
+
+
 def _assign(task, specs: list[str], entries_mod) -> dict:
     seats, sides = list(task.seats), task.sides
     named = [s for s in specs if "=" in s]
@@ -71,7 +112,7 @@ def _assign(task, specs: list[str], entries_mod) -> dict:
     missing = [s for s in seats if s not in out]
     if missing:
         raise SystemExit(f"eo run: no entry for seat(s) {missing}")
-    return {s: entries_mod.resolve(out[s]) for s in seats}
+    return {s: _resolve_entry(entries_mod, out[s]) for s in seats}
 
 
 def _sealed_fixture(a):
@@ -171,7 +212,7 @@ def cmd_run(a) -> int:
         return _execute(a, fixture, task, None)
     if not a.task or not a.entry:
         raise SystemExit("eo run: give --task and --entry (an ad-hoc fixture), or --fixture FILE (a sealed one)")
-    task = tasks.resolve(a.task)
+    task = _resolve_task(tasks, a.task)
     ents = _assign(task, a.entry, entries)
     runs_dir = runner.runs_root()
     for ev in ents.values():
@@ -334,12 +375,27 @@ def _credentials(specs) -> list:
     return out
 
 
+def _find_run(ref: str, runs_dir: Path) -> Path:
+    """A Run directory from RUN_DIR, FIXTURE/run-N or a fixture directory (its last Run), as a path or under the runs
+    directory (a leading runs/ is the runs directory itself)."""
+    cands = [Path(ref)]
+    rel = Path(ref)
+    if rel.parts and not rel.is_absolute() and rel.parts[0] == Path(runs_dir).name:
+        rel = Path(*rel.parts[1:]) if len(rel.parts) > 1 else Path(".")
+    cands.append(Path(runs_dir) / rel)
+    for c in cands:
+        if (c / "run.json").is_file():
+            return c
+        runs = sorted((x for x in c.glob("run-*") if (x / "run.json").is_file()),
+                      key=lambda x: int(x.name[4:]) if x.name[4:].isdigit() else 0) if c.is_dir() else []
+        if runs:
+            return runs[-1]
+    return cands[-1]
+
+
 def _load_run(ref: str, runs_dir: Path) -> dict:
     from framework.run import canon  # noqa: PLC0415
-    p = Path(ref)
-    if not (p / "run.json").is_file():
-        fx, _, n = ref.partition("/run-")
-        p = runs_dir / fx / f"run-{n}"
+    p = _find_run(ref, runs_dir)
     d = canon.read_json(p / "run.json")
     if not d:
         raise SystemExit(f"eo: no Run {ref} ({p})")
@@ -348,11 +404,7 @@ def _load_run(ref: str, runs_dir: Path) -> dict:
 
 def _run_dir(ref: str) -> Path:
     from framework.run import runner  # noqa: PLC0415
-    p = Path(ref)
-    if (p / "run.json").is_file():
-        return p
-    fx, _, n = ref.partition("/run-")
-    p = runner.runs_root() / fx / f"run-{n}"
+    p = _find_run(ref, runner.runs_root())
     if not (p / "run.json").is_file():
         raise SystemExit(f"eo: no Run {ref} ({p})")
     return p

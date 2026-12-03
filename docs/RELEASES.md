@@ -102,6 +102,14 @@ changes:
 
 ## Reproducing the paper
 
+**What you can do today and what you cannot.** Today you can check out the tag a result ran on, judge a published
+match record again from its evidence (`./eo judge`), replay saved programs offline without model access (Checkpoint
+Evaluation, `eo replay-controller`), and play new matches on the public development seeds. You cannot yet replay an
+official match: official matches ran on hidden seeds, which are published only when a sport's board version closes
+([SEEDS.md](SEEDS.md)). The match records, replays and saved programs (`<DATASET_URL>`) and the paper's analysis tools
+(`<PAPER_MATERIALS_URL>`) are linked here once they are public; until then the tables below say which code each result
+needs.
+
 Which code reproduces which result of the paper. Every match record names the sport revision, core version and task
 release it ran on; a result is reproduced on the tag that carries them (tables above).
 

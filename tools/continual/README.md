@@ -8,6 +8,7 @@ series in the paper ran this way with K = 7. This directory holds what is needed
 |---|---|
 | `series.py` | the series driver: one series file in, K matches through the Runner on the compose or apptainer backend (Slurm or local) |
 | `champion_task.py` | writes the Task of the series against the champion software (TIGERs Mannheim's Sumatra) |
+| `examples/trial_series.json` | a no-model trial: the built-in reference program in both seats, 2 matches (run this first) |
 | `examples/duel_series.json` | practice: two models, 3 matches on the duel Task's three public dev seeds, seats alternating, both workspaces kept |
 | `examples/champion_series.json` | practice: one model against the champion software, 7 matches on public dev seeds 1-7 |
 | `examples/practice_competition_*.json` | the practice competition records the two examples use (`"official": false`; their brief goes into every seat's instruction) |
@@ -18,15 +19,37 @@ Each match is an ordinary persistent Fixture. The Runner judges and records it a
 rule of its own. Every series you run from the examples is practice: public dev seeds give unofficial results, and
 the seats are told so. Official series (hidden seeds) are run by the operator (docs/ENTERING.md).
 
-## Run a series
+## Before you start: machine, time, cost
 
-What it needs: a Linux host with Docker that can run the Task's match (a duel pins about 48 vCPUs, a match against the
-champion software about 40; docs/QUICKSTART.md), the simulator images (docs/QUICKSTART.md, section 0), the pinned
-Harbor fork for model seats (`HARBOR`, docs/QUICKSTART.md), and each model's credentials. Every model seat spends up
-to an hour of preparation per match; seven matches take most of a day. Commands run from the repository root:
+| | Duel (two models) | Against the champion software (one model) |
+|---|---|---|
+| Machine | one Linux host with Docker, about 48 vCPUs (two seats of 16, the world 12, the system 2) | about 40 vCPUs (one seat of 16, the champion software 8 of its own) |
+| One match | up to 1 h of preparation per seat, then the match in real time (two halves and a 10 min break); about 1.5-2 h, at most 2.9 h (the Task's wall bound) | the same |
+| Seven matches | about 10-14 h, one match at a time | the same |
+| Model cost | every match is one seat-match per model: on a subscription about 1-1.5 % of a Pro account's week for a frontier model ([OPEN_RANKING_PROTOCOL.md](../../docs/OPEN_RANKING_PROTOCOL.md), section 10), so 7-10 % for a series | one model |
+| Disk | each match keeps its Run, the seats' file captures and raw model traffic (`save_everything`), and each line's carried workspace (up to 20 GiB) | the same |
+
+The software it needs: the simulator images (docs/QUICKSTART.md, section 0), the pinned Harbor fork for model seats
+(`HARBOR`, same section), and your own model access. The example entries `astra62-sub` and `fable52-cc322` are the
+paper's rows of `players/players.toml` and run on their owner's subscriptions: put your own entries in the series file
+and pass your own credential files.
+
+**A trial run without a model** first: `examples/trial_series.json` puts the built-in reference program (`oracle`) in
+both seats for two matches. It needs no credentials and no Harbor fork, and it checks the host, the images, the
+backend, the carry of each workspace from match 1 to match 2 and the series feed in about an hour:
 
 ```
-python3 tools/continual/series.py check tools/continual/examples/duel_series.json   # the file only
+python3 tools/continual/series.py check tools/continual/examples/trial_series.json
+python3 tools/continual/series.py run   tools/continual/examples/trial_series.json --state state/T1 --runs-dir runs
+python3 tools/continual/series.py status --state state/T1
+```
+
+## Run a series
+
+Commands run from the repository root:
+
+```
+python3 tools/continual/series.py check tools/continual/examples/duel_series.json   # the file, its Task, its entries
 python3 tools/continual/series.py plan  tools/continual/examples/duel_series.json   # seats and seed of every match
 python3 tools/continual/series.py run   tools/continual/examples/duel_series.json --state state/P1 --runs-dir runs \
     --credential astra62:CODEX_ACCESS_TOKEN=secrets/astra62.env \
@@ -52,6 +75,12 @@ credential files: the two entries above are the paper's (`players/players.toml`)
 - **A resumed series is the same series.** The state records the series file (without `title` and `notes`), the Task
   release and the entries it started with; a start with other ones is refused (exit 2). A changed series, or the
   protocol's replay of a void series, takes a new state directory. One driver at a time holds a state directory.
+- **A match lost to your side.** Only a Run the Runner judged void counts as a try. A backend that cannot be made (a
+  wrong site file), a Runner error (a missing image) or any other error stops the driver with exit 6 and one line
+  naming the cause; the try does not count, and the same command goes on once the cause is fixed. A match that did
+  use up its tries on voids you know came from your side (a broken host, say) can be cleared and played again:
+  `python3 tools/continual/series.py retry --state state/P1 --match K --note "why"` (never a valid match; the note
+  goes into the match's history and the series log).
 - **A snapshot left on a cluster.** With apptainer, if a match's carry-out was not collected, the driver stops with
   `eo collect <run_id>`; run that (`./eo collect <run_id> --site my_site.toml`) and start the series again.
 
@@ -63,10 +92,11 @@ Exit codes of `run`:
 | 2 | refused to start, with one line on stderr: a bad series file, a Task that is not written yet, a state directory of another series or of other inputs, another driver on it |
 | 3 | stopped at a match without a result (`"no_result": "stop"`) |
 | 4 | the series is void: fewer than K - 1 valid matches |
-| 5 | the STOP file is present |
-| 130 | stopped by the operator (SIGINT / SIGTERM) |
+| 5 | the STOP file is present: remove it (`rm state/P1/STOP`) and start the same command again |
+| 6 | stopped by an error that is no match result (backend, Runner, docker; the line names it): nothing counted; fix it and start the same command again |
+| 130 | stopped by the operator (SIGINT / SIGTERM): the try does not count; start the same command again |
 
-`check`, `plan` and `status` exit 0, or 2 with one line on stderr.
+`check`, `plan`, `status` and `retry` exit 0, or 2 with one line on stderr.
 
 ## What the driver does
 
@@ -118,7 +148,7 @@ Types are strict: `check` refuses a string where a boolean or a number belongs.
 | `competition_record` | an eo-competition/1 record (path relative to the series file); the driver fills in its Task, entrants and pair |
 
 State directory: `state.json` (`eo-series-state/1`: the series' status `running`, `done`, `void`, `stopped`,
-`stopped_by_operator` or `interrupted`; the inputs it started with; per match its status `valid`, `void` or
+`stopped_by_operator`, `interrupted`, `error` (with the cause) or `reset` (after `retry`); the inputs it started with; per match its status `valid`, `void` or
 `no_result`, tries, seats, fixture, Run), `series.log`, `fixtures/<id>-m<k>-t<n>.json` (every Fixture as sealed, n
 counting all Fixtures of the match), `manifests/m<k>.sha256`, `.lock`, `STOP`.
 

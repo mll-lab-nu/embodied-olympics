@@ -11,13 +11,18 @@ directly on this machine); it adds no rule of its own to a match: every match is
                                              --scheduler slurm|local --site SITE.toml] [--credential NAME:VAR=FILE[:V]]
                                              [--entry-record FILE|DIR] [--preflight dev|official] [--video]
     python3 tools/continual/series.py status --state DIR [--json]
+    python3 tools/continual/series.py retry  --state DIR --match K [--note TEXT]   clear match K's tries (no_result,
+                                             void or stopped) so the next run plays it again; noted in its history
     touch DIR/STOP                                                          stop before the next match
 
 Exit codes of `run`: 0 the series is done (at least K - 1 valid matches); 2 refused to start (a bad series file, a
 Task that is not there, a state directory of another series or other inputs, another driver on the same state
 directory); 3 stopped at a match without a result ("no_result": "stop"); 4 the series is void (fewer than K - 1
-valid matches); 5 the STOP file is present (remove it to go on); 130 stopped by the operator (SIGINT / SIGTERM; the
-interrupted try does not count). `check`, `plan`, `status`: 0, or 2 with one line on stderr.
+valid matches); 5 the STOP file is present (remove it to go on); 6 stopped by an error that is no match result (the
+backend could not be made, the Runner raised: a wrong site file, a missing image, docker missing, ...; the try does
+not count; fix the cause and start the same command again); 130 stopped by the operator (SIGINT / SIGTERM; the
+interrupted try does not count). Only a Run the Runner judged void counts as a try. `check`, `plan`, `status`,
+`retry`: 0, or 2 with one line on stderr.
 
 What one series does (state in --state DIR: state.json, series.log, fixtures/, manifests/):
   - match k's seats: with two entrants, entrant 1 takes seat A in matches 1, 3, 5, ... and seat B in 2, 4, ...
@@ -74,7 +79,7 @@ HIDDEN_REF_RE = re.compile(r"^hidden-pool/[a-z0-9_-]+/[0-9]+$")
 KEYS = {"schema", "id", "title", "task", "matches", "entrants", "seats", "first", "seeds", "level", "platform_cpus",
         "draws", "series_feed", "save_everything", "max_runs", "max_tries", "no_result", "competition_record", "notes"}
 TEXT_KEYS = ("title", "notes")          # free text: changing them does not change the series (resume compares the rest)
-EXIT_DONE, EXIT_REFUSED, EXIT_STOPPED, EXIT_VOID, EXIT_STOP_FILE, EXIT_INTERRUPTED = 0, 2, 3, 4, 5, 130
+EXIT_DONE, EXIT_REFUSED, EXIT_STOPPED, EXIT_VOID, EXIT_STOP_FILE, EXIT_ERROR, EXIT_INTERRUPTED = 0, 2, 3, 4, 5, 6, 130
 
 
 class SeriesError(ValueError):
@@ -104,6 +109,53 @@ def resolve_task(ref: str):
                 "a variant Task (with '__') is written by its own script first" if "__" in ref else
                 "write its package with: python3 tools/generate.py ensure <task directory>")
         raise SeriesError(f"task {ref}: not found or not usable ({str(e).splitlines()[0][:200]}); {hint}") from e
+
+
+def resolve_entries(s: dict, keep: Path | None = None) -> dict:
+    """name -> EntryView for the series' entrants, or a one-line SeriesError."""
+    from framework.run import entries  # noqa: PLC0415
+    out = {}
+    for e in s["entrants"]:
+        try:
+            ev = entries.resolve(e["entry"], keep) if keep else entries.resolve(e["entry"])
+        except Exception as x:  # noqa: BLE001  (an unknown id, an unreadable file: one line)
+            raise SeriesError(f"entrant {e['name']}: entry {e['entry']!r} not found or not usable "
+                              f"({str(x).splitlines()[0][:160] if str(x) else type(x).__name__}); a players.toml id "
+                              "(python3 players/players.py list) or an eo-entry/1 file") from None
+        if keep:
+            entries.keep(ev, keep)
+        out[e["name"]] = ev
+    return out
+
+
+def check_resolved(s: dict) -> list[str]:
+    """What `check` adds to the file check: the Task exists and allows persistent matches, its seats match the
+    entrants, and every entry resolves (no package is written)."""
+    from framework.run import tasks  # noqa: PLC0415
+    bad = []
+    try:
+        tv = tasks.view(tasks.locate(s["task"]))
+    except (FileNotFoundError, ValueError) as e:
+        hint = ("write it first: python3 tools/continual/champion_task.py" if s["task"].endswith("__opponent-sumatra")
+                else "a Task id (tasks/<id>) or task key")
+        bad.append(f"task {s['task']}: not found ({str(e).splitlines()[0][:120]}); {hint}")
+        tv = None
+    if tv is not None:
+        cont = tv.continuity if isinstance(tv.continuity, (list, tuple)) else [tv.continuity]
+        if "persistent" not in cont:
+            bad.append(f"task {s['task']}: not a persistent Task (continuity {tv.continuity}); use its "
+                       "-persistent- form")
+        if len(tv.seats) != len(s["entrants"]):
+            bad.append(f"task {s['task']}: {len(tv.seats)} seat(s) {list(tv.seats)} for {len(s['entrants'])} entrant(s)")
+        dev = (s.get("seeds") or {}).get("dev") or []
+        off = sorted({x for x in dev[:s["matches"]] if tv.dev_seeds and x not in tv.dev_seeds})
+        if off:
+            bad.append(f"seeds.dev: {off} are not the Task's public dev seeds {list(tv.dev_seeds)}")
+    try:
+        resolve_entries(s)
+    except SeriesError as e:
+        bad.append(str(e))
+    return bad
 
 
 def inputs_of(s: dict, task, ents: dict) -> dict:
@@ -353,6 +405,62 @@ def sealed_runs(runs_dir: Path, fixture_id: str) -> list[dict]:
     return out
 
 
+def lock_dir(d: Path):
+    """An exclusive lock on DIR/.lock (the open file; closing it releases the lock), or a one-line SeriesError."""
+    f = open(Path(d) / ".lock", "a+", encoding="utf-8")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.seek(0)
+        holder = f.read().strip() or "another process"
+        f.close()
+        raise SeriesError(f"{d}: another driver holds this state directory ({holder}); wait for it or stop it "
+                          "first") from None
+    f.seek(0)
+    f.truncate()
+    f.write(f"pid {os.getpid()} on {os.uname().nodename}\n")
+    f.flush()
+    return f
+
+
+def retry(state_dir: Path, k: int, note: str | None = None) -> str:
+    """Clear match k's tries so the next run plays it again (a no_result, void or stopped match whose voids came from
+    the operator's side: a broken backend, a missing image). A valid match is never cleared. Returns one line."""
+    d = Path(state_dir)
+    sp = d / "state.json"
+    if not sp.is_file():
+        raise SeriesError(f"no series state in {d} (no state.json)")
+    f = lock_dir(d)
+    try:
+        try:
+            st = json.loads(sp.read_text())
+        except ValueError as e:
+            raise SeriesError(f"{sp}: not readable ({e})") from e
+        rec = (st.get("matches") or {}).get(str(k))
+        if rec is None:
+            raise SeriesError(f"match {k}: not started in {d}; nothing to clear")
+        if rec.get("status") == "valid":
+            raise SeriesError(f"match {k} is valid ({rec.get('run_id')}); a valid match is never played again")
+        was = {"status": rec.get("status"), "tries": rec.get("tries", 0)}
+        rec.pop("status", None)
+        rec.pop("pending", None)
+        rec.pop("pending_error", None)
+        rec["tries"] = 0
+        rec.setdefault("history", []).append({"reset": True, "was": was, "note": note or "", "ended": time.time()})
+        later = [kk for kk, r in st["matches"].items() if int(kk) > k and r.get("status") in ("valid", "no_result")]
+        st["status"] = "reset"
+        st.pop("valid_matches", None)
+        st.pop("error", None)
+        write_atomic(sp, json.dumps(st, indent=1, sort_keys=True) + "\n")
+        with open(d / "series.log", "a", encoding="utf-8") as lf:
+            lf.write(time.strftime("%Y-%m-%dT%H:%M:%S ") + f"match {k}: tries cleared (was {was['status']}, "
+                     f"{was['tries']} tries){': ' + note if note else ''}\n")
+    finally:
+        f.close()
+    return (f"match {k}: cleared (was {was['status'] or 'pending'}, {was['tries']} tries); the next run plays it"
+            + (f". Note: later matches {sorted(later, key=int)} already ran on the lines without it" if later else ""))
+
+
 # --------------------------------------------------------------------------------------------------- the driver
 class Series:
     def __init__(self, s: dict, state_dir: Path, runs_dir: Path, backend_factory, *, options: dict | None = None,
@@ -376,20 +484,7 @@ class Series:
 
     def lock(self) -> None:
         """One driver per state directory: an exclusive lock on DIR/.lock, held until the process ends."""
-        f = open(self.dir / ".lock", "a+", encoding="utf-8")
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            f.seek(0)
-            holder = f.read().strip() or "another process"
-            f.close()
-            raise SeriesError(f"{self.dir}: another driver holds this state directory ({holder}); wait for it or "
-                              "stop it first") from None
-        f.seek(0)
-        f.truncate()
-        f.write(f"pid {os.getpid()} on {os.uname().nodename}\n")
-        f.flush()
-        self._lock = f
+        self._lock = lock_dir(self.dir)
 
     def unlock(self) -> None:
         if self._lock:
@@ -412,7 +507,8 @@ class Series:
             if inputs is not None and old is not None and old != inputs:
                 what = [k for k in ("series_sha256", "task", "entries") if old.get(k) != inputs.get(k)]
                 names = {"series_sha256": "the series file", "task": "the Task release", "entries": "the entries"}
-                raise SeriesError(f"{self.state_p}: {', '.join(names[w] for w in what)} differ from the ones this "
+                verb = "differs" if len(what) == 1 else "differ"
+                raise SeriesError(f"{self.state_p}: {', '.join(names[w] for w in what)} {verb} from the ones this "
                                   "series started with; a changed series is a new series (a new state directory)")
             return st
         return {"schema": "eo-series-state/1", "series": self.s["id"], "matches": {}}
@@ -425,6 +521,7 @@ class Series:
         result): a valid sealed Run of that Fixture is adopted (never played twice), sealed void Runs count the try,
         no sealed Run at all does not count it. Returns the run directory when adopted."""
         fid = rec.pop("pending", None)
+        errored = rec.pop("pending_error", None)
         if not fid:
             return None
         runs = sealed_runs(self.runs_dir, fid)
@@ -437,7 +534,7 @@ class Series:
             rec.update(status="valid", run_dir=str(run_dir), run_id=last.get("run_id"))
             self.log(f"match {k}: the pending Fixture {fid} has a sealed valid Run {last.get('run_id')}: adopted")
             return run_dir
-        if runs:
+        if runs and not errored:
             rec["tries"] = int(rec.get("tries", 0)) + 1
             rec["status"] = "void"
             rec.setdefault("history", []).append({"fixture": fid, "valid": False, "runs": [r.get("run_id") for r in runs],
@@ -446,7 +543,7 @@ class Series:
         else:
             rec.setdefault("history", []).append({"fixture": fid, "valid": False, "unfinished": True,
                                                   "ended": time.time()})
-            self.log(f"match {k}: the pending Fixture {fid} left no sealed Run: that try does not count")
+            self.log(f"match {k}: the pending Fixture {fid} left no judged Run: that try does not count")
         return None
 
     def commit_valid(self, k: int, rec: dict, st: dict, run_dir: Path) -> None:
@@ -469,11 +566,7 @@ class Series:
         task = resolve_task(s["task"])
         if "persistent" not in (task.continuity if isinstance(task.continuity, (list, tuple)) else [task.continuity]):
             raise SeriesError(f"{task.key}: not a persistent Task (continuity {task.continuity})")
-        ents = {}
-        for e in s["entrants"]:
-            ev = entries.resolve(e["entry"], self.runs_dir / "_entries")
-            entries.keep(ev, self.runs_dir / "_entries")
-            ents[e["name"]] = ev
+        ents = resolve_entries(s, self.runs_dir / "_entries")
         options = dict(self.options)
         options["series_feed"] = s.get("series_feed", "on")
         options.setdefault("save_everything", bool(s.get("save_everything", True)))
@@ -540,9 +633,9 @@ class Series:
                 creds = [{"seat": next(x for x, n in seat_names.items() if n == c["entrant"]),
                           **{kk: c[kk] for kk in ("var", "file", "from")}}
                          for c in self.credentials if c["entrant"] in seat_names.values()]
-                r = runner.Runner(self.backend_factory(creds), runs_dir=self.runs_dir, options=options,
-                                  **self.runner_kw)
                 try:
+                    r = runner.Runner(self.backend_factory(creds), runs_dir=self.runs_dir, options=options,
+                                      **self.runner_kw)
                     runs = r.run(fixture)
                 except getattr(runner, "RunnerInterrupted", KeyboardInterrupt) as e:   # SIGTERM / SIGINT: the Run is void
                     rec.pop("pending", None)                    # the operator's interrupt is not a try
@@ -554,9 +647,18 @@ class Series:
                     self.log(f"match {k}: stopped by the operator ({e}); the try does not count; start the same "
                              "command again to play the match from the same carry-in")
                     return EXIT_INTERRUPTED
-                except runner.RunnerError as e:
-                    runs = []
-                    self.log(f"match {k}: runner error {e}")
+                except Exception as e:  # noqa: BLE001  (RunnerError, a backend that cannot be made, docker missing)
+                    # no judged Run came back: not a try. The pending Fixture stays, so a Run it sealed is still found
+                    # on the next start (a valid one adopted; a void one not counted: pending_error).
+                    cause = f"{type(e).__name__}: {str(e).splitlines()[0][:300] if str(e) else ''}"
+                    rec["pending_error"] = True
+                    st.update(status="error", error=f"match {k}: {cause}")
+                    rec.setdefault("history", []).append({"fixture": fixture["fixture_id"], "valid": False,
+                                                          "error": cause, "ended": time.time()})
+                    self.save(st)
+                    self.log(f"match {k}: stopped by an error that is no match result ({cause}); the try does not "
+                             "count; fix the cause and start the same command again")
+                    return EXIT_ERROR
                 rec.pop("pending", None)
                 rec["tries"] += 1
                 last = runs[-1] if runs else None
@@ -578,6 +680,7 @@ class Series:
                 self.save(st)
         valid = sum(1 for r in st["matches"].values() if r.get("status") == "valid")
         need = max(1, int(s["matches"]) - 1)
+        st.pop("error", None)
         st.update(status="done" if valid >= need else "void", valid_matches=valid)
         self.save(st)
         self.log(f"series {s['id']}: {st['status']} ({valid} of {s['matches']} matches valid; at least {need} needed)")
@@ -619,6 +722,10 @@ def main(argv=None) -> int:
     q = sub.add_parser("status")
     q.add_argument("--state", required=True)
     q.add_argument("--json", action="store_true")
+    q = sub.add_parser("retry")
+    q.add_argument("--state", required=True)
+    q.add_argument("--match", type=int, required=True)
+    q.add_argument("--note", default=None)
     a = ap.parse_args(argv)
     try:
         return _main(a)
@@ -628,6 +735,9 @@ def main(argv=None) -> int:
 
 
 def _main(a) -> int:
+    if a.cmd == "retry":
+        print(retry(Path(a.state), a.match, a.note))
+        return 0
     if a.cmd == "status":
         sp = Path(a.state) / "state.json"
         if not sp.is_file():
@@ -640,7 +750,7 @@ def _main(a) -> int:
         if a.json:
             print(json.dumps(st, indent=1, sort_keys=True))
         else:
-            print(f"series {st.get('series')}: {st.get('status')}"
+            print(f"series {st.get('series')}: {st.get('status')}" + (f" ({st['error']})" if st.get("error") else "")
                   + (f" ({st['valid_matches']} valid)" if "valid_matches" in st else "")
                   + ("  [STOP file present]" if (Path(a.state) / "STOP").exists() else ""))
             for k, r in sorted((st.get("matches") or {}).items(), key=lambda x: int(x[0])):
@@ -650,7 +760,10 @@ def _main(a) -> int:
         return 0
     s = load(Path(a.series))
     if a.cmd == "check":
-        print(f"{a.series}: ok ({s['id']}, {s['matches']} matches; the file only: `plan` also resolves the Task)")
+        probs = check_resolved(s)
+        if probs:
+            raise SeriesError(f"{a.series}: " + "; ".join(probs))
+        print(f"{a.series}: ok ({s['id']}, {s['matches']} matches; the file, its Task and its entries)")
         for w in warnings(s):
             print(f"{a.series}: note: {w}")
         return 0

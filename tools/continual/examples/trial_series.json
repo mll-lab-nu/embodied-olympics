@@ -1,0 +1,32 @@
+{
+ "schema": "eo-series/1",
+ "id": "TRIAL-oracle",
+ "title": "No-model trial: the built-in reference program in both seats, 2 matches, workspaces kept",
+ "task": "soccer_ssl-duel-engineer-persistent-standard",
+ "matches": 2,
+ "entrants": [
+  {
+   "name": "ref1",
+   "entry": "oracle"
+  },
+  {
+   "name": "ref2",
+   "entry": "oracle"
+  }
+ ],
+ "seats": "alternate",
+ "seeds": {
+  "dev": [
+   1,
+   2
+  ]
+ },
+ "draws": false,
+ "series_feed": "on",
+ "save_everything": false,
+ "max_runs": 1,
+ "max_tries": 2,
+ "no_result": "skip",
+ "competition_record": "practice_competition_duel.json",
+ "notes": "A trial run before spending model quota: no model, no credentials, no Harbor fork. It checks the host, the images, the backend, the carry of each line from match 1 to match 2 and the series feed. Same machine as a duel (about 48 vCPUs); about half an hour a match (a built-in program uses no preparation window)."
+}

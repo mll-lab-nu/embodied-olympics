@@ -4,8 +4,9 @@ file check (never a hidden seed value), the seats alternating match by match, ea
 entrant whichever seat it played, position k of K from match 1, a line keeping its opponent code, a void match played
 again from the same carry-in on the same seed, the stop file, the series-feed switch, and a resumed series that
 replays nothing; strict checks of the series file, a resume with other inputs refused, one driver per state
-directory, a valid Run never played twice after a crash, an operator's interrupt not counted as a try, the exit codes
-and one-line errors of the CLI, and the champion Task maker's hooks and as-run verdict.
+directory, a valid Run never played twice after a crash, an operator's interrupt and errors that are no match result
+(RunnerError, a backend that cannot be made) not counted as a try, `retry`, `check` resolving the Task and entries,
+the exit codes and one-line errors of the CLI, and the champion Task maker's hooks and as-run verdict.
 
     python3 tools/continual/tests/test_series.py        (standard library only; numpy for the champion maker tests)
 
@@ -288,6 +289,50 @@ class Drive(Base):
         self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
         self.assertTrue(st["matches"]["1"]["history"][0]["unfinished"])
 
+    def test_errors_that_are_no_match_result_never_count(self):
+        """A RunnerError (a missing image), a backend that cannot be made (a wrong site file) and any other exception
+        (docker missing) stop the driver with exit 6 and a one-line cause; no try counts, and the same command goes
+        on once the cause is fixed."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+        from framework.run import runner  # noqa: PLC0415
+
+        def runner_error(self_, fixture, *a, **k):
+            raise runner.RunnerError("image missing: pull it first")
+
+        def no_docker(self_, fixture, *a, **k):
+            raise OSError("docker: command not found")
+        for patch in (runner_error, no_docker):
+            with mock.patch.object(runner.Runner, "run", patch):
+                self.assertEqual(self.drive(s).run(), S.EXIT_ERROR)
+        bad = S.Series(s, self.tmp / "st", self.tmp / "runs", lambda rows: (_ for _ in ()).throw(ValueError("no site")),
+                       runner_kw={"log": lambda *a: None, "refused_wait_s": 0})
+        self.assertEqual(bad.run(), S.EXIT_ERROR)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["status"], st["matches"]["1"]["tries"]), ("error", 0))
+        self.assertIn("no site", st["error"])
+        self.assertEqual(self.drive(s).run(), 0)                      # max_tries 1, yet the match is played
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["status"], st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("done", "valid", 1))
+        self.assertNotIn("error", st)
+
+    def test_retry_clears_a_match(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1)
+        self.assertEqual(self.drive(s, scripts=[{1: "platform_fault"}, {1: "platform_fault"}]).run(), 4)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual(st["matches"]["1"]["status"], "no_result")
+        line = S.retry(self.tmp / "st", 1, "the site's image store was broken")
+        self.assertIn("cleared", line)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["status"], st["matches"]["1"]["tries"]), ("reset", 0))
+        self.assertEqual(st["matches"]["1"]["history"][-1]["was"], {"status": "no_result", "tries": 2})
+        self.assertEqual(self.drive(s).run(), 0)
+        with self.assertRaisesRegex(S.SeriesError, "never played again"):
+            S.retry(self.tmp / "st", 1)
+        with self.assertRaisesRegex(S.SeriesError, "not started"):
+            S.retry(self.tmp / "st", 5)
+
     def test_resume_with_other_inputs_refused(self):
         tv = self.view(TT)
         s = series_file(tv.key, matches=1)
@@ -380,6 +425,24 @@ class Cli(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("draws", err)
 
+    def test_check_resolves_the_task_and_entries(self):
+        ex = REPO / "tools" / "continual" / "examples" / "duel_series.json"
+        self.assertEqual(S.check_resolved(S.load(ex)), [])
+        s = S.load(ex)
+        self.assertTrue(any("not found" in p for p in S.check_resolved(dict(s, task="no-such-task-xyz"))))
+        self.assertTrue(any("not a persistent Task" in p
+                            for p in S.check_resolved(dict(s, task="soccer_ssl-duel-engineer-standard"))))
+        self.assertTrue(any("seat(s)" in p for p in S.check_resolved(dict(s, entrants=s["entrants"][:1]))))
+        self.assertTrue(any("entry 'no-such-entry'" in p for p in S.check_resolved(
+            dict(s, entrants=[{"name": "a", "entry": "no-such-entry"}, s["entrants"][1]]))))
+        self.assertTrue(any("public dev seeds" in p for p in S.check_resolved(dict(s, seeds={"dev": [1, 2, 99]}))))
+
+    def test_retry_cli_one_line(self):
+        import tempfile  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            code, _, err = self.call("retry", "--state", d, "--match", "1")
+        self.assertEqual((code, len(err.strip().splitlines())), (2, 1))
+
     def test_plan_before_the_champion_task_exists(self):
         s = S.load(REPO / "tools" / "continual" / "examples" / "champion_series.json")
         from framework.run import tasks  # noqa: PLC0415
@@ -451,7 +514,7 @@ class Examples(unittest.TestCase):
         """The runnable examples are unofficial practice: unique dev seeds, records with official false and the right
         Task; the as-run records are kept apart."""
         ex = REPO / "tools" / "continual" / "examples"
-        for name in ("duel_series.json", "champion_series.json"):
+        for name in ("duel_series.json", "champion_series.json", "trial_series.json"):
             s = S.load(ex / name)
             self.assertEqual(S.warnings(s), [], name)
             rec = json.loads((ex / s["competition_record"]).read_text())
@@ -465,6 +528,10 @@ class Examples(unittest.TestCase):
                 self.assertEqual(ref["release"], "sha256:3d4e7aac87a15b39484b6d795a49872453df4f5d723c6c5ce3ab68c462791a1d")
         for name in ("competition_continual_v1.0.1.json", "competition_champion_v1.0.1.json"):
             self.assertTrue((REPO / "tools" / "continual" / "as_run" / name).is_file())
+
+    def test_trial(self):
+        s, f = self.first_fixture("trial_series.json")
+        self.assertEqual({r["entry"].split("@")[0] for r in f["seats"].values()}, {"oracle"})
 
     def test_champion(self):
         s, f = self.first_fixture("champion_series.json")

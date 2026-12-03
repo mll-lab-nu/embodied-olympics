@@ -156,7 +156,12 @@ board version uses a fresh set. The three kinds of seeds
 
 ## 5. Formats and competitions
 
-A **format** says who meets in one match, how many seats each side has and how sides rotate; it holds no sport rules.
+The two **competition formats** of the boards: **Episodic** (every match starts from a fresh workspace; continuity
+`fresh`, Task ids without `persistent`) and **Continual** (an entrant keeps its workspace from match to match;
+continuity `persistent`, Task ids with `-persistent-`; a series of matches, `tools/continual/`).
+
+A **format** in `sport.toml` (the match format) says who meets in one match, how many seats each side has and how
+sides rotate; it holds no sport rules.
 Each sport declares its formats in `sport.toml [formats.*]`:
 
 | Format | Who plays |
@@ -321,8 +326,7 @@ Requirements: Python >= 3.11 (the tools use `tomllib`), Docker with compose v2, 
 your own model credentials, passed as files only.
 
 ```bash
-python3 tools/generate.py                                   # write every task package
-./eo run --task badminton-g1-match-athlete --entry oracle   # one match with the built-in reference player
+./eo run --task racing-full-time-trial-engineer --entry oracle   # one match, the built-in reference driver (~10 min, 30 vCPUs)
 ./eo show runs/<fixture>/run-1                              # the record, the verdict, the evidence check
 ./eo judge runs/<fixture>/run-1                             # judge again from the evidence
 ./eo comp dryrun OUT --check                                # six demo competitions, no model, no simulator
