@@ -204,6 +204,38 @@ def test_find_by_card():
         assert C.find("nothing", sp) is None
 
 
+def test_series_lines_from_an_eo_series_state():
+    """`eo checkpoint lines STATE_DIR --series`: one line per model entrant of a series run with `eo series`, its
+    valid matches in order with the seat it sat in (the seats alternate); built-in seats and void matches are none;
+    a state directory without --series is recognised; a team-format error and an empty result are one line."""
+    import contextlib  # noqa: PLC0415
+    import io  # noqa: PLC0415
+    from framework.growth import cli  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        matches = {}
+        for k, (a, b, status) in enumerate((("m@v1", "oracle@v1", "valid"), ("oracle@v1", "m@v1", "void"),
+                                           ("m@v1", "oracle@v1", "valid")), start=1):
+            rd = d / "runs" / f"ADHOC-{k}" / "run-1"
+            rd.mkdir(parents=True)
+            (rd.parent / "fixture.json").write_text(json.dumps({"seats": {"A": {"entry": a}, "B": {"entry": b}}}))
+            matches[str(k)] = {"status": status, "run_dir": str(rd)}
+        (d / "st").mkdir()
+        (d / "st" / "state.json").write_text(json.dumps({"series": "S1", "matches": matches}))
+        got = P.series_lines(d / "st", "drone", str(REPO))
+        assert [ln["entrant"] for ln in got["lines"]] == ["m"], got
+        assert [(Path(m["run"]).parent.name, m["seat"]) for m in got["lines"][0]["matches"]] == \
+            [("ADHOC-1", "A"), ("ADHOC-3", "A")], got
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            assert cli.main(["checkpoint", "lines", str(d / "st"), "--sport", "drone", "--tree", str(REPO),
+                             "--out", str(d / "L.json")]) == 0, err.getvalue()
+            assert cli.main(["checkpoint", "lines", str(d / "runs" / "ADHOC-1" / "run-1"), "--runs", "--sport", "drone",
+                             "--tree", str(REPO), "--out", str(d / "L2.json")]) == 2
+        assert "S1-m" in out.getvalue()
+        assert len(err.getvalue().strip().splitlines()) == 1, err.getvalue()
+
+
 if __name__ == "__main__":
     for k, f in list(globals().items()):
         if k.startswith("test_"):

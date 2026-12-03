@@ -4,6 +4,8 @@ the same command under its earlier name.
     eo checkpoint check [SPORT ...] [--cards DIR]     check the retest.toml files (and write the card JSON)
     eo checkpoint lines CELL_DIR ... --sport S --tree TREE [--label ENTRANT=NAME ...] --out LINES.json
     eo checkpoint lines RUN_DIR ... --runs --sport S --tree TREE --out LINES.json   (single team matches: side lines)
+    eo checkpoint lines STATE_DIR --series --sport S --tree . --out LINES.json   (a series you ran with `eo series`:
+                   one line per model entrant, its valid matches in order)
     eo checkpoint lines COMP_DIR --competition --sport S --tree TREE --out LINES.json   (a release competition's
                    collected fixtures: one line per entrant, its seat per match from fixture.json)
     eo checkpoint plan --lines LINES.json --out JOBS.jsonl [--config RETEST.toml | --config-dir DIR] [--tiers middle,...]
@@ -63,14 +65,28 @@ def cmd_check(a) -> int:
 
 def cmd_lines(a) -> int:
     labels = dict(x.split("=", 1) for x in a.label or [])
-    if a.competition:
-        if len(a.cells) != 1:
-            print("--competition takes one competition directory", file=sys.stderr)
-            return 2
-        d = P.competition_lines(a.cells[0], a.sport, a.tree, labels)
-    else:
-        d = P.runs_lines(a.cells, a.sport, a.tree, labels) if a.runs else \
-            P.discover(a.cells, a.sport, a.tree, labels)
+    try:
+        if getattr(a, "series", False) or (len(a.cells) == 1 and (Path(a.cells[0]) / "state.json").is_file()):
+            if len(a.cells) != 1:
+                print("eo checkpoint lines: --series takes one series state directory", file=sys.stderr)
+                return 2
+            d = P.series_lines(a.cells[0], a.sport, a.tree, labels)
+        elif a.competition:
+            if len(a.cells) != 1:
+                print("eo checkpoint lines: --competition takes one competition directory", file=sys.stderr)
+                return 2
+            d = P.competition_lines(a.cells[0], a.sport, a.tree, labels)
+        else:
+            d = P.runs_lines(a.cells, a.sport, a.tree, labels) if a.runs else \
+                P.discover(a.cells, a.sport, a.tree, labels)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"eo checkpoint lines: {str(e).splitlines()[0][:300] if str(e) else type(e).__name__}", file=sys.stderr)
+        return 2
+    if not d["lines"]:
+        print("eo checkpoint lines: no line: no valid match of a model player in the given directories (built-in "
+              "players are no line; a series: --series STATE_DIR; one saved program: eo replay-controller RUN "
+              "--seat A --seeds 2)", file=sys.stderr)
+        return 1
     Path(a.out).write_text(json.dumps(d, indent=1))
     for ln in d["lines"]:
         who = f"side {ln['side']} seats {','.join(ln['seats'])}" if ln.get("seats") else f"seat {ln['seat']}"
@@ -156,6 +172,8 @@ def register(sub) -> None:
     q.add_argument("--label", action="append", help="ENTRANT=display name")
     q.add_argument("--runs", action="store_true", help="the arguments are Run directories of single team matches "
                    "(one line per side and match: the team format's post-match re-test)")
+    q.add_argument("--series", action="store_true", help="the argument is one series state directory of `eo series` "
+                   "(also taken when the directory holds a state.json)")
     q.add_argument("--competition", action="store_true", help="the argument is one collected competition directory "
                    "of the release driver (<comp>/<fixture>/run-N): one line per entrant, seat per match")
     q.add_argument("--out", required=True)
