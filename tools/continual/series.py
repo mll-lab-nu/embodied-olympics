@@ -431,11 +431,14 @@ def write_atomic(p: Path, text: str) -> None:
 def sealed_runs(runs_dir: Path, fixture_id: str) -> list[dict]:
     """The Runs of one Fixture that carry a final verdict (state "judged"), oldest first. A Run record exists from its
     creation with outcome.valid false, so only the judged state says the outcome is a result; a Run left created,
-    running, sealing or sealed (the driver died before the Judge ruled) is no result, and a refused one is no try."""
-    from framework.run import canon  # noqa: PLC0415
+    running or sealing is no result, and a refused one is no try. A Run left sealed with its verdict.json written (the
+    driver died between the two) is completed from that verdict first (runner.finish_judging): it is the result."""
+    from framework.run import canon, carry, runner  # noqa: PLC0415
     d = Path(runs_dir) / fixture_id
     out = []
     for r in sorted(d.glob("run-*"), key=lambda x: int(x.name[4:]) if x.name[4:].isdigit() else 0):
+        if (canon.read_json(r / "run.json") or {}).get("state") == "sealed":
+            runner.finish_judging(r, carry.SnapshotStore(Path(runs_dir) / "_snapshots"))
         rec = canon.read_json(r / "run.json")
         if rec and rec.get("state") == "judged" and rec.get("outcome") is not None:
             out.append(dict(rec, _dir=str(r)))
@@ -717,10 +720,18 @@ class Series:
                                       **self.runner_kw)
                     runs = r.run(fixture)
                 except KeyboardInterrupt as e:  # SIGTERM / SIGINT (RunnerInterrupted, or a stop during the
-                    # Runner's wait after a refusal: a plain KeyboardInterrupt): the Run is void or never started
-                    rec.pop("pending", None)                    # the operator's interrupt is not a try
-                    rec["status"] = "void"
+                    # Runner's wait after a refusal, or after the verdict: a plain KeyboardInterrupt). A Run of this
+                    # Fixture judged valid before the stop is the match's result (adopted now, never replayed); a void
+                    # or unstarted one is the operator's interrupt, not a try.
+                    rec["pending_error"] = True
+                    adopted = self.reconcile(k, rec)
                     st["status"] = "interrupted"
+                    if adopted:
+                        self.commit_valid(k, rec, st, adopted)
+                        self.log(f"match {k}: stopped by the operator ({e}) after its Run was judged valid: that Run "
+                                 "is the match's result; start the same command again to go on")
+                        return EXIT_INTERRUPTED
+                    rec["status"] = "void"
                     rec.setdefault("history", []).append({"fixture": fixture["fixture_id"], "valid": False,
                                                           "interrupted": True, "ended": time.time()})
                     self.save(st)

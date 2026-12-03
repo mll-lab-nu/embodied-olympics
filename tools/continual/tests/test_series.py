@@ -385,6 +385,72 @@ class Drive(Base):
         st = json.loads((self.tmp / "st" / "state.json").read_text())
         self.assertEqual([st["matches"][k]["status"] for k in "12"], ["valid", "valid"])
 
+    def _valid_verdicts(self):
+        return [v for v in (canon.read_json(x) for x in sorted((self.tmp / "runs").glob("*/run-*/verdict.json")))
+                if v and v.get("valid")]
+
+    def test_crash_between_the_verdict_and_the_judged_state_adopts_the_verdict(self):
+        """The driver dies after the Judge wrote a valid verdict.json but before the Run record said judged (state
+        sealed, outcome.valid still false): the next start adopts that verdict, completes the record, and never plays
+        the match again: one valid verdict for the match (max_tries 1 makes a replay visible as a second Fixture)."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2, max_tries=1)
+
+        def sealed_with_verdict(rd):
+            r = json.loads((rd / "run.json").read_text())
+            r.update(state="sealed", verdict=None, outcome={"valid": False, "rerun": "none", "next_run": None})
+            r["timeline"].pop("judged", None)
+            (rd / "run.json").write_text(json.dumps(r))
+            self.assertTrue(json.loads((rd / "verdict.json").read_text())["valid"])
+        with self._die_after(sealed_with_verdict):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([(st["matches"][k]["status"], st["matches"][k]["tries"]) for k in "12"],
+                         [("valid", 1), ("valid", 1)])
+        self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+        self.assertEqual(len(self._valid_verdicts()), 2)
+        r1 = json.loads((Path(st["matches"]["1"]["run_dir"]) / "run.json").read_text())
+        self.assertEqual((r1["state"], r1["outcome"]["valid"]), ("judged", True))
+
+    def test_the_runner_never_rules_twice_on_a_sealed_run_with_a_verdict(self):
+        """Runner.run on a Fixture whose Run has a valid verdict.json but a record left sealed: no second Run."""
+        from framework.run import runner  # noqa: PLC0415
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+
+        def sealed_with_verdict(rd):
+            r = json.loads((rd / "run.json").read_text())
+            r.update(state="sealed", verdict=None, outcome={"valid": False, "rerun": "none", "next_run": None})
+            (rd / "run.json").write_text(json.dumps(r))
+        with self._die_after(sealed_with_verdict):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        fixture = self.fixture(self.tmp / "st", 1, 1)
+        runs = runner.Runner(FakeBackend(), runs_dir=self.tmp / "runs", log=lambda *a: None).run(fixture)
+        self.assertEqual([(r["state"], r["outcome"]["valid"]) for r in runs], [("judged", True)])
+        self.assertFalse((self.tmp / "runs" / fixture["fixture_id"] / "run-2").exists())
+
+    def test_an_interrupt_right_after_a_valid_verdict_never_replays(self):
+        """SIGINT lands after the Run was judged valid (the post-match step, or a pause after it): exit 130, and the
+        valid Run is the match's result; the next start does not play it again."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+        from framework.run import runner  # noqa: PLC0415
+        real = runner.Runner.run
+
+        def judged_then_stopped(self_, fixture, *a, **k):
+            real(self_, fixture, *a, **k)
+            raise KeyboardInterrupt("operator stop")
+        with mock.patch.object(runner.Runner, "run", judged_then_stopped):
+            self.assertEqual(self.drive(s).run(), S.EXIT_INTERRUPTED)
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+        self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+        self.assertEqual(len(self._valid_verdicts()), 1)
+
     def test_refused_then_interrupted_then_resumed_is_played(self):
         """The Fable review's M1: the Runner refuses the Run (host load) and waits to try again; the operator presses
         Ctrl-C during that wait (a plain KeyboardInterrupt from the pause); the same command is started again. The
