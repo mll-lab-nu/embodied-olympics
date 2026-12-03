@@ -1022,7 +1022,7 @@ def _main(a) -> int:
     from framework.run import runner  # noqa: PLC0415
     runner.stop_on_signals()
     return Series(s, Path(a.state), runs_dir, backend_factory, options=opts, credentials=creds,
-                  log=lambda line: print(line, flush=True), abandon_running=a.abandon_running).run()
+                  log=lambda line: runner.say(line), abandon_running=a.abandon_running).run()
 
 
 if __name__ == "__main__":

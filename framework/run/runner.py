@@ -156,7 +156,7 @@ class Runner:
         self.runs_dir = Path(runs_dir or runs_root())
         self.store = carry.SnapshotStore(self.runs_dir / "_snapshots")
         self.judge = judge or judging.judge
-        self.log = log or (lambda *a: print("[eo]", *a, file=sys.stderr, flush=True))
+        self.log = log or (lambda *a: say("[eo]", *a, file=sys.stderr))
         self.max_refusals = int(os.environ.get("EO_MAX_REFUSALS", 6)) if max_refusals is None else max_refusals
         self.refused_wait_s = float(os.environ.get("EO_REFUSED_WAIT_S", 300)) if refused_wait_s is None \
             else refused_wait_s
@@ -831,7 +831,7 @@ def late_collect(run_dir, backend, log=None) -> dict:
     (backend.retry_collect). A carry-out taken now fills the Run's carry (out_candidate, collected_late; out_failed
     gone) and, the Run being valid, becomes advanceable, so the line can go on; the Run's evidence and verdict stay
     as they were sealed. remote_kept follows the retry (what is still missing; collected_at once nothing is)."""
-    log = log or (lambda *a: print("[eo]", *a, file=sys.stderr, flush=True))
+    log = log or (lambda *a: say("[eo]", *a, file=sys.stderr))
     rec = RunRecord.load(Path(run_dir))
     out = backend.retry_collect(Path(run_dir))
     valid = rec.state == "judged" and bool((rec.data.get("outcome") or {}).get("valid"))
@@ -912,6 +912,40 @@ class RunnerInterrupted(KeyboardInterrupt):
     """The operator stopped the runner during a Run: the Run was cleaned up, sealed and judged; no rerun follows."""
 
 
+def say(*a, file=None) -> None:
+    """print() for a terminal that may be gone (a dropped ssh session): a write error is dropped, never raised into
+    the cleanup that has to seal the Run and release the backend."""
+    try:
+        print(*a, file=file or sys.stdout, flush=True)
+    except (OSError, ValueError):
+        pass
+
+
+def detach_terminal() -> None:
+    """Point fds 1 and 2 (and Python's stdout / stderr) at /dev/null: after a hang-up every write to the old terminal
+    fails with EIO, which would break the cleanup that seals the Run, releases the backend and cancels its job."""
+    try:
+        null = os.open(os.devnull, os.O_WRONLY)
+    except OSError:
+        return
+    for fd in (1, 2):
+        try:
+            os.dup2(null, fd)
+        except OSError:
+            pass
+    os.close(null)
+    for name in ("stdout", "stderr"):
+        f = getattr(sys, name, None)
+        try:
+            if f is not None:
+                f.flush()
+        except (OSError, ValueError):
+            try:                        # the buffered bytes were for the dead terminal: drop them
+                setattr(sys, name, open(os.devnull, "w"))
+            except OSError:
+                pass
+
+
 def stop_on_signals(cooperative: bool = False) -> None:
     """SIGTERM, SIGHUP and SIGINT stop the runner cleanly (KeyboardInterrupt in the main thread: the backend collects and
     releases the Run's containers, networks and reservation, the Run is sealed and judged void). SIGINT is restored
@@ -922,9 +956,15 @@ def stop_on_signals(cooperative: bool = False) -> None:
 
     def stop_now(signum, frame):
         stop.STOP.set()
+        if signum == signal.SIGHUP:      # the terminal is gone: the clean stop must not die on a print to it, nor
+            detach_terminal()             # on the further hang-ups the kernel sends (one stop is enough)
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
         raise KeyboardInterrupt(f"signal {signum}")
 
     def stop_later(signum, frame):
+        if signum == signal.SIGHUP:
+            detach_terminal()
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
         stop.STOP.set()
     handler = stop_later if cooperative else stop_now
     signal.signal(signal.SIGTERM, handler)

@@ -631,6 +631,79 @@ class Drive(Base):
                 signal.signal(sg, h)
             stop.STOP.clear()
 
+    def test_a_real_hangup_seals_the_run_and_exits_130(self):
+        """The PR review's F1: the driver runs on a terminal (a pty, as an ssh session gives it) that goes away while
+        match 1 is being played. SIGHUP stops it through the clean path although every later write to the terminal
+        fails (EIO): the Run is sealed and judged void, the backend released, the state says interrupted with the
+        try not counted, and the driver exits 130."""
+        import fcntl  # noqa: PLC0415
+        import os  # noqa: PLC0415
+        import pty  # noqa: PLC0415
+        import subprocess  # noqa: PLC0415
+        import termios  # noqa: PLC0415
+        import threading  # noqa: PLC0415
+        import time  # noqa: PLC0415
+        from framework.run import tasks  # noqa: PLC0415
+        tv = tasks.view(TT.replace("-engineer-standard", "-engineer-persistent-standard")
+                        if isinstance(TT, str) else TT)      # a real persistent Task: the driver is its own process
+        s = series_file(tv.key, matches=1, max_tries=1)
+        script = self.tmp / "driver.py"
+        script.write_text(f"""import json, sys
+from pathlib import Path
+sys.path[:0] = [{str(REPO)!r}, {str(REPO / 'tools' / 'continual')!r}]
+from framework.run import runner
+from framework.backends.fake import FakeBackend
+import series as S
+runner.stop_on_signals()
+s = json.loads(sys.argv[1])
+rc = S.Series(s, Path(sys.argv[2]), Path(sys.argv[3]), lambda rows: FakeBackend(live={{1: [{{}}] * 100000}}),
+              log=lambda line: print(line, flush=True), runner_kw={{"refused_wait_s": 0}}).run()
+print(f"exit {{rc}}", flush=True)
+sys.exit(rc)
+""")
+        master, slave = pty.openpty()
+
+        def controlling_tty():
+            os.setsid()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+        p = subprocess.Popen([sys.executable, str(script), json.dumps(s), str(self.tmp / "st"), str(self.tmp / "runs")],
+                             stdin=slave, stdout=slave, stderr=slave, preexec_fn=controlling_tty, close_fds=True)
+        os.close(slave)
+        out, quit_ = [], threading.Event()
+
+        def drain():                      # never blocked in read(): a read in flight keeps the master open (no hang-up)
+            import select  # noqa: PLC0415
+            while not quit_.is_set():
+                if select.select([master], [], [], 0.05)[0]:
+                    try:
+                        b = os.read(master, 4096)
+                    except OSError:
+                        return
+                    if not b:
+                        return
+                    out.append(b)
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        t0 = time.time()
+        while time.time() - t0 < 120:
+            if any((json.loads(x.read_text() or "{}").get("state") == "running")
+                   for x in (self.tmp / "runs").glob("*/run-*/run.json") if x.stat().st_size):
+                break
+            time.sleep(0.1)
+        else:
+            p.kill()
+            self.fail("the match never started: " + b"".join(out).decode(errors="replace")[-800:])
+        quit_.set()
+        reader.join()
+        os.close(master)                                     # the ssh session drops: SIGHUP, the terminal gone
+        rc = p.wait(timeout=120)
+        self.assertEqual(rc, 130, b"".join(out).decode(errors="replace")[-800:])
+        run = json.loads(next((self.tmp / "runs").glob("*/run-*/run.json")).read_text())
+        self.assertEqual((run["state"], run["outcome"]["valid"]), ("judged", False))
+        self.assertIn("released", run["timeline"])
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["status"], st["matches"]["1"]["tries"]), ("interrupted", 0))
+
     def test_a_started_state_without_its_runs_directory_is_refused(self):
         """A state written without "runs_dir" (an earlier layout) that has started is never resumed against whatever
         directory this start names: refused with one line; a fresh state records its directory."""
