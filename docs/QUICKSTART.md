@@ -1,7 +1,10 @@
 # Quickstart
 
-Every command for running Embodied Olympics: setup, one match, a series, competitions, judging again, and how to add
-a sport. The overview and the first local match (`hello`, no Docker): [README.md](../README.md), "Quick start".
+Every command for running Embodied Olympics: setup, one match, a series, looking at a match, competitions, judging
+again, the tests, and how to add a sport. The overview and the first local match (`hello`, no Docker):
+[README.md](../README.md), "Quick start". The two formats: **Episodic** (every match from a fresh workspace; Task ids
+without `persistent`) and **Continual** (the workspace kept from match to match; Task ids with `-persistent-`, run as
+a series). The Tasks are committed under `tasks/`: running a match needs no generation step.
 
 ## 0. Setup
 
@@ -37,50 +40,54 @@ a sport. The overview and the first local match (`hello`, no Docker): [README.md
   Model credentials are only ever passed as files (`--env-file` / `--credential`), never read or printed by the
   tools. `.env.example` lists the variables.
 
-## 1. Generate tasks (contributors)
+## 1. Run one match
 
-Running a match needs no step here: the Runner writes a Task's package before its match. Git holds only each Task's
-`taskspec.json`, `instruction.md`, `manifest.json`, `manifest.lock.json`, `release.json`; the Harbor package next to
-them is a build product (about 0.9 GB for all tasks; `git clean -fdX tasks/` removes the packages).
+`eo run` makes an ad-hoc Fixture on a public dev seed and hands it to the Runner (Docker, `--backend compose`, the
+default). It prints little while the match runs; the result lands in `runs/<fixture>/run-<n>/` (`run.json`,
+`evidence.json`, `verdict.json`), and `./eo show` prints it. Ctrl-C (or SIGTERM) stops a match: the Run is sealed and
+judged void, and its containers and reserved cores are released (within about a minute). A void Run is rerun with the
+same seed.
 
-```bash
-python3 tools/generate.py                     # every sport: Task files + packages
-python3 tools/generate.py SPORT               # one sport
-python3 tools/generate.py check               # what CI runs: tasks/ is what the generator writes (writes every package)
-python3 tools/generate.py ensure TASK_DIR     # build + verify one package (the Runner does it before a match)
-python3 tools/generate.py --out DIR --task TASK_DIR --variant practice.access=preparation SPORT   # an arm
-python3 -m framework.task.facts probe SPORT   # after changing sports/SPORT/ (docker, ~10 s per task)
-(cd tasks && harbor add --scan .)             # refresh tasks/dataset.toml
-bash tools/ci/run_all.sh                      # every static check (locks, protocol, purity, isolation)
-```
-
-## 2. Run one match
-
-`eo run` makes an ad-hoc Fixture on a public dev seed and hands it to the Runner; the result lands in
-`runs/<fixture>/run-<n>/` (`run.json`, `evidence.json`, `verdict.json`). A void Run is rerun with the same seed.
+**First real match: full-size racing's time trial**, the built-in reference driver alone on the track (no model):
 
 ```bash
-./eo run --task badminton-g1-match-engineer --entry oracle                    # ComposeBackend (default)
-./eo run --task badminton-g1-duel-engineer --entry A=oracle --entry B=oracle --seed 2 --first B
-./eo run --task badminton-g1-match-engineer --entry opus \
-         --credential A:CLAUDE_CODE_OAUTH_TOKEN=<file>[:<variable in the file>]   # a model on Compose
-./eo run --task badminton-g1-match-engineer --entry opus --backend harbor --env-file <file>   # HarborBackend
-./eo run --task drone-duel-engineer --entry oracle --backend apptainer --scheduler slurm --site SITE.toml  # below
+./eo run --task racing-full-time-trial-engineer --entry oracle
 ./eo show runs/<fixture>/run-1                # the record, the verdict, the evidence check
 ```
 
-- TASK is a `taskspec.json` `task_key` (`badminton-g1-match-engineer`) or the task directory name
-  (`badminton_g1-match-engineer-standard`). Engineer tasks are the ranked track; the `-athlete` tasks run the same way
-  but no board ranks them.
-- Entries are `players/players.toml` ids (`oracle`, `opus`, ...). `oracle` is the sport's built-in reference player
-  (no model). The built-in `nop` never opens a session, so a Run with it is judged void (`platform/no_session`).
+It takes about 10 minutes (9 min 38 s measured, valid, score 0.94) and reserves 30 vCPUs of whole cores while it runs.
+`<fixture>` is the directory `eo run` names at the end (the newest under `runs/`); `./eo show runs/<fixture>` takes
+its last Run.
+
+**Next: an Engineer duel with built-in players**, wheeled soccer with the reference program in both seats:
+
+```bash
+./eo run --task soccer-ssl-duel-engineer --entry A=oracle --entry B=oracle --seed 2
+```
+
+It needs a host with about 46 vCPUs (two seats of 16, the world 12, the system 2); the match is played in real time
+(two halves and a break, about half an hour), and the Task allows at most 2.9 h.
+
+Other forms:
+
+```bash
+./eo run --task badminton-g1-duel-engineer --entry A=oracle --entry B=oracle --seed 2 --first B
+./eo run --task soccer-ssl-duel-engineer --entry A=opus --entry B=oracle \
+         --credential A:CLAUDE_CODE_OAUTH_TOKEN=<file>[:<variable in the file>]   # a model in seat A (Harbor fork, section 0)
+./eo run --task drone-duel-engineer --entry oracle --backend apptainer --scheduler slurm --site SITE.toml  # below
+```
+
+- TASK is a `taskspec.json` `task_key` (`racing-full-time-trial-engineer`) or the task directory name
+  (`racing_full-time_trial-engineer-standard`). Engineer tasks are the ranked track; the `-athlete` tasks run the same
+  way but no board ranks them (several run slower than real time and take hours).
+- Entries are `players/players.toml` ids. `oracle` is the sport's built-in reference player (no model). The built-in
+  `nop` never opens a session, so a Run with it is judged void (`platform/no_session`).
 - Every Run reserves whole cores in the pool ledger (`python3 tools/pool_alloc.py show`) and releases them; float mode
   `portable` by default (`--float-mode`).
-- The older scripts still work and wrap the Runner (HarborBackend): `tools/olympiad/run_solo.sh`, `run_duel.sh`,
-  `run_race.sh`, `run_team.sh`.
-- **A Continual series** (seven matches, workspace kept, seats alternating; resume, stop, exit codes):
-  `tools/continual/series.py`, [tools/continual/README.md](../tools/continual/README.md). One persistent match at a
-  time by hand: `./eo run --persistent --series-of N` starts a line, `--carry-from RUN_ID` plays its next match.
+- **A Continual series** (seven matches, workspace kept, seats alternating; machine, time and cost; a no-model trial
+  series; resume, stop, exit codes): `tools/continual/series.py`,
+  [tools/continual/README.md](../tools/continual/README.md). One persistent match at a time by hand:
+  `./eo run --persistent --series-of N` starts a line, `--carry-from RUN_ID` plays its next match.
 
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)
 
@@ -138,6 +145,16 @@ file of yours, outside the repository: copy `framework/backends/apptainer_site.e
   new connection opens unattended. A site whose connection you open yourself (password + 2FA, a ControlMaster in your
   ssh config) keeps `ssh_multiplex = false` and its one shared connection; the tag is then ignored, with a warning.
 
+## 2. Look at a match
+
+- `./eo show runs/<fixture>/run-1`: validity, scores, faults and the evidence check of one Run.
+- A spectator video: `./eo run ... --video` draws it during the match; for a Run without one,
+  `python3 -m framework.run.video runs/<fixture>/run-1 --command docker --out DIR` renders it afterwards from the
+  recorded states (`--command apptainer` on a cluster).
+- `./eo analyze runs/<fixture>/run-1`: the post-match analysis (statistics of the sport, per side).
+- An in-process match (`tools/play_local.py ... --out DIR`) keeps `DIR/episode.jsonl` and `local_result.json`;
+  `python3 tools/play_local.py SPORT --replay DIR` replays it and compares.
+
 ## 3. Run a competition
 
 Definitions in `competitions/<id>.yaml` (none ships with the repository; `./eo comp dryrun` writes six examples, and
@@ -176,7 +193,38 @@ The verdict is a pure function of the sealed evidence and the Judge.
 ./eo judge --batch DIR... [--json F]          # many Runs (and legacy Harbor trials): old vs new verdicts
 ```
 
-## 5. Add a sport (World plugin + the core's Host)
+## 5. Run the tests
+
+```bash
+bash tools/ci/run_all.sh                      # every static check (writes every Task package first, ~0.9 GB)
+bash tools/ci/runner/unit.sh                  # the unit tests without a simulator (180 files, 6 at a time, about 10 min)
+python3 tools/continual/tests/test_series.py  # one test file: every test file runs as a script (no pytest needed)
+tools/check hello                             # every stage of one sport's checks (docker; minutes)
+```
+
+`unit.sh` builds its own Python 3.12 venv from `tools/ci/runner/requirements.txt` (with uv). CI runs these on
+self-hosted runners; a pull request from a fork gets `.github/workflows/static-checks.yml` only.
+
+## 6. Generate tasks (contributors)
+
+For people who change a sport: running a match needs none of this (the Runner writes a Task's package before its
+match). `generate.py check` is what CI runs to prove that `tasks/` is exactly what the generator writes; it writes
+every package (about 880 MB, 75 s). Git holds only each Task's
+`taskspec.json`, `instruction.md`, `manifest.json`, `manifest.lock.json`, `release.json`; the Harbor package next to
+them is a build product (about 0.9 GB for all tasks; `git clean -fdX tasks/` removes the packages).
+
+```bash
+python3 tools/generate.py                     # every sport: Task files + packages
+python3 tools/generate.py SPORT               # one sport
+python3 tools/generate.py check               # what CI runs: tasks/ is what the generator writes (writes every package)
+python3 tools/generate.py ensure TASK_DIR     # build + verify one package (the Runner does it before a match)
+python3 tools/generate.py --out DIR --task TASK_DIR --variant practice.access=preparation SPORT   # an arm
+python3 -m framework.task.facts probe SPORT   # after changing sports/SPORT/ (docker, ~10 s per task)
+(cd tasks && harbor add --scan .)             # refresh tasks/dataset.toml
+bash tools/ci/run_all.sh                      # every static check (locks, protocol, purity, isolation)
+```
+
+## 7. Add a sport (World plugin + the core's Host)
 
 - Copy `sports/hello` (the smallest complete sport). Write `sports/SPORT/sport.toml` (formats, `[[tasks]]`, `[timing]`
   `layer_delay_steps` (an act takes effect at e = r + L; no reaction delay since core 0.5.0), `[observation]` whitelist + `latency_steps`, `[spec]`, `[players]`,
@@ -192,10 +240,10 @@ The verdict is a pure function of the sealed evidence and the Judge.
   `framework/skilleval/` (imported as `skilleval`); the generator copies both into the sport's simulator.
 - Tests and checks: `sports/SPORT/tests/` (one exploit test per `[[exploits]]`), goldens
   (`python3 tools/golden.py record SPORT CASE --format duel --seed 1 --first A [--opponent-level N]`), `tools/check SPORT`
-  (stages 1-6), then step 1 (generate, facts probe, dataset) and a smoke (step 2). One sport per PR: `sports/SPORT/`, its
+  (stages 1-6), then section 6 (generate, facts probe, dataset) and a smoke (section 1). One sport per PR: `sports/SPORT/`, its
   Task files, its facts file, `tasks/dataset.toml`.
 
-## 6. Where the design lives
+## 8. Where the design lives
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): the parts, a task's life, tracks, formats and competitions.
 - [SEEDS.md](SEEDS.md): public and hidden seeds, the reveal once a board version closes, reproducing official results.

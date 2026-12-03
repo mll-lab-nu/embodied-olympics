@@ -58,7 +58,7 @@ MUJOCO_GL=egl python3 tools/play_local.py soccer_ssl --format match --level low 
     --out runs/ssl-match                                       # in-process, no Docker, about 3 min, no output until the end
 ```
 
-`<your entry>` is your row's `id` in `players/players.toml` (its credentials: `--credential`, QUICKSTART section 2).
+`<your entry>` is your row's `id` in `players/players.toml` (its credentials: `--credential`, QUICKSTART section 1).
 `MUJOCO_GL=egl` is for a machine without a display (`osmesa` if EGL is missing). The sport's rules:
 `sports/soccer_ssl/README.md`. A live match needs a large Linux host and the simulator images (README, "Quick
 start"; [QUICKSTART.md](QUICKSTART.md)). A Continual series of your own, seven matches with the workspace kept:
