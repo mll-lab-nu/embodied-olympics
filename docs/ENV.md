@@ -331,7 +331,7 @@ missing or built from another source, the Python path of the previous revision r
 | `RO_MODEL_LOCK_IN_UNIT` | `0` | `1`: the model lock test runs with the unit tests; `run_all.sh` skips it. | tools/ci/run_all.sh |
 | `RO_PR_BASE` | unset | Target ref of a pull request for the one-part-per-PR check (unset: skipped). | tools/ci/check-pr-scope.sh |
 | `RO_PUBLIC_CLEAN_STRICT` | `1` | `0`: the public-clean check only reports. | tools/ci/run_all.sh |
-| `RO_PUBLIC_DENYLIST` | empty | Extra denylist files for the public-clean check (`F1:F2`). | tools/ci/check-public-clean.py |
+| `RO_PUBLIC_DENYLIST` | empty | Extra denylist files for the public-clean check (`F1:F2`): a site's own names (hosts, clusters, people), kept outside the repository; the repository's list holds generic rules only. | tools/ci/check-public-clean.py, tools/ci/run_all.sh |
 | `RCB_PROTOCOL_STRICT` | unset | `1`: the protocol check fails on `legacy:` rules too. | tools/ci/check-protocol-v1.py |
 | `EO_CI_CACHE` | `~/.cache/eo-ci` | Cache of the CI runner's virtual environments. | tools/ci/runner/venv.sh |
 | `EO_GOLDEN_JOBS` | `4` | Sports whose golden replays run at once. | tools/ci/runner/golden.sh |

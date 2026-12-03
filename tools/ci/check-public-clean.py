@@ -7,7 +7,8 @@
 Categories (one finding per hit, with file:line, a kind and an area):
   cjk          CJK characters: unified ideographs (incl. extension A), CJK punctuation, kana, fullwidth forms.
                kind = comment / string / doc / data / text / filename; gz members are scanned as text too.
-  denylist     site- or person-specific names (tools/ci/public_denylist.txt; more lists with --denylist or
+  denylist     generic rules (tools/ci/public_denylist.txt: personal directories, e-mail addresses) and the site-
+               or person-specific names of lists kept outside the repository (--denylist FILE or
                RO_PUBLIC_DENYLIST=F1:F2). The rule's own category (host, user, cluster, ...) is the subtype.
   ipv4         IPv4 addresses outside loopback 127/8, RFC 1918, 0.0.0.0, link-local, multicast, broadcast and the
                documentation ranges (192.0.2/24, 198.51.100/24, 203.0.113/24); version-like strings are skipped.
