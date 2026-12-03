@@ -746,11 +746,17 @@ class ApptainerBackend(Backend):
         t_end, last, seen = time.time() + wait_s, 0.0, 0.0
         while True:
             stop.check()
-            st = self.sched.state(h.jid, fail_unknown=True)
-            if st == "PENDING" and self.site.scheduler == "slurm" and time.time() - seen >= 60:
-                seen = time.time()                 # the scheduler cache is minutes old: the job's own output file
-                if self.tr.exists(f"{h.rdir}/status/job.out"):      # (Slurm creates it at start) says it runs
+            try:
+                st = self.sched.state(h.jid, fail_unknown=True)
+            except SiteError:                      # unknown for too long: the job's own output file decides first
+                if self.site.scheduler == "slurm" and self.tr.exists(f"{h.rdir}/status/job.out"):
                     st = "RUNNING"
+                else:
+                    raise
+            if st in ("PENDING", "UNKNOWN") and self.site.scheduler == "slurm" and time.time() - seen >= 60:
+                seen = time.time()                 # the scheduler cache is minutes old (or unreadable): the job's own
+                if self.tr.exists(f"{h.rdir}/status/job.out"):      # output file (Slurm creates it at start) says
+                    st = "RUNNING"                                  # it runs
             if st == "RUNNING":
                 h.events.add("job_start", job=h.jid)
                 return

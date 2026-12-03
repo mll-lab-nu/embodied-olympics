@@ -468,17 +468,29 @@ def size_mb(v) -> int:
 MIN_POLL_S = 60.0                             # the shortest [slurm] poll_s a site file can set
 
 
+# Slurm's job states (squeue %T), by what they mean for a Run's job. Any other word is UNKNOWN for that job.
+SLURM_RUNNING = frozenset({"RUNNING", "COMPLETING", "STAGE_OUT", "SIGNALING", "RESIZING"})
+SLURM_PENDING = frozenset({"PENDING", "CONFIGURING", "REQUEUED", "REQUEUE_HOLD", "REQUEUE_FED", "RESV_DEL_HOLD",
+                           "POWER_UP_NODE"})
+SLURM_ENDED = frozenset({"COMPLETED", "CANCELLED", "FAILED", "TIMEOUT", "NODE_FAIL", "OUT_OF_MEMORY", "BOOT_FAIL",
+                         "DEADLINE", "PREEMPTED", "REVOKED", "SPECIAL_EXIT", "LAUNCH_FAILED"})
+SLURM_HELD = frozenset({"SUSPENDED", "STOPPED"})
+SLURM_STATES = SLURM_RUNNING | SLURM_PENDING | SLURM_ENDED | SLURM_HELD
+
+
 def parse_squeue(out) -> dict | None:
-    """{jobid: state} from `squeue -h -o '%A %T'`, or None when any non-empty row is not "<numeric id> <STATE>"
-    (a truncated or malformed answer: the absence of a job from it proves nothing)."""
+    """{jobid: state} from `squeue -h -o '%A %T'`, or None when any non-empty row is not exactly two columns with a
+    numeric id first (a truncated, malformed or foreign answer: the absence of a job from it proves nothing). A
+    well-formed row whose state is not one of Slurm's job states (SLURM_STATES) gives that job "UNKNOWN" (bounded
+    by Scheduler.state's unknown limit), never a state of its own."""
     jobs = {}
     for line in (out or b"").decode(errors="replace").split("\n"):
         parts = line.split()
         if not parts:
             continue
-        if len(parts) < 2 or not parts[0].isdigit() or not re.fullmatch(r"[A-Z_]+", parts[1]):
+        if len(parts) != 2 or not parts[0].isdigit():
             return None
-        jobs[parts[0]] = parts[1]
+        jobs[parts[0]] = parts[1] if parts[1] in SLURM_STATES else "UNKNOWN"
     return jobs
 
 
@@ -638,8 +650,8 @@ class Scheduler:
         return pid
 
     def state(self, jid: str, fail_unknown: bool = False) -> str:
-        """PENDING | RUNNING | DONE (gone or finished) | UNKNOWN (the submit side unreachable or its answer
-        unreadable). UNKNOWN is never DONE. With fail_unknown (the waits for a job's start and progress), a job whose
+        """PENDING | RUNNING | SUSPENDED | DONE (gone or ended) | UNKNOWN (the submit side unreachable, its answer
+        unreadable, or a state word Slurm does not define). UNKNOWN is never DONE. With fail_unknown (the waits for a job's start and progress), a job whose
         state stays unknown for longer than unknown_limit_s() raises SiteError: the Run fails loudly instead of
         waiting for ever. Teardown asks without it, so a cancel is never skipped."""
         try:
@@ -673,8 +685,8 @@ class Scheduler:
             st = snap["jobs"].get(jid, "")
             if not st:                             # not listed: gone, unless submitted after this snapshot was taken
                 return "PENDING" if self._submitted.get(jid, 0) > snap.get("t", 0) else "DONE"
-            return "RUNNING" if st in ("RUNNING", "COMPLETING") else ("PENDING" if st in ("PENDING", "CONFIGURING")
-                                                                    else st)
+            return ("RUNNING" if st in SLURM_RUNNING else "PENDING" if st in SLURM_PENDING else "DONE"
+                    if st in SLURM_ENDED else "SUSPENDED" if st in SLURM_HELD else "UNKNOWN")
         r = self.tr.run(f"kill -0 {int(jid)} 2>/dev/null", timeout=30)
         if self.tr.link_failed(r):
             return "UNKNOWN"                       # the submit side unreachable: nothing known about the job
