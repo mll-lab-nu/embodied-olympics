@@ -5,15 +5,16 @@ series ran. The series driver on top of the Runner and the existing backends (co
 directly on this machine); it adds no rule of its own to a match: every match is an ordinary persistent Fixture
 (framework/run/fixture.py), judged and recorded by the Runner as `eo run` does.
 
-    python3 tools/continual/series.py check  SERIES.json                  validate the series file
-    python3 tools/continual/series.py plan   SERIES.json                  the matches: seats, seed kind, level
-    python3 tools/continual/series.py run    SERIES.json --state DIR [--runs-dir DIR] [--backend apptainer
-                                             --scheduler slurm|local --site SITE.toml] [--credential NAME:VAR=FILE[:V]]
-                                             [--entry-record FILE|DIR] [--preflight dev|official] [--video]
-    python3 tools/continual/series.py status --state DIR [--json]
-    python3 tools/continual/series.py retry  --state DIR --match K [--note TEXT]   clear match K's tries (no_result,
-                                             void or stopped) so the next run plays it again; noted in its history
-    touch DIR/STOP                                                          stop before the next match
+    ./eo series check  SERIES.json                  validate the series file
+    ./eo series plan   SERIES.json                  the matches: seats, seed kind, level
+    ./eo series run    SERIES.json --state DIR [--runs-dir DIR] [--backend apptainer
+                       --scheduler slurm|local --site SITE.toml] [--credential NAME:VAR=FILE[:V]]
+                       [--entry-record FILE|DIR] [--preflight dev|official] [--video]
+    ./eo series status --state DIR [--json]
+    ./eo series retry  --state DIR --match K [--note TEXT]   clear match K's tries (no_result, void or stopped)
+                       so the next run plays it again; noted in its history
+    touch DIR/STOP                                    stop before the next match
+(`./eo series ...` runs this file; `python3 tools/continual/series.py ...` is the same command.)
 
 Exit codes of `run`: 0 the series is done (at least K - 1 valid matches); 2 refused to start (a bad series file, a
 Task that is not there, a state directory of another series or other inputs, another driver on the same state
@@ -701,8 +702,8 @@ def entrant_credentials(specs, names) -> list[dict]:
     return out
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(argv=None, prog: str | None = None) -> int:
+    ap = argparse.ArgumentParser(prog=prog, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for c in ("check", "plan"):
         q = sub.add_parser(c)
@@ -742,7 +743,7 @@ def _main(a) -> int:
         sp = Path(a.state) / "state.json"
         if not sp.is_file():
             raise SeriesError(f"no series state in {a.state} (no state.json); start a series there with: "
-                              f"python3 tools/continual/series.py run SERIES.json --state {a.state}")
+                              f"./eo series run SERIES.json --state {a.state}")
         try:
             st = json.loads(sp.read_text())
         except ValueError as e:

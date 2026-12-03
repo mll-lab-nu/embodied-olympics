@@ -411,7 +411,7 @@ class Cli(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(len(err.strip().splitlines()), 1)
         self.assertIn("no series state", err)
-        self.assertIn("series.py run", err)
+        self.assertIn("eo series run", err)
 
     def test_check_errors_are_one_line(self):
         import tempfile  # noqa: PLC0415
