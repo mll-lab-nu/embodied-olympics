@@ -59,9 +59,9 @@ def check_match(sport, r, m, d, errors):
     if t is None:
         errors.append(f"{where}: task {m['task']} is not a [[tasks]] entry of sports/{sport}/sport.toml")
         return
-    tdir = ROOT / "tasks" / t["id"]
+    tdir = t["dir"]                             # tasks/<id> (Engineer) or build/tasks/<id> (Athlete)
     if not (tdir / "task.toml").is_file():
-        errors.append(f"{where}: no tasks/{t['id']}/task.toml")
+        errors.append(f"{where}: no {tdir.relative_to(ROOT)}/task.toml")
         return
     if t["kind"] != m["kind"]:
         errors.append(f"{where}: task {t['id']} is a {t['kind']} format")
