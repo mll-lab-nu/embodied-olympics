@@ -48,7 +48,7 @@ The minimal example of docs/ARCHITECTURE.md §4 and CONTRIBUTING.md "Add the two
 |---|---|---|
 | the skill `aim(x, y)` | the platform's (`plugin.AimLayer`: the pitch-35 throw that lands at the point) | the player's own, from the toolkit: `/app/output/skill/aim.py` with `aim(x, y, *, state, spec) -> {type: throw, yaw, pitch, speed}` |
 | what the player gets | `{type: aim, x, y}` acts; `skill_contract` in /spec | `{type: throw, ...}` acts, `/opt/ro/toolkit.toml` (the throw interface, `/opt/ro/lib/flight.py`), 60 public practice requests at `/opt/ro/practice.jsonl` |
-| evaluation | the match | the match, then (`tools/skill_eval.py hello <skill dir>`) the API test on 140 hidden requests (landing within 3 cm) and the competition test (the reference player, its aims lowered by the player's aim, 8 single matches) |
+| evaluation | the match | the match, then (`tools/skill_eval.py hello <skill dir>`) the API test on the 60 public practice requests (landing within 3 cm; the 140 hidden requests are not distributed with this release) and the competition test (the reference player, its aims lowered by the player's aim, 8 single matches) |
 
 Reference rows (`lowlevel/reference_results.json`): the platform's implementation 140/140 and 8/8; the reference
 skill from the toolkit only 140/140 and 8/8; the boundary baseline (yaw at the point, the nominal 7 m/s) 1/140 and

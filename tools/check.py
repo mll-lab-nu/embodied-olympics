@@ -308,7 +308,7 @@ def contract(sport: str, R: Report):
               *presentation_problems(src / "presentation"))
     for name, ok, det in limit_rows(d):           # the robot's real limits ([arm] / [legs] / [body]); stage 6 too
         R.add(S, name, ok, det)
-    for name, ok, det in skilleval_declare.check(sport, d, src):
+    for name, ok, det in sportlib.skilleval_rows(skilleval_declare.check(sport, d, src), d, src):
         R.add(S, name, ok, det)
     lo = (d.get("modes") or {}).get("low")
     if isinstance(lo, dict):                    # the official engineer task (tools/generate.py open_control)

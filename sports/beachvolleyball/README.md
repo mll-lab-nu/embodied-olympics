@@ -70,8 +70,8 @@ the code (the goldens replay it) and no task of it is generated.
 - **Practice** (D1): practice worlds run next to the simulator: opponent `none` (your two robots and a ball launcher),
   `practice_player`, or in the duel `self`. Never the scripted pairs. The practice sandbox and service hold the public
   files only (`[package]`).
-- **Hit diagnostic**: a player's own `hit` is optional, evaluated after the match on hidden requests and with our
-  reference strategy (`lowlevel/`), and not scored.
+- **Hit diagnostic**: a player's own `hit` is optional, evaluated after the match on requests (the public practice requests in this release)
+  and with our reference strategy (`lowlevel/`), and not scored.
 - **Oracle**: `builtin_players.OpenReference` (it walks by its own navigation copy and hits by our reference skill).
 - **B9** (`b9.py`): the upper-bound receivers against legal services: the scripted pair at its best on the platform's
   runner, each block chosen, aimed and corrected until 0.15 s before the contact by previews of the robot's own solo

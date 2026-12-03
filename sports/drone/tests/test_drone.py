@@ -780,8 +780,9 @@ def test_exploit_hidden_cases_stay_in_the_simulator():
     from skill_api import FLY
     d = _toml()
     cs = d["modes"]["low"]["cases"]
-    hidden, public = C.load(HERE / cs["hidden"]), C.load(HERE / cs["public"])
-    assert C.problems(hidden, public, FLY) == []
+    hp = HERE / cs["hidden"]             # (the hidden requests of the optional skill diagnostic are not distributed with this release: when absent, the public set alone)
+    hidden, public = (C.load(hp) if hp.is_file() else []), C.load(HERE / cs["public"])
+    assert [p for p in C.problems(hidden, public, FLY) if hidden or p != "no hidden case"] == []
     seat = d["seat"]["low"]["files"]
     assert seat[cs["practice_path"]] == cs["public"]
     assert all(not cs["hidden"].startswith(v.rstrip("/")) for v in seat.values())
@@ -850,6 +851,9 @@ def test_b9_every_fly_request_is_feasible():
     from skill_api import FLY
     ev = _evaluator()
     lo = _toml()["modes"]["low"]["cases"]
+    if not (HERE / lo["hidden"]).is_file():     # the hidden requests of the optional skill diagnostic are not distributed with this release
+        print("  (skipped: no hidden fly requests in this tree)")
+        return
     cases = [c for c in C.load(HERE / lo["hidden"]) if "start" in c]
     assert len(cases) >= 50
     for c in cases:

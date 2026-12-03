@@ -40,7 +40,8 @@ def main() -> int:
         if not declare.declared(d):
             continue
         n += 1
-        bad += [f"M1 {sd.name}: {name}: {det}" for name, ok, det in declare.check(sd.name, d, sd) if not ok]
+        bad += [f"M1 {sd.name}: {name}: {det}" for name, ok, det in
+                sportlib.skilleval_rows(declare.check(sd.name, d, sd), d, sd) if not ok]
         with tempfile.TemporaryDirectory() as tmp:
             sim = sportlib.assemble_sim(sd.name, Path(tmp) / "sim")
             if not (sim / "skilleval" / "contract.py").is_file():

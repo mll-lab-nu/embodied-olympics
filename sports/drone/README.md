@@ -123,7 +123,7 @@ telemetry) or moderate (`moderate.py`, at most 6 m/s).
 | `practice_player/` | `racer.py` + `racer_v1.npz` (the practice racer), `partner.py`, `pilot.py`, `moderate.py` (the `practice_pilot` variant); never in a task's sim, seat or practice tree |
 | `looks.py` | display only: the venue, gate and quad look (visual geoms; the physics model is built from the undressed XML) |
 | `builtin_players.py` | `Reference` (the camera-only pilot: maps the circuit from the FPV images on lap 1, tracks shutters and panels, flies a racing line from its state rolled forward over its own compute time), `OpenReference` (its decisions lowered to acro commands; with `truth` the truth-perception variant), `Random` |
-| `lowlevel/` | `evaluator.py` (API test on hidden requests from restored race states, competition test), `reference/fly.py`, `boundary/fly.py`, `cases/`, `reference_results.json` |
+| `lowlevel/` | `evaluator.py` (API test on requests from restored race states, competition test; the hidden requests are not distributed with this release), `reference/fly.py`, `boundary/fly.py`, `cases/`, `reference_results.json` |
 | `seat/` | the Engineer toolkit: `toolkit.toml`, `lib/quad_model.py` |
 | `screen/` | `rl_train/` (L3's training: vectorised world, PPO, equivalence and parity checks), `pp_train/` (the practice racer's training), `hooks.py`, `hooks_match.py`, `hooks_low.py`, `practice_player_hooks.py`, `pptrain_hooks.py`, `ladder_hooks.py` + `ladder_1106.json`, `tracking.py` (the fly controller's tracking, the basis of the fly limit), `reference.py` (the stage-5 reference hook) |
 | `drill.py`, `drill_trial.json` | training-ground drills: capability diagnostics with the final program, never scored |

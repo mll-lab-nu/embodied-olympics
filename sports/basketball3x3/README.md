@@ -370,7 +370,7 @@ robot.
 | `fullload.json` | the full-load test record per Task |
 | `seed_commitments.json` | public commitments of the hidden seed sets |
 | `seat/` | the seat toolkit (`toolkit.toml`, robot model, meshes, licences, `lib/`) and the GPU twin (`basketball_twin*`, `g1_basketball_*`, `make_basketball_twin.py`) |
-| `lowlevel/` | the throw diagnostic: `evaluator.py`, `reference/`, `boundary/`, `cases/` (public and hidden requests), `reference_results.json` |
+| `lowlevel/` | the throw diagnostic: `evaluator.py`, `reference/`, `boundary/`, `cases/` (the public practice requests; the hidden requests are not distributed with this release), `reference_results.json` |
 | `golden/` | golden replays: `match-ref-L1-s1-A`, `duel-ref-s1-A`, `team-random-s2-B` |
 | `tests/` | `test_basketball3x3.py` (one test per exploit, B9, B10, C1-C3), `test_gpu_kit.py`, `test_practice.py`, `test_series_stats.py`, `b9_throws.json` |
 | `screen/` | measurement scripts and data, never in the simulator: `hooks.py`, `reference.py` (stage 5's hook), `pp_strength.py`, `pp_strength_summary.py`, `pp_vendor.py`, `walkin_build.py`, and the runs `levels_1106/`, `low15_calibration/`, `low18_calibration/`, `pp_strength_1104/`, `pp_strength_1106/` |
