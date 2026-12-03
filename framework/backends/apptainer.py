@@ -1570,6 +1570,19 @@ def _builtin_kind(ev) -> str:
 _route = ms.seat_route        # the model API a seat's gateway calls (model_seats.py)
 
 
+def remote_secret_mode(tr, path: str) -> str | None:
+    """A `remote:` credentials file's mode on the submit side, where it is read: why it may not hold a secret (group
+    or other users can read it; framework/run/credperm.py's rule), or None. EO_ALLOW_OPEN_SECRETS=1 skips it."""
+    if os.environ.get("EO_ALLOW_OPEN_SECRETS") == "1":
+        return None
+    out = tr.run(f"stat -L -c %a {shlex.quote(path)}").stdout.decode(errors="replace").strip()
+    try:
+        mode = int(out.split()[-1], 8)
+    except (ValueError, IndexError):
+        return f"its mode could not be read ({out[:40]!r})"
+    return f"mode {mode:03o}" if mode & 0o077 else None
+
+
 def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport) -> dict:
     """A model seat's credentials: declared, a source for each, the compose slot; files exist (a local file
     readable here, a `remote:` file on the submit side); every variable the seat's gateway reads has a non-empty value
@@ -1584,16 +1597,22 @@ def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport)
     if not rows:
         return {"name": name, "need": need, "offer": "no credentials file for this seat (--env-file FILE, or "
                 "--credential SEAT:VAR=FILE[:VARIABLE]; FILE may be remote:PATH on the submit side)", "ok": False}
-    bad = []
+    bad, open_ = [], []
     for c in rows:
         f = c["file"]
         if f.startswith("remote:"):
-            if not tr.exists(f.split(":", 1)[1]):
+            path = f.split(":", 1)[1]
+            if not tr.exists(path):
                 bad.append(f)
+            elif (why := remote_secret_mode(tr, path)):       # the policy of framework/run/credperm.py, where it is read
+                open_.append(f"{f} ({why})")
         elif not os.access(f, os.R_OK):
             bad.append(f)
     if bad:
         return {"name": name, "need": need, "offer": f"not readable: {', '.join(sorted(set(bad)))}", "ok": False}
+    if open_:
+        return {"name": name, "need": need, "offer": "credentials file readable by its group or other users on the "
+                f"submit side: {', '.join(sorted(set(open_)))}; chmod 600 it there", "ok": False}
     slots = [c["var"] for c in rows if "${" + c["to"] not in compose_text]
     if slots:
         return {"name": name, "need": need, "offer": f"the task's compose has no per-seat slot for {', '.join(slots)}",

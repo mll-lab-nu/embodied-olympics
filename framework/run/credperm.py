@@ -2,7 +2,9 @@
 to read a secret from (an `--env-file`, a `--credential SEAT:VAR=FILE`, `eo comp run --credentials`) can be read by the
 file's group or by other users, or lies inside the repository tree (a clone may be made readable for the containers,
 and a file inside it can be committed by mistake). Only the mode and the path are read, never the content. A file on
-a site's submit side (`remote:PATH`) is checked there, not here. EO_ALLOW_OPEN_SECRETS=1 turns the check off (test
+a site's submit side (`remote:PATH`) is checked where it is read: the apptainer backend's pre-start row asks its mode
+on the submit side (framework/backends/apptainer.py remote_secret_mode) and the node's reader skips an open one
+(apptainer_node/jobctl.py node_credentials); the same rule, group and other bits refused. EO_ALLOW_OPEN_SECRETS=1 turns the check off (test
 fixtures only; docs/ENV.md).
 
 Keep credentials in ~/.config/eo/ (the directory mode 700, each file 600): docs/QUICKSTART.md, section 0.
