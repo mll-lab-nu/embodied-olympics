@@ -2788,30 +2788,52 @@ def _exchange(a: Path, b: Path) -> bool:
     raise OSError(e, os.strerror(e), str(b))
 
 
+def _lock(path: Path):
+    """An exclusive lock on PATH (created as needed), held by the returned open file. The lock file is removed by
+    _unlock while held; a waiter that then gets the lock of the removed file sees it is no longer at PATH and locks
+    the new one (so two writers never both hold "the" lock)."""
+    import fcntl  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    while True:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            f = open(path, "a+")
+        except FileNotFoundError:          # the base removed in between: make it again
+            continue
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            if os.stat(path).st_ino == os.fstat(f.fileno()).st_ino:
+                return f
+        except FileNotFoundError:
+            pass
+        f.close()                          # the file we locked was removed by its previous holder: again
+
+
+def _unlock(f, path: Path) -> None:
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+    f.close()
+
+
 def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     """Write Task `tid` into root/tid. It is built in a staging directory outside ROOT (_staging_base: build/.staging
-    in this repository) and put in place only when complete, under a per-Task lock next to the target
-    (ROOT/.<tid>.lock, shared by every writer whatever its TMPDIR). An existing Task is replaced atomically (renameat2
-    exchange: a reader sees the old or the new Task, never none); where the platform has no exchange the old Task is
-    first moved aside into the staging directory and moved back if the new one cannot be put in place. A failure
-    leaves the Task as it was (its committed files included); listers of ROOT ignore dot-entries."""
-    import fcntl  # noqa: PLC0415
+    in this repository) and put in place only when complete, under a per-Task lock beside the staging directory
+    (<base>/<tid>.lock, shared by every writer whatever its TMPDIR; removed when the write ends). An existing Task is
+    replaced atomically (renameat2 exchange: a reader sees the old or the new Task, never none); where the platform
+    has no exchange the old Task is first moved aside into the staging directory and moved back if the new one cannot
+    be put in place. A failure leaves the Task as it was (its committed files included); ROOT never holds anything
+    of the writer's, and listers of ROOT ignore dot-entries all the same."""
     import os  # noqa: PLC0415
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     out = root / tid
-    with open(root / f".{tid}.lock", "a+") as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
-        base = _staging_base(root)
-        for _ in range(5):            # a sibling base another writer removed in between: make it again
-            base.mkdir(parents=True, exist_ok=True)
-            try:
-                stage_root = Path(tempfile.mkdtemp(prefix=f"{tid}-", dir=base))
-                break
-            except FileNotFoundError:
-                continue
-        else:
-            raise OSError(f"{base}: cannot make a staging directory")
+    base = _staging_base(root)
+    lock_p = base / f"{tid}.{hashlib.sha256(str(out.resolve()).encode()).hexdigest()[:12]}.lock"
+    lk = _lock(lock_p)
+    try:
+        stage_root = Path(tempfile.mkdtemp(prefix=f"{tid}-", dir=base))
         try:
             built = _write_task_into(sport, tid, t, stage_root / tid)
             if not out.exists():
@@ -2826,11 +2848,12 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
                     raise
         finally:
             shutil.rmtree(stage_root, ignore_errors=True)
-            if base.name.endswith(".staging") and base.name.startswith("."):
-                try:
-                    base.rmdir()                     # a sibling base: gone when no writer uses it
-                except OSError:
-                    pass
+    finally:
+        _unlock(lk, lock_p)
+        try:
+            base.rmdir()                             # gone when no writer uses it
+        except OSError:
+            pass
     return out
 
 

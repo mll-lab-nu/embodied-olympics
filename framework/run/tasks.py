@@ -541,8 +541,8 @@ def resolve_hidden_cell(ref: str, task) -> tuple[tuple | None, str | None]:
     """((cell, index), None): the seed a reference binds on this Task, as the Runner resolves it (tools/seeds.py
     resolve TASK INDEX [--level L]: the Task's format, the reference's level and index; core/seeds.cell_of picks
     "<format>/L<level>" when registered, else "<format>"); or (None, why). The reference's format must be the Task's
-    own (its declared seed cell without the level), and a Task whose cell names a level (drone racing: racing/L2)
-    plays that level only. Two references with the same (cell, index) are one seed: duel/1, duel/01 and duel/l1/1 on a
+    own (its declared seed cell without the level), and a Task whose cell names a level (e.g. racing/L2) plays
+    that level only. Two references with the same (cell, index) are one seed: duel/1, duel/01 and duel/l1/1 on a
     duel without levels."""
     try:
         cell, idx, level = parse_hidden_ref(ref)

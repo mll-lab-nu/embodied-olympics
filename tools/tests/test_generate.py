@@ -438,8 +438,7 @@ class StagedWrite(unittest.TestCase):
 
     @staticmethod
     def entries(root):
-        """ROOT's entries but the per-Task writer lock (ROOT/.<tid>.lock, a dot-file every lister ignores)."""
-        return sorted(p.name for p in root.iterdir() if not (p.name.startswith(".") and p.name.endswith(".lock")))
+        return sorted(p.name for p in root.iterdir())
 
     def test_a_failed_move_into_place_restores_the_old_task(self):
         """No exchange on this platform, and putting the new Task in place fails: the old Task is moved back (the
@@ -465,7 +464,7 @@ class StagedWrite(unittest.TestCase):
 
     def test_staging_and_lock_live_outside_tasks_and_tmpdir(self):
         """While a Task is built, ROOT holds no staging directory (a lister of ROOT, e.g. the unit map, never sees
-        one); the lock is next to the target, never in TMPDIR; a replace keeps the Task directory present."""
+        one); the lock is beside the staging directory (never in TMPDIR) and gone after the write."""
         t = dict(dict(g.tasks_of(BED))[BED_LOW])
         with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as tmpdir:
             root = Path(d) / "tasks"
@@ -477,9 +476,9 @@ class StagedWrite(unittest.TestCase):
                 return real(*a, **k)
             with mock.patch.object(g, "_write_task_into", build), mock.patch.object(g.tempfile, "tempdir", tmpdir):
                 g.write_task(BED, BED_LOW, t, root)
-            self.assertEqual(seen, [[f".{BED_LOW}.lock", BED_LOW]])
+            self.assertEqual(seen, [[BED_LOW]])
             self.assertEqual(list(Path(tmpdir).iterdir()), [])
-            self.assertTrue((root / f".{BED_LOW}.lock").is_file())
+            self.assertEqual(sorted(Path(d).iterdir()), [root])        # no staging base, no lock left
             self.assertEqual(g._staging_base(g.REPO / "tasks"), g.REPO / "build" / ".staging")
             self.assertEqual(g._staging_base(root), Path(d).resolve() / ".tasks.staging")
 
