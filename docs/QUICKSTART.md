@@ -139,7 +139,7 @@ work directory) is a file of yours outside the repository: copy `framework/backe
   the nodes; the login node only submits jobs, copies files and answers one `squeue -u $USER` per `[slurm] poll_s`
   (default 300 s). With the defaults (`remote`, `submit`) the submit side itself runs `apptainer build` and a
   `sha256sum` of every SIF, which many clusters forbid on login nodes.
-- Persistent lines (a Continual series) run on this backend as on the docker backends. Start a series driver under `tmux` or `nohup` on the submit side: a driver that dies without warning can leave its Slurm job playing; the next start names the job and refuses until it is cancelled (`scancel`) and `--abandon-running` is given (tools/continual/README.md).
+- Persistent lines (a Continual series) run on this backend as on the docker backends. Start a series driver under `tmux` or `nohup` on the submit side: a driver that dies without warning can leave its Slurm job playing; the next start names the job and refuses until the job is gone (`scancel`) and `--abandon-running` is given (tools/continual/README.md).
 - Model seats, GPU seats, many parallel runs: [APPTAINER.md](APPTAINER.md).
 
 ## 2. Look at a match

@@ -648,9 +648,45 @@ class Drive(Base):
         self.assertIn("job 4242", str(e.exception))
         self.assertIn("scancel 4242", str(e.exception))
         self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
-        d = S.Series(s, self.tmp / "st", self.tmp / "runs", lambda rows: FakeBackend(),
-                     runner_kw={"log": lambda *a: None, "refused_wait_s": 0}, abandon_running=True)
+        def driver(state, **kw):
+            return S.Series(s, self.tmp / "st", self.tmp / "runs", lambda rows: FakeBackend(),
+                            runner_kw={"log": lambda *a: None, "refused_wait_s": 0}, abandon_running=True,
+                            job_state=(lambda jid, sched: state) if state else None, **kw)
+        for state, word in (("RUNNING", "still RUNNING"), ("PENDING", "still PENDING"),
+                            ("UNKNOWN", "cannot tell"), (None, "cannot tell")):      # (the review's F3)
+            with self.assertRaises(S.SeriesError) as e:
+                driver(state).run()
+            self.assertIn(word, str(e.exception))
+            self.assertIn("the job must be gone", str(e.exception))
+        self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+        boom = S.Series(s, self.tmp / "st", self.tmp / "runs", lambda rows: FakeBackend(), abandon_running=True,
+                        runner_kw={"log": lambda *a: None}, job_state=lambda jid, sched: 1 / 0)
+        with self.assertRaisesRegex(S.SeriesError, "cannot tell"):                    # an unreachable side
+            boom.run()
+        self.assertEqual(driver("UNKNOWN", abandon_unverified=True).run(), 0)           # the operator checked it
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+
+    def test_abandon_running_plays_on_once_the_scheduler_says_the_job_is_gone(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+
+        def left_running(rd):
+            r = json.loads((rd / "run.json").read_text())
+            r.update(state="running", verdict=None, outcome={"valid": False, "rerun": "none", "next_run": None})
+            (rd / "run.json").write_text(json.dumps(r))
+            (rd / "verdict.json").unlink()
+            with open(rd / "platform" / "events.jsonl", "a") as f:
+                f.write(json.dumps({"ev": "job_submitted", "job": "77", "scheduler": "slurm"}) + "\n")
+        with self._die_after(left_running):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        asked = []
+        d = S.Series(s, self.tmp / "st", self.tmp / "runs", lambda rows: FakeBackend(), abandon_running=True,
+                     runner_kw={"log": lambda *a: None, "refused_wait_s": 0},
+                     job_state=lambda jid, sched: asked.append((jid, sched)) or "DONE")
         self.assertEqual(d.run(), 0)
+        self.assertEqual(asked, [("77", "slurm")])
         st = json.loads((self.tmp / "st" / "state.json").read_text())
         self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
         with redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):

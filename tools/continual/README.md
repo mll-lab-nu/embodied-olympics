@@ -91,11 +91,14 @@ credential files: the two entries above are the paper's (`players/players.toml`)
   `./eo series retry --state state/P1 --match K --note "why"`. Every later match that has started is cleared with
   it, so the lines are played again from match K on; this is refused when match K or any later match holds a valid
   verdict (a written verdict stays final). The note goes into the matches' history and the series log.
-- **Run long series under tmux or nohup.** A driver killed with its terminal (a dropped ssh session) stops its Run
-  cleanly, as on SIGTERM; one killed without warning (an out-of-memory kill, a reboot of the login node) can leave a
-  Slurm job playing the match. The next start then refuses (exit 2) with one line naming the job: cancel it
-  (`scancel <job>`) or let it end, and start the same command again with `--abandon-running` (that Run counts as no
-  result, the match is played again). Start the driver in `tmux new -s series` (or `nohup ./eo series run ... &`).
+- **Run long series under tmux or nohup.** A driver whose terminal goes away (a dropped ssh session: SIGHUP) stops
+  its Run cleanly, as on SIGTERM: the Run is sealed and judged void, its job cancelled, the try not counted, exit 130.
+  One killed without warning (an out-of-memory kill, a reboot of the login node) can leave a Slurm job playing the
+  match. The next start then refuses (exit 2) with one line naming the job. The job must be gone before the match is
+  played again: cancel it (`scancel <job>`) or let it end, then start the same command with `--abandon-running` (that
+  Run counts as no result, the match is played again). The driver asks the scheduler and refuses while the job is
+  still listed; when the scheduler cannot tell (it does not answer), check it yourself (`squeue -j <job>`) and add
+  `--abandon-unverified`. Start the driver in `tmux new -s series` (or `nohup ./eo series run ... &`).
 - **A snapshot left on a cluster.** With apptainer, if a match's carry-out was not collected, the driver stops with
   `eo collect <run_id>`; run that (`./eo collect <run_id> --site my_site.toml`) and start the series again.
 - **Replay the saved versions afterwards** (Checkpoint Evaluation, model access cut):
@@ -107,7 +110,7 @@ Exit codes of `run`:
 | Code | Meaning |
 |---|---|
 | 0 | the series is done: at least K - 1 valid matches |
-| 2 | refused to start, with one line on stderr: a bad series file, a Task that is not written yet, a state directory of another series or of other inputs, another driver on it, a Run left running as a job by a driver that died (`scancel` it, then `--abandon-running`) |
+| 2 | refused to start, with one line on stderr: a bad series file, a Task that is not written yet, a state directory of another series or of other inputs, another driver on it, a Run left running as a job by a driver that died (`scancel` it; once it is gone, `--abandon-running`) |
 | 3 | stopped at a match without a result (`"no_result": "stop"`) |
 | 4 | the series is void: fewer than K - 1 valid matches |
 | 5 | the STOP file is present: remove it (`rm state/P1/STOP`) and start the same command again |

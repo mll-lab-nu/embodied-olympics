@@ -601,9 +601,11 @@ def retry(state_dir: Path, k: int, note: str | None = None) -> str:
 class Series:
     def __init__(self, s: dict, state_dir: Path, runs_dir: Path, backend_factory, *, options: dict | None = None,
                  credentials: list | None = None, log=None, runner_kw: dict | None = None,
-                 abandon_running: bool = False):
+                 abandon_running: bool = False, abandon_unverified: bool = False, job_state=None):
         self.s, self.dir, self.runs_dir = s, Path(state_dir), Path(runs_dir)
-        self.abandon_running = bool(abandon_running)  # --abandon-running: a Run left running counts as no result
+        self.abandon_running = bool(abandon_running)  # --abandon-running: a Run left running counts as no result,
+        self.abandon_unverified = bool(abandon_unverified)  # once its job is gone (asked: job_state; or, when the
+        self.job_state = job_state                    # scheduler cannot tell, --abandon-unverified)
         self.backend_factory = backend_factory        # credentials rows (seat-bound) -> a backend
         self.options = dict(options or {})
         self.credentials = list(credentials or [])    # [{"entrant", "var", "file", "from"}]
@@ -664,15 +666,25 @@ class Series:
         result): a valid sealed Run of that Fixture is adopted (never played twice), sealed void Runs count the try,
         no sealed Run at all does not count it. Returns the run directory when adopted."""
         fid = rec.get("pending")
-        if fid and not self.abandon_running:
-            left = running_jobs(self.runs_dir, fid)
-            if left:
-                rid, jid, sched = left[0]
+        for rid, jid, sched in (running_jobs(self.runs_dir, fid) if fid else []):
+            if not self.abandon_running:
                 raise SeriesError(
                     f"match {k}: Run {rid} may still be running as {sched or 'scheduler'} job {jid}: its driver stopped "
                     f"without collecting it, and a second Run would play the match beside it. Cancel it (scancel {jid}) "
-                    "or let it end, then start the same command again with --abandon-running (that Run then counts "
-                    "as no result and the match is played again from the same carry-in)")
+                    "or let it end; once the job is gone, start the same command again with --abandon-running (that "
+                    "Run then counts as no result and the match is played again from the same carry-in)")
+            try:
+                state = str(self.job_state(jid, sched)) if self.job_state else "UNKNOWN"
+            except Exception:  # noqa: BLE001  (the submit side unreachable: nothing known)
+                state = "UNKNOWN"
+            if state in ("PENDING", "RUNNING", "SUSPENDED"):
+                raise SeriesError(f"match {k}: --abandon-running, but job {jid} of Run {rid} is still {state} per the "
+                                  f"scheduler: the job must be gone first (scancel {jid}, then wait until squeue no "
+                                  "longer lists it)")
+            if state != "DONE" and not self.abandon_unverified:
+                raise SeriesError(f"match {k}: --abandon-running, but the scheduler cannot tell whether job {jid} of Run "
+                                  f"{rid} is gone ({state}): the job must be gone; check it yourself (squeue -j {jid}) "
+                                  "and add --abandon-unverified")
         fid = rec.pop("pending", None)
         errored = rec.pop("pending_error", None)
         if not fid:
@@ -950,7 +962,11 @@ def main(argv=None, prog: str | None = None) -> int:
     q.add_argument("--preflight", default=None, choices=("official", "dev"))
     q.add_argument("--video", action="store_true")
     q.add_argument("--abandon-running", action="store_true",
-                   help="a Run left running as a job by a driver that died: count it as no result (after scancel)")
+                   help="a Run left running as a job by a driver that died: count it as no result; the job must be "
+                        "gone (scancel it first): the scheduler is asked, and a job still listed is refused")
+    q.add_argument("--abandon-unverified", action="store_true",
+                   help="with --abandon-running, when the scheduler cannot tell whether the job is gone: you checked "
+                        "it yourself (squeue -j JOB)")
     q = sub.add_parser("status")
     q.add_argument("--state", required=True)
     q.add_argument("--json", action="store_true")
@@ -1028,10 +1044,20 @@ def _main(a) -> int:
                         keep=False, video=a.video)
         return make("compose", keep=False, video=a.video, env_file=a.env_file, credentials=rows)
     opts = {"preflight_mode": a.preflight} if a.preflight else {}
+
+    def job_state(jid, scheduler):
+        """A job's state from the site's scheduler (the consolidated poll): PENDING | RUNNING | SUSPENDED | DONE |
+        UNKNOWN; UNKNOWN without an apptainer site."""
+        if a.backend != "apptainer":
+            return "UNKNOWN"
+        from framework.backends import apptainer_site as asite  # noqa: PLC0415
+        site = asite.Site.load(a.site, scheduler=a.scheduler or scheduler)
+        return asite.Scheduler(site, asite.Transport(site)).state(str(jid))
     from framework.run import runner  # noqa: PLC0415
     runner.stop_on_signals()
     return Series(s, Path(a.state), runs_dir, backend_factory, options=opts, credentials=creds,
-                  log=lambda line: runner.say(line), abandon_running=a.abandon_running).run()
+                  log=lambda line: runner.say(line), abandon_running=a.abandon_running,
+                  abandon_unverified=a.abandon_unverified, job_state=job_state).run()
 
 
 if __name__ == "__main__":
