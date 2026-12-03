@@ -30,8 +30,10 @@ touch state/S1/STOP                                                         # st
 ```
 
 - The backend options are those of `eo run`. With `--backend apptainer`, the site file
-  (template `framework/backends/apptainer_site.example.toml`) names the scheduler, the images and the CPUs. Use
-  `--scheduler local` to run the driver inside one allocation, or `--scheduler slurm` to run it from a submit host.
+  (template `framework/backends/apptainer_site.example.toml`) names the scheduler, the images and the CPUs.
+  The driver runs where `eo run` runs: on a host with Docker, which builds each image once and converts it into a
+  SIF in the site's image store. With `--scheduler slurm` it submits every match to the cluster (over the site
+  file's `ssh`) and follows the job with `squeue`; with `--scheduler local` the matches run on this host's apptainer.
 - A credential follows its entrant. `--credential NAME:VAR=FILE[:VARIABLE]` gives entrant NAME's seat VAR from FILE in
   every match, whichever seat it plays. Only paths are passed; the backend reads the value.
 - The driver resumes. Run it again with the same `--state` and it goes on after the last valid match.

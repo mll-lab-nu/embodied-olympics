@@ -36,7 +36,7 @@ What one series does (state in --state DIR: state.json, series.log, fixtures/, m
     (framework/run/fullsave.py), as an official fixture does.
 A credential follows its entrant: --credential NAME:VAR=FILE[:VARIABLE] gives entrant NAME's seat of each match VAR
 from FILE (paths only; the backend reads the value). The driver runs the matches itself, one at a time; run it where
-`eo run` would run (with --scheduler local inside one allocation, or --scheduler slurm from a submit host).
+`eo run` would run (a host with docker: --scheduler slurm submits each match to the cluster, local runs it here).
 Standard library only (plus this repository).
 """
 from __future__ import annotations
