@@ -416,7 +416,7 @@ class StagedWrite(unittest.TestCase):
                 with self.assertRaises(OSError):
                     g.write_task(BED, BED_LOW, t, root)
             self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
-            self.assertEqual(sorted(p.name for p in root.iterdir()), [BED_LOW])     # no staging left behind
+            self.assertEqual(self.entries(root), [BED_LOW])     # no staging left behind
 
     def test_two_writers_of_one_task_both_succeed(self):
         import threading  # noqa: PLC0415
@@ -434,7 +434,78 @@ class StagedWrite(unittest.TestCase):
             [x.join() for x in ts]
             self.assertEqual(errs, [])
             self.assertTrue(all((root / BED_LOW / f).is_file() for f in g.TASK_FILES))
-            self.assertEqual(sorted(p.name for p in root.iterdir()), [BED_LOW])
+            self.assertEqual(self.entries(root), [BED_LOW])
+
+    @staticmethod
+    def entries(root):
+        return sorted(p.name for p in root.iterdir())
+
+    def test_a_failed_move_into_place_restores_the_old_task(self):
+        """No exchange on this platform, and putting the new Task in place fails: the old Task is moved back (the
+        writer used to delete it with the staging directory)."""
+        import os  # noqa: PLC0415
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "tasks"
+            g.write_task(BED, BED_LOW, t, root)
+            before = {f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}
+            real = os.rename
+
+            def rename(a, b):
+                if Path(b) == root / BED_LOW and Path(a).name == BED_LOW:
+                    raise OSError("the move into place failed")
+                return real(a, b)
+            with mock.patch.object(g, "_exchange", return_value=False), mock.patch("os.rename", rename):
+                with self.assertRaises(OSError):
+                    g.write_task(BED, BED_LOW, t, root)
+            self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
+            self.assertEqual(self.entries(root), [BED_LOW])
+            self.assertEqual(sorted(Path(d).iterdir()), [root])        # the sibling staging base removed
+
+    def test_staging_and_lock_live_outside_tasks_and_tmpdir(self):
+        """While a Task is built, ROOT holds no staging directory (a lister of ROOT, e.g. the unit map, never sees
+        one); the lock is beside the staging directory (never in TMPDIR) and gone after the write."""
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(d) / "tasks"
+            g.write_task(BED, BED_LOW, t, root)
+            seen, real = [], g._write_task_into
+
+            def build(*a, **k):
+                seen.append(sorted(p.name for p in root.iterdir()))
+                return real(*a, **k)
+            with mock.patch.object(g, "_write_task_into", build), mock.patch.object(g.tempfile, "tempdir", tmpdir):
+                g.write_task(BED, BED_LOW, t, root)
+            self.assertEqual(seen, [[BED_LOW]])
+            self.assertEqual(list(Path(tmpdir).iterdir()), [])
+            self.assertEqual(sorted(Path(d).iterdir()), [root])        # no staging base, no lock left
+            self.assertEqual(g._staging_base(g.REPO / "tasks"), g.REPO / "build" / ".staging")
+            self.assertEqual(g._staging_base(root), Path(d).resolve() / ".tasks.staging")
+
+    def test_an_existing_task_is_replaced_by_exchange(self):
+        """Where renameat2 exchange works (Linux), the replace never removes the Task directory: os.rename is not
+        used for the swap at all."""
+        import os  # noqa: PLC0415
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "tasks"
+            g.write_task(BED, BED_LOW, t, root)
+            a, b = Path(d) / "x", Path(d) / "y"
+            a.mkdir()
+            b.mkdir()
+            (a / "f").write_text("a")
+            if not g._exchange(a, b):
+                self.skipTest("no renameat2 exchange on this platform / file system")
+            self.assertEqual((b / "f").read_text(), "a")
+            real, moves = os.rename, []
+
+            def rename(x, y):
+                moves.append((str(x), str(y)))
+                return real(x, y)
+            with mock.patch("os.rename", rename):
+                g.write_task(BED, BED_LOW, t, root)
+            self.assertEqual([m for m in moves if Path(m[0]) == root / BED_LOW], [])
+            self.assertTrue(all((root / BED_LOW / f).is_file() for f in g.TASK_FILES))
 
 
 class PublicCases(unittest.TestCase):
@@ -453,10 +524,13 @@ class PublicCases(unittest.TestCase):
             return sportlib.skilleval_rows(rows, decl, sd)
 
     def test_a_valid_public_file_passes(self):
-        self.assertTrue(self.rows('{"id": "c1", "request": {}}\n{"id": "c2", "request": {}}\n')[0][1])
+        self.assertTrue(self.rows('{"id": "c1", "request": {"vx": 1}}\n{"id": "c2", "request": {"vx": 2}}\n')[0][1])
 
     def test_a_corrupt_or_empty_public_file_fails(self):
-        for text in ("{broken\n", "", '[1, 2]\n', '{"id": "c1"}\n{"id": "c1"}\n', '{"id": "c1", "answer": 3}\n'):
+        for text in ("{broken\n", "", '[1, 2]\n', '{"id": "c1"}\n{"id": "c1"}\n', '{"id": "c1", "answer": 3}\n',
+                     "{}\n", '{"id": "c1"}\n', '{"id": "", "request": {"vx": 1}}\n', '{"id": "c1", "request": {}}\n',
+                     '{"id": 7, "request": {"vx": 1}}\n', '{"id": "c1", "request": [1]}\n',
+                     '{"id": "c1", "request": {"vx": 1}, "state": 3}\n'):
             name, ok, det = self.rows(text)[0]
             self.assertFalse(ok, (text, det))
 

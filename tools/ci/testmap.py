@@ -92,7 +92,8 @@ def unit_tests(root: Path = ROOT) -> list[str]:
     for f in UNIT_FILES:
         if f == "@tasks":
             out += [f"{PER_TASK} {t.relative_to(root).as_posix()}/" for t in sorted(root.glob("tasks/*/"))
-                    if t.is_dir() and "__" not in t.name]     # a variant (tasks/<id>__<v>/, gitignored): no Task
+                    if t.is_dir() and "__" not in t.name and not t.name.startswith(".")]   # a variant
+                    # (tasks/<id>__<v>/, gitignored) or a dot-directory (a writer's leftover): no Task
         elif f not in out:
             out.append(f)
     return out
@@ -519,8 +520,19 @@ def main(argv: list[str]) -> int:
     if a.cmd == "list":
         tests = tests_of(a.kind)
         if a.select:
-            sel = json.loads(Path(a.select).read_text() or '"all"')
+            try:
+                sel = json.loads(Path(a.select).read_text() or '"all"')
+            except (OSError, ValueError) as e:
+                print(f"testmap: --select {a.select}: {e}", file=sys.stderr)
+                return 1
             if sel != "all":
+                if not (isinstance(sel, list) and all(isinstance(x, str) for x in sel)):
+                    print(f'testmap: --select {a.select}: "all" or a list of test ids, not {sel!r}'[:300], file=sys.stderr)
+                    return 1
+                missing = sorted(set(sel) - set(tests))
+                if missing:                    # an id no test list has: a renamed or removed test, never "nothing"
+                    print(f"testmap: --select {a.select}: not {a.kind} tests: {', '.join(missing)}", file=sys.stderr)
+                    return 1
                 want = set(sel)
                 tests = [t for t in tests if t in want]
         print("\n".join(tests))

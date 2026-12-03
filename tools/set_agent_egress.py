@@ -18,7 +18,8 @@ root = pathlib.Path(__file__).resolve().parents[1]
 mode = sys.argv[1] if len(sys.argv) > 1 else ""
 if mode not in ("public", "allowlist"):
     sys.exit(__doc__)
-dirs = [pathlib.Path(d) for d in sys.argv[2:]] or sorted(p for p in (root / "tasks").iterdir() if (p / "task.toml").is_file())
+dirs = [pathlib.Path(d) for d in sys.argv[2:]] or sorted(p for p in (root / "tasks").iterdir() if (p / "task.toml").is_file()
+                                                      and not p.name.startswith("."))
 for d in dirs:
     p = d / "task.toml"; s = p.read_text()
     head, sep, rest = s.partition("[agent]\n")

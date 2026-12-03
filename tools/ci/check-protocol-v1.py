@@ -120,7 +120,8 @@ def check_repository() -> None:
 def main() -> int:
     args = sys.argv[1:]
     tasks = [Path(a).resolve() for a in args] or sorted(p for p in (ROOT / "tasks").iterdir()
-                                                         if (p / "task.toml").is_file() and "__" not in p.name)
+                                                         if (p / "task.toml").is_file() and "__" not in p.name
+                                                         and not p.name.startswith("."))
     for t in tasks:
         if (t / "task.toml").is_file():
             check_task(t)

@@ -88,6 +88,15 @@ class SeatEnv(unittest.TestCase):
                     ms_ = t.getmembers()
                     self.assertEqual(sorted(m.name for m in ms_), names)
                     self.assertTrue(all(m.uid == 0 and m.gid == 0 and not m.uname for m in ms_))
+            os.chmod(Path(d) / "a.txt", 0o644)                # a credential-class upload: owner-only in the tar
+            os.chmod(Path(d) / "s" / "x.sh", 0o755)
+            for data in (tar_file(Path(d) / "a.txt", "b.txt", private=True), tar_dir_contents(d, private=True)):
+                with tarfile.open(fileobj=io.BytesIO(data)) as t:
+                    modes = {m.name: m.mode & 0o7777 for m in t.getmembers()}
+                    self.assertTrue(all(v & 0o077 == 0 for v in modes.values()), modes)
+                    self.assertIn(modes.get("s", 0o700), (0o700,))
+                    self.assertIn(modes.get("s/x.sh", 0o700), (0o700,))
+            self.assertEqual(SeatEnvironment("c").exec_argv("x")[:2], ["docker", "exec"])
 
     def test_a_timeout_raises_like_harbor(self):
         env = SeatEnvironment("c", docker="sleep")      # `sleep exec ...` fails fast; use a real slow argv below

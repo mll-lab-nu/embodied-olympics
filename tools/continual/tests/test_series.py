@@ -102,6 +102,47 @@ class Check(unittest.TestCase):
                                                  "hidden-pool/match/l4/3"], "competition": "c"})
         self.assertEqual(S.check(lvl), [])
 
+    def test_every_committed_tasks_own_reference_forms_are_accepted(self):
+        """For every committed Task: each reference form its declared hidden cell allows (a fixed-level cell such as
+        drone racing's racing/L2: hidden-pool/racing/l2/<i>; a format with registered levels: every level; else the
+        bare format) is accepted, and resolves to a registered cell."""
+        from framework.run import tasks  # noqa: PLC0415
+        n = 0
+        for d in sorted((REPO / "tasks").iterdir()):
+            if "__" in d.name or not (d / "taskspec.json").is_file():
+                continue
+            tv = tasks.view(d)
+            for decl in tv.hidden_cells or ([tv.seed_cell] if tv.seed_cell else []):
+                fmt, fixed = tasks._fmt_level(decl)
+                cells = [c for c in tasks.registered_cells(tv.sport) or [] if tasks._fmt_level(c)[0] == fmt]
+                forms = ([f"{fmt}/l{fixed}"] if fixed is not None else
+                         [f"{f}/l{lv}" for f, lv in (tasks._fmt_level(c) for c in cells if tasks._fmt_level(c)[0] == fmt)
+                          if lv is not None] + ([fmt] if fmt in cells or not cells else []))
+                self.assertTrue(forms, (d.name, decl))
+                for f in forms:
+                    key, why = tasks.resolve_hidden_cell(f"hidden-pool/{f}/1", tv)
+                    self.assertIsNone(why, (d.name, f))
+                    if cells:
+                        self.assertIn(key[0], cells, (d.name, f))
+                    n += 1
+        self.assertGreater(n, 60)
+
+    def test_drone_racing_and_level_variants(self):
+        """Drone racing's own racing/l2 references pass, another level does not; on a duel without levels duel/1,
+        duel/l1/1 and duel/l2/1 are one seed; on a match task match/l1/1 and match/l2/1 are two."""
+        from framework.run import tasks  # noqa: PLC0415
+        dr = tasks.view(REPO / "tasks" / "drone-racing-engineer-persistent-standard")
+        self.assertIsNone(tasks.hidden_ref_problem("hidden-pool/racing/l2/1", dr))
+        self.assertIn("plays its hidden cell", tasks.hidden_ref_problem("hidden-pool/racing/l1/1", dr))
+        ex = S.load(REPO / "tools" / "continual" / "examples" / "duel_series.json")
+        s = dict(ex, seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/duel/l1/1", "hidden-pool/duel/l2/1"],
+                            "competition": "c"})
+        self.assertTrue(any("resolve to the same seed" in p for p in S.check_resolved(s)), S.check_resolved(s))
+        mt = tasks.view(REPO / "tasks" / "soccer_ssl-match-engineer-persistent-standard")
+        keys = {tasks.resolve_hidden_cell(f"hidden-pool/match/l{lv}/1", mt)[0] for lv in (1, 2)}
+        self.assertEqual(len(keys), 2)
+        self.assertIn("no registered hidden seeds", tasks.hidden_ref_problem("hidden-pool/match/1", mt))
+
     def test_hidden_reference_of_another_pool_refused_on_the_task(self):
         ex = S.load(REPO / "tools" / "continual" / "examples" / "duel_series.json")
         s = dict(ex, seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/match/2", "hidden-pool/duel/3"],
@@ -344,6 +385,72 @@ class Drive(Base):
         st = json.loads((self.tmp / "st" / "state.json").read_text())
         self.assertEqual([st["matches"][k]["status"] for k in "12"], ["valid", "valid"])
 
+    def _valid_verdicts(self):
+        return [v for v in (canon.read_json(x) for x in sorted((self.tmp / "runs").glob("*/run-*/verdict.json")))
+                if v and v.get("valid")]
+
+    def test_crash_between_the_verdict_and_the_judged_state_adopts_the_verdict(self):
+        """The driver dies after the Judge wrote a valid verdict.json but before the Run record said judged (state
+        sealed, outcome.valid still false): the next start adopts that verdict, completes the record, and never plays
+        the match again: one valid verdict for the match (max_tries 1 makes a replay visible as a second Fixture)."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2, max_tries=1)
+
+        def sealed_with_verdict(rd):
+            r = json.loads((rd / "run.json").read_text())
+            r.update(state="sealed", verdict=None, outcome={"valid": False, "rerun": "none", "next_run": None})
+            r["timeline"].pop("judged", None)
+            (rd / "run.json").write_text(json.dumps(r))
+            self.assertTrue(json.loads((rd / "verdict.json").read_text())["valid"])
+        with self._die_after(sealed_with_verdict):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([(st["matches"][k]["status"], st["matches"][k]["tries"]) for k in "12"],
+                         [("valid", 1), ("valid", 1)])
+        self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+        self.assertEqual(len(self._valid_verdicts()), 2)
+        r1 = json.loads((Path(st["matches"]["1"]["run_dir"]) / "run.json").read_text())
+        self.assertEqual((r1["state"], r1["outcome"]["valid"]), ("judged", True))
+
+    def test_the_runner_never_rules_twice_on_a_sealed_run_with_a_verdict(self):
+        """Runner.run on a Fixture whose Run has a valid verdict.json but a record left sealed: no second Run."""
+        from framework.run import runner  # noqa: PLC0415
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+
+        def sealed_with_verdict(rd):
+            r = json.loads((rd / "run.json").read_text())
+            r.update(state="sealed", verdict=None, outcome={"valid": False, "rerun": "none", "next_run": None})
+            (rd / "run.json").write_text(json.dumps(r))
+        with self._die_after(sealed_with_verdict):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        fixture = self.fixture(self.tmp / "st", 1, 1)
+        runs = runner.Runner(FakeBackend(), runs_dir=self.tmp / "runs", log=lambda *a: None).run(fixture)
+        self.assertEqual([(r["state"], r["outcome"]["valid"]) for r in runs], [("judged", True)])
+        self.assertFalse((self.tmp / "runs" / fixture["fixture_id"] / "run-2").exists())
+
+    def test_an_interrupt_right_after_a_valid_verdict_never_replays(self):
+        """SIGINT lands after the Run was judged valid (the post-match step, or a pause after it): exit 130, and the
+        valid Run is the match's result; the next start does not play it again."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+        from framework.run import runner  # noqa: PLC0415
+        real = runner.Runner.run
+
+        def judged_then_stopped(self_, fixture, *a, **k):
+            real(self_, fixture, *a, **k)
+            raise KeyboardInterrupt("operator stop")
+        with mock.patch.object(runner.Runner, "run", judged_then_stopped):
+            self.assertEqual(self.drive(s).run(), S.EXIT_INTERRUPTED)
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+        self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+        self.assertEqual(len(self._valid_verdicts()), 1)
+
     def test_refused_then_interrupted_then_resumed_is_played(self):
         """The Fable review's M1: the Runner refuses the Run (host load) and waits to try again; the operator presses
         Ctrl-C during that wait (a plain KeyboardInterrupt from the pause); the same command is started again. The
@@ -512,6 +619,19 @@ class Drive(Base):
             S.retry(self.tmp / "st", 1)
         with self.assertRaisesRegex(S.SeriesError, "not started"):
             S.retry(self.tmp / "st", 5)
+
+    def test_retry_refuses_a_match_whose_successors_ran(self):
+        """Match 1 ended no_result, match 2 was then played on the lines without it: clearing match 1 would replay it
+        under a successor that already carried the old line. Refused, nothing changed; the last match may be retried."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2)
+        self.assertEqual(self.drive(s, scripts=[{1: "platform_fault"}, {1: "platform_fault"}]).run(), 0)
+        before = (self.tmp / "st" / "state.json").read_text()
+        st = json.loads(before)
+        self.assertEqual([st["matches"][k]["status"] for k in "12"], ["no_result", "valid"])
+        with self.assertRaisesRegex(S.SeriesError, r"later matches \['2'\] already ran"):
+            S.retry(self.tmp / "st", 1)
+        self.assertEqual((self.tmp / "st" / "state.json").read_text(), before)
 
     def test_resume_with_other_inputs_refused(self):
         tv = self.view(TT)

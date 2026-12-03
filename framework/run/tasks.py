@@ -181,6 +181,8 @@ def locate(ref: str | Path) -> Path:
             return (root / key).resolve()
     for root in task_dirs():                      # a gen-2 Task by its task_key (its directory keeps the old id)
         for f in sorted(root.glob("*/taskspec.json")):
+            if f.parent.name.startswith("."):     # a writer's dot-directory is no Task
+                continue
             if (canon.read_json(f, {}) or {}).get("task_key") == key:
                 return f.parent.resolve()
     if _generated.get(key) is None and re.fullmatch(r"[a-z0-9][a-z0-9_-]{2,120}", key):
@@ -507,16 +509,70 @@ def canonical_hidden_ref(ref: str) -> str:
     return hidden_ref(cell, idx)
 
 
-def hidden_ref_problem(ref: str, task=None) -> str | None:
-    """Why a hidden reference cannot bind a seed (one line), or None: not resolvable, or (with the Task) a pool other
-    than the Task's own cell(s)."""
+_REG_CELLS: dict = {}
+
+
+def registered_cells(sport: str) -> list | None:
+    """The cells of a sport's registered hidden seed set (tools/seeds.py registration: sport.toml
+    [official.hidden_seeds] and the public commitments; never a seed), None when it has none or it cannot be read."""
+    if sport not in _REG_CELLS:
+        try:
+            import importlib.util  # noqa: PLC0415
+            import sys as _sys  # noqa: PLC0415
+            tools = str(REPO / "tools")
+            if tools not in _sys.path:
+                _sys.path.insert(0, tools)
+            spec = importlib.util.spec_from_file_location("_eo_seeds_tool", REPO / "tools" / "seeds.py")
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            reg = mod.registration(sport)
+            _REG_CELLS[sport] = sorted((reg or {}).get("cells") or {}) or None
+        except Exception:  # noqa: BLE001  (no registration on this tree: the cell is checked by name only)
+            _REG_CELLS[sport] = None
+    return _REG_CELLS[sport]
+
+
+def _fmt_level(cell: str) -> tuple[str, int | None]:
+    m = re.fullmatch(r"(.+)/[lL]([0-9]+)", cell)
+    return (m.group(1).lower(), int(m.group(2))) if m else (cell.lower(), None)
+
+
+def resolve_hidden_cell(ref: str, task) -> tuple[tuple | None, str | None]:
+    """((cell, index), None): the seed a reference binds on this Task, as the Runner resolves it (tools/seeds.py
+    resolve TASK INDEX [--level L]: the Task's format, the reference's level and index; core/seeds.cell_of picks
+    "<format>/L<level>" when registered, else "<format>"); or (None, why). The reference's format must be the Task's
+    own (its declared seed cell without the level), and a Task whose cell names a level (e.g. racing/L2) plays
+    that level only. Two references with the same (cell, index) are one seed: duel/1, duel/01 and duel/l1/1 on a
+    duel without levels."""
     try:
-        cell, _, _ = parse_hidden_ref(ref)
+        cell, idx, level = parse_hidden_ref(ref)
     except ValueError:
-        return f"{ref!r} is not a hidden seed reference (hidden-pool/<cell>[/l<level>]/<index of 1-4 digits>)"
-    pools = [str(c).lower() for c in (getattr(task, "hidden_cells", None) or
-                                       ([task.seed_cell] if getattr(task, "seed_cell", None) else []))]
-    base = cell.split("/")[0].lower()
-    if task is not None and pools and base not in pools:
-        return f"{ref!r}: pool {base!r} is not the Task's hidden cell ({', '.join(sorted(set(pools)))})"
-    return None
+        return None, f"{ref!r} is not a hidden seed reference (hidden-pool/<cell>[/l<level>]/<index of 1-4 digits>)"
+    if task is None:
+        return (cell.lower(), idx), None
+    declared = [str(c) for c in (getattr(task, "hidden_cells", None) or
+                                  ([task.seed_cell] if getattr(task, "seed_cell", None) else []))]
+    if not declared:
+        return (cell.lower(), idx), None
+    ref_fmt, _ = _fmt_level(cell)
+    ok = [d for d in declared if _fmt_level(d)[0] == ref_fmt]
+    if not ok:
+        return None, f"{ref!r}: pool {ref_fmt!r} is not the Task's hidden cell ({', '.join(sorted(set(declared)))})"
+    fmt, fixed = _fmt_level(ok[0])
+    if fixed is not None and level != fixed:
+        return None, f"{ref!r}: the Task plays its hidden cell {ok[0]} only (hidden-pool/{fmt}/l{fixed}/<index>)"
+    cells = [c for c in (registered_cells(getattr(task, "sport", "") or "") or []) if _fmt_level(c)[0] == fmt]
+    if not cells:      # the Task's own cell, but no registered seeds of that format on this tree: the reference is
+        # well formed for the Task (its declaration); resolving it is the operator's seed set's job
+        return ((f"{fmt}/L{level}" if level is not None else fmt), idx), None
+    lvl = f"{fmt}/L{int(level)}" if level is not None else None
+    got = lvl if lvl in cells else (fmt if fmt in cells else None)
+    if got is None:
+        return None, (f"{ref!r}: no registered hidden seeds for {fmt}" + (f" at level {level}" if level is not None
+                      else " without a level") + f" (cells: {', '.join(cells)})")
+    return (got, idx), None
+
+
+def hidden_ref_problem(ref: str, task=None) -> str | None:
+    """Why a hidden reference cannot bind a seed on this Task (one line), or None (resolve_hidden_cell)."""
+    return resolve_hidden_cell(ref, task)[1]

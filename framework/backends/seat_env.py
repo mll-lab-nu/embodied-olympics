@@ -51,7 +51,8 @@ def _owner_root(info: tarfile.TarInfo) -> tarfile.TarInfo:
     """Owner root, and readable by the seat's (non-root) user whatever the host's umask: a file gets read for all
     (and execute for all when its owner may execute it), a directory read and search for all. A clone made with
     umask 077 otherwise puts 0600 / 0700 files into the seat that its user cannot read. A file that must stay
-    private in the seat (a subscription login) is restricted after its upload (players/harnesses/native_think.py)."""
+    private in the seat (a subscription login) is uploaded with `private=True` instead (_private_root): never
+    widened."""
     info.uid = info.gid = 0
     info.uname = info.gname = ""
     if info.isdir():
@@ -61,19 +62,34 @@ def _owner_root(info: tarfile.TarInfo) -> tarfile.TarInfo:
     return info
 
 
-def tar_file(source: Path | str, arcname: str) -> bytes:
+def _private_root(info: tarfile.TarInfo) -> tarfile.TarInfo:
+    """A credential-class upload (a subscription login): owner root, owner-only whatever the host's mode or umask (a
+    file 0600, 0700 when its owner may execute it; a directory 0700). The unpacking creates it with this mode (GNU tar
+    as root; the exec agent creates every file 0600 first): it is never readable by anyone else, not even briefly.
+    The adapter hands it to the seat user afterwards (native_think.install_login)."""
+    info.uid = info.gid = 0
+    info.uname = info.gname = ""
+    if info.isdir():
+        info.mode = 0o700
+    elif info.isfile():
+        info.mode = 0o600 | (0o100 if info.mode & 0o100 else 0)
+    return info
+
+
+def tar_file(source: Path | str, arcname: str, private: bool = False) -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as t:
-        t.add(str(source), arcname=arcname, filter=_owner_root)
+        t.add(str(source), arcname=arcname, filter=_private_root if private else _owner_root)
     return buf.getvalue()
 
 
-def tar_dir_contents(source: Path | str) -> bytes:
+def tar_dir_contents(source: Path | str, private: bool = False) -> bytes:
     src = Path(source)
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as t:
         for p in sorted(src.rglob("*")):
-            t.add(str(p), arcname=p.relative_to(src).as_posix(), recursive=False, filter=_owner_root)
+            t.add(str(p), arcname=p.relative_to(src).as_posix(), recursive=False,
+                  filter=_private_root if private else _owner_root)
     return buf.getvalue()
 
 
@@ -146,7 +162,9 @@ class SeatEnvironment:
     async def is_file(self, path: str, user: str | int | None = None) -> bool:
         return (await self.exec(f"test -f {_q(path)}", user=user, timeout_sec=60)).return_code == 0
 
-    async def upload_file(self, source_path: Path | str, target_path: str) -> None:
+    private_uploads = True       # upload_file / upload_dir take private=True (a credential-class file: owner-only)
+
+    async def upload_file(self, source_path: Path | str, target_path: str, private: bool = False) -> None:
         to_dir = target_path.endswith("/")
         if not to_dir:
             _, rc = await self._run([self.docker, "exec", "-u", "root", self.container, "test", "-d", target_path],
@@ -157,10 +175,10 @@ class SeatEnvironment:
         else:
             t = PurePosixPath(target_path)
             d, name = t.parent.as_posix(), t.name
-        await self._extract(tar_file(source_path, name), d)
+        await self._extract(tar_file(source_path, name, private), d)
 
-    async def upload_dir(self, source_dir: Path | str, target_dir: str) -> None:
-        await self._extract(tar_dir_contents(source_dir), target_dir)
+    async def upload_dir(self, source_dir: Path | str, target_dir: str, private: bool = False) -> None:
+        await self._extract(tar_dir_contents(source_dir, private), target_dir, private)
 
     async def download_file(self, source_path: str, target_path: Path | str) -> None:
         Path(target_path).parent.mkdir(parents=True, exist_ok=True)
@@ -171,8 +189,9 @@ class SeatEnvironment:
         await self._check([self.docker, "cp", f"{self.container}:{source_dir.rstrip('/')}/.", str(target_dir)])
 
     # ---------------------------------------------------------------- docker calls
-    async def _extract(self, data: bytes, target_dir: str) -> None:
-        await self._check([self.docker, "exec", "-u", "root", self.container, "mkdir", "-p", target_dir])
+    async def _extract(self, data: bytes, target_dir: str, private: bool = False) -> None:
+        await self._check([self.docker, "exec", "-u", "root", self.container, "mkdir", "-p",
+                           *(["-m", "700"] if private else []), target_dir])
         await self._check([self.docker, "exec", "-i", "-u", "root", self.container, "tar", "-xf", "-", "-C",
                            target_dir], stdin=data)
 
@@ -241,19 +260,19 @@ class ExecChannelEnvironment(SeatEnvironment):
             raise RuntimeError(f"Command timed out after {timeout_sec} seconds")
         return exec_result(out.decode(errors="replace") if out else None, None, int(head.get("rc", 1)))
 
-    async def _extract(self, data: bytes, target_dir: str) -> None:
-        head, _ = await self._call({"op": "put", "dir": target_dir}, data)
+    async def _extract(self, data: bytes, target_dir: str, private: bool = False) -> None:
+        head, _ = await self._call({"op": "put", "dir": target_dir, **({"private": True} if private else {})}, data)
         if head.get("rc") != 0:
             raise RuntimeError(f"upload to {target_dir} failed: {head.get('error')}")
 
-    async def upload_file(self, source_path: Path | str, target_path: str) -> None:
+    async def upload_file(self, source_path: Path | str, target_path: str, private: bool = False) -> None:
         to_dir = target_path.endswith("/") or await self.is_dir(target_path)
         if to_dir:
             d, name = target_path.rstrip("/") or "/", Path(source_path).name
         else:
             t = PurePosixPath(target_path)
             d, name = t.parent.as_posix(), t.name
-        await self._extract(tar_file(source_path, name), d)
+        await self._extract(tar_file(source_path, name, private), d)
 
     async def _get(self, path: str) -> bytes:
         head, data = await self._call({"op": "get", "path": path}, timeout_sec=1800)

@@ -12,7 +12,9 @@ One request per connection: a JSON line, then (put) `len` bytes; one answer: a J
                                                        output so far; a background child keeping the pipe open does
                                                        not hold the answer, as with docker exec); a timeout kills
                                                        the command's process group (rc 124, "timed_out")
-  {"op": "put", "dir", "len"} + tar                    unpacked into DIR (made first)
+  {"op": "put", "dir", "len", "private"?} + tar        unpacked into DIR (made first; 0700 when private); every
+                                                       file is created owner-only and then given its tar mode
+                                                       (a credential-class upload stays owner-only throughout)
   {"op": "get", "path"}                                a tar of PATH (its last component as the top entry; "DIR/."
                                                        for the contents only), as `docker cp CID:PATH -`
 Standard library only.
@@ -92,20 +94,49 @@ def run_exec(req):
     return head, b"".join(chunks)
 
 
+def _put_file(t, m, p):
+    """A regular file: written to an owner-only temporary next to P (os.open mode 0600, so under any umask), given its
+    tar mode, then renamed over P. Nobody else can read it before its mode says so."""
+    os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+    tmp = f"{p}.eo-put-{os.getpid()}-{threading.get_ident()}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            src = t.extractfile(m)
+            while True:
+                b = src.read(1 << 20)
+                if not b:
+                    break
+                f.write(b)
+            os.fchmod(f.fileno(), (m.mode & 0o7777) | 0o200)
+        os.replace(tmp, p)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def run_put(req, data):
     d = req.get("dir") or "/"
-    os.makedirs(d, exist_ok=True)
+    os.makedirs(d, mode=0o700 if req.get("private") else 0o777, exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as t:
         for m in t.getmembers():               # no owner change (one user), no absolute or parent paths
             if m.name.startswith("/") or ".." in m.name.split("/"):
                 continue
-            t.extract(m, d, set_attrs=False, **TAR_KW)
             p = os.path.join(d, m.name)
-            if m.isfile() or m.isdir():
+            if m.isfile():
+                _put_file(t, m, p)
+                continue
+            if m.isdir():
+                os.makedirs(p, mode=m.mode & 0o777, exist_ok=True)
                 try:
                     os.chmod(p, m.mode | 0o200)
                 except OSError:
                     pass
+            else:
+                t.extract(m, d, set_attrs=False, **TAR_KW)
     return {"rc": 0}, b""
 
 

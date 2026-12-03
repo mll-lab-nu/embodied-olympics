@@ -207,6 +207,49 @@ class SlurmPollCache(unittest.TestCase):
         self.assertIsNone(site_mod.parse_squeue(b"11\n12 RUNNING\n"))
         self.assertEqual(site_mod.parse_squeue(b"11 RUNNING\n\n12 PENDING\n"), {"11": "RUNNING", "12": "PENDING"})
 
+    def test_only_the_exact_columns_and_slurms_own_states(self):
+        """Exactly "<numeric id> <STATE>" rows; a state word Slurm does not define is UNKNOWN for that job (bounded),
+        never a state of its own; an extra column or a foreign answer makes the whole answer unreadable."""
+        P = site_mod.parse_squeue
+        for out in (b"11 RUNNING extra\n", b"11 RUNNING 0:01\n", b"squeue: error: slurm_load_jobs\n",
+                    b"JOBID STATE\n11 RUNNING\n", b"11\n", b"11_3 RUNNING\n"):
+            self.assertIsNone(P(out), out)
+        self.assertEqual(P(b"11 RUNNING\n12 FROBNICATED\n13 running\n14 TIMEOUT\n"),
+                         {"11": "RUNNING", "12": "UNKNOWN", "13": "UNKNOWN", "14": "TIMEOUT"})
+        tr = self.Tr("11 RUNNING\n12 FROBNICATED\n13 FAILED\n14 COMPLETING\n15 CONFIGURING\n16 SUSPENDED\n"
+                     "17 REQUEUED\n18 OUT_OF_MEMORY\n")
+        s = site_mod.Scheduler(self.site, tr)
+        self.assertEqual({j: s.state(j) for j in "11 12 13 14 15 16 17 18 19".split()},
+                         {"11": "RUNNING", "12": "UNKNOWN", "13": "DONE", "14": "RUNNING", "15": "PENDING",
+                          "16": "SUSPENDED", "17": "PENDING", "18": "DONE", "19": "DONE"})
+        with mock.patch.dict(os.environ, {"EO_SLURM_UNKNOWN_S": "0.2"}):
+            self.assertEqual(s.state("12", fail_unknown=True), "UNKNOWN")
+            time.sleep(0.3)
+            with self.assertRaisesRegex(site_mod.SiteError, "unknown for"):     # bounded, like an unreachable side
+                s.state("12", fail_unknown=True)
+
+    def test_the_start_wait_reads_the_jobs_own_output_before_failing_unknown(self):
+        """The scheduler's answer stays unreadable past the unknown limit, but Slurm already wrote the job's output
+        file: the job runs (job_start), no failure; without that file the wait fails loudly."""
+        b = object.__new__(ab.ApptainerBackend)
+        b.site = SimpleNamespace(scheduler="slurm", slurm={"queue_wait_s": 60})
+        b.log = lambda *a: None
+
+        class Sched:
+            def state(self, jid, fail_unknown=False):
+                raise site_mod.SiteError("job 11: the scheduler's state of this job has been unknown for 2000 s")
+        b.sched = Sched()
+        for has_out in (True, False):
+            b.tr = SimpleNamespace(exists=lambda path, v=has_out: v and path.endswith("status/job.out"))
+            ev = []
+            h = SimpleNamespace(jid="11", rdir="/w/r", events=SimpleNamespace(add=lambda k, **kw: ev.append(k)))
+            if has_out:
+                b._await_start(h)
+                self.assertEqual(ev, ["job_start"])
+            else:
+                with self.assertRaisesRegex(site_mod.SiteError, "unknown for"):
+                    b._await_start(h)
+
     def test_a_local_timeout_is_unknown(self):
         class Slow(self.Tr):
             def run(self, cmd, timeout=120, login=False, **kw):
@@ -990,6 +1033,105 @@ class ExecChannel(unittest.TestCase):
         self.assertEqual((out / "sub" / "b.txt").read_text(), "B")
         self.run_(self.env.download_file(str(dst / "a.txt"), out / "x.txt"))
         self.assertEqual((out / "x.txt").read_text(), "A")
+
+
+class SeatLoginModes(unittest.TestCase):
+    """A subscription login placed in the seat (native_think.install_login over the exec channel, a real exec agent
+    as the seat) is owner-only inside the seat for every credential class (each vendor's login files,
+    players/credentials.py) under the host umasks 022 and 077, and stays so from its creation (the private upload);
+    an ordinary upload stays readable by all; a failing restrict step refuses the seat."""
+
+    def agent(self, umask: int):
+        d = Path(tempfile.mkdtemp(prefix="eo-login-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "home").mkdir()
+        sock = str(d / "exec.sock")
+        p = subprocess.Popen([sys.executable, str(NODE / "exec_agent.py"), sock], stderr=subprocess.DEVNULL, cwd=d,
+                             env={**os.environ, "HOME": str(d / "home")}, preexec_fn=lambda: os.umask(umask))
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        self.assertTrue(wait_for(lambda: os.path.exists(sock)))
+        return d, ExecChannelEnvironment("unix:" + sock, "seat_a")
+
+    def seat(self, files, login):
+        from players.harnesses import native_think
+        a = object.__new__(native_think.SeatThink)
+        a._auth_mode, a._login_dir, a._login_files = "subscription", str(login), list(files)
+
+        async def as_agent(environment, command, **kw):
+            return await environment.exec(command=command)
+        a.exec_as_agent = as_agent
+        return a
+
+    def test_each_credential_class_is_owner_only_in_the_seat(self):
+        from players import credentials
+        classes = {v: spec["subscription"]["files"] for v, spec in credentials.VENDORS.items()
+                   if spec.get("subscription", {}).get("at") == "seat"}
+        self.assertGreaterEqual(len(classes), 2, classes)
+        for umask in (0o022, 0o077):
+            for vendor, files in classes.items():
+                with self.subTest(umask=oct(umask), vendor=vendor):
+                    d, env = self.agent(umask)
+                    login = d / "login"
+                    for f in files:
+                        (login / f).parent.mkdir(parents=True, exist_ok=True)
+                        (login / f).write_text("fake-login-for-test")
+                        os.chmod(login / f, 0o644)            # a carelessly readable login on the host
+                    done = asyncio.run(self.seat(files, login).install_login(env))
+                    self.assertEqual(len(done), len(files))
+                    for f in files:
+                        st = os.stat(d / "home" / f)
+                        self.assertEqual(stat.S_IMODE(st.st_mode) & 0o077, 0, (vendor, f, oct(st.st_mode)))
+                        self.assertEqual((d / "home" / f).read_text(), "fake-login-for-test")
+                    self.assertFalse(any(".eo-login-" in x.name or ".eo-put-" in x.name
+                                         for x in (d / "home").rglob("*")))   # no staging left behind
+                    src = d / "plain.txt"                    # an ordinary upload: readable by the seat's user
+                    src.write_text("x")
+                    os.chmod(src, 0o600)
+                    asyncio.run(env.upload_file(src, str(d / "home" / "plain.txt")))
+                    self.assertEqual(stat.S_IMODE(os.stat(d / "home" / "plain.txt").st_mode) & 0o044, 0o044)
+
+    def test_private_upload_is_never_wider(self):
+        """The exec agent creates every file owner-only first: a private upload is 0600 at every moment (watched by
+        a thread polling the target directory during the upload)."""
+        d, env = self.agent(0o022)
+        src = d / "big"
+        src.write_bytes(b"x" * (8 << 20))
+        seen, stop = set(), threading.Event()
+
+        def watch():
+            while not stop.is_set():
+                for x in (d / "home").glob("*"):
+                    try:
+                        seen.add(stat.S_IMODE(os.stat(x).st_mode))
+                    except OSError:
+                        pass
+        t = threading.Thread(target=watch)
+        t.start()
+        try:
+            asyncio.run(env.upload_file(src, str(d / "home" / "big"), private=True))
+        finally:
+            stop.set()
+            t.join()
+        self.assertTrue(seen)
+        self.assertEqual({m & 0o077 for m in seen}, {0}, sorted(map(oct, seen)))
+
+    def test_a_failed_restrict_step_refuses_the_seat(self):
+        d, env = self.agent(0o022)
+        login = d / "login"
+        (login / ".kimi-code").mkdir(parents=True)
+        (login / ".kimi-code" / "credentials").write_text("fake-login-for-test")
+        real = env.exec
+
+        async def exec_(command, **kw):
+            if "chmod -R go-rwx" in command:
+                return await real("exit 1", **kw)
+            return await real(command, **kw)
+        env.exec = exec_
+        with self.assertRaises(RuntimeError) as e:
+            asyncio.run(self.seat([".kimi-code/credentials"], login).install_login(env))
+        self.assertIn("restrict and place", str(e.exception))
+        self.assertFalse((d / "home" / ".kimi-code" / "credentials").exists())
 
 
 FAKE_SRUN = r"""#!/bin/bash

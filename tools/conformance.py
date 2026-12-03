@@ -1751,7 +1751,8 @@ def resolve_task(a) -> Path:
     t = p["task"]
     if "/" in t:                          # a directory relative to the repo (a case with its own generator)
         d = (REPO / t)
-        cands = [x for x in sorted(d.glob("*")) if (x / "task.toml").exists()] if d.is_dir() else []
+        cands = [x for x in sorted(d.glob("*")) if (x / "task.toml").exists() and not x.name.startswith(".")] \
+            if d.is_dir() else []
         cands = [x for x in cands if x.name.endswith("-cpu")] or cands     # a CPU tier, when the generator writes tiers
         if len(cands) == 1:
             return cands[0]

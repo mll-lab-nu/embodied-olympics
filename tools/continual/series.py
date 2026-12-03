@@ -12,7 +12,8 @@ directly on this machine); it adds no rule of its own to a match: every match is
                        [--entry-record FILE|DIR] [--preflight dev|official] [--video]
     ./eo series status --state DIR [--json]
     ./eo series retry  --state DIR --match K [--note TEXT]   clear match K's tries (no_result, void or stopped)
-                       so the next run plays it again; noted in its history
+                       so the next run plays it again; noted in its history; refused once a later match has
+                       started (its successors ran on the line without it: start a new series instead)
     touch DIR/STOP                                    stop before the next match
 (`./eo series ...` runs this file; `python3 tools/continual/series.py ...` is the same command.)
 
@@ -151,14 +152,29 @@ def check_resolved(s: dict) -> list[str]:
         off = sorted({x for x in dev[:s["matches"]] if tv.dev_seeds and x not in tv.dev_seeds})
         if off:
             bad.append(f"seeds.dev: {off} are not the Task's public dev seeds {list(tv.dev_seeds)}")
-        for x in ((s.get("seeds") or {}).get("hidden") or [])[:s["matches"]]:
-            why = tasks.hidden_ref_problem(x, tv)
-            if why:
-                bad.append(f"seeds.hidden: {why}")
+        bad += [f"seeds.hidden: {w}" for w in hidden_problems(s, tv)]
     try:
         resolve_entries(s)
     except SeriesError as e:
         bad.append(str(e))
+    return bad
+
+
+def hidden_problems(s: dict, task) -> list[str]:
+    """The series' hidden references on its Task: each resolvable there, and no two binding the same seed (the cell and
+    index the Runner resolves: duel/1, duel/01 and duel/l1/1 are one seed on a duel without levels)."""
+    from framework.run import tasks  # noqa: PLC0415
+    bad, seen = [], {}
+    for x in ((s.get("seeds") or {}).get("hidden") or [])[:s["matches"]]:
+        key, why = tasks.resolve_hidden_cell(x, task)
+        if why:
+            bad.append(why)
+        else:
+            seen.setdefault(key, []).append(x)
+    rep = [v for v in seen.values() if len(v) > 1]
+    if rep:
+        bad.append("repeated seed: " + ", ".join(" = ".join(v) for v in rep) + " resolve to the same seed on this Task "
+                   "(an official series never uses a seed twice)")
     return bad
 
 
@@ -416,11 +432,14 @@ def write_atomic(p: Path, text: str) -> None:
 def sealed_runs(runs_dir: Path, fixture_id: str) -> list[dict]:
     """The Runs of one Fixture that carry a final verdict (state "judged"), oldest first. A Run record exists from its
     creation with outcome.valid false, so only the judged state says the outcome is a result; a Run left created,
-    running, sealing or sealed (the driver died before the Judge ruled) is no result, and a refused one is no try."""
-    from framework.run import canon  # noqa: PLC0415
+    running or sealing is no result, and a refused one is no try. A Run left sealed with its verdict.json written (the
+    driver died between the two) is completed from that verdict first (runner.finish_judging): it is the result."""
+    from framework.run import canon, carry, runner  # noqa: PLC0415
     d = Path(runs_dir) / fixture_id
     out = []
     for r in sorted(d.glob("run-*"), key=lambda x: int(x.name[4:]) if x.name[4:].isdigit() else 0):
+        if (canon.read_json(r / "run.json") or {}).get("state") == "sealed":
+            runner.finish_judging(r, carry.SnapshotStore(Path(runs_dir) / "_snapshots"))
         rec = canon.read_json(r / "run.json")
         if rec and rec.get("state") == "judged" and rec.get("outcome") is not None:
             out.append(dict(rec, _dir=str(r)))
@@ -473,7 +492,9 @@ def driver_alive(d: Path) -> bool:
 
 def retry(state_dir: Path, k: int, note: str | None = None) -> str:
     """Clear match k's tries so the next run plays it again (a no_result, void or stopped match whose voids came from
-    the operator's side: a broken backend, a missing image). A valid match is never cleared. Returns one line."""
+    the operator's side: a broken backend, a missing image). A valid match is never cleared, and neither is a match
+    any later match of the series has already started after (its successors carried the line without it). Returns
+    one line."""
     d = Path(state_dir)
     sp = d / "state.json"
     if not sp.is_file():
@@ -492,13 +513,19 @@ def retry(state_dir: Path, k: int, note: str | None = None) -> str:
         if rec.get("pending"):
             raise SeriesError(f"match {k} has a Fixture whose result is not recorded yet ({rec['pending']}); start "
                               "the series again first, so its Runs are reconciled (a valid one is adopted)")
+        later = sorted((kk for kk, r in st["matches"].items()
+                        if int(kk) > k and (r.get("status") or r.get("history") or r.get("pending"))), key=int)
+        if later:
+            raise SeriesError(f"match {k}: later matches {later} already ran on the lines without it; playing it now "
+                              "would put a result under successors that carried the old line (a valid match is never "
+                              "played again). Only the last match a series reached can be retried; to play this line "
+                              "again, start a new series")
         was = {"status": rec.get("status"), "tries": rec.get("tries", 0)}
         rec.pop("status", None)
         rec.pop("pending", None)
         rec.pop("pending_error", None)
         rec["tries"] = 0
         rec.setdefault("history", []).append({"reset": True, "was": was, "note": note or "", "ended": time.time()})
-        later = [kk for kk, r in st["matches"].items() if int(kk) > k and r.get("status") in ("valid", "no_result")]
         st["status"] = "reset"
         st.pop("valid_matches", None)
         st.pop("error", None)
@@ -508,8 +535,7 @@ def retry(state_dir: Path, k: int, note: str | None = None) -> str:
                      f"{was['tries']} tries){': ' + note if note else ''}\n")
     finally:
         f.close()
-    return (f"match {k}: cleared (was {was['status'] or 'pending'}, {was['tries']} tries); the next run plays it"
-            + (f". Note: later matches {sorted(later, key=int)} already ran on the lines without it" if later else ""))
+    return f"match {k}: cleared (was {was['status'] or 'pending'}, {was['tries']} tries); the next run plays it"
 
 
 # --------------------------------------------------------------------------------------------------- the driver
@@ -621,6 +647,9 @@ class Series:
         from framework.run import canon, entries, runner  # noqa: PLC0415
         s = self.s
         task = resolve_task(s["task"])
+        probs = hidden_problems(s, task)
+        if probs:
+            raise SeriesError("seeds.hidden: " + "; ".join(probs))
         if "persistent" not in (task.continuity if isinstance(task.continuity, (list, tuple)) else [task.continuity]):
             raise SeriesError(f"{task.key}: not a persistent Task (continuity {task.continuity})")
         ents = resolve_entries(s, self.runs_dir / "_entries")
@@ -699,10 +728,18 @@ class Series:
                                       **self.runner_kw)
                     runs = r.run(fixture)
                 except KeyboardInterrupt as e:  # SIGTERM / SIGINT (RunnerInterrupted, or a stop during the
-                    # Runner's wait after a refusal: a plain KeyboardInterrupt): the Run is void or never started
-                    rec.pop("pending", None)                    # the operator's interrupt is not a try
-                    rec["status"] = "void"
+                    # Runner's wait after a refusal, or after the verdict: a plain KeyboardInterrupt). A Run of this
+                    # Fixture judged valid before the stop is the match's result (adopted now, never replayed); a void
+                    # or unstarted one is the operator's interrupt, not a try.
+                    rec["pending_error"] = True
+                    adopted = self.reconcile(k, rec)
                     st["status"] = "interrupted"
+                    if adopted:
+                        self.commit_valid(k, rec, st, adopted)
+                        self.log(f"match {k}: stopped by the operator ({e}) after its Run was judged valid: that Run "
+                                 "is the match's result; start the same command again to go on")
+                        return EXIT_INTERRUPTED
+                    rec["status"] = "void"
                     rec.setdefault("history", []).append({"fixture": fixture["fixture_id"], "valid": False,
                                                           "interrupted": True, "ended": time.time()})
                     self.save(st)

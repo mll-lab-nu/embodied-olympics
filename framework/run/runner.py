@@ -74,6 +74,31 @@ REFUSED_FOR_GOOD = ("credentials.", "build_context.", "host_capacity")   # pre-s
 NOT_SERIES = ("replay-controller", "growth-retest")
 
 
+def finish_judging(run_dir: Path, store=None) -> dict | None:
+    """Complete a Run whose Judge ruled but whose record never said so: the process died (or was stopped) between
+    writing verdict.json (atomic, over the sealed evidence) and the record's move to `judged`. That verdict is final:
+    the record takes it (verdict view, outcome.valid, state judged) and, when valid, its carry-out snapshots are made
+    advanceable in STORE. Judging the sealed evidence again or playing the Fixture again could only give the match a
+    second verdict. Returns the record's data when the Run is judged (now or before), else None."""
+    try:
+        rec = RunRecord.load(run_dir)
+    except (ValueError, OSError):
+        return None
+    if rec.state == "judged":
+        return rec.data
+    verdict = canon.read_json(Path(run_dir) / "verdict.json")
+    if rec.state != "sealed" or not isinstance(verdict, dict) or "valid" not in verdict:
+        return None
+    rec.data["verdict"] = judging.verdict_view(verdict)
+    rec.data["outcome"]["valid"] = bool(verdict.get("valid"))
+    rec.to("judged", judged=ids.utc_now())
+    if verdict.get("valid") and store is not None:
+        for c in (rec.data.get("carry") or {}).values():
+            if c.get("out_candidate") and c.get("carried", True) and store.meta(c["out_candidate"]) is not None:
+                store.mark_advanceable(c["out_candidate"], rec.run_id)
+    return rec.data
+
+
 class RunnerError(RuntimeError):
     pass
 
@@ -159,6 +184,10 @@ class Runner:
         executed, last, last_reason = 0, None, None
         for p in prior:
             d = canon.read_json(p / "run.json") or {}
+            if d.get("state") == "sealed":            # ruled, but the record never said so: that verdict is final
+                d = finish_judging(p, self.store) or d
+                if d.get("state") == "judged":
+                    self.log(f"{d.get('run_id')}: its verdict was written before the record said judged: completed")
             if d.get("state") == "refused":
                 continue
             executed += 1

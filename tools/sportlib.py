@@ -178,7 +178,8 @@ def hidden_withdrawn(d: dict, sport_dir: Path) -> bool:
 
 def public_cases_problems(path: Path) -> list[str]:
     """The public practice file alone, as declare.check reads it beside the hidden one: it loads (one JSON object per
-    line), holds at least one case, unique ids, and only the practice view (cases.PRACTICE_KEYS)."""
+    line), holds at least one case, each case a non-empty string id and a non-empty request object (state and
+    reference objects when present), unique ids, and only the practice view (cases.PRACTICE_KEYS)."""
     import importlib.util  # noqa: PLC0415  (framework/skilleval/cases.py, read only: it is part of every simulator)
     spec = importlib.util.spec_from_file_location("_eo_skilleval_cases", REPO / "framework" / "skilleval" / "cases.py")
     cases = importlib.util.module_from_spec(spec)
@@ -191,6 +192,14 @@ def public_cases_problems(path: Path) -> list[str]:
         return [f"{Path(path).name}: no case"]
     if not all(isinstance(c, dict) for c in pub):
         return [f"{Path(path).name}: a line is not a JSON object"]
+    for i, c in enumerate(pub, 1):                 # the case schema: what a practice case is made of
+        if not (isinstance(c.get("id"), str) and c["id"].strip()):
+            return [f"{Path(path).name}: case {i} has no id (a non-empty string)"]
+        if not (isinstance(c.get("request"), dict) and c["request"]):
+            return [f"{Path(path).name}: case {c['id']} has no request (a non-empty JSON object)"]
+        for k in ("state", "reference"):
+            if k in c and not isinstance(c[k], dict):
+                return [f"{Path(path).name}: case {c['id']}: {k} is not a JSON object"]
     return [b for b in cases.problems([], pub) if b != "no hidden case"]
 
 

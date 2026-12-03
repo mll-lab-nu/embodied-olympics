@@ -15,9 +15,10 @@ digest and its three preimage digests with the as-run value. A Task is
   a certified successor its release differs, and releases/successors_v1.0.1.json declares that change (task,
                         from = the as-run release, to = this tree's release) at one of two proof levels, both
                         printed on every run: "equivalent" (an equivalence certificate file in the tree: "old" =
-                        from, "new" = to, "verdict": "equivalent", conformance included) or "golden-equivalent"
-                        (the entry carries the golden replay result, every episode bit-exact, "conformance": "not
-                        run" and a reason);
+                        from, "new" = to, "verdict": "equivalent", conformance "pass", every golden case identical)
+                        or "golden-equivalent" (the entry carries the golden replay result, every episode
+                        bit-exact, matching its evidence file case by case, its conformance status and a reason);
+                        every field of a record is checked (proof_problem), never a summary alone;
   retired               in the as-run table, not in this tree, and declared in releases/retired_v1.0.1.json with
                         its as-run release and a reason;
   unexplained           anything else: a changed release without a certified successor, a Task gone from the tree
@@ -52,8 +53,8 @@ def tree_releases(root: Path) -> dict:
     from framework.task import release  # noqa: PLC0415
     out = {}
     for d in sorted(p.parent for p in (Path(root) / "tasks").glob("*/manifest.lock.json")):
-        if "__" in d.name:                 # a variant a tool writes beside the Tasks (e.g. the champion Task of
-            continue                       # tools/continual/champion_task.py): gitignored (/tasks/*__*/), no release
+        if "__" in d.name or d.name.startswith("."):   # a dot-directory, or a variant a tool writes beside the
+            continue      # Tasks (e.g. the champion Task of tools/continual/champion_task.py): gitignored, no release
         if not ((d / "taskspec.json").is_file() and (d / "instruction.md").is_file()):
             continue
         r = release.task_release(d)
@@ -91,7 +92,15 @@ def load_successors(path: Path = SUCCESSORS) -> list[dict]:
     d = json.loads(Path(path).read_text())
     if d.get("schema") != SUCC_SCHEMA:
         raise SystemExit(f"{path}: not an {SUCC_SCHEMA} file")
-    return list(d.get("successors") or [])
+    rows = list(d.get("successors") or [])
+    seen = set()
+    for r in rows:                     # each row on its own, whatever the comparison later asks of it
+        if not isinstance(r, dict) or not all(isinstance(r.get(k), str) and r[k] for k in ("task", "from", "to")):
+            raise SystemExit(f"{path}: a successor row needs task, from and to: {r}")
+        if r["task"] in seen:
+            raise SystemExit(f"{path}: {r['task']} declared twice (one successor per Task)")
+        seen.add(r["task"])
+    return rows
 
 
 def load_retired(path: Path = RETIRED) -> dict:
@@ -106,18 +115,82 @@ def load_retired(path: Path = RETIRED) -> dict:
         for r in d.get(key) or []:
             if not (r.get(idk) and r.get(dk) and str(r.get("why") or "").strip()):
                 raise SystemExit(f"{path}: {key} rows need {idk}, {dk} and why: {r}")
+            if r[idk] in out[key]:
+                raise SystemExit(f"{path}: {key}: {r[idk]} retired twice")
             out[key][r[idk]] = r[dk]
     return out
 
 
 LEVELS = ("equivalent", "golden-equivalent")
+CERT_SCHEMA = "eo-task-equivalence/1"
+
+
+def _count(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool) and x > 0
+
+
+def proof_problem(task: str, old: str, new: str, cert, level: str) -> str | None:
+    """None when an equivalence record (tools/task_equivalence.py's output) proves TASK old -> new at LEVEL, else one
+    line. Every field a verdict relies on is checked, none trusted from a summary: the schema; old and new; the Task
+    (task_key); the record's verdict ("equivalent"; a golden-equivalent's record may say "incomplete", conformance
+    not run); each golden case named once, identical true, an empty diff, a state hash; the golden summary equal to
+    the cases (count and identical count); and, for "equivalent", the conformance result "pass"."""
+    if not isinstance(cert, dict):
+        return "not a JSON object"
+    if cert.get("schema") != CERT_SCHEMA:
+        return f"schema {cert.get('schema')!r}, not {CERT_SCHEMA}"
+    if (cert.get("old"), cert.get("new")) != (old, new):
+        return f"is not an equivalence of {old[:19]}... -> {new[:19]}..."
+    key = cert.get("task_key")
+    if not (isinstance(key, str) and key and task.replace("_", "-") in (key, f"{key}-standard")):
+        return f"task_key {key!r} is not {task}"
+    if cert.get("verdict") not in (("equivalent",) if level == "equivalent" else ("equivalent", "incomplete")):
+        return f"is not an equivalence of {old[:19]}... -> {new[:19]}... (verdict {cert.get('verdict')!r})"
+    cases = cert.get("cases")
+    if not (isinstance(cases, list) and cases):
+        return "golden cases must all be identical (no cases recorded)"
+    names = []
+    for c in cases:
+        name = c.get("case") if isinstance(c, dict) else None
+        if not (isinstance(name, str) and name.strip()):
+            return f"golden case without a name: {c!r}"[:200]
+        if c.get("identical") is not True:
+            return f"golden case {name}: identical {c.get('identical')!r}"
+        if c.get("diff") != {}:
+            return f"golden case {name}: a diff {c.get('diff')!r}"[:200]
+        if not (isinstance(c.get("state_sha"), str) and c["state_sha"]):
+            return f"golden case {name}: no state hash"
+        names.append(name)
+    if len(set(names)) != len(names):
+        return "golden cases: a case recorded twice"
+    g = cert.get("golden")
+    if not (isinstance(g, dict) and _count(g.get("cases")) and g["cases"] == len(cases)
+            and g.get("identical") == g["cases"] and not isinstance(g.get("identical"), bool)):
+        return f"golden cases must all be identical (summary {g}, {len(cases)} cases recorded)"
+    if level == "equivalent":
+        conf = cert.get("conformance") if isinstance(cert.get("conformance"), dict) else {}
+        if conf.get("result") != "pass":
+            return (f"conformance result {conf.get('result')!r}, an \"equivalent\" successor needs \"pass\" (else "
+                    "declare it \"golden-equivalent\")")
+    return None
+
+
+def _record(root: Path, rel) -> tuple[object, str | None]:
+    p = Path(root) / str(rel or "")
+    if not rel or not p.is_file():
+        return None, f"{rel!r} missing"
+    try:
+        return json.loads(p.read_text()), None
+    except ValueError as e:
+        return None, f"{rel} is not JSON ({e})"
 
 
 def certified(task: str, old: str, new: str, succ: list[dict], root: Path = REPO) -> tuple[str | None, str | None]:
     """(level, None) when a successor entry declares task: old -> new with a valid proof; else (None, why), one line.
-    The declared level decides the proof: "equivalent" needs a certificate file (old, new, verdict equivalent) whose
-    conformance result is "pass" and whose golden cases are all identical; "golden-equivalent" needs the entry's own
-    golden replay result (every episode bit-exact), its conformance status recorded as it is, and the reason."""
+    The declared level decides the proof: "equivalent" needs a certificate file (proof_problem: conformance "pass",
+    every golden case identical); "golden-equivalent" needs its evidence file (proof_problem: every golden case
+    identical), the entry's own golden replay result equal to it (episodes = the evidence's cases, all bit-exact), its
+    conformance status recorded as it is, and the reason."""
     rows = [s for s in succ if s.get("task") == task]
     if not rows:
         return None, "no declared successor"
@@ -126,34 +199,30 @@ def certified(task: str, old: str, new: str, succ: list[dict], root: Path = REPO
             continue
         level = s.get("verdict", "equivalent")
         if level == "equivalent":
-            cert_p = Path(root) / str(s.get("certificate") or "")
-            if not s.get("certificate") or not cert_p.is_file():
-                return None, f"successor declared equivalent, certificate {s.get('certificate')!r} missing"
-            try:
-                cert = json.loads(cert_p.read_text())
-            except ValueError as e:
-                return None, f"certificate {s['certificate']} is not JSON ({e})"
-            if (cert.get("old"), cert.get("new"), cert.get("verdict")) != (old, new, "equivalent"):
-                return None, f"certificate {s['certificate']} is not an equivalence of {old[:19]}... -> {new[:19]}..."
-            conf = (cert.get("conformance") or {}) if isinstance(cert.get("conformance"), dict) else {}
-            if conf.get("result") != "pass":
-                return None, (f"certificate {s['certificate']}: conformance result {conf.get('result')!r}, an "
-                              "\"equivalent\" successor needs \"pass\" (else declare it \"golden-equivalent\")")
-            g = cert.get("golden") or {}
-            n, ok = g.get("cases"), g.get("identical")
-            if not (isinstance(n, int) and not isinstance(n, bool) and n > 0 and ok == n):
-                return None, f"certificate {s['certificate']}: golden cases must all be identical (got {g})"
-            return level, None
+            cert, why = _record(root, s.get("certificate"))
+            if why:
+                return None, f"successor declared equivalent, certificate {why}"
+            bad = proof_problem(task, old, new, cert, level)
+            return (None, f"certificate {s['certificate']} {bad}" if bad.startswith("is not") else
+                    f"certificate {s['certificate']}: {bad}") if bad else (level, None)
         if level == "golden-equivalent":
             g = s.get("golden") or {}
             n, ok = g.get("episodes"), g.get("bit_exact")
-            if not (isinstance(n, int) and not isinstance(n, bool) and n > 0 and ok == n):
+            if not (_count(n) and ok == n and not isinstance(ok, bool)):
                 return None, f"golden-equivalent needs golden.episodes > 0 all bit-exact (got {g})"
             if not (isinstance(s.get("conformance"), str) and s["conformance"].strip()):
                 return None, ('golden-equivalent needs its conformance status recorded as it is ("conformance": '
                               '"not run", or what the run gave)')
             if not str(s.get("why") or "").strip():
                 return None, "golden-equivalent needs a reason (why)"
+            ev, why = _record(root, s.get("evidence"))
+            if why:
+                return None, f"golden-equivalent needs its golden replay record (evidence {why})"
+            bad = proof_problem(task, old, new, ev, level)
+            if bad:
+                return None, f"evidence {s['evidence']}: {bad}"
+            if ev["golden"]["cases"] != n:
+                return None, f"golden.episodes {n} is not the evidence's {ev['golden']['cases']} cases"
             return level, None
         return None, f"unknown verdict {level!r} (one of {', '.join(LEVELS)})"
     return None, "a successor is declared for another pair of digests"

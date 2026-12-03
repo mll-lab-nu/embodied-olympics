@@ -49,13 +49,21 @@ class Identity(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def cert(self, old, new, verdict="equivalent", conformance="pass", golden=(4, 4)):
-        p = self.root / "releases" / "cert.json"
+    @staticmethod
+    def record(old, new, verdict="equivalent", conformance="pass", golden=(4, 4), n=4):
+        return {"schema": G.CERT_SCHEMA, "task_key": "t1", "old": old, "new": new, "verdict": verdict,
+                "cases": [{"case": f"c{i}", "identical": True, "diff": {}, "state_sha": f"{i:016x}"} for i in range(n)],
+                "conformance": {"result": conformance, "suite": "tools/conformance.py"},
+                "golden": {"cases": golden[0], "identical": golden[1]}}
+
+    def write(self, rec, name="cert.json"):
+        p = self.root / "releases" / name
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps({"old": old, "new": new, "verdict": verdict,
-                                 "conformance": {"result": conformance, "suite": "tools/conformance.py"},
-                                 "golden": {"cases": golden[0], "identical": golden[1]}}))
-        return [{"task": "t1", "from": old, "to": new, "certificate": "releases/cert.json"}]
+        p.write_text(json.dumps(rec))
+        return f"releases/{name}"
+
+    def cert(self, old, new, **kw):
+        return [{"task": "t1", "from": old, "to": new, "certificate": self.write(self.record(old, new, **kw))}]
 
     def test_identical_new_and_a_drop_needs_a_retirement(self):
         r = G.compare({"t1": rel(A), "t2": rel(B)}, {"t1": rel(A), "t3": rel(C)}, [], self.root)
@@ -111,8 +119,9 @@ class Identity(unittest.TestCase):
         self.assertIn("release.json missing", r["unexplained"][0][1])
 
     def test_golden_equivalent_level(self):
+        ev = self.write(self.record(A, B, verdict="incomplete", conformance=None, golden=(6, 6), n=6), "ev.json")
         g = {"task": "t1", "from": A, "to": B, "verdict": "golden-equivalent", "golden": {"episodes": 6, "bit_exact": 6},
-             "conformance": "not run", "why": "comment-only edit; conformance needs a 48-thread host"}
+             "conformance": "not run", "why": "comment-only edit; conformance needs a 48-thread host", "evidence": ev}
         r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [g], self.root)
         self.assertEqual((r["successors"], r["unexplained"]), ([("t1", "golden-equivalent")], []))
         ran = {**g, "conformance": "run on both releases: the same two checks fail on both"}   # recorded as it is
@@ -123,9 +132,82 @@ class Identity(unittest.TestCase):
                           ({"conformance": None}, "recorded"),
                           ({"conformance": " "}, "recorded"),
                           ({"why": " "}, "reason"),
+                          ({"evidence": None}, "golden replay record"),
+                          ({"evidence": "releases/missing.json"}, "golden replay record"),
+                          ({"golden": {"episodes": 5, "bit_exact": 5}}, "not the evidence's 6 cases"),
+                          ({"golden": {"episodes": 6, "bit_exact": True}}, "bit-exact"),
                           ({"verdict": "close-enough"}, "unknown verdict")):
             r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [{**g, **bad}], self.root)
             self.assertIn(word, r["unexplained"][0][1], bad)
+
+    def test_every_field_of_a_record_is_checked(self):
+        """Table-driven: each field an equivalence record's verdict relies on, broken one at a time, refuses the
+        successor at both levels (a new hole of this class fails here)."""
+        def drop(k):
+            return lambda r: r.pop(k)
+
+        def case(k, v):
+            def f(r):
+                r["cases"][1][k] = v
+            return f
+
+        def setk(k, v):
+            def f(r):
+                r[k] = v
+            return f
+        broken = {
+            "schema missing": drop("schema"), "schema wrong": setk("schema", "eo-task-equivalence/0"),
+            "old wrong": setk("old", C), "new wrong": setk("new", C), "old missing": drop("old"),
+            "task_key missing": drop("task_key"), "task_key other": setk("task_key", "t2"),
+            "verdict missing": drop("verdict"), "verdict different": setk("verdict", "different"),
+            "cases missing": drop("cases"), "cases empty": setk("cases", []), "cases not a list": setk("cases", {}),
+            "a case not an object": lambda r: r["cases"].__setitem__(0, "c0"),
+            "a case identical false": case("identical", False), "a case identical missing": lambda r: r["cases"][1].pop("identical"),
+            "a case identical 1": case("identical", 1), "a case identical 'true'": case("identical", "true"),
+            "a case with a diff": case("diff", {"ball": [0, 1e-9]}), "a case diff missing": lambda r: r["cases"][1].pop("diff"),
+            "a case without a name": case("case", ""), "a case without a state hash": case("state_sha", None),
+            "a case twice": lambda r: r["cases"].__setitem__(1, dict(r["cases"][0])),
+            "golden missing": drop("golden"), "golden fewer identical": setk("golden", {"cases": 4, "identical": 3}),
+            "golden count not the cases": setk("golden", {"cases": 3, "identical": 3}),
+            "golden zero": setk("golden", {"cases": 0, "identical": 0}),
+            "golden bool": setk("golden", {"cases": True, "identical": True}),
+            "not an object": None,
+        }
+        conformance = {"conformance fail": setk("conformance", {"result": "fail"}),
+                       "conformance missing": drop("conformance"), "conformance a string": setk("conformance", "pass")}
+        for level in G.LEVELS:
+            good = self.record(A, B, verdict="equivalent")
+            self.assertIsNone(G.proof_problem("t1", A, B, good, level))
+            for name, edit in {**broken, **(conformance if level == "equivalent" else {})}.items():
+                with self.subTest(level=level, field=name):
+                    r = json.loads(json.dumps(good))
+                    if edit is None:
+                        r = [r]
+                    else:
+                        edit(r)
+                    self.assertIsNotNone(G.proof_problem("t1", A, B, r, level), name)
+                    path = self.write(r)
+                    row = ({"task": "t1", "from": A, "to": B, "certificate": path} if level == "equivalent" else
+                           {"task": "t1", "from": A, "to": B, "verdict": level, "evidence": path, "conformance": "not run",
+                            "why": "x", "golden": {"episodes": 4, "bit_exact": 4}})
+                    res = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [row], self.root)
+                    self.assertEqual(res["successors"], [], name)
+        ok = self.record(A, B, verdict="incomplete", conformance=None)   # a golden-equivalent's own record
+        self.assertIsNone(G.proof_problem("t1", A, B, ok, "golden-equivalent"))
+        self.assertIsNotNone(G.proof_problem("t1", A, B, ok, "equivalent"))
+        self.assertIsNone(G.proof_problem("billiards_g1-x-standard", A, B, {**ok, "task_key": "billiards-g1-x"},
+                                          "golden-equivalent"))
+
+    def test_successor_and_retired_rows_are_validated_on_their_own(self):
+        p = self.root / "s.json"
+        for rows in ([{"task": "t1", "from": A}], [{"task": "t1", "from": A, "to": B}, {"task": "t1", "from": A, "to": C}],
+                     ["t1"]):
+            p.write_text(json.dumps({"schema": G.SUCC_SCHEMA, "successors": rows}))
+            with self.assertRaises(SystemExit):
+                G.load_successors(p)
+        p.write_text(json.dumps({"schema": G.RETIRED_SCHEMA, "tasks": [{"task": "t2", "release": B, "why": "x"}] * 2}))
+        with self.assertRaises(SystemExit):
+            G.load_retired(p)
 
     def test_the_gate_prints_both_levels(self):
         import contextlib, io  # noqa: E401, PLC0415
@@ -169,6 +251,16 @@ class Entries(unittest.TestCase):
         r = E.compare(same, dict(same))                                          # `entry_gate.py . .`
         self.assertEqual((r["identical"], [d[0] for d in r["differ"]]), (["x"], ["bad"]))
         self.assertTrue(E.compare({"x": ""}, {"x": ""})["differ"])
+
+    def test_rows_are_validated_and_unique_whatever_the_comparison(self):
+        """`opus` twice (or a row without an id) fails even when a tree is compared with itself."""
+        for rows in ([["opus", A], ["opus", A]], [["opus", A], ["opus", B]], [["opus", A], [None, B]], [["opus", A], [" ", B]]):
+            with self.subTest(rows=rows):
+                t = E.rows_table(rows)
+                r = E.compare(t, dict(t))
+                self.assertTrue(r["differ"], t)
+                self.assertEqual(r["identical"], [] if rows[1][0] == "opus" else ["opus"])
+        self.assertEqual(E.compare(E.rows_table([["a", A], ["b", B]]), E.rows_table([["a", A], ["b", B]]))["differ"], [])
 
     def test_this_tree_against_the_committed_table(self):
         self.assertEqual(E.main([]), 0)

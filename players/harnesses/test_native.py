@@ -268,8 +268,10 @@ def test_antigravity_subscription_in_seat():
              login_dir=str(login), login_files=".gemini/antigravity-cli/antigravity-oauth-token,.gemini/missing")
     env = FakeEnv()
     asyncio.run(a.install_login(env))
-    assert env.uploads == [(str(tok), f"{SEAT_HOME}/.gemini/antigravity-cli/antigravity-oauth-token")], env.uploads
-    assert any("chmod -R go-rwx" in c for c, _ in env.cmds)
+    dst = f"{SEAT_HOME}/.gemini/antigravity-cli/antigravity-oauth-token"
+    assert [u[0] for u in env.uploads] == [str(tok)], env.uploads      # into a root-only staging dir, then moved
+    assert "/.eo-login-" in env.uploads[0][1] and env.uploads[0][1].endswith("/antigravity-oauth-token"), env.uploads
+    assert any("chmod -R go-rwx" in c and f"mv -T" in c and dst in c for c, _ in env.cmds)
     t = run(a, FakeEnv())
     assert f"CLOUD_CODE_URL={PROXY}" in t and f"HTTPS_PROXY={PROXY}" in t
     assert "GEMINI_API_KEY" not in t and "modelProvider" not in t and "fake-login-for-test" not in t

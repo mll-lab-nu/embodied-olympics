@@ -5,7 +5,7 @@ import sys, tomllib, pathlib
 root = pathlib.Path(sys.argv[1]); d = tomllib.load(open(root / "tasks" / "dataset.toml", "rb"))
 listed = {t["name"].split("/")[-1] if "/" in t.get("name", "") else pathlib.Path(t.get("path", t.get("name"))).name for t in d.get("tasks", [])}
 present = {p.name for p in (root / "tasks").iterdir() if p.is_dir() and (p / "task.toml").exists()
-           and "__" not in p.name}                          # a variant (gitignored) is no published Task
+           and "__" not in p.name and not p.name.startswith(".")}   # a variant (gitignored), a dot-dir: no Task
 rc = 0
 for x in sorted(present - listed): print(f"FAIL tasks/{x}: not in tasks/dataset.toml"); rc = 1
 for x in sorted(listed - present): print(f"FAIL dataset.toml lists missing task {x}"); rc = 1
