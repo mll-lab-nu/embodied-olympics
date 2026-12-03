@@ -1,0 +1,1499 @@
+{
+ "_about": "SYNTHETIC sample history, not a real board: six made-up founders m0-m5 and a newcomer 'new' on a made-up sport 'b', written by tools/openrank/tests/test_protocol.py (sample_history). It is here so the commands of docs/ENTERING.md can be tried; a real board's history is published by the operator.",
+ "board": "episodic",
+ "entrants": [
+  {
+   "founder": true,
+   "id": "m0"
+  },
+  {
+   "founder": true,
+   "id": "m1"
+  },
+  {
+   "founder": true,
+   "id": "m2"
+  },
+  {
+   "founder": true,
+   "id": "m3"
+  },
+  {
+   "founder": true,
+   "id": "m4"
+  },
+  {
+   "founder": true,
+   "id": "m5"
+  },
+  {
+   "id": "new",
+   "joined": 1
+  }
+ ],
+ "pool": {
+  "board": "b",
+  "founding_slope": null,
+  "games_sha256": "5db8e2f623cf138490a5131dffdc2083b86858cb1e4ac1d62ad6861725f18518",
+  "params": {
+   "best_rungs": 1,
+   "entrant_rounds": 2,
+   "entrant_rungs": 4,
+   "fill_broken": false,
+   "fit_prior": 0.05,
+   "founding": "round_robin",
+   "index_tie_points": 2.0,
+   "keep_below": null,
+   "mirror_colours": false,
+   "neighbours": 0,
+   "qual_min_share": 0.1,
+   "qual_reference": "L1",
+   "ref_games": 2,
+   "references": [
+    "L1",
+    "L2",
+    "L3",
+    "PP"
+   ],
+   "regulation_only": [
+    "PP"
+   ],
+   "rung_games": 2,
+   "rungs_per_model": 2
+  },
+  "parent": null,
+  "protocol": "openrank-protocol/1.5",
+  "ratings": {
+   "L1": [
+    461.883,
+    41.753
+   ],
+   "L2": [
+    991.42,
+    24.097
+   ],
+   "L3": [
+    1200.145,
+    25.544
+   ],
+   "PP": [
+    1079.932,
+    24.196
+   ],
+   "m0@p0": [
+    597.08,
+    47.918
+   ],
+   "m0@p1": [
+    619.659,
+    42.794
+   ],
+   "m1@p0": [
+    887.646,
+    35.198
+   ],
+   "m1@p1": [
+    790.806,
+    36.259
+   ],
+   "m2@p0": [
+    952.689,
+    33.322
+   ],
+   "m2@p1": [
+    981.168,
+    32.842
+   ],
+   "m3@p0": [
+    1084.008,
+    32.547
+   ],
+   "m3@p1": [
+    1090.046,
+    32.78
+   ],
+   "m4@p0": [
+    1229.633,
+    34.4
+   ],
+   "m4@p1": [
+    1239.778,
+    34.613
+   ],
+   "m5@p0": [
+    1360.138,
+    38.68
+   ],
+   "m5@p1": [
+    1433.969,
+    47.39
+   ]
+  },
+  "references": [
+   "L1",
+   "L2",
+   "L3",
+   "PP"
+  ],
+  "retired": [],
+  "revision": "",
+  "rungs": [
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "reference",
+    "code_sha256": "",
+    "id": "L1",
+    "model": "",
+    "seat": "",
+    "side_locked": false,
+    "source": "reference"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "reference",
+    "code_sha256": "",
+    "id": "L2",
+    "model": "",
+    "seat": "",
+    "side_locked": false,
+    "source": "reference"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "reference",
+    "code_sha256": "",
+    "id": "L3",
+    "model": "",
+    "seat": "",
+    "side_locked": false,
+    "source": "reference"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "reference",
+    "code_sha256": "",
+    "id": "PP",
+    "model": "",
+    "seat": "",
+    "side_locked": false,
+    "source": "reference"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m0@p0",
+    "model": "m0",
+    "seat": "A",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m0@p1",
+    "model": "m0",
+    "seat": "B",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m1@p0",
+    "model": "m1",
+    "seat": "A",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m1@p1",
+    "model": "m1",
+    "seat": "B",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m2@p0",
+    "model": "m2",
+    "seat": "A",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m2@p1",
+    "model": "m2",
+    "seat": "B",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m3@p0",
+    "model": "m3",
+    "seat": "A",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m3@p1",
+    "model": "m3",
+    "seat": "B",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m4@p0",
+    "model": "m4",
+    "seat": "A",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m4@p1",
+    "model": "m4",
+    "seat": "B",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m5@p0",
+    "model": "m5",
+    "seat": "A",
+    "side_locked": false,
+    "source": "run"
+   },
+   {
+    "best": false,
+    "board": "b",
+    "checkpoint": "final:1",
+    "code_sha256": "",
+    "id": "m5@p1",
+    "model": "m5",
+    "seat": "B",
+    "side_locked": false,
+    "source": "run"
+   }
+  ],
+  "selection": {},
+  "sha256": "0568d0c94bff93b8f88aa6d2f3d686355dd1ea5512063d3d05e88eebbf491b4d",
+  "version": "1"
+ },
+ "protocol": "openrank-protocol/1.5",
+ "records": [
+  {
+   "a": "m0",
+   "b": "m1",
+   "score_a": 1.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m0",
+   "b": "m2",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m0",
+   "b": "m3",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m0",
+   "b": "m4",
+   "score_a": 1.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m0",
+   "b": "m5",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m1",
+   "b": "m2",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m1",
+   "b": "m3",
+   "score_a": 1.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m1",
+   "b": "m4",
+   "score_a": 1.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m1",
+   "b": "m5",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m2",
+   "b": "m3",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m2",
+   "b": "m4",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m2",
+   "b": "m5",
+   "score_a": 1.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m3",
+   "b": "m4",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m3",
+   "b": "m5",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m4",
+   "b": "m5",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "decided_at": 15,
+   "entrant": "new",
+   "rung": "L2",
+   "score": 0.0,
+   "seat": "A",
+   "type": "seeding"
+  },
+  {
+   "decided_at": 16,
+   "entrant": "new",
+   "rung": "m1@p1",
+   "score": 1.0,
+   "seat": "B",
+   "type": "seeding"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@seeding-1@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@seeding-1@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@seeding-1@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@seeding-1@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@seeding-1@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@seeding-1@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@seeding-1@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@seeding-1@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@seeding-2@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@seeding-2@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@seeding-2@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@seeding-2@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@seeding-2@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@seeding-2@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@seeding-2@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@seeding-2@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@seeding-1@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@seeding-1@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@seeding-1@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@seeding-1@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p1",
+   "program": "new@seeding-1@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p1",
+   "program": "new@seeding-1@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L3",
+   "program": "new@seeding-1@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L3",
+   "program": "new@seeding-1@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "seeding",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "a": "new",
+   "b": "m2",
+   "decided_at": 41,
+   "for": "new",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m0",
+   "b": "new",
+   "decided_at": 42,
+   "for": "new",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "m1",
+   "b": "new",
+   "decided_at": 43,
+   "for": "new",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "new",
+   "b": "m3",
+   "decided_at": 44,
+   "for": "new",
+   "score_a": 1.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "a": "new",
+   "b": "m5",
+   "decided_at": 45,
+   "for": "new",
+   "score_a": 0.0,
+   "seat_a": "A",
+   "type": "official"
+  },
+  {
+   "decided_at": 46,
+   "entrant": "new",
+   "status": "confirmed",
+   "type": "status",
+   "why": "relative width"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L1",
+   "program": "new@official-1@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L1",
+   "program": "new@official-1@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L1",
+   "program": "new@official-2@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L1",
+   "program": "new@official-2@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L1",
+   "program": "new@official-3@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L1",
+   "program": "new@official-3@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L1",
+   "program": "new@official-4@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L1",
+   "program": "new@official-4@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L1",
+   "program": "new@official-5@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L1",
+   "program": "new@official-5@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@official-1@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@official-1@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@official-1@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@official-1@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@official-1@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@official-1@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@official-1@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@official-1@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@official-2@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@official-2@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@official-2@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@official-2@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@official-2@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@official-2@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@official-2@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@official-2@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@official-3@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@official-3@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@official-3@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@official-3@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@official-3@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@official-3@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@official-3@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@official-3@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@official-4@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@official-4@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@official-4@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@official-4@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@official-4@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@official-4@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@official-4@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@official-4@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@official-5@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p1",
+   "program": "new@official-5@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@official-5@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "L2",
+   "program": "new@official-5@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@official-5@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "PP",
+   "program": "new@official-5@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@official-5@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m3@p0",
+   "program": "new@official-5@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@official-1@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@official-1@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@official-1@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@official-1@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p1",
+   "program": "new@official-2@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p1",
+   "program": "new@official-2@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@official-2@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@official-2@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@official-2@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@official-2@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@official-3@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@official-3@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@official-3@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@official-3@final:1",
+   "score": 0.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p1",
+   "program": "new@official-4@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p1",
+   "program": "new@official-4@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@official-4@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@official-4@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@official-4@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@official-4@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p1",
+   "program": "new@official-5@final:1",
+   "score": 0.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p1",
+   "program": "new@official-5@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@official-5@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m1@p0",
+   "program": "new@official-5@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@official-5@final:1",
+   "score": 1.0,
+   "seat": "A",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c1"
+  },
+  {
+   "entrant": "new",
+   "opponent": "m2@p0",
+   "program": "new@official-5@final:1",
+   "score": 1.0,
+   "seat": "B",
+   "stage": "rung",
+   "type": "replay",
+   "unit": "c2"
+  }
+ ],
+ "sport": "b"
+}

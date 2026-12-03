@@ -107,7 +107,13 @@ def main(argv=None) -> int:
     if a.command in ("next", "table", "audit"):
         if not a.history:
             ap.error("--history is required")
-        h = history.load(a.history)
+        try:
+            h = history.load(a.history)
+        except OSError as e:
+            ap.error(f"--history {a.history}: {e.strerror or e} (a board's published history; a sample: "
+                     "tools/openrank/examples/history_episodic.json)")
+        except ValueError as e:
+            ap.error(f"--history {a.history}: {str(e).splitlines()[0][:200]}")
         if a.board and a.board != h.board:
             ap.error(f"the history is of the {h.board} board, not {a.board}")
         if a.sport and a.sport != h.sport:

@@ -123,12 +123,17 @@ entrant appears with all its results; withdrawing an entrant retires it and keep
 
 ## Checking the operator's decisions
 
-Every decision is a pure function of the board's published history and can be recomputed:
+Every decision is a pure function of the board's published history and can be recomputed. Try the commands on the
+synthetic sample history in the repository (six made-up founders and one newcomer, written by the protocol tests;
+not a real board):
 
 ```bash
-python3 -m tools.openrank params                                            # every number of the protocol
-python3 -m tools.openrank next --board episodic --sport soccer_ssl --history H.json   # the next match and why
-python3 -m tools.openrank audit --history H.json                            # recompute every scheduled decision
+H=tools/openrank/examples/history_episodic.json
+python3 -m tools.openrank params                                   # every number of the protocol
+python3 -m tools.openrank table --history $H                       # the board: ratings, intervals, status
+python3 -m tools.openrank next  --board episodic --history $H      # the next match and why (null: none due)
+python3 -m tools.openrank audit --history $H --summary             # recompute every scheduled decision ("all equal")
 ```
 
-The published histories and ladder versions: link to be added (`<BOARD_DATA_URL>`).
+On a real board, `H` is the board's published history: the histories and ladder versions of the open boards will be
+published at `<BOARD_DATA_URL>` (link to be added).

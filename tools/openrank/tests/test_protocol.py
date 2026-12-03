@@ -6,6 +6,7 @@ import hashlib
 import io
 import itertools
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -67,6 +68,23 @@ def drive_episodic(h, elo, new_elo=1150, new_lvl=1000, seed=5):
     lvl = {k: 500 + 170 * int(k[1:]) + 12 for k in elo if k != "new"}
     lvl["new"] = new_lvl
     return sim.drive(h, sim.EpisodicWorld(elo, lvl, POOL, seed=seed))
+
+
+SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "history_episodic.json"
+
+
+def sample_history() -> str:
+    """The synthetic sample history shipped in tools/openrank/examples/ (docs/ENTERING.md's commands take it): the
+    founders' round robin of episodic_history and a newcomer driven to confirmation by drive_episodic. Rewrite it
+    with EO_WRITE_SAMPLES=1 python3 tools/openrank/tests/test_protocol.py."""
+    h, elo = episodic_history()
+    drive_episodic(h, elo)
+    d = {"_about": "SYNTHETIC sample history, not a real board: six made-up founders m0-m5 and a newcomer 'new' on a "
+                   "made-up sport 'b', written by tools/openrank/tests/test_protocol.py (sample_history). It is here so "
+                   "the commands of docs/ENTERING.md can be tried; a real board's history is published by the operator.",
+         "protocol": protocol.PROTOCOL, **{k: v for k, v in h.raw.items() if k != "records"},
+         "records": h.records}
+    return json.dumps(d, indent=1, sort_keys=True) + "\n"
 
 
 # --------------------------------------------------------------------------------------------- protocol
@@ -508,6 +526,15 @@ class Episodic(unittest.TestCase):
         drive_episodic(h2, elo)
         self.assertEqual(h1.records, h2.records)
         self.assertEqual(audit.check(h1), [])
+
+    def test_sample_history_is_current_and_audits_clean(self):
+        text = sample_history()
+        if os.environ.get("EO_WRITE_SAMPLES") == "1":
+            SAMPLE.parent.mkdir(parents=True, exist_ok=True)
+            SAMPLE.write_text(text)
+        self.assertEqual(SAMPLE.read_text(), text, "rewrite: EO_WRITE_SAMPLES=1 python3 tools/openrank/tests/"
+                                                   "test_protocol.py")
+        self.assertEqual(audit.check(history.load(SAMPLE)), [])
 
     def test_audit_catches_a_changed_opponent(self):
         h, elo = episodic_history()
