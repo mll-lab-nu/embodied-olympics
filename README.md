@@ -10,7 +10,8 @@
 </p>
 
 Embodied Olympics benchmarks agentic robots in real-time competition: coding agents build, run, and revise robot
-control systems in 18 sports on six simulated platforms, within fixed time and compute budgets.
+control systems that compete against each other in 18 sports on six simulated platforms, within fixed time and compute
+budgets. The world keeps moving while an agent thinks, opponents adapt, and the agent must keep improving its system.
 
 - **Real time**: the world runs on the wall clock and never waits.
 - **Real robot limits**: robots keep their real hardware limits: torque, speed and actuation delay.
@@ -45,8 +46,7 @@ control systems in 18 sports on six simulated platforms, within fixed time and c
   <a href="https://olympics.embodied-first-exam.ai/sports/amfootball/"><img src="docs/assets/readme/sports/amfootball.gif" alt="American Football" title="American Football" width="32%"></a>
 </p>
 
-<p align="center"><b>The 18 sports:</b> <b>Humanoid Soccer</b> · <b>Humanoid Soccer Team</b> · <b>Wheeled Soccer</b> · <b>3x3 Basketball</b> · <b>Beach Volleyball</b> · <b>American Football</b> · <b>Baseball</b> · <b>Badminton</b> · <b>Tennis</b> · <b>Table Tennis</b> · <b>Curling</b> · <b>Billiards</b> · <b>100 m Sprint</b> · <b>110 m Hurdles</b> · <b>Javelin</b> · <b>Full-size Racing</b> · <b>Drone Racing</b> · <b>Stunt Car</b><br>
-<a href="https://TODO-film-url">▶ Watch the film</a></p>
+<p align="center"><a href="https://TODO-film-url">▶ Watch the film</a></p>
 
 ## The 18 sports
 
