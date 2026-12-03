@@ -1,11 +1,11 @@
-"""The Open Ranking Protocol, version 1.4: every number the protocol fixes, the published tie-break hash, the committed
+"""The Open Ranking Protocol, version 1.5: every number the protocol fixes, the published tie-break hash, the committed
 seed order and canonical hashing of published records.
 
 Every decision of the protocol (seeding opponent, next official opponent, next series, status, rungs) is a pure
 function of the published history and of the parameters below. Where two candidates are equally good, the one with
 the smaller tie-break key wins:
 
-    key(parts) = sha256("openrank-protocol/1.4" | part_1 | part_2 | ...) as hex      ("|" joins, UTF-8)
+    key(parts) = sha256("openrank-protocol/1.5" | part_1 | part_2 | ...) as hex      ("|" joins, UTF-8)
 
 The parts always name the board, the entrant (or program) the decision is about, the candidate, and the number of
 records the decision has seen, so a tie is broken differently on every board and every step, and nobody can choose
@@ -24,7 +24,7 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass, field
 
-PROTOCOL = "openrank-protocol/1.4"
+PROTOCOL = "openrank-protocol/1.5"
 
 def key(*parts) -> str:
     """The published tie-break key (lower wins)."""
@@ -60,7 +60,7 @@ def commitment(reveal: str) -> str:
 # ------------------------------------------------------------------------------------------------- parameters
 @dataclass(frozen=True)
 class LadderParams:
-    """The program pool of v1.4 is a LADDER: every rung sorted by level. The references are ordinary rungs."""
+    """The program pool of v1.4 (unchanged in v1.5) is a LADDER: every rung sorted by level. The references are ordinary rungs."""
     references: tuple = ("L1", "L2", "L3", "PP")   # scripted references (PP = the practice player): ordinary rungs;
                                                      # their results also score finals for the rung choice
     rungs_per_model: int = 2             # a model's most representative Episodic final programs (nearest its median)
@@ -121,7 +121,8 @@ class EpisodicParams:
 
 @dataclass(frozen=True)
 class ContinualParams:
-    series_len: int = 5                  # K: matches per official series (odd: a series without draws has a winner)
+    series_len: int = 7                  # K: matches per official series (odd: a series without draws has a winner;
+                                         # v1.5: 7, the length the v1.0.1 wheeled-soccer series were played over)
     weights: str = "flat"                # every match of a series weighs 1 ("flat"); "linear": match k weighs k;
                                          # "late": only the second half counts
     discount: float = 0.5                # a series counts as discount x n_eff matches of information

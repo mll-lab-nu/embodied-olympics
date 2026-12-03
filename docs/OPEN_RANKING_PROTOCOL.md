@@ -1,8 +1,8 @@
-# Open Ranking Protocol v1.4
+# Open Ranking Protocol v1.5
 
-Embodied Olympics has coding agents build the systems that control robots, and those systems compete in physical sports. This document specifies how a new model joins the public leaderboards of a sport and how its rank is decided. Every rule is a formula, a number or a pseudo-code step; the reference implementation `tools/openrank` (protocol id `openrank-protocol/1.4`) follows it line by line.
+Embodied Olympics has coding agents build the systems that control robots, and those systems compete in physical sports. This document specifies how a new model joins the public leaderboards of a sport and how its rank is decided. Every rule is a formula, a number or a pseudo-code step; the reference implementation `tools/openrank` (protocol id `openrank-protocol/1.5`) follows it line by line.
 
-**In this repository.** The reference implementation is `tools/openrank` (protocol id `openrank-protocol/1.4`,
+**In this repository.** The reference implementation is `tools/openrank` (protocol id `openrank-protocol/1.5`,
 numpy only). `python3 -m tools.openrank params` prints every number of Appendix A; `next`, `table` and `audit`
 recompute the next match, the published board and every scheduled decision from a board's published history
 (Appendix B); `python3 -m tools.openrank --help` lists the other commands. Tests:
@@ -11,8 +11,8 @@ recompute the next match, the published board and every scheduled decision from 
 **Taking part: wheeled soccer (`soccer_ssl`).** Wheeled soccer (RoboCup SSL Division A, revision `soccer_ssl-19a`)
 is the first sport whose boards are open, on the Engineer track: the Episodic board plays the duel task
 `soccer_ssl-duel-engineer-standard` (fresh workspace every match), the Continual board its persistent form
-`soccer_ssl-duel-engineer-persistent-standard` (5-match series, workspace kept). The seven-match series of the
-v1.0.1 Continual Learning study are described in section 5.10. The steps below in plain words:
+`soccer_ssl-duel-engineer-persistent-standard` (seven-match series, workspace kept). The series of the v1.0.1
+Continual Learning study, played under this rule: section 5.10. The steps below in plain words:
 [ENTERING.md](ENTERING.md).
 
 1. *Practise* on the public development seeds, against the built-in players or your own entry:
@@ -34,11 +34,11 @@ v1.0.1 Continual Learning study are described in section 5.10. The steps below i
 1. Submit one pinned version: model, reasoning effort, harness and tool configuration (section 9).
 2. Play 2 seeding matches against programs on the ladder: the first chosen by an external intelligence index, the second by bisection from the first result.
 3. Play about 4 official Episodic matches (each from a fresh workspace) against opponents the protocol chooses, until its status is confirmed and its rank is shown.
-4. Optional: once confirmed on the Episodic board, within its top 4 and at or above L1, enter the Continual board and play one series of 5 matches against each of its 2 nearest Continual models.
+4. Optional: once confirmed on the Episodic board, within its top 4 and at or above L1, enter the Continual board and play one series of 7 matches against each of its 2 nearest Continual models.
 
 **What the operator does offline** (CPU only, no model calls): each seeding program plays about 12 games against nearby rungs; the seed level is computed and mapped onto the board; after confirmation each of the entrant's finals plays about 12 games against nearby rungs, these games pick its 3 rungs, which join the ladder, and the whole ladder is refitted; the audit trail is published. The entrant's own path has no extra step.
 
-- **Two open boards per sport.** The **Episodic** board ranks *initial capability*: every match starts from a fresh workspace. The **Continual** board ranks *improvement under ongoing competition*: two agents play a 5-match series, each keeps its workspace and revises its system between matches.
+- **Two open boards per sport.** The **Episodic** board ranks *initial capability*: every match starts from a fresh workspace. The **Continual** board ranks *improvement under ongoing competition*: two agents play a 7-match series, each keeps its workspace and revises its system between matches.
 - **The ladder (program pool).** One ladder per sport revision: 3 rungs per board model (its 2 final programs nearest its median plus its own strongest one), plus L1, L2, L3 and the practice player. The references are ordinary rungs with no fixed rating: today the practice player still beats most programs; as models improve, the references drift to the bottom. Every rung's position comes only from its games; the ladder has no fixed zero, and the board sets its scale through a line over the shared models. The ladder serves seeding only; its results never enter an official rating.
 - **Building a ladder is a round robin**: every pair of rungs from different models plays 2 games, one per seat (each reference counts as a model of its own, so the references meet each other too). With 7 models, 25 rungs: 279 pairs, 558 games. Rungs are chosen from existing results with no new games. The ladder fit uses a per-rung prior of 0.05, so distant rungs are no longer pulled towards the middle.
 - **The ladder changes with every new model.** A new model's rungs join with the games that picked them; then the whole ladder is refitted on all its games and a new minor version is recorded. A placement made on an older version stays valid: it only picked live opponents.
@@ -69,7 +69,7 @@ v1.0.1 Continual Learning study are described in section 5.10. The steps below i
 | Seed level | A new entrant's level on the ladder scale, from its seeding matches and its seeding programs' offline games. |
 | Ladder level | A model's level on the ladder scale: the mean rating of its rungs; its seed level while it has no rungs. |
 | Neighbour | The models directly above and below a model on the board. |
-| Series | K = 5 consecutive Continual matches between the same pair of entrants, each keeping its workspace between matches. |
+| Series | K = 7 consecutive Continual matches between the same pair of entrants, each keeping its workspace between matches. |
 | Rating version | A numbered state of a board's rating, bound to one protocol version, one task-equivalence class and one seed cell. |
 | Provisional / confirmed | An entrant's status on a board (section 4.5, section 5.6). Only confirmed entrants have a rank; provisional entrants show a rank range. |
 | History | A board's published, ordered list of records. It is the only input of every decision. |
@@ -79,11 +79,11 @@ v1.0.1 Continual Learning study are described in section 5.10. The steps below i
 | | Episodic board | Continual board |
 |---|---|---|
 | Question | How strong a system does the agent build when it first meets the task? | How well does the agent improve its system through ongoing competition against an opponent that is also improving? |
-| Unit | One match, both seats from a fresh workspace | One 5-match series between two entrants, each keeping its workspace within the series |
+| Unit | One match, both seats from a fresh workspace | One 7-match series between two entrants, each keeping its workspace within the series |
 | Entry | Registration | Episodic status confirmed, within the Episodic top 4, and ladder level at least L1 |
 | Official rating | Bradley-Terry over official matches | Bradley-Terry over series scores |
 | What sets the first opponent | Seeding: 2 live + about 24 offline, mapped onto the board | The Episodic rating, mapped onto the Continual board |
-| Entry cost (current boards) | 2 + about 4.2 matches | 2 × 5 matches |
+| Entry cost (current boards) | 2 + about 4.2 matches | 2 × 7 matches |
 
 The two boards are kept apart and never merged into one score. No total across sports is computed.
 
@@ -222,7 +222,7 @@ The board is the official Episodic board of 7 models and 21 matches. Ladder v2: 
 
 <details><summary>Data and limits of the example</summary>
 
-- The two seeding matches and the 4 official matches are live matches scheduled under v1.3; the second, against the practice player, is counted at its regulation 1:1 as v1.4 requires. The first opponent under this protocol is the same as under v1.3 (Fable 5.2).
+- The two seeding matches and the 4 official matches are live matches scheduled under v1.3; the second, against the practice player, is counted at its regulation 1:1 as v1.4 and v1.5 require. The first opponent under this protocol is the same as under v1.3 (Fable 5.2).
 - The offline games, the rung choice and the 12 reference-pair games were played under this protocol on -19; the -19a practice player then joined as a new rung (ladder v2.2).
 
 </details>
@@ -261,25 +261,25 @@ Before its first series, `mu` holds only the prior, so the Episodic mapping choo
 
 ### 5.3 Series rules
 
-1. **Length.** K = 5 matches. K is odd, so a series without draws always has a winner.
+1. **Length.** K = 7 matches. K is odd, so a series without draws always has a winner. (v1.4 had K = 5; Appendix C.)
 2. **Initial state.** Both entrants start every series from the defined fresh state: an empty workspace with the sport's release kit, exactly as at the start of an Episodic match. Nothing is carried over from other series. Series are independent; learning happens inside a series.
-3. **Seats.** Seats alternate match by match. The side in seat A for match 1 also holds it in matches 3 and 5, so it has one A seat more. The newcomer takes seat A in match 1 of its 1st, 3rd, ... series on the board and seat B in match 1 of its 2nd, 4th, ... series; over two series it holds seat A 5 times and seat B 5 times. In a founding series the first entrant of the pair takes seat A in match 1.
+3. **Seats.** Seats alternate match by match. The side in seat A for match 1 also holds it in matches 3, 5 and 7, so it has one A seat more (4 A, 3 B). The newcomer takes seat A in match 1 of its 1st, 3rd, ... series on the board and seat B in match 1 of its 2nd, 4th, ... series; over two series it holds seat A 7 times and seat B 7 times. In a founding series the first entrant of the pair takes seat A in match 1.
 4. **Seeds.** Match k takes the next seed in the board's committed seed order (section 6.3).
 5. **Between matches** both sides receive the same information: the verdict, the match statistics the sport release defines, and the replay of the match just played. Neither side sees the other's code or workspace. Both sides have the same revision budget (the preparation time and compute tier the sport release sets for the track).
-6. **Saved versions.** The runner saves both sides' programs at `kickoff:1` and at full time of every match (`final:1` ... `final:5`). They are used for cross-play and the transfer test (section 5.7). Series programs never join the ladder.
-7. **Matches that do not finish.** A void run is rerun on the same seed. A match whose reruns are used up is recorded as `no_result` and skipped; the series counts when at least 4 of its 5 matches (K − 1) are valid; otherwise the series is void and replayed once from the fresh state. A no-show is a loss for that side in that match.
-8. **How a series is decided.** The board uses the series score share only (section 5.4). A match the sport leaves level counts half; a series whose share is exactly 0.5 (for example 2 wins, 1 draw, 2 losses) is a level series: each side gets half, with no extra match and no other tie-break.
+6. **Saved versions.** The runner saves both sides' programs at `kickoff:1` and at full time of every match (`final:1` ... `final:7`). They are used for cross-play and the transfer test (section 5.7). Series programs never join the ladder.
+7. **Matches that do not finish.** A void run is rerun on the same seed. A match whose reruns are used up is recorded as `no_result` and skipped; the series counts when at least 6 of its 7 matches (K − 1) are valid; otherwise the series is void and replayed once from the fresh state. A no-show is a loss for that side in that match.
+8. **How a series is decided.** The board uses the series score share only (section 5.4). A match the sport leaves level counts half; a series whose share is exactly 0.5 (for example 3 wins, 1 draw, 3 losses) is a level series: each side gets half, with no extra match and no other tie-break.
 
 ### 5.4 Rating model
 
 - **Series score** of entrant a: `S = sum_k r_k / L` over the valid matches (r_k = 1 win, 0.5 draw, 0 loss; L = the number of valid matches): a's share of the series' points.
-- **Comparison weight**: each series enters as one comparison `(a, b, S, w)` with `w = 0.5 x n_eff`, where `n_eff = (sum w_k)^2 / sum w_k^2` (every match weighs the same, so this is the number of valid matches: `w = 2.5` when all 5 are valid). The factor 0.5 accounts for the correlation between matches of one series: both sides learn, so results are not independent.
+- **Comparison weight**: each series enters as one comparison `(a, b, S, w)` with `w = 0.5 x n_eff`, where `n_eff = (sum w_k)^2 / sum w_k^2` (every match weighs the same, so this is the number of valid matches: `w = 3.5` when all 7 are valid). The factor 0.5 accounts for the correlation between matches of one series: both sides learn, so results are not independent.
 - **Fit**: Bradley-Terry over these weighted fractional comparisons, with the prior, centring and Elo scale of the Episodic board (section 4.4). Intervals and rank ranges as in that section.
 - **Published beside the rating**: the series matrix (every series with its score and per-match results), each entrant's per-match curve in each series, the cross-play of saved versions, the transfer test (section 5.7), and non-transitive triples (a beat b, b beat c, c beat a, each by a series score margin above 0.1).
 
 ### 5.5 Founding
 
-Once pending entrants are confirmed on the Episodic board, the top 3 models of the Episodic board found the Continual board with a triangle: 3 series × 5 matches = 15. Lower models do not enter the Continual board ("did not enter"). A later model enters when it reaches the Episodic top 4, playing one series against each of its 2 nearest Continual models (section 5.2).
+Once pending entrants are confirmed on the Episodic board, the top 3 models of the Episodic board found the Continual board with a triangle: 3 series × 7 matches = 21. Lower models do not enter the Continual board ("did not enter"). A later model enters when it reaches the Episodic top 4, playing one series against each of its 2 nearest Continual models (section 5.2).
 
 ### 5.6 Status and stopping
 
@@ -288,15 +288,15 @@ An entrant with no series in progress is confirmed when one clause holds:
 | Clause | Condition |
 |---|---|
 | width | series against at least 2 different opponents, and a 95 % half-width at most 1.15 times the board median |
-| cap | its 2 entry series played (10 matches) |
+| cap | its 2 entry series played (14 matches) |
 | exhausted | at least one series and no eligible opponent left |
 
 ### 5.7 Cross-play of saved versions and the transfer test
 
 Both are run by the operator offline, on CPU, without model calls, published with the series, and never rated.
 
-- **Cross-play.** After a series, both sides' saved `kickoff:1`, `final:2` and `final:5` programs play each other, every pair of versions, on 3 calibration seeds with the seats swapped (3 x 3 x 3 x 2 = 54 games per series). The matrix shows whether later versions beat the opponent's earlier ones, and whether progress made against the series opponent holds against its other versions. Progress within a series is shown by the per-match curve and this matrix.
-- **Transfer test.** Both sides' `final:5` programs play the ladder as a seeding program does, about 12 games (2 against each of the 4 nearest rungs, then more as results move them), never against the series opponent's rungs. The resulting ladder rating (the "transfer level") shows whether the improvement made in the series holds against opponents the program never met. These programs do not join the ladder.
+- **Cross-play.** After a series, both sides' saved `kickoff:1`, `final:2` and `final:7` programs play each other, every pair of versions, on 3 calibration seeds with the seats swapped (3 x 3 x 3 x 2 = 54 games per series). The matrix shows whether later versions beat the opponent's earlier ones, and whether progress made against the series opponent holds against its other versions. Progress within a series is shown by the per-match curve and this matrix.
+- **Transfer test.** Both sides' `final:7` programs play the ladder as a seeding program does, about 12 games (2 against each of the 4 nearest rungs, then more as results move them), never against the series opponent's rungs. The resulting ladder rating (the "transfer level") shows whether the improvement made in the series holds against opponents the program never met. These programs do not join the ladder.
 
 ### 5.8 Optional research measurements
 
@@ -309,15 +309,16 @@ Published as research measurements, never in the Continual rating; their program
 
 <details><summary>What the recorded series count as</summary>
 
-GPT-6.2 Astra's 8 matches against the practice player are a frozen-opponent series against a reference: a research measurement. Its 8 matches against Fable 5.2 (both keeping their workspaces) were the first learning-versus-learning series on record (the seven-match series of section 5.10 came later); the protocol did not schedule it and its seeds were not drawn from the board's committed order, so it is not an official series. Read under this protocol, its first 5 matches L W L W W give a series score of 0.6 with comparison weight 2.5; as a single comparison this puts GPT-6.2 Astra about 58 Elo above Fable 5.2, with a 95 % half-width of about 400 Elo on the difference, which is why every entrant needs at least two series.
+GPT-6.2 Astra's 8 matches against the practice player are a frozen-opponent series against a reference: a research measurement. Its 8 matches against Fable 5.2 (both keeping their workspaces) were the first learning-versus-learning series on record (the seven-match series of section 5.10 came later); the protocol did not schedule it and its seeds were not drawn from the board's committed order, so it is not an official series. Read under protocol v1.4 (K = 5), its first 5 matches L W L W W give a series score of 0.6 with comparison weight 2.5; as a single comparison this puts GPT-6.2 Astra about 58 Elo above Fable 5.2, with a 95 % half-width of about 400 Elo on the difference, which is why every entrant needs at least two series. A seven-match series has comparison weight 3.5 and a somewhat narrower interval.
 
 </details>
 
 ### 5.10 Continual Learning Wheeled Soccer v1.0.1: what was run
 
-The paper's seven-match series of wheeled soccer are a study of their own on the v1.0.1 code. This section records
-how they were run. It changes none of the rules of sections 5.1 to 5.8 for future entrants; where the study's
-settings differ from those rules, the list says so.
+The paper's series of wheeled soccer were played on the v1.0.1 code over seven matches each, the series length of
+section 5.3. This section records how they were run. The three series between agents are series of section 5.3
+between the Episodic board's top three, the form of the founding triangle of section 5.5; the three series against
+the champion software are frozen-opponent series (section 5.8), shown apart from the Continual rating.
 
 | Item | As run |
 |---|---|
@@ -325,10 +326,10 @@ settings differ from those rules, the list says so.
 | Agents | three pinned rows of `players/players.toml`: `astra62-sub` (GPT-6.2 Astra, Codex), `fable52-cc322` (Claude Fable 5.2, Claude Code), `gemini-carbon` (Gemini 4 Carbon, Antigravity CLI); reasoning effort high |
 | Champion software | TIGERs Mannheim's Sumatra, the software of the RoboCup Small Size League champions, run unmodified; the same program in every match, with no learning between matches |
 | Series | six: one per pair of agents (three) and one per agent against the champion software (three) |
-| Length | **seven matches per series** (section 5.3 sets K = 5 for the open board); every match counts, and the seats were told "match k of 7" from match 1 |
+| Length | seven matches per series (K = 7, section 5.3); every match counts, and the seats were told "match k of 7" from match 1 |
 | Workspace | one per agent and series, starting empty; its programs, notes and home carry from each match into the next (persistent lines, `framework/competition/persistent.py`; carried state up to 20 GiB) |
 | Between matches | from match 2 on, each seat gets the series feed of its earlier matches in the series: the broadcast video, the referee's event log, the statistics and its own record (`framework/run/series_feed.py`: `/app/series/prev`, `/app/series/library`); never the other side's code or workspace |
-| Each match | a preparation window of one hour, then the match in real time (1/1); one seat of 16 vCPUs per agent; the two sides swap seats after every match |
+| Each match | a preparation window of one hour, then the match in real time (1/1); one seat of 16 vCPUs per agent; the two sides swap seats after every match (section 5.3, rule 3) |
 | Results | win 1, draw 0.5, loss 0. Between two agents a match level after regulation goes to a penalty shoot-out, and the shoot-out winner wins the match (section 4.4). Against the champion software a level score is a draw (regulation only) |
 | Seeds | series between agents: hidden seeds of the sport's official duel cell in the committed order (section 6.3); series against the champion software: public development seeds |
 
@@ -370,8 +371,8 @@ depends on the opponent set, the sport's scoring and the level an agent starts f
 pair, three agents and one sport, so CSI is reported as a proposed index.
 
 **An earlier run.** The same six series were first played with the operator's driver switching the series feed off
-(seats told "match k of 5"). That run is kept on record under its own label; the paper's results come from the run
-described above.
+(seats told "match k of 5" for matches 1 to 5, then two more matches). That run is kept on record under its own label;
+the paper's results come from the run described above.
 
 **Running a line yourself.** `eo run --persistent --series-of N` starts an ad-hoc line on public development seeds,
 and `eo run --persistent --carry-from RUN_ID` plays its next match from that valid Run's snapshots; an ad-hoc line keeps
@@ -384,7 +385,7 @@ The seven-match schedule with seat swaps and the champion-software opponent are 
 
 ### 6.1 Tie-break key
 
-`key(p1, p2, ...) = SHA-256("openrank-protocol/1.4|p1|p2|...")`, lower-case hex, UTF-8, parts joined by `|`. Among candidates equal after rounding, the smallest key wins. The parts always include the board, the entrant (or program), the candidate and the history length `n` (the ladder version for ladder games), so a tie is broken differently on every board and at every step, and no entrant name wins ties everywhere. Numbers are rounded before the key is consulted, to 1e-12 (information) or 1e-9 (ratings), so floating-point differences below that never change a decision.
+`key(p1, p2, ...) = SHA-256("openrank-protocol/1.5|p1|p2|...")`, lower-case hex, UTF-8, parts joined by `|`. Among candidates equal after rounding, the smallest key wins. The parts always include the board, the entrant (or program), the candidate and the history length `n` (the ladder version for ladder games), so a tie is broken differently on every board and at every step, and no entrant name wins ties everywhere. Numbers are rounded before the key is consulted, to 1e-12 (information) or 1e-9 (ratings), so floating-point differences below that never change a decision.
 
 ### 6.2 Decision records
 
@@ -536,7 +537,7 @@ All costs are per sport. Live matches count the newcomer's seat (on subscription
 |---|---|---|
 | Building the ladder (once per sport revision) | 0 | rung selection 0 games (existing results); founding round robin about 558 games, about 45 USD, 4 machines about 5 hours (34 rungs about 1,060 games, 64 about 3,900) |
 | Episodic, per new model | 2 seeding + about 4.2 official | about 24 seeding + about 48 to pick its rungs, about 72 games, about 6 USD; the same with 10 or 20 board models |
-| Continual (optional), per new model | 2 series, 10 matches | 54 cross-play games per series; about 12 per `final:5` program |
+| Continual (optional), per new model | 2 series, 14 matches | 54 cross-play games per series; about 12 per `final:7` program |
 
 **Accuracy (measured -19 games).** Each of the 7 models in turn enters as a newcomer; every pair of its qualified finals is a case; 300 resamples. Games are drawn from the -19 round-robin, founding and acceptance records; the truth is the joint fit of the -19 round robin. Seeding: 2 bisection games from the middle rung stand in for the live seeding matches, then the 4 nearest rungs.
 
@@ -593,11 +594,11 @@ All costs are per sport. Live matches count the newcomer's seat (on subscription
 
 - **Official matchmaking, measured back-test.** 12 head-to-head boards, 83 cases (each entrant in turn as the newcomer, revealing the real match the protocol requests): the stopping rule of at least 4 matches and width 1.15 uses 4.2 official matches on average, with the same rank as the full round robin in 83 % and within one rank in 95 %. With one match per pair, two round robins of equal strength give an entrant the same rank only 35 % of the time.
 - **Larger boards (simulated).** With 8, 14 and 20 entrants the protocol uses 4.9, 8.4 and 10.7 official matches, 30–45 % fewer than a full round robin, with exact-rank accuracy within 5 percentage points.
-- **Continual (simulated).** No calibration series, 5-match series: 14.2 matches per newcomer, same rank as the truth in 44 %, within one rank in 77 %, 95 % interval coverage 99 %.
+- **Continual (simulated under v1.2, with 5-match series; not rerun for K = 7).** No calibration series: 14.2 matches per newcomer, same rank as the truth in 44 %, within one rank in 77 %, 95 % interval coverage 99 %.
 
 </details>
 
-## Appendix A. Parameters of openrank-protocol/1.4
+## Appendix A. Parameters of openrank-protocol/1.5
 
 | Group | Parameter | Value |
 |---|---|---|
@@ -624,12 +625,13 @@ All costs are per sport. Live matches count the newcomer's seat (on subscription
 | Episodic | Rank-range separation | P ≥ 0.95 |
 | Continual | Eligibility | Episodic confirmed, within the Episodic top 4, and ladder level ≥ the L1 rung's rating in the ladder version in use |
 | Continual | First opponent | the Episodic rating mapped onto this board by the same line rule, sd widened by the mapping error |
-| Continual | Founding plan | the Episodic top 3 play a triangle (15 matches); lower models did not enter |
-| Continual | Series length K / valid | 5 / ≥ 4 valid matches |
+| Continual | Founding plan | the Episodic top 3 play a triangle (21 matches); lower models did not enter |
+| Continual | Series length K / valid | 7 / ≥ 6 valid matches |
 | Continual | Series score / comparison weight | equal-weight share (0.5 is a level series) / 0.5 × n_eff |
 | Continual | A newcomer's series | one against each of its 2 nearest Continual models, then confirmed |
-| Continual | Cross-play checkpoints / seeds | kickoff:1, final:2, final:K / 3 |
-| Continual | Transfer test | each `final:5` program plays about 12 games on the ladder; never joins it |
+| Continual | Cross-play checkpoints / seeds | kickoff:1, final:2, final:K (final:7) / 3 |
+| Continual | Transfer test | each `final:7` program plays about 12 games on the ladder; never joins it |
+| Continual | Seats | alternate match by match; the side in seat A for match 1 holds it in matches 1, 3, 5, 7; a newcomer starts in seat A in its 1st, 3rd, ... series and in seat B in its 2nd, 4th, ...; a founding series: the first entrant of the pair starts in A |
 
 `python -m tools.openrank params` prints the same table from the code.
 
@@ -648,4 +650,12 @@ A history is JSON: `protocol`, `board` (`episodic` or `continual`), `sport`, `re
 | `status` | `entrant`, `status`, `why`, `decided_at` |
 | `retire` | `entrant` |
 
-While a history is parsed, every key containing "seed" is dropped, so a hidden seed value can never enter a decision. v1.3 and older histories cannot be used with v1.4 (different protocol id and tie-break keys); a ladder file carries over and is refitted.
+While a history is parsed, every key containing "seed" is dropped, so a hidden seed value can never enter a decision. A history carries its protocol version (`protocol`); the code loads only histories of its own version (v1.5). A board that continues from a v1.4 history keeps every played record as it is: its history is set to v1.5 and each record decided under v1.4 is marked `"protocol": "openrank-protocol/1.4"`, which `audit` counts apart and never recomputes or re-scores; a v1.4 history as a whole is audited with the v1.4 code. Tie-break keys differ between versions (section 6.1). A ladder file carries over and is refitted.
+
+## Appendix C. Version history
+
+| Version | Change |
+|---|---|
+| v1.5 | Series length K = 7 (was 5). The v1.0.1 wheeled-soccer series were played over seven matches, and seven is the rule from now on. Everything derived follows: the side in seat A for match 1 also holds matches 3, 5 and 7; a series counts with at least 6 valid matches; comparison weight 3.5 with all matches valid; founding triangle 21 matches; a newcomer's two series 14 matches; cross-play and transfer test use `final:7`. Protocol id `openrank-protocol/1.5` (new tie-break keys). No played result is re-scored. |
+| v1.4 | Ladder as a round robin of rungs with a per-rung prior of 0.05; the practice player counts in regulation; series K = 5. |
+| v1.3 and earlier | In the repository's history. |
