@@ -51,6 +51,15 @@ def bare(model: str | None) -> str:
     return str(model or "").rsplit("/", 1)[-1]
 
 
+async def _checked(call, what: str, path: str):
+    """Await an exec and refuse the seat on a non-zero exit (a login step that did not happen must not pass)."""
+    r = await call
+    rc = getattr(r, "return_code", None)
+    if rc != 0:
+        raise RuntimeError(f"subscription login: {what} {path} failed (exit {rc})")
+    return r
+
+
 class SeatThink(GuardedModelRequests):
     """Mixin, first in the MRO before the Harbor agent class: pops the platform's seat kwargs before Harbor sees them
     and wraps the harness run in the seat lifecycle."""
@@ -79,25 +88,46 @@ class SeatThink(GuardedModelRequests):
 
     async def install_login(self, environment) -> list[str]:
         """Subscription in the seat: copy the user's login files (relative to their login HOME) to the same place under
-        the seat user's HOME, owner-only. Never read here: copied as files. Returns the seat paths written."""
+        the seat user's HOME, owner-only from their creation on. Never read here: copied as files.
+
+        Each file goes into a fresh root-only (0700) staging directory next to its target, as a private upload where
+        the environment offers one (seat_env: created 0600), is handed to the seat user and made owner-only there, and
+        is then renamed into place: no other user can read it at any moment, whatever the host's umask. Every step's
+        result is checked, and at the end the seat user must be able to read it and nobody else may (any group or
+        other permission bit refuses the seat). Returns the seat paths written."""
         if not self.login_in_seat:
             return []
         r = await self.exec_as_agent(environment, command='printf %s "$HOME"')
         home = str(getattr(r, "stdout", "") or "").strip() or "/home/seat"
+        user = getattr(environment, "default_user", None)
+        private = {"private": True} if getattr(environment, "private_uploads", False) else {}
+        q = shlex.quote
         done = []
         for rel in self._login_files:
             src = Path(self._login_dir) / rel
             dst = f"{home}/{rel}"
             if not src.exists():
                 continue
-            await self.exec_as_agent(environment, command=f"mkdir -p {shlex.quote(str(Path(dst).parent))}")
-            if src.is_dir():
-                await environment.upload_dir(src, dst)
-            else:
-                await environment.upload_file(src, dst)
-            user = getattr(environment, "default_user", None)
-            own = f"chown -R {shlex.quote(str(user))} {shlex.quote(dst)} 2>/dev/null; " if user not in (None, "") else ""
-            await environment.exec(command=f"{own}chmod -R go-rwx {shlex.quote(dst)}", user="root")
+            parent, name = str(Path(dst).parent), Path(dst).name
+            stage = f"{parent}/.eo-login-{os.urandom(6).hex()}"
+            staged = f"{stage}/{name}"
+            await _checked(self.exec_as_agent(environment, command=f"mkdir -p {q(parent)}"), "make", parent)
+            await _checked(environment.exec(command=f"umask 077 && mkdir -m 700 {q(stage)}", user="root"),
+                           "make the private staging directory", stage)
+            try:
+                if src.is_dir():
+                    await environment.upload_dir(src, staged, **private)
+                else:
+                    await environment.upload_file(src, staged, **private)
+                own = f"chown -R {q(str(user))} {q(staged)} 2>/dev/null; " if user not in (None, "") else ""
+                await _checked(environment.exec(
+                    command=f"{own}chmod -R go-rwx {q(staged)} && rm -rf {q(dst)} && mv -T {q(staged)} {q(dst)}",
+                    user="root"), "restrict and place", dst)
+            finally:
+                await environment.exec(command=f"rm -rf {q(stage)}", user="root")
+            await _checked(environment.exec(command=f'test -z "$(find {q(dst)} -perm /077 -print -quit)"',
+                                            user="root"), "owner-only mode on", dst)
+            await _checked(self.exec_as_agent(environment, command=f"test -r {q(dst)}"), "seat user reads", dst)
             done.append(dst)
         if not done:
             raise RuntimeError(f"subscription login files not found in the login dir ({len(self._login_files)} expected)")

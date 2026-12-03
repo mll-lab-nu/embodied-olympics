@@ -992,6 +992,105 @@ class ExecChannel(unittest.TestCase):
         self.assertEqual((out / "x.txt").read_text(), "A")
 
 
+class SeatLoginModes(unittest.TestCase):
+    """A subscription login placed in the seat (native_think.install_login over the exec channel, a real exec agent
+    as the seat) is owner-only inside the seat for every credential class (each vendor's login files,
+    players/credentials.py) under the host umasks 022 and 077, and stays so from its creation (the private upload);
+    an ordinary upload stays readable by all; a failing restrict step refuses the seat."""
+
+    def agent(self, umask: int):
+        d = Path(tempfile.mkdtemp(prefix="eo-login-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "home").mkdir()
+        sock = str(d / "exec.sock")
+        p = subprocess.Popen([sys.executable, str(NODE / "exec_agent.py"), sock], stderr=subprocess.DEVNULL, cwd=d,
+                             env={**os.environ, "HOME": str(d / "home")}, preexec_fn=lambda: os.umask(umask))
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        self.assertTrue(wait_for(lambda: os.path.exists(sock)))
+        return d, ExecChannelEnvironment("unix:" + sock, "seat_a")
+
+    def seat(self, files, login):
+        from players.harnesses import native_think
+        a = object.__new__(native_think.SeatThink)
+        a._auth_mode, a._login_dir, a._login_files = "subscription", str(login), list(files)
+
+        async def as_agent(environment, command, **kw):
+            return await environment.exec(command=command)
+        a.exec_as_agent = as_agent
+        return a
+
+    def test_each_credential_class_is_owner_only_in_the_seat(self):
+        from players import credentials
+        classes = {v: spec["subscription"]["files"] for v, spec in credentials.VENDORS.items()
+                   if spec.get("subscription", {}).get("at") == "seat"}
+        self.assertGreaterEqual(len(classes), 2, classes)
+        for umask in (0o022, 0o077):
+            for vendor, files in classes.items():
+                with self.subTest(umask=oct(umask), vendor=vendor):
+                    d, env = self.agent(umask)
+                    login = d / "login"
+                    for f in files:
+                        (login / f).parent.mkdir(parents=True, exist_ok=True)
+                        (login / f).write_text("fake-login-for-test")
+                        os.chmod(login / f, 0o644)            # a carelessly readable login on the host
+                    done = asyncio.run(self.seat(files, login).install_login(env))
+                    self.assertEqual(len(done), len(files))
+                    for f in files:
+                        st = os.stat(d / "home" / f)
+                        self.assertEqual(stat.S_IMODE(st.st_mode) & 0o077, 0, (vendor, f, oct(st.st_mode)))
+                        self.assertEqual((d / "home" / f).read_text(), "fake-login-for-test")
+                    self.assertFalse(any(".eo-login-" in x.name or ".eo-put-" in x.name
+                                         for x in (d / "home").rglob("*")))   # no staging left behind
+                    src = d / "plain.txt"                    # an ordinary upload: readable by the seat's user
+                    src.write_text("x")
+                    os.chmod(src, 0o600)
+                    asyncio.run(env.upload_file(src, str(d / "home" / "plain.txt")))
+                    self.assertEqual(stat.S_IMODE(os.stat(d / "home" / "plain.txt").st_mode) & 0o044, 0o044)
+
+    def test_private_upload_is_never_wider(self):
+        """The exec agent creates every file owner-only first: a private upload is 0600 at every moment (watched by
+        a thread polling the target directory during the upload)."""
+        d, env = self.agent(0o022)
+        src = d / "big"
+        src.write_bytes(b"x" * (8 << 20))
+        seen, stop = set(), threading.Event()
+
+        def watch():
+            while not stop.is_set():
+                for x in (d / "home").glob("*"):
+                    try:
+                        seen.add(stat.S_IMODE(os.stat(x).st_mode))
+                    except OSError:
+                        pass
+        t = threading.Thread(target=watch)
+        t.start()
+        try:
+            asyncio.run(env.upload_file(src, str(d / "home" / "big"), private=True))
+        finally:
+            stop.set()
+            t.join()
+        self.assertTrue(seen)
+        self.assertEqual({m & 0o077 for m in seen}, {0}, sorted(map(oct, seen)))
+
+    def test_a_failed_restrict_step_refuses_the_seat(self):
+        d, env = self.agent(0o022)
+        login = d / "login"
+        (login / ".kimi-code").mkdir(parents=True)
+        (login / ".kimi-code" / "credentials").write_text("fake-login-for-test")
+        real = env.exec
+
+        async def exec_(command, **kw):
+            if "chmod -R go-rwx" in command:
+                return await real("exit 1", **kw)
+            return await real(command, **kw)
+        env.exec = exec_
+        with self.assertRaises(RuntimeError) as e:
+            asyncio.run(self.seat([".kimi-code/credentials"], login).install_login(env))
+        self.assertIn("restrict and place", str(e.exception))
+        self.assertFalse((d / "home" / ".kimi-code" / "credentials").exists())
+
+
 FAKE_SRUN = r"""#!/bin/bash
 # a stand-in for srun: record the options, run the step's command (the words after the options)
 echo "$@" >> "$FAKE_LOG"
