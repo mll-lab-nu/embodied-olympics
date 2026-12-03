@@ -19,6 +19,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from unittest import mock
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -331,6 +332,43 @@ class RacePrompt(unittest.TestCase):
         tid = "drone-duel-athlete-standard"
         duel = instruction_of(dd, dict(g.tasks_of("drone"))[tid], tid)
         self.assertIn("Your opponent is another AI agent", duel)
+
+
+class ComposeCredentials(unittest.TestCase):
+    """The v1 compose contract: every Task's compose file passes the same 17 credential names (8 of them per seat
+    only), whatever rows players.toml has; a row outside the contract stops the generator with what to do."""
+
+    def test_the_contract_is_frozen(self):
+        self.assertEqual(len(g.COMPOSE_CREDENTIALS), 17)
+        self.assertEqual(g.credentials(), sorted(g.COMPOSE_CREDENTIALS))
+        self.assertEqual(len(g.seat_only_credentials()), 8)
+        self.assertLessEqual(g.seat_only_credentials(), set(g.COMPOSE_CREDENTIALS))
+        self.assertEqual(g.credential_problems(), [])                       # every row of players.toml is inside it
+
+    def test_a_row_outside_the_contract_is_refused(self):
+        rows = [{"id": "new", "account_env": ["ACME_API_KEY"]},
+                {"id": "seatless", "account_env": ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]},
+                {"id": "seat", "account_env": ["CLAUDE_CODE_OAUTH_TOKEN"], "account_scope": "seat"},
+                {"id": "fine", "account_env": ["GEMINI_API_KEY"], "account_scope": "seat"}]
+        bad = g.credential_problems(rows)
+        self.assertEqual(len(bad), 4, bad)
+        self.assertIn("new: account_env ACME_API_KEY is not a credential name of the v1 compose contract", bad[0])
+        self.assertIn("changes every Task's compose file", bad[0])
+        self.assertTrue(all("seatless" in b and 'account_scope = "seat"' in b for b in bad[1:3]), bad)
+        self.assertIn("seat: CLAUDE_CODE_OAUTH_TOKEN is passed to every seat's proxy", bad[3])
+        with mock.patch.object(g, "credential_problems", lambda plist=None: ["x: y"]):
+            with self.assertRaisesRegex(ValueError, "x: y"):
+                g.credentials()
+
+    def test_the_compose_file_passes_the_contract(self):
+        """The sim service of a duel carries every name per seat, the shared ones also unsuffixed, the seat-only ones
+        never unsuffixed (no other seat's proxy gets them)."""
+        d, t = bed("badminton_g1-duel-engineer-standard")
+        env = g.sim_env(d, t)
+        for k in g.COMPOSE_CREDENTIALS:
+            for s in ("A", "B"):
+                self.assertEqual(env[f"RO_SEAT_ENV_{k}_{s}"], f"${{{k}_{s}:-}}")
+            self.assertEqual(k in env, k not in g.SEAT_ONLY_CREDENTIALS, k)
 
 
 class PublishedTracks(unittest.TestCase):

@@ -176,21 +176,59 @@ RUNTIME_TASKSPEC = "ro-taskspec/1"
 TASK_FILES = ("taskspec.json", "instruction.md", "manifest.json", "manifest.lock.json", "release.json")
 
 
+# The v1 compose contract: the credential variable NAMES every Task's compose file passes to the sim container's
+# metering proxies (COMPOSE_CREDENTIALS), and those passed per seat only (SEAT_ONLY_CREDENTIALS). Frozen at the union of
+# players/players.toml as the first edition and v1.0.1 ran (commit 8ee246ec: 33 rows): the compose file is part of every
+# Task's release, so a list read from the rows would change all releases whenever a row leaves or brings a new name.
+# A row may use only these names; a new name is a new compose contract, i.e. new Task releases (a later version).
+COMPOSE_CREDENTIALS = (
+    "AZURE_AI_API_KEY", "AZURE_AI_ENDPOINT", "AZURE_DEPLOYMENTS", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS",
+    "AZURE_SOL_ENDPOINT", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_2", "CODEX_ACCESS_TOKEN",
+    "CODEX_ACCOUNT_ID", "DEEPSEEK_API_KEY", "GEMINI_API_KEY", "META_API_KEY", "MOONSHOT_API_KEY",
+    "OPENROUTER_API_KEY", "SELFHOST_API_KEY", "XAI_API_KEY")
+SEAT_ONLY_CREDENTIALS = frozenset({
+    "CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID", "DEEPSEEK_API_KEY", "GEMINI_API_KEY", "META_API_KEY",
+    "MOONSHOT_API_KEY", "SELFHOST_API_KEY", "XAI_API_KEY"})
+
+
+def credential_problems(plist: list[dict] | None = None) -> list[str]:
+    """players/players.toml rows that leave the v1 compose contract: a credential name outside COMPOSE_CREDENTIALS,
+    or a name whose scope differs from the contract's (seat-only names only in account_scope = "seat" rows and the
+    other way round). One line per problem, saying what to do."""
+    if plist is None:
+        import tomllib
+        plist = tomllib.loads((REPO / "players" / "players.toml").read_text()).get("player", [])
+    out = []
+    for p in plist:
+        seat = p.get("account_scope") == "seat"
+        for v in p.get("account_env", []):
+            if v not in COMPOSE_CREDENTIALS:
+                out.append(f"players/players.toml {p.get('id')}: account_env {v} is not a credential name of the v1 "
+                           f"compose contract (tools/generate.py COMPOSE_CREDENTIALS): use one of its names, or add the "
+                           f"name in a new version: it changes every Task's compose file and so every Task release")
+            elif seat != (v in SEAT_ONLY_CREDENTIALS):
+                out.append(f"players/players.toml {p.get('id')}: {v} is "
+                           + ("passed per seat only (SEAT_ONLY_CREDENTIALS): set account_scope = \"seat\"" if not seat
+                              else "passed to every seat's proxy in the v1 compose contract: drop account_scope = "
+                                   "\"seat\" or use a seat-only name"))
+    return out
+
+
 def credentials() -> list[str]:
-    """The credential variable NAMES the sim container passes to its metering proxies: every player's account_env
-    (players/players.toml); the values stay in the runner's environment."""
-    import tomllib
-    plist = tomllib.loads((REPO / "players" / "players.toml").read_text()).get("player", [])
-    return sorted({v for p in plist for v in p.get("account_env", [])})
+    """The credential variable NAMES the sim container passes to its metering proxies (the v1 compose contract,
+    COMPOSE_CREDENTIALS); the values stay in the runner's environment. Refuses a players.toml row outside the
+    contract (credential_problems)."""
+    bad = credential_problems()
+    if bad:
+        raise ValueError("; ".join(bad))
+    return list(COMPOSE_CREDENTIALS)
 
 
 def seat_only_credentials() -> set[str]:
-    """The credential NAMES of players with account_scope = "seat" (e.g. a ChatGPT subscription): the sim container
-    passes them per seat only (RO_SEAT_ENV_<VAR>_<seat> from <VAR>_<seat>), never unsuffixed, so in a multi-seat task
-    no other seat's metering proxy has them."""
-    import tomllib
-    plist = tomllib.loads((REPO / "players" / "players.toml").read_text()).get("player", [])
-    return {v for p in plist if p.get("account_scope") == "seat" for v in p.get("account_env", [])}
+    """The credential NAMES passed per seat only (e.g. a ChatGPT subscription, account_scope = "seat"): the sim
+    container passes them as RO_SEAT_ENV_<VAR>_<seat> from <VAR>_<seat>, never unsuffixed, so in a multi-seat task no
+    other seat's metering proxy has them (the v1 compose contract, SEAT_ONLY_CREDENTIALS)."""
+    return set(SEAT_ONLY_CREDENTIALS)
 
 
 def agent_timeout(t) -> int:
