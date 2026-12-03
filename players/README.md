@@ -38,7 +38,7 @@ Every model call of a seat goes through that seat's metering proxy ([`metering/t
 
 | Path | What |
 |---|---|
-| `players.toml` | the players, grouped: board entrants, built-in players, test seats, other entries |
+| `players.toml` | the players, grouped: board entrants, built-in players, test seats |
 | `players.py` | loader and checker: `python3 players/players.py check`, `list`, `think-model <id>`, `entry <id>` |
 | `adapters.toml` | per harness: what its adapter declares (shell markers, how a persistent line resumes, which paths a program snapshot keeps and which credential paths it never carries) |
 | `harnesses/` | one adapter per harness: runs the vendor's coding agent in the seat, routes every model call through the proxy, pins the version, turns web search off |
@@ -67,6 +67,10 @@ config_version = "1"
 
 Then `python3 players/players.py check` and `python3 players/players.py think-model claude-next`, and a short match
 against the reference player: `./eo run --task <task> --entry A=claude-next --entry B=oracle`.
+
+`account_env` takes names from the credential names every Task passes to its seats' proxies (`tools/generate.py`
+`COMPOSE_CREDENTIALS`; `SEAT_ONLY_CREDENTIALS` need `account_scope = "seat"`). They are part of every Task's release,
+so a row cannot bring a new name: the generator stops with what to do.
 
 ## Add a harness
 

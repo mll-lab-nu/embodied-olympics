@@ -172,7 +172,7 @@ missing or built from another source, the Python path of the previous revision r
 | `RCB_MODEL_GUARD_FIRST_BYTE_S` | `120` | Model guard: seconds to wait for a response's first byte before a retry. | players/harnesses/model_guard.py |
 | `RCB_MODEL_GUARD_RETRIES` | `3` | Model guard: retries of a model request. | players/harnesses/model_guard.py |
 | `RCB_CODEX_STREAM_IDLE_S` | `150` | Codex stream idle timeout in seconds; `0` = Codex's own (300). | players/harnesses/model_guard.py |
-| `RCB_OR_PROXY` | unset | `1`/`0` forces the OpenRouter harness's local proxy on/off (unset: by model provider). | players/harnesses/codex_openrouter.py |
+| `RCB_OR_PROXY` | unset | passed to the seat driver for an adapter with a local OpenRouter proxy (`1`/`0` on/off); no current adapter has one. | framework/backends/model_seats.py |
 | `RCB_DSH_TASK_<ID>` | generated | A one-off variable (random suffix) that carries the instruction into the DeepSeek harness command. | players/harnesses/dsh_think.py |
 | `RCB_ZCODE_TASK_<ID>` | generated | A one-off variable (random suffix) that carries the instruction into the ZCode command. | players/harnesses/zcode_think.py |
 | `EO_SEAT_LOG_LEVEL` | `INFO` | Log level of the seat driver. | framework/backends/seat_driver.py |

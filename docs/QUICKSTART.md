@@ -28,7 +28,8 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
   Runner refuses a host whose image differs (`python3 -m framework.task.images check | verify LOCK`). The Sumatra
   images carry TIGERs Mannheim's licence (educational, research and non-commercial use only; `/opt/ssl/NOTICE`,
   `/opt/ssl/sumatra/LICENSE`, `/opt/ssl/THIRD_PARTY.md` in the image; recipe `tools/images/olympiad-ssl-sumatra/`).
-- Model players (Claude Code, Codex, minish) need the pinned Harbor fork with multi-seat support, on either backend.
+- Model players (Claude Code, Codex and the other harnesses of `players/adapters.toml`) need the pinned Harbor fork
+  with multi-seat support, on either backend.
   The repository pins it in `tools/olympiad/v02_run.sh` (`RO_HARBOR_REPO`, `RO_HARBOR_PIN`, branch `rcb-multiseat`);
   install that commit and point `HARBOR` at it:
 

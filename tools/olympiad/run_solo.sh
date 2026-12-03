@@ -6,10 +6,10 @@
 # ad-hoc; hidden:I: an official fixture bound to the hidden pool), run by the Runner on HarborBackend, with its Run record,
 # sealed evidence and verdict under runs/<fixture>/run-<n>/ and the Runner's reruns of the same fixture.
 # ENTRANT: any id of players/players.toml (the one list of entrants; `python3 players/players.py list`), e.g. opus,
-# fable (Claude Code on the Claude subscription in .env; a second account: .env.acct2), astra / sol (Codex on Azure),
-# astra-sub / sol-sub / luna-sub (Codex on a ChatGPT subscription: CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID from
-# $CODEX_ENV_FILE, default .env, to this seat's metering proxy only), luna (Codex on OpenRouter; LUNA_ROUTE=azure or
-# azure_sol), oracle and nop (built-in). The seat's Harbor arguments, model lock, shell markers and route come from
+# fable52-cc322 (Claude Code on the Claude subscription in .env; a second account: .env.acct2), astra-sub /
+# astra62-sub (Codex on a ChatGPT subscription: CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID from $CODEX_ENV_FILE, default
+# .env, to this seat's metering proxy only), oracle and nop (built-in). (The sol / luna branches below served
+# first-edition rows that are no longer in players.toml; the script leaves with the Harbor backend.) The seat's Harbor arguments, model lock, shell markers and route come from
 # players.toml through the Runner; this script keeps what reads credential files.
 # Without --seed: the first official seed of the task at that level and slowdown (plan.py).
 # Prints `<job>: <reward.json>` last (the Harbor job of the last Run, linked as jobs/<job>).
@@ -58,7 +58,7 @@ case $agent in
      # A second Claude subscription (CLAUDE_CODE_OAUTH_TOKEN_2 in .env, and .env.acct2): Opus runs on it by default,
      # Fable on the first (the second account has no Fable allowance).
      if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
-     case $agent in opus) [ "${OPUS_ACCOUNT:-1}" = 2 ] && envf=.env.acct2 ;; fable) [ "${FABLE_ACCOUNT:-1}" = 2 ] && envf=.env.acct2 ;; esac ;;
+     case $agent in opus) [ "${OPUS_ACCOUNT:-1}" = 2 ] && envf=.env.acct2 ;; fable|fable52-cc322) [ "${FABLE_ACCOUNT:-1}" = 2 ] && envf=.env.acct2 ;; esac ;;
 esac
 watch=()
 [ "${RO_SNAPSHOTS:-1}" = 0 ] || watch+=(--watch snapshots)

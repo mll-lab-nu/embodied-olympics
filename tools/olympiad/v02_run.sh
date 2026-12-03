@@ -23,12 +23,12 @@
 #                          the private set (tools/seeds.py resolve; RO_SEEDS_DIR): VAR = the seed, RCB_SEED_SALT = its
 #                          salt and RCB_SEED_INDEX = I, which only the sim service gets; no record shows the seed.
 #                          Sets seed_tag, the job name's seed part: the seed, or hI (a hidden seed never names a job)
-#   seat_codex SEAT PLAYER the ChatGPT subscription of a seat (players.toml *-sub players: astra-sub, sol-sub, luna-sub;
+#   seat_codex SEAT PLAYER the ChatGPT subscription of a seat (players.toml *-sub players: astra-sub, astra62-sub;
 #                          account_scope = "seat"): CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID are read from $CODEX_ENV_FILE
 #                          (default .env) and exported as CODEX_ACCESS_TOKEN_<seat> / CODEX_ACCOUNT_ID_<seat> only (the
 #                          compose file passes them to that seat's metering proxy, never unsuffixed), with the seat's
-#                          pinned backend model THINK_CHATGPT_MODEL_<seat> (`players.py chatgpt-model`, sol-sub:
-#                          gpt-6.1-sol) and the route THINK_OPENAI_ROUTE_<seat>=chatgpt: the seat's proxy forwards the
+#                          pinned backend model THINK_CHATGPT_MODEL_<seat> (`players.py chatgpt-model`: a row's
+#                          `deployment`) and the route THINK_OPENAI_ROUTE_<seat>=chatgpt: the seat's proxy forwards the
 #                          ChatGPT backend only and core/launch.py gives it no task-wide credential (no OpenRouter key);
 #                          for any other player the three CODEX_* / THINK_CHATGPT_MODEL variables are cleared, so a duel's
 #                          other seat never gets them.

@@ -69,6 +69,5 @@ jobs:
           python3 players/harnesses/test_stub_wake.py            # the re-wake test seat (stub) and the wake loop, offline
           python3 players/harnesses/test_prep_wake.py            # the preparation wake after a session end
           python3 tools/tests/test_collect.py                    # the verifier waits for the match end (bounded)
-          python3 players/harnesses/test_minish.py               # the minimal shell agent (a fake Responses API)
           python3 framework/backends/tests/test_persistent_state.py   # persistent state: declarations, skip, resume
-          python3 players/harnesses/test_persistence.py          # the adapters' resume decision; minish --resume
+          python3 players/harnesses/test_persistence.py          # the adapters' resume decision

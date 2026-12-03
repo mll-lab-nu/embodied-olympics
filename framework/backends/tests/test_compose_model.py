@@ -35,6 +35,25 @@ import seat_session  # noqa: E402
 SECRET = "sk-test-0000-not-a-real-credential-9f3c"     # a fake value (public-clean: allow): never reaches this process
 
 
+# Test rows for the API routes no released row uses (players/players.toml keeps the board entrants only); the proxy
+# still serves these routes, so the credential plumbing is tested on them. Built as Entries, never written anywhere.
+ROUTE_ROWS = {
+    "router": {"model": "openrouter/openai/gpt-test", "route": "openrouter", "account_env": ["OPENROUTER_API_KEY"]},
+    "azure": {"model": "openrouter/openai/gpt-test", "route": "azure",
+              "account_env": ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"]},
+    "azure_sol": {"model": "openrouter/openai/gpt-test", "deployment": "gpt-test-deploy", "route": "azure_sol",
+                  "account_env": ["AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS"]}}
+
+
+def route_entry(route: str):
+    """An Entry of a test row on an API route (ROUTE_ROWS): the Codex adapter, the route's credential names."""
+    row = {"id": f"test-{route.replace('_', '-')}", "harness": "codex", "harness_version": "1",
+           "agent_import_path": "players.harnesses.codex_chatgpt_think:CodexChatGPTThink", "play": ["program"],
+           "agent_kwargs": {"version": "1", "reasoning_effort": "high"}, "disabled_tools": ["web_search"],
+           "config_version": "1", **ROUTE_ROWS[route]}
+    return entries.from_record(entries.record_of(row), row)
+
+
 def view(name):
     d = tasks.locate(name)
     if (d / "manifest.lock.json").is_file() and not (d / "task.toml").is_file():
@@ -200,11 +219,11 @@ class Credentials(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_sources(self):
-        luna = entries.resolve("luna-minish")
-        self.assertEqual(ms.credential_sources("A", luna, str(self.f), []),
+        router = route_entry("router")
+        self.assertEqual(ms.credential_sources("A", router, str(self.f), []),
                          [{"var": "OPENROUTER_API_KEY", "to": "OPENROUTER_API_KEY_A", "file": str(self.f),
                            "from": "OPENROUTER_API_KEY"}])
-        self.assertEqual(ms.credential_sources("A", luna, None, []), [])
+        self.assertEqual(ms.credential_sources("A", router, None, []), [])
         opus = entries.resolve("opus")
         rows = ms.credential_sources("B", opus, None, [{"seat": "B", "var": "CLAUDE_CODE_OAUTH_TOKEN", "file": "/x",
                                                          "from": "CLAUDE_TOKEN_SECOND_ACCOUNT"}])
@@ -228,18 +247,18 @@ class Credentials(unittest.TestCase):
         self.assertNotIn(SECRET, os.environ.get("OPENROUTER_API_KEY_A", ""))
 
     def test_check_row(self):
-        luna = entries.resolve("luna-minish")
+        router = route_entry("router")
         slot = 'X: "${OPENROUTER_API_KEY_A:-}"'
-        rows = ms.credential_sources("A", luna, str(self.f), [])
-        ok = ms.credential_row("A", luna, slot, rows)
+        rows = ms.credential_sources("A", router, str(self.f), [])
+        ok = ms.credential_row("A", router, slot, rows)
         self.assertTrue(ok["ok"], ok)
         self.assertNotIn(SECRET, json.dumps(ok))
-        self.assertFalse(ms.credential_row("A", luna, slot, [])["ok"])                      # no file given
-        self.assertFalse(ms.credential_row("A", luna, "", rows)["ok"])                      # no per-seat slot
+        self.assertFalse(ms.credential_row("A", router, slot, [])["ok"])                      # no file given
+        self.assertFalse(ms.credential_row("A", router, "", rows)["ok"])                      # no per-seat slot
         gone = [dict(r, file=str(self.f) + ".missing") for r in rows]
-        self.assertFalse(ms.credential_row("A", luna, slot, gone)["ok"])                    # unreadable
+        self.assertFalse(ms.credential_row("A", router, slot, gone)["ok"])                    # unreadable
         absent = [dict(r, **{"from": "NOT_THERE"}) for r in rows]
-        self.assertFalse(ms.credential_row("A", luna, slot, absent)["ok"])                  # not in the file
+        self.assertFalse(ms.credential_row("A", router, slot, absent)["ok"])                  # not in the file
         self.assertTrue(ms.credential_row("A", entries.resolve("oracle"), "", [])["ok"])    # none declared
 
     def test_required_variables_follow_the_gateway(self):
@@ -250,12 +269,13 @@ class Credentials(unittest.TestCase):
             for v in names:
                 self.assertIn(f'"{v}"', proxy, (route, v))
         req = {p: ms.required_credentials(entries.resolve(p)) for p in
-               ("opus", "fable", "astra", "sol", "astra-sub", "luna", "luna-minish", "oracle", "stub-wake")}
-        self.assertEqual(req, {"opus": ["CLAUDE_CODE_OAUTH_TOKEN"], "fable": ["CLAUDE_CODE_OAUTH_TOKEN"],
-                               "astra": ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY"],
-                               "sol": ["AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY"],
+               ("opus", "fable52-cc322", "astra-sub", "oracle", "stub-wake")}
+        req.update((r, ms.required_credentials(route_entry(r))) for r in ROUTE_ROWS)
+        self.assertEqual(req, {"opus": ["CLAUDE_CODE_OAUTH_TOKEN"], "fable52-cc322": ["CLAUDE_CODE_OAUTH_TOKEN"],
+                               "azure": ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY"],
+                               "azure_sol": ["AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY"],
                                "astra-sub": ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"],
-                               "luna": ["OPENROUTER_API_KEY"], "luna-minish": ["OPENROUTER_API_KEY"],
+                               "router": ["OPENROUTER_API_KEY"],
                                "oracle": [], "stub-wake": []})
         for p in entries.legal_ids():                    # every model player's required variables are declared
             ev = entries.resolve(p)
@@ -287,7 +307,7 @@ class Credentials(unittest.TestCase):
     def test_every_required_variable_of_a_route(self):
         f = Path(self.tmp.name) / "azure.env"
         f.write_text(f"AZURE_AI_ENDPOINT=https://example.invalid\nAZURE_DEPLOYMENTS=a,b\n")
-        astra = entries.resolve("astra")
+        astra = route_entry("azure")
         rows = ms.credential_sources("B", astra, str(f), [])
         slot = "".join("${%s_B" % v for v in ("AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"))
         r = ms.credential_row("B", astra, slot, rows)
@@ -301,9 +321,9 @@ class Credentials(unittest.TestCase):
     def test_after_loading_a_missing_variable_stops_the_start(self):
         """The backends' second look, once the values were loaded (compose `up`, the apptainer world's env file, the
         node's report): BackendError naming the seat and the variable."""
-        opus, luna = entries.resolve("opus"), entries.resolve("luna")
-        src = {"A": ms.credential_sources("A", opus, "/f", []), "B": ms.credential_sources("B", luna, "/f", [])}
-        ents = {"A": opus, "B": luna}
+        opus, router = entries.resolve("opus"), route_entry("router")
+        src = {"A": ms.credential_sources("A", opus, "/f", []), "B": ms.credential_sources("B", router, "/f", [])}
+        ents = {"A": opus, "B": router}
         ms.check_found(src, {"CLAUDE_CODE_OAUTH_TOKEN_A": True, "OPENROUTER_API_KEY_B": True}, ents)
         with self.assertRaises(base.BackendError) as e:
             ms.check_found(src, {"CLAUDE_CODE_OAUTH_TOKEN_2_A": True, "OPENROUTER_API_KEY_B": True}, ents)
@@ -322,21 +342,21 @@ class Credentials(unittest.TestCase):
             def run(self, cmd, **kw):
                 assert SECRET not in cmd
                 return subprocess.run(["bash", "-c", cmd], capture_output=True, timeout=30)
-        luna = entries.resolve("luna")
+        router = route_entry("router")
         slot = "${OPENROUTER_API_KEY_A"
         for prefix in ("", "remote:"):
-            rows = ms.credential_sources("A", luna, None, [{"seat": "A", "var": "OPENROUTER_API_KEY",
+            rows = ms.credential_sources("A", router, None, [{"seat": "A", "var": "OPENROUTER_API_KEY",
                                                              "file": prefix + str(self.f), "from": "OTHER_TOKEN"}])
-            r = apptainer._credential_row("A", luna, slot, rows, Tr())
+            r = apptainer._credential_row("A", router, slot, rows, Tr())
             self.assertTrue(r["ok"], (prefix, r))
             rows[0]["from"] = "OPENROUTER_KEY_TYPO"
-            r = apptainer._credential_row("A", luna, slot, rows, Tr())
+            r = apptainer._credential_row("A", router, slot, rows, Tr())
             self.assertFalse(r["ok"], (prefix, r))
             self.assertIn("seat A: credential not set: OPENROUTER_API_KEY (OPENROUTER_KEY_TYPO in", r["offer"])
             self.assertNotIn(SECRET, json.dumps(r))
 
     def test_record_has_names_only(self):
-        rows = {"A": ms.credential_sources("A", entries.resolve("luna"), str(self.f), [])}
+        rows = {"A": ms.credential_sources("A", route_entry("router"), str(self.f), [])}
         rec = ms.credentials_record(rows, {"OPENROUTER_API_KEY_A": True})
         self.assertEqual(rec["seats"]["A"][0]["found"], True)
         self.assertNotIn(SECRET, json.dumps(rec))
@@ -370,8 +390,10 @@ class CommandLine(unittest.TestCase):
 class Adapters(unittest.TestCase):
     def test_launchable(self):
         be = compose.ComposeBackend(log=lambda *a: None)
-        for pid in ("opus", "luna", "luna-minish", "astra", "astra-sub", "oracle", "nop"):
+        for pid in ("opus", "astra-sub", "kimi", "gemini", "deepseek-flash-sh", "glm-flash-sh", "oracle", "nop"):
             self.assertIsNone(be.launchable(entries.resolve(pid)), pid)
+        for r in ROUTE_ROWS:
+            self.assertIsNone(be.launchable(route_entry(r)), r)
         rec = dict(entries.resolve("oracle").record)
         rec.pop("entry_digest")
         rec["harness"] = dict(rec["harness"], adapter={"ref": "elsewhere.agents:Foreign",
@@ -385,25 +407,25 @@ class Adapters(unittest.TestCase):
 
     def test_an_entry_from_the_store_launches_like_players_toml(self):
         """`eo run` keeps its entries in runs/_entries and the Runner resolves the fixture's EntryRef from there: the
-        launch must still get the adapter's provider-qualified model name (CodexOpenRouter refuses a bare one)."""
+        launch must still get the adapter's provider-qualified model name (an adapter may refuse a bare one)."""
         with tempfile.TemporaryDirectory() as d:
-            for pid in ("luna", "opus", "luna-minish"):
+            for pid in ("astra-sub", "opus", "glm-flash-sh"):
                 ev = entries.resolve(pid)
                 entries.keep(ev, Path(d))
                 back = entries.resolve(ev.ref, Path(d))
                 self.assertEqual((back.player.get("model"), back.digest), (ev.player.get("model"), ev.digest), pid)
-            rec = dict(entries.resolve("luna").record)        # a frozen record players.toml no longer matches
+            rec = dict(entries.resolve("astra-sub").record)   # a frozen record players.toml no longer matches
             rec.pop("entry_digest")
             rec["version"] = 99
-            rec["entry_id"] = "luna@v99"
+            rec["entry_id"] = "astra-sub@v99"
             p = Path(d) / "old.json"
             p.write_text(json.dumps(rec))
             old = entries.resolve(str(p))
-            self.assertEqual(old.player.get("model"), "gpt-6-luna")          # its own fields (row_of)
+            self.assertEqual(old.player.get("model"), "gpt-6-astra")         # its own fields (row_of)
 
     def test_kwargs_like_harbor(self):
-        luna = entries.resolve("luna-minish")
-        kw = ms.adapter_kwargs(luna, {"agent_kwargs": {"think_proxy_url": "http://sim:18091/v1", "version": "0"}},
+        router = route_entry("router")
+        kw = ms.adapter_kwargs(router, {"agent_kwargs": {"think_proxy_url": "http://sim:18091/v1", "version": "0"}},
                                Path("/t"), {"reasoning_effort": "low"})
         self.assertEqual(kw, {"think_proxy_url": "http://sim:18091/v1", "version": "1", "reasoning_effort": "low"})
         rec = dict(entries.resolve("oracle").record)
@@ -467,7 +489,7 @@ class PreStart(unittest.TestCase):
             return be.check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev")
 
     def test_model_seat_with_its_credentials_is_accepted(self):
-        ents = {"A": entries.resolve("luna-minish"), "B": entries.resolve("oracle")}
+        ents = {"A": route_entry("router"), "B": entries.resolve("oracle")}
         pre = self.check(self.be(env_file=str(self.f)), ents)
         self.assertEqual(pre["result"], "accept", [c for c in pre["checks"] if not (c["ok"] or c.get("waived"))])
         names = {c["name"]: c for c in pre["checks"]}
@@ -476,7 +498,7 @@ class PreStart(unittest.TestCase):
         self.assertNotIn(SECRET, json.dumps(pre))
 
     def test_without_credentials_it_is_refused_even_in_dev_mode(self):
-        ents = {"A": entries.resolve("luna-minish"), "B": entries.resolve("oracle")}
+        ents = {"A": route_entry("router"), "B": entries.resolve("oracle")}
         pre = self.check(self.be(), ents)
         self.assertEqual(pre["result"], "refuse")
         bad = [c["name"] for c in pre["checks"] if not (c["ok"] or c.get("waived"))]
@@ -502,7 +524,7 @@ class PreStart(unittest.TestCase):
 
     def test_without_the_pinned_fork_it_is_refused(self):
         tv = view(shapes.duel())
-        ents = {"A": entries.resolve("luna-minish"), "B": entries.resolve("oracle")}
+        ents = {"A": route_entry("router"), "B": entries.resolve("oracle")}
         no = {"name": "seat_adapters", "need": "pinned", "offer": "not the fork", "ok": False}
         with mock.patch.object(ms, "runtime_row", lambda: no):
             pre = self.be(env_file=str(self.f)).check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev")
@@ -510,7 +532,7 @@ class PreStart(unittest.TestCase):
         self.assertIsNone(pre["reservation"])
 
     def test_network_capacity_is_not_waived_for_adapter_seats(self):
-        ents = {"A": entries.resolve("luna-minish"), "B": entries.resolve("oracle")}
+        ents = {"A": route_entry("router"), "B": entries.resolve("oracle")}
         be = self.be(env_file=str(self.f))
         be.free_networks = lambda: 2                    # the duel needs 2n+1 = 5
         pre = self.check(be, ents)
@@ -554,7 +576,7 @@ class Provision(unittest.TestCase):
         be = compose.ComposeBackend(log=lambda *a: None)
         with tempfile.TemporaryDirectory() as d:
             plan = base.Plan(run_id="ADHOC-x/run-1", run_dir=Path(d), task=tv, fixture={},
-                             entries={s: entries.resolve("luna-minish") for s in tv.seats})
+                             entries={s: route_entry("router") for s in tv.seats})
             stop = KeyboardInterrupt("operator stop")
             with mock.patch.object(compose.dk, "ComposeProject", FakeProject), \
                     mock.patch.object(compose.dk, "inspect", lambda ids: []), \
@@ -580,7 +602,7 @@ class Lifecycle(unittest.TestCase):
         calls = []
         proj = types.SimpleNamespace(project="eo-x-r1", dc=lambda *a, **kw: calls.append(a),
                                      read=lambda svc, path: None, exec=lambda *a, **kw: None)
-        plan = types.SimpleNamespace(task=tv, entries={s: entries.resolve("luna-minish") for s in tv.seats},
+        plan = types.SimpleNamespace(task=tv, entries={s: route_entry("router") for s in tv.seats},
                                      grace_s=5.0, run_dir=d)
         h = compose.ComposeHandle.__new__(compose.ComposeHandle)
         h.plan, h.p, h.events = plan, proj, base.EventLog(d / "events.jsonl")

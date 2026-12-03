@@ -1,4 +1,5 @@
-"""Offline tests of the ChatGPT subscription players astra-sub, sol-sub (GPT-6.1 SOL) and luna-sub (players/players.toml):
+"""Offline tests of the ChatGPT subscription players (players/players.toml astra-sub, astra62-sub; a seat pinned to a
+backend deployment as the first edition's sol-sub was, in the proxy tests):
 their credentials CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID are seat-scoped (account_scope = "seat"):
   * the generated compose passes them per seat only (RO_SEAT_ENV_CODEX_*_<seat>), never unsuffixed;
   * core/launch.py gives them to the astra-sub seat's metering proxy only; in a duel no value of the other seat's proxy
@@ -41,11 +42,11 @@ TOKEN, ACCOUNT = "sub-token-value", "sub-account-value"     # stand-ins: nothing
 def test_player_row_matches_the_runners():
     toml = (REPO / "players" / "players.toml").read_text()
     blocks = {re.search(r'id = "(\w[\w-]*)"', b).group(1): b for b in toml.split("[[player]]")[1:]}
-    sub, astra = blocks["astra-sub"], blocks["astra"]
+    sub, astra = blocks["astra-sub"], blocks["astra62-sub"]     # the two Codex subscription rows
     assert 'model = "openai/gpt-6-astra"' in sub and 'account_scope = "seat"' in sub
     assert 'agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"' in sub
     assert 'account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]' in sub
-    for key in ("harness_version", "agent_kwargs", "disabled_tools"):   # same as astra, effort high included
+    for key in ("agent_import_path", "disabled_tools", "account_env", "account_scope", "route"):   # the same access
         row = lambda b: re.search(key + r" = .*", b).group(0)
         assert row(sub) == row(astra), key
     assert 'reasoning_effort = "high"' in sub and 'route = "chatgpt"' in sub
@@ -62,20 +63,16 @@ def test_player_row_matches_the_runners():
                               text=True).stdout.strip()
     assert cli("seat-args", "astra-sub", "A").split()[1] == f"A={seat}openai/gpt-6-astra"
     assert cli("think-model", "astra-sub") == "gpt-6-astra" and cli("chatgpt-model", "astra-sub") == ""
-    assert cli("think-model", "sol-sub") == "gpt-6-sol,gpt-6.1-sol" and cli("chatgpt-model", "sol-sub") == "gpt-6.1-sol"
-    assert cli("think-model", "luna-sub") == "gpt-6-luna" and cli("chatgpt-model", "luna-sub") == ""
-    for pid, model in (("sol-sub", "openai/gpt-6-sol"), ("luna-sub", "openai/gpt-6-luna")):
+    assert cli("think-model", "astra62-sub") == "gpt-6.2-astra" and cli("chatgpt-model", "astra62-sub") == ""
+    for pid, model in (("astra-sub", "openai/gpt-6-astra"), ("astra62-sub", "openai/gpt-6.2-astra")):
         b = blocks[pid]
-        assert f'model = "{model}"' in b and 'account_scope = "seat"' in b and 'route = "chatgpt"' in b, pid
-        for key in ("harness_version", "agent_import_path", "agent_kwargs", "disabled_tools", "account_env"):
-            assert re.search(key + r" = .*", b).group(0) == re.search(key + r" = .*", sub).group(0), (pid, key)
+        assert f'model = "{model}"' in b and 'reasoning_effort = "high"' in b, pid
         assert cli("seat-args", pid, "B").split()[1] == f"B={seat}{model}", pid
         assert "B:reasoning_effort=high" in cli("seat-args", pid, "B").split(), pid
-    assert 'deployment = "gpt-6.1-sol"' in blocks["sol-sub"]
     import importlib  # noqa: PLC0415
     sys.path.insert(0, str(REPO))
     ents = importlib.import_module("framework.run.entries")
-    for pid in ("astra-sub", "sol-sub", "luna-sub"):           # the Runner's seat arguments are players.py's
+    for pid in ("astra-sub", "astra62-sub"):                   # the Runner's seat arguments are players.py's
         assert ents.harbor_seat_args(ents.resolve(pid), "A") == cli("seat-args", pid, "A").split(), pid
 
 
@@ -315,24 +312,6 @@ def test_harness_gives_the_agent_placeholders_only():
         assert claims["exp"] > claims["iat"] + 7 * 86400                       # no refresh during a match
     finally:
         for k in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_ACCESS_TOKEN", "RCB_CODEX_STREAM_IDLE_S"):
-            os.environ.pop(k, None)
-
-
-def test_azure_harness_cuts_stalled_streams_too():
-    """The metered Azure Codex adapter (codex_azure_think.py) gets the same 150 s stream idle timeout."""
-    harness_module()                                     # Harbor stubbed when it is not installed (CI)
-    mc = sys.modules["harbor.agents.model_connection"]
-    if not hasattr(mc, "ModelConnectionSpec"):
-        mc.ModelConnectionSpec = lambda **kw: types.SimpleNamespace(**kw)
-    mod = importlib.import_module("players.harnesses.codex_azure_think")
-    os.environ.update(RCB_THINK_PROXY_URL="http://sim:18090/v1", THINK_OPENAI_ROUTE="azure")
-    try:
-        agent = mod.CodexAzureThink(logs_dir=Path(tempfile.mkdtemp()), model_name="azure/gpt-6-astra",
-                                    version="0.158.0")
-        provider = agent._build_effective_config()["model_providers"]["azure"]
-        assert provider["stream_idle_timeout_ms"] == 150000 and provider["wire_api"] == "responses", provider
-    finally:
-        for k in ("RCB_THINK_PROXY_URL", "THINK_OPENAI_ROUTE"):
             os.environ.pop(k, None)
 
 

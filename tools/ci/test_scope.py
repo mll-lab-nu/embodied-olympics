@@ -59,7 +59,7 @@ class Classify(unittest.TestCase):
                 self.assertEqual(self.cls(p), ("sport", p.split("/")[1]))
 
     def test_code_without_golden(self):
-        for p in ("players/harnesses/minish.py", "framework/backends/harbor.py",
+        for p in ("players/harnesses/zcode_think.py", "framework/backends/harbor.py",
                   "tools/ci/check-pr-scope.sh", "competitions/x.py", "eo", ".github/workflows/fw-nightly.yml",
                   ".gitignore"):
             with self.subTest(p):
@@ -140,7 +140,7 @@ class Scope(unittest.TestCase):
         self.assertEqual((r["text_only"], r["golden"]), (True, []))
         r = run([("framework/task/instruction.py", None, None), ("tasks/badminton_g1-x/instruction.md", None, None)])
         self.assertEqual((r["text_only"], r["golden"], r["smoke"]), (False, [], "all"))
-        r = run([("players/harnesses/minish.py", None, None)])
+        r = run([("players/harnesses/zcode_think.py", None, None)])
         self.assertEqual((r["text_only"], r["golden"], r["smoke"]), (False, [], []))
         r = run([("sports/badminton_g1/plugin.py", None, None), ("sports/javelin/sim.py", None, None),
                  ("framework/x.py", None, None)])
@@ -162,7 +162,7 @@ class Scope(unittest.TestCase):
             return r["tier"], r["golden_mode"], r["sport_tests"]
         self.assertEqual(t("docs/a.md", "README.md"), ("docs", "pr", []))
         self.assertEqual(t("mkdocs.yml", ".github/ISSUE_TEMPLATE/bug.yml"), ("docs", "pr", []))
-        self.assertEqual(t("players/harnesses/minish.py"), ("code", "pr", []))
+        self.assertEqual(t("players/harnesses/zcode_think.py"), ("code", "pr", []))
         self.assertEqual(t("tools/generate.py"), ("code", "pr", []))
         self.assertEqual(t("sports/javelin/plugin.py", "docs/a.md"), ("sport", "pr", ["javelin"]))
         self.assertEqual(t("sports/javelin/plugin.py", "core/game.py"), ("shared", "rep", []))

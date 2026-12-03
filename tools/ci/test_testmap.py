@@ -99,8 +99,8 @@ class SelectUnit(unittest.TestCase):
         self.assertIn("framework/task/tests/test_task.py", got)
 
     def test_a_tool_runs_its_tests_only(self):
-        got = sel("unit", "players/harnesses/minish.py")
-        self.assertIn("players/harnesses/test_minish.py", got)
+        got = sel("unit", "players/harnesses/seat_session.py")
+        self.assertIn("players/harnesses/test_seat_session.py", got)
         self.assertNotIn("framework/task/tests/test_task.py", got)
         self.assertFalse([t for t in got if t.startswith(PP + " ")])
         got = sel("unit", "tools/olympiad/run_duel.sh")                 # named in test_model_lock.py's RUNNERS
@@ -136,7 +136,7 @@ class SelectCore(unittest.TestCase):
         self.assertEqual(sel("core", "sports/drone/plugin.py"), ["core/tests/test_package.py"])   # every sport
         self.assertIn("core/tests/test_pkg1.py", sel("core", "players/adapters.toml"))
         self.assertEqual(sel("core", "tools/olympiad/run_round.py"), [])
-        self.assertEqual(sel("core", "players/harnesses/minish.py"), [])
+        self.assertEqual(sel("core", "players/harnesses/zcode_think.py"), [])
         self.assertEqual(sel("core", "docs/a.md"), [])
         self.assertNotEqual(sel("core", "framework/run/run.py"), "all")  # framework: the unit tests, not the image
 

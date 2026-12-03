@@ -185,24 +185,6 @@ def test_sol_route_pins_its_deployments_astra_does_not():
         sa.shutdown(); ss.shutdown()
 
 
-def test_sol_player_config_matches_the_runner():
-    """players.toml's sol = what run_duel.sh runs: Codex's gpt-6-sol slug (not the deployment name, which Codex 0.158.0
-    has no metadata for), the deployment passed to the seat's pinned pool, the same harness settings as astra."""
-    import re
-    toml = (REPO / "players" / "players.toml").read_text()
-    blocks = {re.search(r'id = "(\w[\w-]*)"', b).group(1): b for b in toml.split("[[player]]")[1:]}
-    sol, astra = blocks["sol"], blocks["astra"]
-    assert 'model = "openrouter/openai/gpt-6-sol"' in sol and 'deployment = "gpt-6.1-sol"' in sol
-    for key in ("harness_version", "agent_import_path", "agent_kwargs"):
-        assert re.search(key + r" = .*", sol).group(0) == re.search(key + r" = .*", astra).group(0), key
-    sh = (REPO / "tools" / "olympiad" / "run_duel.sh").read_text()
-    args = subprocess.run([sys.executable, str(REPO / "players" / "players.py"), "seat-args", "sol", "A"],
-                          capture_output=True, text=True).stdout.split()      # fw-v1: the runners' seat arguments
-    assert args[1] == "A=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-sol", args
-    assert '--seat "A=$a"' in sh and "SOL_DEPLOYMENT:-gpt-6.1-sol" in sh          # IMPL-RUN: the Runner's seat args
-    assert '"AZURE_SOL_DEPLOYMENTS_$1=${vals[2]:-$SOL_DEPLOYMENT}"' in sh
-
-
 def test_unknown_route_stays_openrouter():
     _, b = seat_envs("http://x", "http://y")
     b["THINK_OPENAI_ROUTE"] = "openrouter"
