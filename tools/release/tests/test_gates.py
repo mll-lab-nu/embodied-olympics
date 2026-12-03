@@ -66,13 +66,36 @@ class Identity(unittest.TestCase):
         r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [], self.root)
         self.assertIn("no declared successor", r["unexplained"][0][1])
         r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, self.cert(A, B), self.root)
-        self.assertEqual((r["successors"], r["unexplained"]), (["t1"], []))
+        self.assertEqual((r["successors"], r["unexplained"]), ([("t1", "equivalent")], []))
         r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, self.cert(A, C), self.root)            # another pair
         self.assertTrue(r["unexplained"])
         succ = self.cert(A, B, verdict="different")
         self.assertIn("not an equivalence", G.compare({"t1": rel(A)}, {"t1": rel(B)}, succ, self.root)["unexplained"][0][1])
         succ[0]["certificate"] = "releases/missing.json"
         self.assertIn("missing", G.compare({"t1": rel(A)}, {"t1": rel(B)}, succ, self.root)["unexplained"][0][1])
+
+    def test_golden_equivalent_level(self):
+        g = {"task": "t1", "from": A, "to": B, "verdict": "golden-equivalent", "golden": {"episodes": 6, "bit_exact": 6},
+             "conformance": "not run", "why": "comment-only edit; conformance needs a 48-thread host"}
+        r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [g], self.root)
+        self.assertEqual((r["successors"], r["unexplained"]), ([("t1", "golden-equivalent")], []))
+        for bad, word in (({"golden": {"episodes": 6, "bit_exact": 5}}, "bit-exact"),
+                          ({"golden": {"episodes": 0, "bit_exact": 0}}, "bit-exact"),
+                          ({"golden": None}, "bit-exact"),
+                          ({"conformance": "passed"}, "not run"),
+                          ({"why": " "}, "reason"),
+                          ({"verdict": "close-enough"}, "unknown verdict")):
+            r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [{**g, **bad}], self.root)
+            self.assertIn(word, r["unexplained"][0][1], bad)
+
+    def test_the_gate_prints_both_levels(self):
+        import contextlib, io  # noqa: E401, PLC0415
+        succ = self.root / "succ.json"
+        succ.write_text(json.dumps({"schema": G.SUCC_SCHEMA, "successors": []}))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(G.main(["--successors", str(succ)]), 0)
+        self.assertIn("(equivalent 0, golden-equivalent 0)", out.getvalue())
 
     def test_preimage_change_is_a_change(self):
         r = G.compare({"t1": rel(A)}, {"t1": rel(A, pre={**PRE, "lock": B})}, [], self.root)
