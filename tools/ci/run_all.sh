@@ -11,7 +11,10 @@ if [ "${1:-}" = --repo-only ]; then repo_only=1; shift; fi
 # gen-2: a task's Harbor package is a build product (.gitignore; only the Task's own files are committed): write the
 # packages first, so that every check below sees them; check-task-lock.sh then checks each against its lock
 if [ $# -eq 0 ] && [ $repo_only = 0 ]; then python3 "$root/tools/generate.py" > /dev/null || { echo "FAIL tools/generate.py"; rc=1; }; fi
-tasks=("$@"); [ ${#tasks[@]} -eq 0 ] && [ $repo_only = 0 ] && tasks=("$root"/tasks/*/)
+tasks=("$@")
+if [ ${#tasks[@]} -eq 0 ] && [ $repo_only = 0 ]; then   # variant Tasks (tasks/<id>__<variant>/, gitignored: e.g. the champion Task) are no published Task
+  for d in "$root"/tasks/*/; do case "$(basename "$d")" in *__*) ;; *) tasks+=("$d") ;; esac; done
+fi
 for t in "${tasks[@]}"; do
   t="${t%/}"; [ -f "$t/task.toml" ] || continue
   for c in check-task-structure check-task-fields check-dockerfile check-instruction check-verifier-isolation \
@@ -45,7 +48,7 @@ python3 "$root/tools/ci/check-core-env.py" "$root" || rc=1
 python3 "$root/tools/ci/check-env-doc.py" || rc=1
 # Protocol v1.0 task conventions (README, task.toml, tests/test.sh as tools/task_conventions.py writes them; also a
 # step of .github/workflows/static-checks.yml, kept here so a local run catches it)
-if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/task_conventions.py" --check "$root"/tasks/*/ || rc=1; else python3 "$root/tools/task_conventions.py" --check "$@" || rc=1; fi
+if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/task_conventions.py" --check "${tasks[@]}" || rc=1; else python3 "$root/tools/task_conventions.py" --check "$@" || rc=1; fi
 # Protocol v1.0: `legacy:` rules (image move, the task protocol v1.0) warn; all other rules fail. RCB_PROTOCOL_STRICT=1 fails on legacy too.
 if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/ci/check-protocol-v1.py" || rc=1; else python3 "$root/tools/ci/check-protocol-v1.py" "$@" || rc=1; fi
 # public-release hygiene (tools/ci/check-public-clean.py): CJK, site/person names (tools/ci/public_denylist.txt), public

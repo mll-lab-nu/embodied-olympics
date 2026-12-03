@@ -35,7 +35,7 @@ class Lists(unittest.TestCase):
         for t in ("framework/task/tests/test_task.py", "tools/olympiad/test_model_lock.py",
                   "tools/ci/test_testmap.py", "tools/ci/test_scope.py", PP):
             self.assertIn(t, ts)
-        tasks = sorted(p.name for p in (testmap.ROOT / "tasks").iterdir() if p.is_dir())
+        tasks = sorted(p.name for p in (testmap.ROOT / "tasks").iterdir() if p.is_dir() and "__" not in p.name)
         self.assertEqual([t for t in ts if t.startswith(PP + " ")], [f"{PP} tasks/{n}/" for n in tasks])
         for t in ts:                                                         # every listed file exists
             self.assertTrue((testmap.ROOT / t.split()[0]).is_file(), t)
@@ -65,6 +65,24 @@ class Lists(unittest.TestCase):
             out = subprocess.run([sys.executable, str(testmap.ROOT / "tools/ci/testmap.py"), "list", "unit",
                                   "--select", str(f)], capture_output=True, text=True, check=True).stdout.splitlines()
             self.assertEqual(out, testmap.unit_tests())
+
+
+class Complete(unittest.TestCase):
+    def test_every_test_file_is_run_or_excluded_with_a_reason(self):
+        """Every tracked test_*.py is in the unit list, the core tests, the sports' CI list or tools/ci/
+        tests_not_in_ci.txt with its why; a listed file that is gone or mapped is stale."""
+        r = testmap.unmapped()
+        self.assertEqual(r, {"unmapped": [], "stale": [], "unreasoned": []}, r)
+
+    def test_a_variant_task_is_no_per_task_test(self):
+        """A variant Task (tasks/<id>__<v>/, gitignored, e.g. the champion Task) is never listed."""
+        import tempfile  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for name in ("x-duel-engineer-standard", "x-duel-engineer-persistent-standard__opponent-y"):
+                (root / "tasks" / name).mkdir(parents=True)
+            ids = [t for t in testmap.unit_tests(root) if t.startswith(testmap.PER_TASK + " ")]
+            self.assertEqual(ids, [f"{testmap.PER_TASK} tasks/x-duel-engineer-standard/"])
 
 
 class SelectUnit(unittest.TestCase):

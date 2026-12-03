@@ -1,0 +1,48 @@
+# Test files that no CI job runs, each with why (tools/ci/test_testmap.py: every tracked test_*.py outside tasks/ and
+# build/ is in the unit list (tools/ci/testmap.py), the core tests (core/tests/), the sports' CI list
+# (tools/ci/runner/sport_tests.sh FILES) or listed here). One line each: <path>  <why>.
+#
+# fails at this head; next revision
+players/harnesses/test_native.py                 fails at this head (12 of 14: the native harness interface moved); next revision
+tools/tests/test_prompt_matrix.py                fails at this head (3 cases: the seat instruction changed); next revision
+bodies/tests/test_policies.py                    fails at this head (the policy catalog moved); next revision
+# needs a GPU or a display / real stacks
+renderers/test_renderers.py                      needs a GL context with the renderers' GPU path (core dumps without one)
+framework/backends/tests/test_contract.py        the backends' contract test: real compose and Harbor stacks (testmap leaves test_contract* out)
+# a sport's own tests that are not in the sports' CI list yet (they run in the sport's image: tools/check SPORT, by hand)
+sports/amfootball/tests/test_af_tasks.py         a sport's own test, not in sport_tests.sh FILES yet
+sports/amfootball/tests/test_series_stats.py     a sport's own test, not in sport_tests.sh FILES yet
+sports/badminton_g1/tests/test_badminton_g1.py   a sport's own test, not in sport_tests.sh FILES yet
+sports/badminton_g1/tests/test_camera.py         a sport's own test, not in sport_tests.sh FILES yet
+sports/badminton_g1/tests/test_gpu_kit.py        a sport's own test, not in sport_tests.sh FILES yet
+sports/beachvolleyball/runner/test_runner.py     the beach volleyball runner's own test (runner/), not in sport_tests.sh FILES yet
+sports/billiards_g1/tests/test_platform_seat.py  a sport's own test, not in sport_tests.sh FILES yet
+sports/billiards_g1/tests/test_practice_player.py a sport's own test, not in sport_tests.sh FILES yet
+sports/drone/tests/test_drill.py                 a sport's own test, not in sport_tests.sh FILES yet
+sports/drone/tests/test_drone.py                 a sport's own test, not in sport_tests.sh FILES yet
+sports/drone/tests/test_series_stats.py          a sport's own test, not in sport_tests.sh FILES yet
+sports/hello/tests/test_diagnose.py              the example sport's test, not in sport_tests.sh FILES yet
+sports/hello/tests/test_hello.py                 the example sport's test, not in sport_tests.sh FILES yet
+sports/racing_full/tests/test_race7.py           a sport's own test, not in sport_tests.sh FILES yet
+sports/racing_full/tests/test_series_stats.py    a sport's own test, not in sport_tests.sh FILES yet
+sports/racing_full/tests/test_spectator_view.py  a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_hsl/tests/test_platform_seat.py    a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_champion.py         a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_diagnose.py         a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_division_a.py       a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_engineer.py         a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_field_ball.py       a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_gpu_twin.py         a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_holding.py          a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_ownstate.py         a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_platform_seat.py    a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_players.py          a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_plugin.py           a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_practice_player.py  a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_rules.py            a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_smoke.py            a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_sumatra_level.py    a sport's own test, not in sport_tests.sh FILES yet
+sports/soccer_ssl/tests/test_vision.py           a sport's own test, not in sport_tests.sh FILES yet
+sports/stuntcar/tests/test_replica.py            a sport's own test, not in sport_tests.sh FILES yet
+sports/stuntcar/tests/test_series_stats.py       a sport's own test, not in sport_tests.sh FILES yet
+sports/stuntcar/tests/test_stuntcar.py           a sport's own test, not in sport_tests.sh FILES yet

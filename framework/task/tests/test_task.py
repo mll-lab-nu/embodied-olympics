@@ -439,7 +439,7 @@ class Instruction(unittest.TestCase):
                          " in practice, or in short scenes you set up, or against your own programs")
         self.assertEqual(instruction.verify_where({"sidecar_opponents": ["none"]}, True), " in practice")
         self.assertEqual(instruction.verify_where({}, True), "")
-        for ts_dir in sorted((REPO / "tasks").glob("*-persistent-*")) + \
+        for ts_dir in sorted(p for p in (REPO / "tasks").glob("*-persistent-*") if "__" not in p.name) + \
                 sorted((REPO / "build" / "tasks").glob("*-athlete-persistent-*")):     # Athlete: written on demand
             md = (ts_dir / "instruction.md").read_text()
             self.assertIn("From your second match on, you start with", md, ts_dir)

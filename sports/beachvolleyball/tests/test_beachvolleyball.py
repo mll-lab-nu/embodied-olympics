@@ -590,6 +590,13 @@ def test_exploit_toolkit_is_the_manifest():
     assert probs == [], probs
     d = tomllib.loads((here / "sport.toml").read_text())
     rows = declare.check("beachvolleyball", d, here)
+    _sl = here.parents[1] / "tools" / "sportlib.py"   # the release ships the public practice cases only:
+    if _sl.is_file():                                   # its declaration rows read as the release check reads them
+        import importlib.util as _iu
+        _sp = _iu.spec_from_file_location("_eo_sportlib", _sl)
+        _m = _iu.module_from_spec(_sp)
+        _sp.loader.exec_module(_m)
+        rows = _m.skilleval_rows(rows, d, here)
     if image:                                               # (the manifest's row: checked above without the GPU kit)
         rows = [r for r in rows if not r[0].startswith("toolkit manifest:")]
     assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]

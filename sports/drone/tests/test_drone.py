@@ -750,6 +750,13 @@ def test_exploit_toolkit_is_the_manifest():
     from skilleval import declare, toolkit
     assert toolkit.problems(HERE / "seat" / "toolkit.toml", "drone", "low") == []
     rows = declare.check("drone", _toml(), HERE)
+    _sl = HERE.parents[1] / "tools" / "sportlib.py"   # the release ships the public practice cases only:
+    if _sl.is_file():                                   # its declaration rows read as the release check reads them
+        import importlib.util as _iu
+        _sp = _iu.spec_from_file_location("_eo_sportlib", _sl)
+        _m = _iu.module_from_spec(_sp)
+        _sp.loader.exec_module(_m)
+        rows = _m.skilleval_rows(rows, _toml(), HERE)
     assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
     src = (HERE / "seat" / "lib" / "quad_model.py").read_text()
     imps = {a.name for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}

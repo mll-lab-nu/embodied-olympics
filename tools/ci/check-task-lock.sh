@@ -8,7 +8,10 @@
 set -uo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"; rc=0
 cd "$root" || exit 2
-tasks=("$@"); [ ${#tasks[@]} -eq 0 ] && tasks=(tasks/*/)
+tasks=("$@")
+if [ ${#tasks[@]} -eq 0 ]; then                        # variant Tasks (tasks/<id>__<variant>/, gitignored: e.g. the champion Task) are no published Task
+  for d in tasks/*/; do case "$d" in *__*) ;; *) tasks+=("$d") ;; esac; done
+fi
 n=0
 for t in "${tasks[@]}"; do
   t="${t%/}"; [ -f "$t/manifest.lock.json" ] || continue
