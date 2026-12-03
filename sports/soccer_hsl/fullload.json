@@ -158,7 +158,7 @@
    "why": []
   },
   {
-   "backend_id": "apptainer-gcp-gpu-vm-whole-local",
+   "backend_id": "apptainer-gcp-4gpu-whole-local",
    "code_sha": "27849fea7a8c54921884ee86cdb81ecc66f945eb",
    "gpus_per_seat": 1,
    "integrity": {

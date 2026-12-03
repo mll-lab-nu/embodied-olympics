@@ -2,7 +2,7 @@
  "about": "the legal full-load test per Task (tools/fullload.py): a match with every entrant seat at full load on one official machine slot of the class; a passing row closes integrity.tolerance",
  "rows": [
   {
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "SOLOCARD 11-06, pair JJ: two javelin solos at once on the two MIG halves of one card; this row = half 1 (seat 16-23,40-47, world 5-7,29-31), its whole match (36 s) played while the other half's seat ran at full load; the other half also passed (lag p99/max 0.2/3.1 ms). World CPU (5 s samples) max 1.5 cores of 6, CPU pressure 0",
    "gpus_per_seat": 1,
    "integrity": {
@@ -85,7 +85,7 @@
    "why": []
   },
   {
-   "backend_id": "apptainer-gcp-chi1gpu-local",
+   "backend_id": "apptainer-gcp-1gpu-local",
    "code_note": "SOLOCARD 11-06, pair JP2: two persistent javelin solos at once on the two MIG halves of one card; this row = half 1, its whole match (33 s) played while the other half's seat ran at full load; the other half also passed (lag p99/max 0.2/3.1 ms). World CPU during play under 1.5 cores of 6; after match_end the series video draws on all 6 for ~85 s (CPU pressure up to 16 % then)",
    "gpus_per_seat": 1,
    "integrity": {
