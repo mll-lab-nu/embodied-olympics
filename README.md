@@ -208,7 +208,7 @@ start. A Task id reads `<sport>-<format>-engineer[-persistent]-standard`; `--tas
 Continual Learning Wheeled Soccer: seven-match series against each other and against the software of the RoboCup
 Small Size League champions ([tools/continual/README.md](tools/continual/README.md)). Which version reproduces which
 result (earlier versions named by their commits), the sport revisions per version and the hidden-seed reveal: [docs/RELEASES.md](docs/RELEASES.md) and
-[docs/SEEDS.md](docs/SEEDS.md).
+[docs/SEEDS.md](docs/SEEDS.md). What is known to be left for v1.0.2: [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ## Citation
 

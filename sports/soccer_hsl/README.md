@@ -30,11 +30,11 @@ The committed Tasks of this sport, all on the Engineer track, and the board each
 | `soccer_hsl-duel-engineer-persistent-standard` | `soccer-hsl-duel-engineer-persistent` | Continual board (Humanoid Soccer) |
 | `soccer_hsl-duel-engineer-standard` | `soccer-hsl-duel-engineer` | Episodic board (Humanoid Soccer) |
 | `soccer_hsl-match-engineer-standard` | `soccer-hsl-match-engineer` | unranked variant |
-| `soccer_hsl-match_b-engineer-standard` | `soccer-hsl-match-b-engineer` | unranked variant |
+| `soccer_hsl-match_b-engineer-standard` | `soccer-hsl-match-b-engineer` | unranked variant, public dev seeds only (no registered hidden seeds: docs/KNOWN_ISSUES.md) |
 | `soccer_hsl-team-engineer-persistent-standard` | `soccer-hsl-team-engineer-persistent` | Continual board (Humanoid Soccer Team) |
 | `soccer_hsl-team-engineer-standard` | `soccer-hsl-team-engineer` | Episodic board (Humanoid Soccer Team) |
-| `soccer_hsl-team_match-engineer-standard` | `soccer-hsl-team-match-engineer` | unranked variant |
-| `soccer_hsl-team_match_b-engineer-standard` | `soccer-hsl-team-match-b-engineer` | unranked variant |
+| `soccer_hsl-team_match-engineer-standard` | `soccer-hsl-team-match-engineer` | unranked variant, public dev seeds only (no registered hidden seeds: docs/KNOWN_ISSUES.md) |
+| `soccer_hsl-team_match_b-engineer-standard` | `soccer-hsl-team-match-b-engineer` | unranked variant, public dev seeds only (no registered hidden seeds: docs/KNOWN_ISSUES.md) |
 
 One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
 

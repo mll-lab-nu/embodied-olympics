@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "athletics-100m-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:ffdf2289156b6f1fcf41b3f2ddd667a3e6bf8680f31c49087ceb5f0f9407ddc3",
+   "source": "sha256:f8aacd3664a7fb736178a9b986c56c05a85f14c2693529ceea2bee09cc0bdf29",
    "stale": null
   },
   "resolver": "framework.task.lock",

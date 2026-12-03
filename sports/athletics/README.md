@@ -14,10 +14,10 @@ The committed Tasks of this sport, all on the Engineer track, and the board each
 
 | Task (directory under `tasks/`) | Task key | Board |
 |---|---|---|
-| `athletics-100m-duel-engineer-standard` | `athletics-100m-duel-engineer` | unranked variant |
+| `athletics-100m-duel-engineer-standard` | `athletics-100m-duel-engineer` | unranked variant, public dev seeds only (no registered hidden seeds: docs/KNOWN_ISSUES.md) |
 | `athletics-100m-engineer-persistent-standard` | `athletics-100m-engineer-persistent` | 100 m Sprint: both boards (Episodic: its first round; Continual: all rounds) |
 | `athletics-100m-engineer-standard` | `athletics-100m-engineer` | unranked variant |
-| `athletics-110mh-duel-engineer-standard` | `athletics-110mh-duel-engineer` | unranked variant |
+| `athletics-110mh-duel-engineer-standard` | `athletics-110mh-duel-engineer` | unranked variant, public dev seeds only (no registered hidden seeds: docs/KNOWN_ISSUES.md) |
 | `athletics-110mh-engineer-persistent-standard` | `athletics-110mh-engineer-persistent` | 110 m Hurdles: both boards (Episodic: its first round; Continual: all rounds) |
 | `athletics-110mh-engineer-standard` | `athletics-110mh-engineer` | unranked variant |
 
