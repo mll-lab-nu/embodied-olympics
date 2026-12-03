@@ -91,9 +91,10 @@ credential files: the two entries above are the paper's (`players/players.toml`)
   `./eo series retry --state state/P1 --match K --note "why"`. Every later match that has started is cleared with
   it, so the lines are played again from match K on; this is refused when match K or any later match holds a valid
   verdict (a written verdict stays final). The note goes into the matches' history and the series log.
-- **Run long series under tmux or nohup.** A driver whose terminal goes away (a dropped ssh session: SIGHUP) stops
-  its Run cleanly, as on SIGTERM: the Run is sealed and judged void, its job cancelled, the try not counted, exit 130.
-  One killed without warning (an out-of-memory kill, a reboot of the login node) can leave a Slurm job playing the
+- **Run long series under tmux or nohup.** In `tmux` a dropped ssh session changes nothing: the session and the
+  driver go on. Under `nohup` (the hang-up is ignored) the driver also plays on, its output in `nohup.out`. A driver
+  started in a bare ssh shell is stopped by the hang-up, cleanly, as on SIGTERM: the Run is sealed and judged void,
+  its job cancelled, the try not counted, exit 130; start the same command again. One killed without warning (an out-of-memory kill, a reboot of the login node) can leave a Slurm job playing the
   match. The next start then refuses (exit 2) with one line naming the job. The job must be gone before the match is
   played again: cancel it (`scancel <job>`) or let it end, then start the same command with `--abandon-running` (that
   Run counts as no result, the match is played again). The driver asks the scheduler and refuses while the job is

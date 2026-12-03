@@ -53,3 +53,10 @@ These fixes touch files that are copied into every simulator, so making them wou
 - **`players/players.py check` accepts an unknown credential variable.** It passes a row whose `account_env` is not
   one of the frozen variable names, and the refusal comes later, from the generator. A new vendor's entrant cannot
   use its own variable name in v1.0.1 (players/README.md says so; docs/ENTERING.md does not yet).
+- **`series retry` in `"skip"` mode, behind an outage.** With match K `no_result` and match K + 1 stopped by an
+  outage before its start (its Fixture pending), `retry --match K` is refused until the series is started again,
+  which plays match K + 1 first; if that match is valid, match K can no longer be retried (a written verdict stays
+  final). The shipped examples use `"no_result": "stop"`, which does not reach this.
+- **The running-job guard does not read a Run left `aborted`.** A driver that dies in the seconds between aborting a
+  Run and sealing it leaves its record `aborted`; the next start does not look for that Run's job (it does for
+  `created`, `provisioning`, `running` and `sealing`).

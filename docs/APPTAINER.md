@@ -46,8 +46,10 @@ ssh config) keeps `ssh_multiplex = false` and its one shared connection; the tag
 ## Long series on a cluster
 
 Start a series driver (`./eo series run ... --backend apptainer --scheduler slurm`) under `tmux` or `nohup` on the
-submit side. A dropped ssh session stops it cleanly (SIGHUP: the Run's job is cancelled and the Run sealed void, no
-try counted); a driver killed without warning (out of memory, a reboot) can leave the job playing the match. The next
+submit side: a dropped ssh session then changes nothing (tmux keeps the session; nohup has the hang-up ignored). In a
+bare ssh shell the hang-up stops the driver cleanly (the Run's job is cancelled and the Run sealed void, no try
+counted, exit 130; start the same command again). A driver killed without warning (out of memory, a reboot) can leave
+the job playing the match. The next
 start then refuses with one line naming the job: `scancel <job>` (or let it end); once the job is gone, start the same
 command again with `--abandon-running` (the driver asks the scheduler and refuses while the job is still listed; when
 the scheduler cannot tell, check `squeue -j <job>` yourself and add `--abandon-unverified`).

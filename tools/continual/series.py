@@ -573,7 +573,7 @@ def retry(state_dir: Path, k: int, note: str | None = None) -> str:
         for kk in [str(k)] + later:          # K and every later match (none holds a valid verdict): played again
             r = st["matches"][kk]
             was = {"status": r.get("status"), "tries": r.get("tries", 0)}
-            for x in ("status", "pending", "pending_error", "run_dir", "run_id", "manifest_files"):
+            for x in ("status", "pending", "pending_error", "run_dir", "run_id", "manifest_files", "not_started_stops"):
                 r.pop(x, None)
             r["tries"] = 0
             r.setdefault("history", []).append({"reset": True, "was": was, "note": note or "",

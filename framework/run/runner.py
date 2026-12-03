@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import threading
@@ -922,36 +923,54 @@ def say(*a, file=None) -> None:
 
 
 def detach_terminal() -> None:
-    """Point fds 1 and 2 (and Python's stdout / stderr) at /dev/null: after a hang-up every write to the old terminal
-    fails with EIO, which would break the cleanup that seals the Run, releases the backend and cancels its job."""
-    try:
-        null = os.open(os.devnull, os.O_WRONLY)
-    except OSError:
-        return
-    for fd in (1, 2):
-        try:
-            os.dup2(null, fd)
-        except OSError:
-            pass
-    os.close(null)
+    """After a hang-up: flush what Python holds, then point those of fds 1 and 2 that are a terminal at /dev/null
+    (every write to a hung-up terminal fails with EIO, which would break the cleanup that seals the Run, releases the
+    backend and cancels its job). A file or pipe (nohup's nohup.out, a redirect) is left as it is."""
     for name in ("stdout", "stderr"):
         f = getattr(sys, name, None)
         try:
             if f is not None:
                 f.flush()
         except (OSError, ValueError):
-            try:                        # the buffered bytes were for the dead terminal: drop them
-                setattr(sys, name, open(os.devnull, "w"))
-            except OSError:
-                pass
+            pass
+    ttys = []
+    for fd in (1, 2):            # a terminal is a character device (isatty() itself fails once it has hung up);
+        try:                     # a file or a pipe is not
+            if stat.S_ISCHR(os.fstat(fd).st_mode):
+                ttys.append(fd)
+        except OSError:
+            pass
+    if not ttys:
+        return
+    try:
+        null = os.open(os.devnull, os.O_WRONLY)
+    except OSError:
+        return
+    for fd in ttys:
+        try:
+            os.dup2(null, fd)
+        except OSError:
+            pass
+    os.close(null)
+    for name, fd in (("stdout", 1), ("stderr", 2)):
+        f = getattr(sys, name, None)
+        if fd in ttys and f is not None:
+            try:
+                f.flush()
+            except (OSError, ValueError):      # bytes still buffered for the dead terminal: drop them
+                try:
+                    setattr(sys, name, open(os.devnull, "w"))
+                except OSError:
+                    pass
 
 
 def stop_on_signals(cooperative: bool = False) -> None:
-    """SIGTERM, SIGHUP and SIGINT stop the runner cleanly (KeyboardInterrupt in the main thread: the backend collects and
-    releases the Run's containers, networks and reservation, the Run is sealed and judged void). SIGINT is restored
-    too: a runner started in the background by a non-interactive shell ignores it otherwise. cooperative (eo comp run,
-    Runners in worker threads): the signal sets framework.run.stop.STOP instead, and every Runner stops at its next
-    check (the backends' wait loops, the pause before a retry) through the same path."""
+    """SIGTERM, SIGHUP and SIGINT stop the runner cleanly (KeyboardInterrupt in the main thread: the backend collects
+    and releases the Run's containers, networks and reservation, the Run is sealed and judged void). A SIGHUP inherited
+    as ignored (nohup) stays ignored: the runner plays on. SIGINT is restored too: a runner started in the background
+    by a non-interactive shell ignores it otherwise. cooperative (eo comp run, Runners in worker threads): the signal
+    sets framework.run.stop.STOP instead, and every Runner stops at its next check (the backends' wait loops, the
+    pause before a retry) through the same path."""
     import signal  # noqa: PLC0415
 
     def stop_now(signum, frame):
@@ -968,7 +987,8 @@ def stop_on_signals(cooperative: bool = False) -> None:
         stop.STOP.set()
     handler = stop_later if cooperative else stop_now
     signal.signal(signal.SIGTERM, handler)
-    signal.signal(signal.SIGHUP, handler)    # a dropped ssh session: stop cleanly (cancel the job), never die silently
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:   # nohup ignores it: the runner then plays on, as asked
+        signal.signal(signal.SIGHUP, handler)    # a dropped ssh session: stop cleanly (cancel the job), never die
     signal.signal(signal.SIGINT, handler if cooperative else signal.default_int_handler)
 
 

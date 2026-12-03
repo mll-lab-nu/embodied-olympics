@@ -611,7 +611,11 @@ class Drive(Base):
         st = json.loads((self.tmp / "st" / "state.json").read_text())
         self.assertEqual([st["matches"][k]["status"] for k in "12345"],
                          ["valid", "valid", "no_result", "no_result", "no_result"])
+        sp = self.tmp / "st" / "state.json"                           # a stop counter left on a match: cleared too
+        st["matches"]["4"]["not_started_stops"] = 2
+        sp.write_text(json.dumps(st))
         line = S.retry(self.tmp / "st", 3, "the cluster's image store was down")
+        self.assertNotIn("not_started_stops", json.loads(sp.read_text())["matches"]["4"])
         self.assertIn("later matches ['4', '5'] cleared with it", line)
         st = json.loads((self.tmp / "st" / "state.json").read_text())
         self.assertEqual([(st["matches"][k].get("status"), st["matches"][k]["tries"]) for k in "345"], [(None, 0)] * 3)
@@ -722,12 +726,21 @@ class Drive(Base):
         import pty  # noqa: PLC0415
         import subprocess  # noqa: PLC0415
         import termios  # noqa: PLC0415
-        import threading  # noqa: PLC0415
-        import time  # noqa: PLC0415
         from framework.run import tasks  # noqa: PLC0415
         tv = tasks.view(TT.replace("-engineer-standard", "-engineer-persistent-standard")
                         if isinstance(TT, str) else TT)      # a real persistent Task: the driver is its own process
         s = series_file(tv.key, matches=1, max_tries=1)
+        script = self._driver_script()
+        master, slave = pty.openpty()
+
+        def controlling_tty():
+            os.setsid()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+        p = subprocess.Popen([sys.executable, str(script), json.dumps(s), str(self.tmp / "st"), str(self.tmp / "runs")],
+                             stdin=slave, stdout=slave, stderr=slave, preexec_fn=controlling_tty, close_fds=True)
+        self._hangup_body(p, master, slave)
+
+    def _driver_script(self):
         script = self.tmp / "driver.py"
         script.write_text(f"""import json, sys
 from pathlib import Path
@@ -742,13 +755,46 @@ rc = S.Series(s, Path(sys.argv[2]), Path(sys.argv[3]), lambda rows: FakeBackend(
 print(f"exit {{rc}}", flush=True)
 sys.exit(rc)
 """)
-        master, slave = pty.openpty()
+        return script
 
-        def controlling_tty():
-            os.setsid()
-            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
-        p = subprocess.Popen([sys.executable, str(script), json.dumps(s), str(self.tmp / "st"), str(self.tmp / "runs")],
-                             stdin=slave, stdout=slave, stderr=slave, preexec_fn=controlling_tty, close_fds=True)
+    def _wait_running(self, p, out):
+        import time  # noqa: PLC0415
+        t0 = time.time()
+        while time.time() - t0 < 120:
+            if any((json.loads(x.read_text() or "{}").get("state") == "running")
+                   for x in (self.tmp / "runs").glob("*/run-*/run.json") if x.stat().st_size):
+                return
+            time.sleep(0.1)
+        p.kill()
+        self.fail("the match never started: " + out()[-800:])
+
+    def test_under_nohup_a_hangup_changes_nothing(self):
+        """The second review's N1: under nohup (SIGHUP inherited as ignored, output to a file) a hang-up mid-match
+        changes nothing: the driver plays the match to its end, its output still in its file, exit 0."""
+        import os  # noqa: PLC0415
+        import signal  # noqa: PLC0415
+        import subprocess  # noqa: PLC0415
+        from framework.run import tasks  # noqa: PLC0415
+        tv = tasks.view(TT.replace("-engineer-standard", "-engineer-persistent-standard"))
+        s = series_file(tv.key, matches=1, max_tries=1)
+        log = self.tmp / "nohup.out"
+        with open(log, "w") as f:
+            p = subprocess.Popen([sys.executable, str(self._driver_script()), json.dumps(s), str(self.tmp / "st"),
+                                  str(self.tmp / "runs")], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
+                                 preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))
+        self._wait_running(p, lambda: log.read_text())
+        os.kill(p.pid, signal.SIGHUP)                        # the ssh session drops; nohup made it ignored
+        rc = p.wait(timeout=120)
+        self.assertEqual(rc, 0, log.read_text()[-800:])
+        self.assertIn("exit 0", log.read_text())
+        run = json.loads(next((self.tmp / "runs").glob("*/run-*/run.json")).read_text())
+        self.assertEqual((run["state"], run["outcome"]["valid"]), ("judged", True))
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual(st["matches"]["1"]["status"], "valid")
+
+    def _hangup_body(self, p, master, slave):
+        import os  # noqa: PLC0415
+        import threading  # noqa: PLC0415
         os.close(slave)
         out, quit_ = [], threading.Event()
 
@@ -765,15 +811,7 @@ sys.exit(rc)
                     out.append(b)
         reader = threading.Thread(target=drain, daemon=True)
         reader.start()
-        t0 = time.time()
-        while time.time() - t0 < 120:
-            if any((json.loads(x.read_text() or "{}").get("state") == "running")
-                   for x in (self.tmp / "runs").glob("*/run-*/run.json") if x.stat().st_size):
-                break
-            time.sleep(0.1)
-        else:
-            p.kill()
-            self.fail("the match never started: " + b"".join(out).decode(errors="replace")[-800:])
+        self._wait_running(p, lambda: b"".join(out).decode(errors="replace"))
         quit_.set()
         reader.join()
         os.close(master)                                     # the ssh session drops: SIGHUP, the terminal gone
