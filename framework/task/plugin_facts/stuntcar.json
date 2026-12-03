@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:0183b3b795553d9e82e4e3e9018394d4e8242152e123bc6c6e8ad455ff7bb6bd",
+ "source": "sha256:5d7083f022f72b1944a62b375961a6bb85e3ea4e663d88d4f2646720708603a5",
  "sport": "stuntcar",
  "tasks": {
   "stuntcar-trickopen-engineer-persistent-standard": {
