@@ -336,10 +336,12 @@ def unreadable_build_files(root: Path, limit: int = 5) -> list[str]:
     return bad[:limit]
 
 
-def build_context_remedy(bad: list[str]) -> str:
+def build_context_remedy(bad: list[str], ctx: Path | str | None = None) -> str:
+    where = str(ctx) if ctx else "tasks/<task>/environment"
     return (f"{len(bad)}+ file(s) of the Task's build context are not readable by other users (e.g. "
             f"environment/{bad[0]}): the image would carry those permissions and its non-root user could not read "
-            "them. Run `chmod -R a+rX .` in the repository (or clone it with umask 022)")
+            f"them. Run `chmod -R a+rX {where}` (the build context only, never a directory that holds credentials), "
+            "or clone with umask 022")
 
 
 def finish_row(r: dict, mode: str) -> dict:
@@ -535,7 +537,7 @@ class Backend(abc.ABC):
         if task is not None and getattr(self, "builds_images", True):
             bad = unreadable_build_files(Path(task.path) / "environment")
             row("build_context.readable", "every file readable by other users (the containers' non-root user)",
-                "ok" if not bad else build_context_remedy(bad), not bad)
+                "ok" if not bad else build_context_remedy(bad, Path(task.path) / "environment"), not bad)
         row("long_running_harness", True, c["long_running_harness"], c["long_running_harness"])
         row("collect", True, c["collect"], c["collect"])
         for seat, ev in entries.items():

@@ -38,8 +38,9 @@ class Context(unittest.TestCase):
             bad = base.unreadable_build_files(root)
             self.assertIn("seat/lib/", bad)
             self.assertIn("seat/lib/ro_practice.py", bad)
-            msg = base.build_context_remedy(bad)
-            self.assertIn("chmod -R a+rX", msg)
+            msg = base.build_context_remedy(bad, root)
+            self.assertIn(f"chmod -R a+rX {root}", msg)                 # the build context only, never `.`
+            self.assertNotIn("a+rX .", msg)
             self.assertNotIn("\n", msg)
             self.assertEqual(base.category_of("build_context.readable"), "topology")   # never waived
             self.assertTrue("build_context.readable".startswith(runner.REFUSED_FOR_GOOD))
