@@ -1,5 +1,5 @@
 {
  "schema": "eo-release-successors/1",
- "note": "Declared successors of v1.0.1 Task releases (tools/release/identity_gate.py). A Task whose release differs from releases/as_run_v1.0.1.json passes the gate only with an entry here: {\"task\": <task directory>, \"from\": <the as-run release>, \"to\": <the new release>, \"certificate\": <path, relative to the repository, of an equivalence certificate with \"old\" = from, \"new\" = to, \"verdict\": \"equivalent\" (as framework/task/release.py freeze --equivalence takes it)>, \"why\": <one line>}.",
+ "note": "Declared successors of v1.0.1 Task releases (tools/release/identity_gate.py). A Task whose release differs from releases/as_run_v1.0.1.json passes the gate only with an entry here: {\"task\": <task directory>, \"from\": <the as-run release>, \"to\": <the new release>, \"certificate\": <path, relative to the repository, of an equivalence certificate with \"old\" = from, \"new\" = to, \"verdict\": \"equivalent\" (as framework/task/release.py freeze --equivalence takes it)>, \"why\": <one line>}. Tasks and Entries removed on purpose are declared in releases/retired_v1.0.1.json instead.",
  "successors": []
 }

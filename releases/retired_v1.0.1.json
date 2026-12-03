@@ -1,0 +1,6 @@
+{
+ "schema": "eo-release-retired/1",
+ "note": "Task releases and Entries of v1.0.1 removed from the tree on purpose (tools/release/identity_gate.py, entry_gate.py). A Task directory or players.toml row in releases/as_run_v1.0.1.json that is no longer in the tree passes the gates only when listed here. tasks: {\"task\": <task directory>, \"release\": <its as-run release digest>, \"why\": <one line>}; entries: {\"entry\": <players.toml id>, \"digest\": <its as-run Entry digest>, \"why\": <one line>}. The digest must equal the as-run value, so a retirement names exactly what leaves.",
+ "tasks": [],
+ "entries": []
+}
