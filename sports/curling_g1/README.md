@@ -250,7 +250,7 @@ The sections below describe the original sport (`sports/curling`) and its histor
 ## What changed from the legacy tasks
 
 - **Level 2 rebuilt, level 1 a warm-up level, the reference's guard check** (revision curling-4, 2026-10-12; step-5
-  review finding C4):
+  review finding C4, the internal screening notes):
   - *The finding*: a ten-line takeout-only program (their stone nearest the tee within the house + 0.6 m hit at
     2.0 m/s, else a draw to the button; documented ice, ccw) beat curling-3's level 2 in 16 of 20 matches (true
     stones, seeds 1-20, D6 coin toss), more than the reference (11 of 20): level 2 chose the shot that would score
@@ -288,7 +288,7 @@ The sections below describe the original sport (`sports/curling`) and its histor
     `[[reference.camera_wins]]`. The scripted team's two free guard zone violations in those matches (about 480 of
     its throws) come from its execution scatter on a nominally clear takeout, not from a blind spot of its planner,
     which simulates every candidate with the free guard zone rule.
-- **Hidden ice and scripted level 3** (revision curling-3, 2026-10-11):
+- **Hidden ice and scripted level 3** (revision curling-3, 2026-10-11; screening internal screening report):
   - *The ice*: the deceleration law is multiplied by the ice's scale kd, one number per match for both teams, drawn
     from the seed's own named stream (`core.rng` stream `ice`, `plugin.ice_kd`) uniformly in 0.97-1.03 (the range of
     the validity pilot's hidden-ice condition: about +-1.1 m on a draw to the tee, ten times the length scatter of
@@ -356,7 +356,7 @@ The sections below describe the original sport (`sports/curling`) and its histor
     (`match.hammer_end_1`), final.json too.
   - *The throw's contract* (P6) is written out in `[spec] throw`: frame, units and ranges, rounding, no interruption
     after the release (the stones run to rest inside the action), the delivery machine's scatter and nothing else,
-    and the refusals (400 / 409 / 429).
+    and the refusals (400 / 409 / 429); the full table is section 5 of the internal screening notes.
   - *Official configurations* (curling-3; curling-4: levels 2 and 3): level 3 with seeds 7303, 7313, 7323, 7343. The golden cases were recorded on the
     official machine (2026-10-12) and replay identically on the laptop; `match-L3-s7303` (the reference
     against level 3) was recorded with the research helper `research/rerun/curling_v3/code/golden_level.py`, since
@@ -370,7 +370,7 @@ The sections below describe the original sport (`sports/curling`) and its histor
   darts). The duel is a pair of matches on the same seed with the first player swapped: the coin toss's result swaps
   with it, so the two players swap the streams and meet the same draws over the pair. The legacy records with throws
   no longer replay and are retired; the golden cases were re-recorded. Exploit probe and fairness:
-  (a scripted team that aims against the other team's n-th error won 69 of
+  internal design notes (a scripted team that aims against the other team's n-th error won 69 of
   100 matches under curling-1, 46 under curling-2). Fairness under curling-2 (the reference on both seats, seeds
   1-400 x both first orders, N = 800, the stage-4 computation in shards): first player +0.5 pp (95% CI +-3.46), seat
   A 0.0 pp (+-3.46): pass; the two orders of every seed are exact mirror images (the streams follow the role).

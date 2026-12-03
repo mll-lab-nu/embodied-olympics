@@ -8,7 +8,9 @@ of playing time, a shoot-out when level, an automatic referee, and the robots' o
 
 **Archived preview formats.** The seven preview formats (`match_cam`, `duel_cam`: the overhead camera images;
 `match_b`, `duel_b`, `team_b`: Division B 5 v 5, the last one a seat per robot with the team channel; `match_onboard`,
-`duel_onboard`: each robot's own front camera with wheel odometry) were removed on 10-29. They are not part of this release. `sim/division.py` still holds Division B's numbers: the
+`duel_onboard`: each robot's own front camera with wheel odometry) were removed on 10-29. They live on the branch and
+tag `archive/soccer_ssl-preview-formats` (main 984d5b065, the last commit with them); what they were and how to bring
+them back: internal design notes. `sim/division.py` still holds Division B's numbers: the
 rule tests (`tests/test_rules.py` and others) are written on its 9 x 6 m field.
 
 | task | format | seats |
@@ -27,7 +29,7 @@ No player images (the renderer draws the replay video only).
 Practice world (`[devworld]`, core/practice.py): the match's world with public opponents only: `none` (the other
 team is off the field: its robots are not built; place your robots and the ball with /set), in the duels `self`, and `practice_player`: the black-box
 practice player (`[devworld.practice_player]`, since 11-03 the default and only one): TIGERs Mannheim's Sumatra run unmodified as
-a black box (`practice_player/champion.py`, its own container on the image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0` (matches against it as level 4 run in `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0`, the same plus the native layer; tools/images/olympiad-ssl-sumatra: Sumatra's LICENSE, a NOTICE crediting TIGERs Mannheim and THIRD_PARTY.md inside), core/practice_player.py),
+a black box (`practice_player/champion.py`, its own container on the image ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra (tools/images/olympiad-ssl-sumatra: Sumatra's LICENSE, a NOTICE crediting TIGERs Mannheim and THIRD_PARTY.md inside), core/practice_player.py),
 commanding the other team of the duel's world from a player's observation (SSL-Vision, the game controller) at the Engineer level,
 ball placement and stop rules included; it runs no faster than real time and on the seat's vCPU (up to 8, about 2.3 on average
 under full load). Sumatra plans its own robots with TIGERs' entry for the v2020 robot our body copies and, since

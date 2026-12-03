@@ -1438,12 +1438,12 @@ a preview); before, it played the generic loop and its throw was refused.
   offsets its delay for its throws with its own state (its legs' velocities). No hidden-seed cells are registered for
   `match` and `duel` yet (the 20 hidden seeds of low-8 are in the cell `team`).
 * **Restarted for the release** (2026-10-22): low-8 was frozen on 2026-10-16 (20 hidden seeds in the cell `team`;
-  the screening's numbers are low-6 / low-7's); low-9 changes the
+  screening report: the internal screening notes, whose numbers are low-6 / low-7's); low-9 changes the
   interface (open control, the library's walker), low-10 the court and the rules; neither has been screened again.
 * **The library's FALCON after a placement** (low-9): the robot library's walker starts from a zero observation
   history at every reset (FALCON's deployment script does); the sport works around it with its warm start (above)
   until the library offers one (the maintainers).
-* **The screening's numbers are of the scaled court** (low-6 / low-7): there the
+* **The screening's numbers are of the scaled court** (low-6 / low-7, the internal screening notes): there the
   reference played no team game and the game was mostly check balls (live-ball shots 11 of 2051 in 800 games;
   check-ball shots 57 %; after a made basket the referee's hand-over and D22's dead ball gave the scorers the next check
   ball 96 % of the time: "make it, take it"), and the first team won 446/800 (55.8 %, +5.8 pp; accepted by the owner,
@@ -1454,7 +1454,7 @@ a preview); before, it played the generic loop and its throw was refused.
 * **The live service's 64 KiB request limit** (`core/http.py`) is below the sport's longest command: a joints
   command or a plan of up to 300 rows of q, qd and tau is about 180 kB of JSON; such an act is refused (400
   "request too large") before it reaches the match, and neither the instruction nor RULES.md states the limit
-  (Astra's agents met it in the 2026-10 screening and compacted their plans). The
+  (Astra's agents met it in the 2026-10 screening, the internal screening notes, and compacted their plans). The
   reference streams its long commands ("Over HTTP" above); an entrant has to do the same. The owner (2026-10-31):
   state it; done (the low-11 section: `[spec] requests` in the instruction's Rules and RULES.md, `game spec`), no
   core change.
