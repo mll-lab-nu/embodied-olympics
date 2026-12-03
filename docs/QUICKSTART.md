@@ -93,7 +93,10 @@ file of yours, outside the repository: copy `framework/backends/apptainer_site.e
   small PyTorch CUDA operation when the image has PyTorch, and every GPU / MIG instance it can create a CUDA context
   on: more than it was given fails the Run (`platform/gpu.json` keeps the evidence).
   Big seat images (several GB of training stack) are converted once; `build = "local"` builds the SIF here.
-- Persistent lines are not supported on this backend yet (the pre-start check refuses them).
+- Persistent lines run on this backend as on the docker backends: each seat's carry-in snapshot is loaded on the node
+  before the match and its carry-out is packed after it (`framework/backends/apptainer_node/carry_node.py`); a
+  carry-out that could not be collected stays on the site, and the line goes on only after `eo collect RUN` has taken
+  it.
 - Many runs on one ssh site at once: sshd caps the sessions on one connection (MaxSessions), so a few dozen runs
   sharing the site's connection get "Session open refused by peer". With `ssh_multiplex = true`, opt in per run with
   `EO_SSH_CONTROL_TAG=<tag>` (letters, digits, `_`, `-`): that run opens its own multiplexed connection
@@ -108,7 +111,7 @@ Definitions in `competitions/<id>.yaml`, state in `competitions/<id>/` ([competi
 ```bash
 ./eo comp check  competitions/<id>.yaml       # schema, rules, strategy
 ./eo comp plan   competitions/<id>.yaml       # codes drawn, fixtures planned and sealed
-./eo comp run    <id> [--backend compose|harbor] [--max N]   # the Runner plays them; SIGTERM stops cleanly
+./eo comp run    <id> [--backend compose|harbor|apptainer] [--max N]   # the Runner plays them; SIGTERM stops cleanly
 ./eo comp status <id>;  ./eo comp aggregate <id>;  ./eo comp close <id>
 ./eo comp dryrun OUT --check                  # six demo competitions, no model, no simulator
 ```
