@@ -19,6 +19,7 @@ import io
 import json
 import shutil
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -105,9 +106,10 @@ class Check(unittest.TestCase):
     def test_every_committed_tasks_own_reference_forms_are_accepted(self):
         """For every committed Task: each reference form its declared hidden cell allows (a fixed-level cell such as
         drone racing's racing/L2: hidden-pool/racing/l2/<i>; a format with registered levels: every level; else the
-        bare format) is accepted, and resolves to a registered cell."""
+        bare format) is accepted and resolves to a registered cell; a Task whose format the sport's seed registration
+        lacks is refused early with one sentence: it runs on public dev seeds only."""
         from framework.run import tasks  # noqa: PLC0415
-        n = 0
+        n, dev_only = 0, []
         for d in sorted((REPO / "tasks").iterdir()):
             if "__" in d.name or not (d / "taskspec.json").is_file():
                 continue
@@ -115,17 +117,47 @@ class Check(unittest.TestCase):
             for decl in tv.hidden_cells or ([tv.seed_cell] if tv.seed_cell else []):
                 fmt, fixed = tasks._fmt_level(decl)
                 cells = [c for c in tasks.registered_cells(tv.sport) or [] if tasks._fmt_level(c)[0] == fmt]
+                if not cells:
+                    why = tasks.hidden_ref_problem(f"hidden-pool/{fmt}/1", tv)
+                    self.assertIn("runs on public dev seeds only", why or "", d.name)
+                    self.assertEqual(why.count(". "), 0, why)                               # one sentence
+                    dev_only.append(d.name)
+                    continue
                 forms = ([f"{fmt}/l{fixed}"] if fixed is not None else
-                         [f"{f}/l{lv}" for f, lv in (tasks._fmt_level(c) for c in cells if tasks._fmt_level(c)[0] == fmt)
-                          if lv is not None] + ([fmt] if fmt in cells or not cells else []))
+                         [f"{f}/l{lv}" for f, lv in (tasks._fmt_level(c) for c in cells) if lv is not None]
+                         + ([fmt] if fmt in cells else []))
                 self.assertTrue(forms, (d.name, decl))
                 for f in forms:
                     key, why = tasks.resolve_hidden_cell(f"hidden-pool/{f}/1", tv)
                     self.assertIsNone(why, (d.name, f))
-                    if cells:
-                        self.assertIn(key[0], cells, (d.name, f))
+                    self.assertIn(key[0], cells, (d.name, f))
                     n += 1
         self.assertGreater(n, 60)
+        self.assertEqual(sorted(dev_only), ["athletics-100m-duel-engineer-standard", "athletics-110mh-duel-engineer-standard",
+                                            "soccer_hsl-match_b-engineer-standard", "soccer_hsl-team_match-engineer-standard",
+                                            "soccer_hsl-team_match_b-engineer-standard"])
+
+    def test_a_dev_seed_only_task_is_refused_by_series_check_and_run_validation(self):
+        """`./eo series check` (exit 2, one line) and a fixture's validation (`./eo run`) refuse a hidden reference on
+        a Task whose format has no registered hidden seeds, before anything runs; no seed value is read."""
+        import contextlib, io  # noqa: E401, PLC0415
+        from framework.run import fixture as fx, tasks  # noqa: PLC0415
+        tv = tasks.view(REPO / "tasks" / "soccer_hsl-team_match-engineer-standard")
+        why = tasks.hidden_ref_problem("hidden-pool/team_match/1", tv)
+        self.assertIn("runs on public dev seeds only", why)
+        bad = fx.validate({"seed": {"kind": "hidden", "ref": "hidden-pool/team_match/1"}}, tv)
+        self.assertTrue(any("public dev seeds only" in b for b in bad), bad)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "s.json"
+            f.write_text(json.dumps(series_file(tv.key, seeds={"hidden": ["hidden-pool/team_match/1",
+                                                                          "hidden-pool/team_match/2",
+                                                                          "hidden-pool/team_match/3"],
+                                                               "competition": "c"})))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                rc = S.main(["check", str(f)])
+            self.assertEqual(rc, 2)
+            self.assertIn("runs on public dev seeds only", err.getvalue())
 
     def test_drone_racing_and_level_variants(self):
         """Drone racing's own racing/l2 references pass, another level does not; on a duel without levels duel/1,
