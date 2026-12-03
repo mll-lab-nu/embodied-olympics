@@ -64,7 +64,7 @@ def official_seed_problem(value, salt) -> str | None:
     return None
 
 
-REFUSED_FOR_GOOD = ("credentials.", "build_context.")   # pre-start rows whose refusal no retry cures (the operator
+REFUSED_FOR_GOOD = ("credentials.", "build_context.", "host_capacity")   # pre-start rows whose refusal no retry cures (the operator
 #                                                         must fix them: a seat's credentials, the clone's permissions)
 
 

@@ -278,6 +278,7 @@ CHECK_CATEGORY = {
     "gpu_model": "gpu_model",
     "memory": "resource_shape",
     "whole_cores": "resource_shape",
+    "host_capacity": "topology",              # the Task needs more whole cores than this host has: never waived
     "networks": "network_capacity",
     "snapshot_support": "snapshot",
     "snapshot_quota": "snapshot",
@@ -366,6 +367,20 @@ def build_context_remedy(bad: list[str], ctx: Path | str | None = None) -> str:
             f"environment/{bad[0]}): the image would carry those permissions and its non-root user could not read "
             f"them. Run `chmod -R a+rX {where}` (the build context only, never a directory that holds credentials), "
             "or clone with umask 022")
+
+
+def host_capacity_problem(seats: int, seat_cpus: int, world_cpus: int, platform_cpus: int, tpc: int,
+                          host_cores: int) -> str | None:
+    """One sentence when the Task's whole-core reservation cannot fit this host at all (not just now): the cores
+    and vCPUs it needs against those the host has. None when it fits (it may still wait for busy cores)."""
+    tpc = max(1, int(tpc))
+    need = seats * -(-seat_cpus // tpc) + -(-world_cpus // tpc) + -(-platform_cpus // tpc)
+    if need <= host_cores:
+        return None
+    return (f"this Task needs {need} whole cores ({need * tpc} vCPUs: {seats} seat(s) of {seat_cpus}, the world "
+            f"{world_cpus}" + (f", the platform seat {platform_cpus}" if platform_cpus else "") + f"); this host has "
+            f"{host_cores} ({host_cores * tpc} vCPUs). Run it on a larger host (EO_POOL=off skips the reservation, "
+            "for tests only: the match would not keep real time)")
 
 
 def finish_row(r: dict, mode: str) -> dict:
@@ -574,6 +589,14 @@ class Backend(abc.ABC):
         seat_cpus = alloc.logical(request["per_seat"]["cpus"], unit)    # logical CPUs per seat for the allocator
         tpc = alloc.threads_per_core()
         need_cores = request["seats"] * -(-seat_cpus // tpc) + -(-int(request["world"]["cpus"]) // tpc)  # physical
+        if os.environ.get("EO_POOL") != "off" and reserve:   # a host too small for the Task: no wait will help
+            plat0 = (platform_vcpu(getattr(task, "taskspec", None), request.get("level"))
+                     or compose_platform_vcpu(task)) if task is not None else 0
+            cap = host_capacity_problem(request["seats"], seat_cpus, int(request["world"]["cpus"]), int(plat0 or 0),
+                                        tpc, len(alloc.PA.topology()))
+            if cap:
+                row("host_capacity", need_cores, cap, False)
+                ok_so_far = False
         if os.environ.get("EO_POOL") == "off":          # tests and dry runs only: no reservation, compose defaults
             row("whole_cores", need_cores, "not reserved (EO_POOL=off)", True)
         elif ok_so_far and reserve:
