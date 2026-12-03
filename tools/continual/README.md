@@ -52,8 +52,8 @@ Commands run from the repository root:
 python3 tools/continual/series.py check tools/continual/examples/duel_series.json   # the file, its Task, its entries
 python3 tools/continual/series.py plan  tools/continual/examples/duel_series.json   # seats and seed of every match
 python3 tools/continual/series.py run   tools/continual/examples/duel_series.json --state state/P1 --runs-dir runs \
-    --credential astra62:CODEX_ACCESS_TOKEN=secrets/astra62.env \
-    --credential fable52:CLAUDE_CODE_OAUTH_TOKEN=secrets/fable52.env
+    --credential astra62:CODEX_ACCESS_TOKEN=$HOME/.config/eo/astra62.env \
+    --credential fable52:CLAUDE_CODE_OAUTH_TOKEN=$HOME/.config/eo/fable52.env
 python3 tools/continual/series.py status --state state/P1
 ```
 
@@ -63,7 +63,9 @@ slurm --site my_site.toml` (`--scheduler local` runs on this host's apptainer); 
 credential files: the two entries above are the paper's (`players/players.toml`).
 
 - **A credential follows its entrant.** `--credential NAME:VAR=FILE[:VARIABLE]` gives entrant NAME's seat VAR from FILE in
-  every match, whichever seat it plays. Only paths are passed; the backend reads the value.
+  every match, whichever seat it plays. Only paths are passed; the backend reads the value. Keep each FILE outside the
+  repository, in `~/.config/eo/` (mode 700, each file 600; docs/QUICKSTART.md section 0): the driver refuses to
+  start (exit 2) when one can be read by its group or by other users, or lies inside the repository.
 - **Other options of `run`:** `--env-file FILE` (environment for the backend, as `eo run`), `--entry-record FILE|DIR`
   (eo-entry/1 records to keep beside the Runs), `--preflight dev|official` (the Runner's checks before a match),
   `--video` (render each match's broadcast video). `status --json` prints the whole state.
@@ -163,7 +165,7 @@ native layer), which the champion Task pins. Write its Task first, then run the 
 docker pull ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0
 python3 tools/continual/champion_task.py     # writes tasks/soccer_ssl-match-engineer-persistent-standard__opponent-sumatra
 python3 tools/continual/series.py run tools/continual/examples/champion_series.json --state state/C1 --runs-dir runs \
-    --credential astra62:CODEX_ACCESS_TOKEN=secrets/astra62.env
+    --credential astra62:CODEX_ACCESS_TOKEN=$HOME/.config/eo/astra62.env
 ```
 
 `champion_task.py` builds the Task with the generator itself. It changes only the world image (the Sumatra image,
