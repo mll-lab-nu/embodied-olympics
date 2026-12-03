@@ -109,7 +109,7 @@ The proof column says exactly what was run:
 - **conformance**: `tools/conformance.py` on the successor (checks named in the certificate). An **equivalent** row
   has a passing run; a **golden-equivalent** row has none, for the reason given.
 - Also run, not in the table: a fixed-seed in-process match of the built-in players (`tools/play_local.py`) gives the
-  same final state digest on the as-run tree and on this one for curling (G1) (match and duel), stunt car (trick show) and the drone (match).
+  same final state digest on the as-run tree and on this one for curling (G1) (match and duel), stunt car (trick show), the drone (match) and baseball (match).
 
 | Task | As-run release | Successor release | What changed | Proof |
 |---|---|---|---|---|
