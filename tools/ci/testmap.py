@@ -527,8 +527,8 @@ def main(argv: list[str]) -> int:
     if a.cmd == "list":
         tests = tests_of(a.kind)
         if a.select:
-            try:
-                sel = json.loads(Path(a.select).read_text() or '"all"')
+            try:                           # an empty file is no selection (never "all"): it fails like a broken one
+                sel = json.loads(Path(a.select).read_text())
             except (OSError, ValueError) as e:
                 print(f"testmap: --select {a.select}: {e}", file=sys.stderr)
                 return 1
