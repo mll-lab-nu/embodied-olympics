@@ -478,20 +478,29 @@ SLURM_HELD = frozenset({"SUSPENDED", "STOPPED"})
 SLURM_STATES = SLURM_RUNNING | SLURM_PENDING | SLURM_ENDED | SLURM_HELD
 
 
-def parse_squeue(out) -> dict | None:
-    """{jobid: state} from `squeue -h -o '%A %T'`, or None when any non-empty row is not exactly two columns with a
-    numeric id first (a truncated, malformed or foreign answer: the absence of a job from it proves nothing). A
-    well-formed row whose state is not one of Slurm's job states (SLURM_STATES) gives that job "UNKNOWN" (bounded
-    by Scheduler.state's unknown limit), never a state of its own."""
-    jobs = {}
+def parse_squeue(out) -> tuple[dict, bool]:
+    """({jobid: state}, complete) from `squeue -h -o '%A %T'`. A job id is compared as an integer (Slurm prints plain
+    decimal ids for the jobs this backend submits; "011" is job 11). A row that is exactly "<decimal id> <one of
+    Slurm's job states>" gives that job its state. Any other row (an unknown state word, extra or missing columns)
+    makes its job UNKNOWN, and two rows of one job that disagree make it UNKNOWN; a row whose first column is no
+    decimal id (an array or het job form, a header, an error line) names no job of ours. `complete` is True only when
+    every non-empty row was well formed and unambiguous: only then does a job's absence say it is gone (DONE),
+    exactly as before (one unreadable row made the whole answer unreadable)."""
+    jobs, complete = {}, True
     for line in (out or b"").decode(errors="replace").split("\n"):
         parts = line.split()
         if not parts:
             continue
-        if len(parts) != 2 or not parts[0].isdigit():
-            return None
-        jobs[parts[0]] = parts[1] if parts[1] in SLURM_STATES else "UNKNOWN"
-    return jobs
+        if not parts[0].isdigit():
+            complete = False
+            continue
+        key = str(int(parts[0]))
+        st = parts[1] if len(parts) == 2 and parts[1] in SLURM_STATES else "UNKNOWN"
+        if st == "UNKNOWN" or (key in jobs and jobs[key] != st):
+            complete = False
+            st = "UNKNOWN"
+        jobs[key] = st
+    return jobs, complete
 
 
 class Scheduler:
@@ -566,11 +575,11 @@ class Scheduler:
                 r = self.tr.run("squeue -u \"$USER\" -h -o '%A %T'", timeout=60)
             except SiteError:                      # unreachable or timed out (LinkError, a local timeout): counted
                 r = None                           # as an attempt (no retry before poll_s)
-            jobs = parse_squeue(r.stdout) if r is not None and r.returncode == 0 else None
-            if jobs is None:                       # failed, or output we cannot read in full (a row without a state):
-                new = dict(snap or {}, tried=t, stale=True)   # wait a full poll_s before asking again; until then
-            else:                                  # every job is UNKNOWN (an old or unreadable answer: never DONE)
-                new = {"t": t, "tried": t, "jobs": jobs}
+            jobs, complete = parse_squeue(r.stdout) if r is not None and r.returncode == 0 else (None, False)
+            if jobs is None:                       # failed: wait a full poll_s before asking again; until then every
+                new = dict(snap or {}, tried=t, stale=True)   # job is UNKNOWN (an old answer: never DONE)
+            else:                                  # an answer with an unreadable row: the rows it does read stand,
+                new = {"t": t, "tried": t, "jobs": jobs, "complete": complete}   # an absent job is UNKNOWN
             Scheduler._SNAP[key] = new
             if ttl > 0:
                 tmp = cf.with_name(f".{cf.name}.{os.getpid()}")
@@ -683,7 +692,9 @@ class Scheduler:
             if snap is None:
                 return "UNKNOWN"
             st = snap["jobs"].get(jid, "")
-            if not st:                             # not listed: gone, unless submitted after this snapshot was taken
+            if not st:                             # not listed: gone, unless submitted after this snapshot was taken,
+                if not snap.get("complete", True):         # or the answer had a row it could not read (then the
+                    return "UNKNOWN"                       # absence proves nothing)
                 return "PENDING" if self._submitted.get(jid, 0) > snap.get("t", 0) else "DONE"
             return ("RUNNING" if st in SLURM_RUNNING else "PENDING" if st in SLURM_PENDING else "DONE"
                     if st in SLURM_ENDED else "SUSPENDED" if st in SLURM_HELD else "UNKNOWN")

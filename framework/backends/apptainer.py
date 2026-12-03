@@ -763,6 +763,10 @@ class ApptainerBackend(Backend):
             if st == "DONE":
                 raise BackendError(f"job {h.jid} ended before it ran ({self._tail(h, 'status/job.out')})")
             if time.time() > t_end:
+                if self.site.scheduler == "slurm" and self.tr.exists(f"{h.rdir}/status/job.out"):
+                    st = "RUNNING"                 # it started after the last look: the deadline does not stand
+                    h.events.add("job_start", job=h.jid)
+                    return
                 raise BackendError(f"job {h.jid} did not start within {wait_s:g} s (queue)")
             if time.time() - last > 600:
                 self.log(f"job {h.jid}: {st}")

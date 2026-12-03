@@ -204,24 +204,41 @@ class SlurmPollCache(unittest.TestCase):
             self.assertEqual(s.state("11"), "UNKNOWN")
             self.assertEqual(s.state("13"), "UNKNOWN")
         self.assertEqual(len(tr.calls), 1)
-        self.assertIsNone(site_mod.parse_squeue(b"11\n12 RUNNING\n"))
-        self.assertEqual(site_mod.parse_squeue(b"11 RUNNING\n\n12 PENDING\n"), {"11": "RUNNING", "12": "PENDING"})
+        self.assertEqual(site_mod.parse_squeue(b"11\n12 RUNNING\n"), ({"11": "UNKNOWN", "12": "RUNNING"}, False))
+        self.assertEqual(site_mod.parse_squeue(b"11 RUNNING\n\n12 PENDING\n"),
+                         ({"11": "RUNNING", "12": "PENDING"}, True))
 
     def test_only_the_exact_columns_and_slurms_own_states(self):
-        """Exactly "<numeric id> <STATE>" rows; a state word Slurm does not define is UNKNOWN for that job (bounded),
-        never a state of its own; an extra column or a foreign answer makes the whole answer unreadable."""
+        """A row is a job's state only when it is exactly "<decimal id> <Slurm state>"; any other row makes its job
+        UNKNOWN (bounded) and the answer incomplete, so no absent job reads DONE from it ("12 ???" once let job 11
+        read DONE); ids compare as integers ("011" is job 11); two disagreeing rows of one job make it UNKNOWN. A
+        complete answer keeps the old rule: an absent job is DONE unless submitted after the answer was taken."""
         P = site_mod.parse_squeue
-        for out in (b"11 RUNNING extra\n", b"11 RUNNING 0:01\n", b"squeue: error: slurm_load_jobs\n",
-                    b"JOBID STATE\n11 RUNNING\n", b"11\n", b"11_3 RUNNING\n"):
-            self.assertIsNone(P(out), out)
-        self.assertEqual(P(b"11 RUNNING\n12 FROBNICATED\n13 running\n14 TIMEOUT\n"),
-                         {"11": "RUNNING", "12": "UNKNOWN", "13": "UNKNOWN", "14": "TIMEOUT"})
+        for out, jobs in ((b"11 RUNNING extra\n", {"11": "UNKNOWN"}), (b"11 RUNNING 0:01\n", {"11": "UNKNOWN"}),
+                          (b"squeue: error: slurm_load_jobs\n", {}), (b"JOBID STATE\n11 RUNNING\n", {"11": "RUNNING"}),
+                          (b"11\n", {"11": "UNKNOWN"}), (b"11_3 RUNNING\n", {}), (b"12 ???\n", {"12": "UNKNOWN"}),
+                          (b"11 RUNNING\n11 FAILED\n", {"11": "UNKNOWN"}), (b"12 running\n", {"12": "UNKNOWN"})):
+            self.assertEqual(P(out), (jobs, False), out)
+        self.assertEqual(P(b"011 RUNNING\n12 TIMEOUT\n11 RUNNING\n"), ({"11": "RUNNING", "12": "TIMEOUT"}, True))
+        self.assertEqual(P(b""), ({}, True))
+        for out, want11 in (("12 ???\n", "UNKNOWN"), ("011 RUNNING\n", "RUNNING"), ("12 PENDING\n", "DONE"),
+                            ("12 PENDING\n13_1 RUNNING\n", "UNKNOWN"), ("11 RUNNING\n11 PENDING\n", "UNKNOWN")):
+            site_mod.Scheduler._SNAP.clear()
+            shutil.rmtree(self.tmp, ignore_errors=True)
+            self.assertEqual(site_mod.Scheduler(self.site, self.Tr(out)).state("11"), want11, out)
+        site_mod.Scheduler._SNAP.clear()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        s = site_mod.Scheduler(self.site, self.Tr("12 PENDING\n"))
+        s._submitted["11"] = time.time() + 5                     # submitted after the answer: PENDING, never DONE
+        self.assertEqual(s.state("11"), "PENDING")
+        site_mod.Scheduler._SNAP.clear()
+        shutil.rmtree(self.tmp, ignore_errors=True)
         tr = self.Tr("11 RUNNING\n12 FROBNICATED\n13 FAILED\n14 COMPLETING\n15 CONFIGURING\n16 SUSPENDED\n"
                      "17 REQUEUED\n18 OUT_OF_MEMORY\n")
         s = site_mod.Scheduler(self.site, tr)
         self.assertEqual({j: s.state(j) for j in "11 12 13 14 15 16 17 18 19".split()},
                          {"11": "RUNNING", "12": "UNKNOWN", "13": "DONE", "14": "RUNNING", "15": "PENDING",
-                          "16": "SUSPENDED", "17": "PENDING", "18": "DONE", "19": "DONE"})
+                          "16": "SUSPENDED", "17": "PENDING", "18": "DONE", "19": "UNKNOWN"})
         with mock.patch.dict(os.environ, {"EO_SLURM_UNKNOWN_S": "0.2"}):
             self.assertEqual(s.state("12", fail_unknown=True), "UNKNOWN")
             time.sleep(0.3)
@@ -239,6 +256,20 @@ class SlurmPollCache(unittest.TestCase):
             def state(self, jid, fail_unknown=False):
                 raise site_mod.SiteError("job 11: the scheduler's state of this job has been unknown for 2000 s")
         b.sched = Sched()
+
+        class Pending:
+            def state(self, jid, fail_unknown=False):
+                return "PENDING"
+        b.site.slurm = {"queue_wait_s": 0.001}                 # at the queue deadline the job's output decides too
+        b.sched = Pending()
+        ev = []
+        looks = []                                              # absent at the regular look, there at the deadline
+        b.tr = SimpleNamespace(exists=lambda path: bool(looks.append(path)) or len(looks) > 1)
+        with mock.patch.object(ab.time, "sleep", lambda s: None):
+            b._await_start(SimpleNamespace(jid="11", rdir="/w/r",
+                                           events=SimpleNamespace(add=lambda k, **kw: ev.append(k))))
+        self.assertEqual(ev[-1], "job_start")
+        b.site.slurm, b.sched = {"queue_wait_s": 60}, Sched()
         for has_out in (True, False):
             b.tr = SimpleNamespace(exists=lambda path, v=has_out: v and path.endswith("status/job.out"))
             ev = []
