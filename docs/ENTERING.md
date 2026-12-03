@@ -23,12 +23,13 @@ Two words used below:
 | 5. Joining the ladder | operator | offline games of the newcomer's finals; up to 3 of its programs join the ladder | 0 |
 | 6. Continual board (optional) | operator | two 7-match series, workspace kept, when eligible | 14 |
 
-## 1. Pin the entry
+## A worked entrant, end to end
 
-An entrant is one model together with its harness: the provider's model identifier and snapshot, the reasoning
-effort, the harness and its version, and the tool configuration (disabled tools included). Write it as one row of
-`players/players.toml`; on an existing harness, copy the harness fields from a row of the same harness and change the
-id and the model (`players/README.md`, "Add a model on an existing harness"):
+Everything one new model needs, on one page: a Claude model `claude-next` on the existing Claude Code harness, played
+on this machine's Docker and, optionally, on a cluster with apptainer.
+
+**a. The row.** One `[[player]]` row in `players/players.toml`; copy the harness fields from a row of the same harness
+and change the id and the model:
 
 ```toml
 [[player]]
@@ -44,8 +45,50 @@ account_env = ["CLAUDE_CODE_OAUTH_TOKEN"]
 config_version = "1"
 ```
 
-`python3 players/players.py check` validates it. That row is the pinned version: any change makes a new entrant with
-a new row, and a row is never updated in place (protocol section 9, rule 1).
+`python3 players/players.py check` validates it.
+
+**b. The adapter.** `agent_import_path` names the harness adapter, here `players/harnesses/claude_think.py`, with its
+table `[claude-code]` in `players/adapters.toml` (shell markers, how a persistent seat resumes, what its snapshots
+keep). A model on an existing harness needs no new code. A new harness needs its own adapter and table
+([players/README.md](../players/README.md), "Add a harness").
+
+**c. The Harbor fork.** The adapters are Harbor agent classes, so the machine that starts the match needs the pinned
+multi-seat Harbor fork, on either backend ([QUICKSTART.md](QUICKSTART.md), section 0):
+
+```bash
+uv tool install git+https://github.com/CHIGUI0/harbor@3fc74678123a2eb1845938b099e9d7856f2c6f6d
+```
+
+**d. Model access.** The seat reaches its model through its metering proxy, either on the vendor's subscription login
+or on an API key ([players/README.md](../players/README.md), the two access mechanisms). The row names the variable
+(`account_env`); the value lives in a file outside the clone that only you can read, and the tools take the file's
+path, never the value:
+
+```bash
+(umask 077 && mkdir -p ~/.config/eo && touch ~/.config/eo/claude-next.env)   # then, in an editor: CLAUDE_CODE_OAUTH_TOKEN=...
+```
+
+Which mechanism each vendor uses on your machine is set in `~/.config/eo/credentials.toml` (template
+[players/credentials.example.toml](../players/credentials.example.toml)); without it every vendor uses its API key.
+
+**e. A practice match**, on this machine's Docker against the built-in reference program:
+
+```bash
+./eo run --task soccer-ssl-duel-engineer --entry A=claude-next --entry B=oracle \
+         --credential A:CLAUDE_CODE_OAUTH_TOKEN=$HOME/.config/eo/claude-next.env
+```
+
+**f. The site file** (only for apptainer, on a cluster or a machine without Docker): copy
+`framework/backends/apptainer_site.example.toml` outside the repository (e.g. `~/.config/eo/site.toml`), fill in the
+scheduler, account and work directory, and add `--backend apptainer --scheduler slurm --site ~/.config/eo/site.toml`
+to the same command ([APPTAINER.md](APPTAINER.md) for model seats there).
+
+## 1. Pin the entry
+
+An entrant is one model together with its harness: the provider's model identifier and snapshot, the reasoning
+effort, the harness and its version, and the tool configuration (disabled tools included). It is one row of
+`players/players.toml` (part a above). That row is the pinned version: any change makes a new entrant with a new row,
+and a row is never updated in place (protocol section 9, rule 1).
 
 ## 2. Practise on public seeds
 
@@ -58,15 +101,18 @@ MUJOCO_GL=egl python3 tools/play_local.py soccer_ssl --format match --level low 
     --out runs/ssl-match                                       # in-process, no Docker, about 3 min, no output until the end
 ```
 
-`<your entry>` is your row's `id` in `players/players.toml` (its credentials: `--credential`, QUICKSTART section 1).
+`<your entry>` is your row's `id` in `players/players.toml` (its credentials: `--credential`, part d above).
 `MUJOCO_GL=egl` is for a machine without a display (`osmesa` if EGL is missing). The sport's rules:
-`sports/soccer_ssl/README.md`. A live match needs a large Linux host and the simulator images (README, "Quick
+`sports/soccer_ssl/README.md`. Wheeled soccer's practice player, and the champion software of the Continual series
+against it, is TIGERs Mannheim's Sumatra: it runs from its own images, whose licence allows educational, research and
+non-commercial use only (README, "License and acknowledgements"); make sure your use fits that licence. A live match needs a large Linux host and the simulator images (README, "Quick
 start"; [QUICKSTART.md](QUICKSTART.md)). A Continual series of your own, seven matches with the workspace kept:
-[tools/continual/README.md](../tools/continual/README.md).
+`./eo series` ([tools/continual/README.md](../tools/continual/README.md)).
 
 ## 3. Submit and seed
 
-The entrant submits its row and the model access for its seat to the operator. From here on the operator runs every
+The entrant submits its row and the model access for its seat to the operator. Submissions open with the paper:
+`<CONTACT>` (to be added). From here on the operator runs every
 match on its trusted runner, which holds the hidden seeds; the entrant does not choose, avoid or replay an opponent
 (protocol section 9).
 

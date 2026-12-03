@@ -6,7 +6,7 @@ series in the paper ran this way with K = 7. This directory holds what is needed
 
 | File | What |
 |---|---|
-| `series.py` | the series driver: one series file in, K matches through the Runner on the compose or apptainer backend (Slurm or local) |
+| `series.py` | the series driver, run as `./eo series` (`check`, `plan`, `run`, `status`, `retry`; `./eo series --help`): one series file in, K matches through the Runner on the compose or apptainer backend (Slurm or local) |
 | `champion_task.py` | writes the Task of the series against the champion software (TIGERs Mannheim's Sumatra) |
 | `examples/trial_series.json` | a no-model trial: the built-in reference program in both seats, 2 matches (run this first) |
 | `examples/duel_series.json` | practice: two models, 3 matches on the duel Task's three public dev seeds, seats alternating, both workspaces kept |
@@ -39,22 +39,23 @@ both seats for two matches. It needs no credentials and no Harbor fork, and it c
 backend, the carry of each workspace from match 1 to match 2 and the series feed in about an hour:
 
 ```
-python3 tools/continual/series.py check tools/continual/examples/trial_series.json
-python3 tools/continual/series.py run   tools/continual/examples/trial_series.json --state state/T1 --runs-dir runs
-python3 tools/continual/series.py status --state state/T1
+./eo series check  tools/continual/examples/trial_series.json
+./eo series run    tools/continual/examples/trial_series.json --state state/T1 --runs-dir runs
+./eo series status --state state/T1
 ```
 
 ## Run a series
 
-Commands run from the repository root:
+Commands run from the repository root (`./eo series` runs `tools/continual/series.py`; `./eo series --help` lists
+every option):
 
 ```
-python3 tools/continual/series.py check tools/continual/examples/duel_series.json   # the file, its Task, its entries
-python3 tools/continual/series.py plan  tools/continual/examples/duel_series.json   # seats and seed of every match
-python3 tools/continual/series.py run   tools/continual/examples/duel_series.json --state state/P1 --runs-dir runs \
+./eo series check  tools/continual/examples/duel_series.json   # the file, its Task, its entries
+./eo series plan   tools/continual/examples/duel_series.json   # seats and seed of every match
+./eo series run    tools/continual/examples/duel_series.json --state state/P1 --runs-dir runs \
     --credential astra62:CODEX_ACCESS_TOKEN=secrets/astra62.env \
     --credential fable52:CLAUDE_CODE_OAUTH_TOKEN=secrets/fable52.env
-python3 tools/continual/series.py status --state state/P1
+./eo series status --state state/P1
 ```
 
 This runs on this host's Docker (`--backend compose`, the default). On a cluster add `--backend apptainer --scheduler
@@ -79,7 +80,7 @@ credential files: the two entries above are the paper's (`players/players.toml`)
   wrong site file), a Runner error (a missing image) or any other error stops the driver with exit 6 and one line
   naming the cause; the try does not count, and the same command goes on once the cause is fixed. A match that did
   use up its tries on voids you know came from your side (a broken host, say) can be cleared and played again:
-  `python3 tools/continual/series.py retry --state state/P1 --match K --note "why"` (never a valid match; the note
+  `./eo series retry --state state/P1 --match K --note "why"` (never a valid match; the note
   goes into the match's history and the series log).
 - **A snapshot left on a cluster.** With apptainer, if a match's carry-out was not collected, the driver stops with
   `eo collect <run_id>`; run that (`./eo collect <run_id> --site my_site.toml`) and start the series again.
@@ -162,7 +163,7 @@ native layer), which the champion Task pins. Write its Task first, then run the 
 ```
 docker pull ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0
 python3 tools/continual/champion_task.py     # writes tasks/soccer_ssl-match-engineer-persistent-standard__opponent-sumatra
-python3 tools/continual/series.py run tools/continual/examples/champion_series.json --state state/C1 --runs-dir runs \
+./eo series run tools/continual/examples/champion_series.json --state state/C1 --runs-dir runs \
     --credential astra62:CODEX_ACCESS_TOKEN=secrets/astra62.env
 ```
 
