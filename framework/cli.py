@@ -39,7 +39,7 @@ import json
 import sys
 from pathlib import Path
 
-PACKAGES = ("task", "entry", "world", "judge", "competition", "analyze", "ckpt", "growth")
+PACKAGES = ("task", "entry", "world", "judge", "competition", "analyze", "ckpt", "growth", "series")
 
 
 def _public_entry_ids() -> list[str]:

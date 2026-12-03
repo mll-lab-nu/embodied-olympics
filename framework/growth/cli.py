@@ -1,17 +1,18 @@
-"""eo growth: the Persistent growth re-test (framework/growth/__init__.py).
+"""eo checkpoint: Checkpoint Evaluation, the Persistent growth re-test (framework/growth/__init__.py); `eo growth` is
+the same command under its earlier name.
 
-    eo growth check [SPORT ...] [--cards DIR]     check the retest.toml files (and write the card JSON)
-    eo growth lines CELL_DIR ... --sport S --tree TREE [--label ENTRANT=NAME ...] --out LINES.json
-    eo growth lines RUN_DIR ... --runs --sport S --tree TREE --out LINES.json   (single team matches: side lines)
-    eo growth lines COMP_DIR --competition --sport S --tree TREE --out LINES.json   (a release competition's
+    eo checkpoint check [SPORT ...] [--cards DIR]     check the retest.toml files (and write the card JSON)
+    eo checkpoint lines CELL_DIR ... --sport S --tree TREE [--label ENTRANT=NAME ...] --out LINES.json
+    eo checkpoint lines RUN_DIR ... --runs --sport S --tree TREE --out LINES.json   (single team matches: side lines)
+    eo checkpoint lines COMP_DIR --competition --sport S --tree TREE --out LINES.json   (a release competition's
                    collected fixtures: one line per entrant, its seat per match from fixture.json)
-    eo growth plan --lines LINES.json --out JOBS.jsonl [--config RETEST.toml | --config-dir DIR] [--tiers middle,...]
+    eo checkpoint plan --lines LINES.json --out JOBS.jsonl [--config RETEST.toml | --config-dir DIR] [--tiers middle,...]
                    [--seeds 2 | 9101,9102]
                    [--drill-cases 1] [--no-drills] [--units ID,...] [--seat-cpus N]
-    eo growth run JOBS.jsonl ... --work DIR --sites SITES.json [--python PY]
-    eo growth status JOBS.jsonl ... --work DIR
-    eo growth collect JOBS.jsonl ... --work DIR --out RES.json [--no-events]
-    eo growth figs RES.json --out-dir DIR [--langs en,...]
+    eo checkpoint run JOBS.jsonl ... --work DIR --sites SITES.json [--python PY]
+    eo checkpoint status JOBS.jsonl ... --work DIR
+    eo checkpoint collect JOBS.jsonl ... --work DIR --out RES.json [--no-events]
+    eo checkpoint figs RES.json --out-dir DIR [--langs en,...]
 
 The retest.toml of plan / collect / figs (unless --config names one) is the one of the TREE the line ran on
 (config.for_tree: TREE's own file when it fits TREE's tasks and levels, else a corrected one from --config-dir /
@@ -140,7 +141,9 @@ def cmd_figs(a) -> int:
 
 
 def register(sub) -> None:
-    p = sub.add_parser("growth", help="Persistent growth re-test: frozen checkpoints vs fixed opponents, capability tree")
+    p = sub.add_parser("checkpoint", aliases=["growth"],
+                       help="Checkpoint Evaluation: saved programs, frozen and without model access, re-tested against "
+                       "fixed opponents; growth curve and capability tree (alias: growth)")
     s = p.add_subparsers(dest="growth_cmd", required=True)
     q = s.add_parser("check", help="check the retest.toml files")
     q.add_argument("sports", nargs="*")
