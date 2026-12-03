@@ -438,8 +438,11 @@ def sealed_runs(runs_dir: Path, fixture_id: str) -> list[dict]:
     d = Path(runs_dir) / fixture_id
     out = []
     for r in sorted(d.glob("run-*"), key=lambda x: int(x.name[4:]) if x.name[4:].isdigit() else 0):
-        if (canon.read_json(r / "run.json") or {}).get("state") == "sealed":
-            runner.finish_judging(r, carry.SnapshotStore(Path(runs_dir) / "_snapshots"))
+        try:                           # a record or verdict that cannot be read stops here: never a silent replay
+            if (runner.read_record_file(r / "run.json") or {}).get("state") == "sealed":
+                runner.finish_judging(r, carry.SnapshotStore(Path(runs_dir) / "_snapshots"))
+        except runner.RunnerError as e:
+            raise SeriesError(f"{e} (series stopped: the operator decides)") from None
         rec = canon.read_json(r / "run.json")
         if rec and rec.get("state") == "judged" and rec.get("outcome") is not None:
             out.append(dict(rec, _dir=str(r)))
@@ -669,6 +672,11 @@ class Series:
             return EXIT_STOP_FILE
         st.setdefault("inputs", inputs)
         rd = str(self.runs_dir.resolve())
+        if "runs_dir" not in st and any((r.get("history") or r.get("pending") or r.get("status"))
+                                        for r in (st.get("matches") or {}).values()):
+            raise SeriesError(f"{self.state_p}: this series has started but its state does not record its Runs "
+                              "directory, so another directory could play its matches again: refused. Check where "
+                              "its Runs are, add \"runs_dir\": \"<that directory>\" to state.json, and start again")
         if st.setdefault("runs_dir", rd) != rd:
             raise SeriesError(f"{self.state_p}: this series' Runs are in {st['runs_dir']}, not {rd}: resume with "
                               f"--runs-dir {st['runs_dir']} (another runs directory would play its matches again)")
