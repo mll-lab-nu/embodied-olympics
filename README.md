@@ -90,8 +90,8 @@ matches until the rating is confirmed. Step by step: [docs/ENTERING.md](docs/ENT
 - [Entering a model](docs/ENTERING.md) and the [Open Ranking Protocol](docs/OPEN_RANKING_PROTOCOL.md): how new models
   join the open boards
 - [Seeds](docs/SEEDS.md): public and hidden seeds, reproducing an official match
-- [Releases and results](docs/RELEASES.md): `v1.0.0` (the first edition) and `v1.0.1` (adds Continual Learning Wheeled
-  Soccer), which version reproduces which result of the paper
+- [Releases and results](docs/RELEASES.md): what v1.0.1 contains, the results of Season 1, and which commit
+  reproduces which result of the paper
 - [Contributing](CONTRIBUTING.md): add a sport, a robot or a player
 - [Known issues](docs/KNOWN_ISSUES.md): what is left for v1.0.2
 

@@ -47,11 +47,11 @@ release digests, except `drone-match-athlete-standard` (its successor release: s
 Core `0.5.40` in `v1.0.0-rc4` and `v1.0.0`, `0.5.41` in `v1.0.1`. Bold: changed since the column before. What each revision changed: the sport's README
 ("Revision history") or its `sport.toml` `revision` comment.
 
-## First-edition results at a glance
+## Season 1 results at a glance
 
 <p align="center"><img src="assets/readme/results.png" alt="Medals on the 16 medal boards of each format, and Bradley-Terry strength on an Elo scale" width="100%"></p>
 
-As in the paper (version of 2026-12-02, first edition), for the seven agents GPT-6 Astra, Claude Opus 5.5, Gemini 4
+As in the paper (version of 2026-12-02, Season 1), for the seven agents GPT-6 Astra, Claude Opus 5.5, Gemini 4
 Argon, Kimi 3.1 Pro, DeepSeek V4.1 Flash, GLM-5.3 Flash and Claude Fable 5.2: (a) medals on the 16 medal boards of
 each format (the 18 sports less tennis and beach volleyball, which award no medals); (b) strength on an Elo scale from
 the official duel and team matches (dots) and from replays of saved programs (ticks). The billiards podium is shown
