@@ -47,6 +47,6 @@ output file, its end from `status/done.json`. `EO_APPTAINER_POLL_S` (default 3 s
 status files are read over ssh.
 - `build`: `remote` (the submit side's apptainer), `local` (this machine's apptainer; the SIF is copied), `job` (the
 docker archive is copied to the store and converted, hashed and given its provenance by a short job: 4 CPUs,
-16 GiB, at most 4 h).
+16 GiB, at most `[slurm] build_time`, default 1 h).
 - `verify`: `submit` (the submit side hashes every SIF once per run) or `job` (the match's job checks every SIF
 against its provenance on its node before any container starts; a mismatch fails the job and voids the Run).
