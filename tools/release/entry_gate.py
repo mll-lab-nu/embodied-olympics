@@ -6,8 +6,9 @@
                                                               framework/): DIR_A as-run, DIR_B the candidate
 
 An Entry's digest is what a match record names (framework/run/entries.py): a row whose digest changed is a new
-entrant. New rows are reported. A kept row with another digest, a row that no longer resolves, and a row gone from the
-candidate that releases/retired_v1.0.1.json does not declare (with its as-run digest and a reason) fail (exit 1).
+entrant. New rows are reported. A kept row with another digest, a row that no longer resolves, a row without an id or
+with an id another row has, and a row gone from the candidate that releases/retired_v1.0.1.json does not declare
+(with its as-run digest and a reason) fail (exit 1), whatever the other side holds.
 """
 from __future__ import annotations
 
@@ -26,15 +27,30 @@ try:
 except ModuleNotFoundError:
     import tomli as tomllib
 from framework.run import entries
-out = {}
+out = []
 for p in tomllib.loads(open("players/players.toml").read())["player"]:
     try:
         e = entries.resolve(p["id"])
-        out[p["id"]] = getattr(e, "digest", None) or e.record.get("digest")
+        out.append([p.get("id"), getattr(e, "digest", None) or e.record.get("digest")])
     except Exception as x:
-        out[p["id"]] = "ERROR " + type(x).__name__
+        out.append([p.get("id"), "ERROR " + type(x).__name__])
 print(json.dumps(out))
 '''
+
+
+def rows_table(rows) -> dict:
+    """[[id, digest], ...] in players.toml order -> {id: digest}, each row validated on its own: a row without an id
+    and every repeat of an id become error values (a repeated row is never folded into one), so they fail whatever
+    they are compared with, the same tree included."""
+    out, seen = {}, {}
+    for i, row in enumerate(rows, 1):
+        rid, dig = (row + [None, None])[:2] if isinstance(row, list) else (None, None)
+        if not (isinstance(rid, str) and rid.strip()):
+            out[f"<row {i} without an id>"] = "ERROR row without an id"
+            continue
+        seen[rid] = seen.get(rid, 0) + 1
+        out[rid] = dig if seen[rid] == 1 else f"ERROR {rid} is {seen[rid]} rows (one row per id)"
+    return out
 
 
 def entry_digests(root: Path) -> dict:
@@ -43,7 +59,7 @@ def entry_digests(root: Path) -> dict:
     lines = r.stdout.strip().splitlines()
     if r.returncode != 0 or not lines:
         raise SystemExit(f"entry gate: {root}: the rows did not resolve: {(r.stderr.strip().splitlines() or [''])[-1]}")
-    return json.loads(lines[-1])
+    return rows_table(json.loads(lines[-1]))
 
 
 def bad_digest(x) -> bool:
