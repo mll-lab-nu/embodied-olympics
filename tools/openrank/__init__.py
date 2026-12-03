@@ -1,4 +1,4 @@
-"""Open Ranking Protocol (openrank-protocol/1.4): open leaderboards per sport that new models join at any time.
+"""Open Ranking Protocol (openrank-protocol/1.5): open leaderboards per sport that new models join at any time.
 
     protocol.py   every number the protocol fixes, the published tie-break key, the committed seed order
     pool.py       the ladder: references + 3 rungs per board model, round-robin founding, entrant games, rungs added
@@ -32,4 +32,4 @@ from .status import StabilityRule
 
 __all__ = ["Fit", "bootstrap", "fit", "solo_table", "Match", "Solo", "load_matches", "matches_from", "strip_seeds",
            "Config", "Decision", "next_match", "BTOracle", "TableOracle", "replay_as_new", "StabilityRule"]
-__version__ = "1.4.0"
+__version__ = "1.5.0"

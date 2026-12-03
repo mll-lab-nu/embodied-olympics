@@ -1,4 +1,4 @@
-"""The program pool of one board, version 1.4: a LADDER of rungs sorted by level.
+"""The program pool of one board (protocol v1.4, unchanged in v1.5): a LADDER of rungs sorted by level.
 
 RUNGS. Every rung is a player whose position comes only from its games: 2 per board model (frozen Episodic final
 programs) and the sport's references L1, L2, L3 and the practice player (PP) as ORDINARY rungs (no special role, no

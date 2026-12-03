@@ -1,7 +1,7 @@
-# tools/openrank: the Open Ranking Protocol v1.4
+# tools/openrank: the Open Ranking Protocol v1.5
 
 The reference implementation of [docs/OPEN_RANKING_PROTOCOL.md](../../docs/OPEN_RANKING_PROTOCOL.md) (protocol id
-`openrank-protocol/1.4`): how a new model joins a sport's Episodic and Continual boards and how its rank is decided.
+`openrank-protocol/1.5`): how a new model joins a sport's Episodic and Continual boards and how its rank is decided.
 Every decision is a pure function of a board's published history; numpy only, no simulator, no docker.
 
 ```bash

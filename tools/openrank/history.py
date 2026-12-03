@@ -3,7 +3,7 @@
 A history file is JSON. Every key containing "seed" is dropped while it is parsed (records.loads), so a hidden
 seed value can never enter a decision; the history names seeds only by their public reference.
 
-    {"protocol": "openrank-protocol/1.4", "revision": "<sport revision>" (optional),
+    {"protocol": "openrank-protocol/1.5", "revision": "<sport revision>" (optional),
      "board": "episodic" | "continual", "sport": "<sport id>", "rating_version": "1",
      "hidden_cell": "<cell>", "hidden_cell_size": 200, "reveal_sha256": "<sha256 of the reveal>",
      "pool": {... a ladder version as pool.Ladder.as_dict() ...}             (or "pool_file": "<path>")

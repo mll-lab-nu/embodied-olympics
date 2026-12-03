@@ -1,4 +1,4 @@
-"""Tests of the Open Ranking Protocol v1.4 (protocol, ladder, seeding, history, episodic, continual, audit, cli, sim).
+"""Tests of the Open Ranking Protocol v1.5 (protocol, ladder, seeding, history, episodic, continual, audit, cli, sim).
 Run: python3 tools/openrank/tests/test_protocol.py (or pytest on this file)."""
 import contextlib
 import copy
@@ -73,7 +73,7 @@ def drive_episodic(h, elo, new_elo=1150, new_lvl=1000, seed=5):
 class Protocol(unittest.TestCase):
     def test_key_is_sha256_of_published_string(self):
         k = protocol.key("b", "x", 3)
-        self.assertEqual(k, hashlib.sha256("openrank-protocol/1.4|b|x|3".encode()).hexdigest())
+        self.assertEqual(k, hashlib.sha256("openrank-protocol/1.5|b|x|3".encode()).hexdigest())
         self.assertNotEqual(k, protocol.key("b", "x", 4))
 
     def test_seed_order_is_a_committed_permutation(self):
@@ -706,9 +706,10 @@ class Continual(unittest.TestCase):
         for j, s in enumerate(mine_s):                                         # odd K: the extra A seat
             first = "A" if j % 2 == 0 else "B"                                 # alternates across its series
             other = "B" if first == "A" else "A"
-            self.assertEqual([s["seats"][k] for k in range(1, K + 1)], [first, other, first, other, first])
+            self.assertEqual([s["seats"][k] for k in range(1, K + 1)],
+                             [first if k % 2 == 1 else other for k in range(1, K + 1)])   # A in 1, 3, 5, 7 or B
         a_seats = sum(s["seats"][k] == "A" for s in mine_s[:2] for k in range(1, K + 1))
-        self.assertEqual(a_seats, K)                                          # two series: 5 A, 5 B
+        self.assertEqual(a_seats, K)                                          # two series: 7 A, 7 B
         self.assertEqual(mine[-1]["type"], "status")
         self.assertEqual(audit.check(h), [])
 
@@ -818,24 +819,24 @@ class Continual(unittest.TestCase):
                                   "seat_a": "A" if k % 2 else "B"})
         self.assertEqual(continual.cycles(h), [["m0", "m1", "m2"]])
         jobs = continual.crossplay_plan("X0", "m0", "m1")
-        self.assertEqual(continual.crossplay_checkpoints(), ["kickoff:1", "final:2", "final:5"])
+        self.assertEqual(continual.crossplay_checkpoints(), ["kickoff:1", "final:2", "final:7"])
         self.assertEqual(len(jobs), 3 * 3 * 3 * 2)
 
     def test_series_length_validity_and_level_series(self):
         p = protocol.ContinualParams()
-        self.assertEqual((p.series_len, p.series_len % 2), (5, 1))
-        s, ne = continual.series_score({1: 1.0, 2: 0.5, 3: 0.0, 4: 1.0, 5: 0.0}, K, "flat")   # 2 W, 1 D, 2 L
-        self.assertEqual((s, ne), (0.5, 5.0))                                   # level: stays level
+        self.assertEqual((p.series_len, p.series_len % 2), (7, 1))             # v1.5: seven matches
+        s, ne = continual.series_score({1: 1.0, 2: 0.5, 3: 0.0, 4: 1.0, 5: 0.0, 6: 1.0, 7: 0.0}, K, "flat")  # 3 W 1 D 3 L
+        self.assertEqual((s, ne), (0.5, 7.0))                                   # level: stays level
         h, _ = continual_history(with_new=False)
         h.records = [r for r in h.records if r["type"] != "series"]
-        res = {1: 1.0, 2: 1.0, 3: 0.0, 4: 1.0}                                  # 4 valid + 1 no_result: counts
+        res = {1: 1.0, 2: 1.0, 3: 0.0, 4: 1.0, 5: 1.0, 6: 0.0}                  # K - 1 = 6 valid + 1 no_result: counts
         for k in range(1, K + 1):
             h.records.append({"type": "series", "series": "V", "a": "m0", "b": "m1", "k": k, "score_a": res.get(k, 0.5),
                               "seat_a": "A" if k % 2 else "B", "result": "valid" if k in res else "no_result"})
-        self.assertEqual(continual.comparisons(h, p), [("m0", "m1", 0.75, 0.5 * 4)])
-        h.records = [r for r in h.records if r.get("series") != "V" or r["k"] < 4] + [
+        self.assertEqual(continual.comparisons(h, p), [("m0", "m1", 4 / 6, 0.5 * 6)])
+        h.records = [r for r in h.records if r.get("series") != "V" or r["k"] < 6] + [
             {"type": "series", "series": "V", "a": "m0", "b": "m1", "k": k, "score_a": 0.5, "seat_a": "A",
-             "result": "no_result"} for k in (4, 5)]                            # only 3 valid: void
+             "result": "no_result"} for k in (6, 7)]                            # only 5 valid: void
         self.assertEqual(continual.comparisons(h, p), [])
 
 

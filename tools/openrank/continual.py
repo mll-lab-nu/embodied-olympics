@@ -1,19 +1,19 @@
 """The Continual open board: official head-to-head series, series rating, eligibility after Episodic, status.
 
-UNIT. An official series is K = `series_len` matches (K = 5, odd) between two live agents. Both start the series from the defined
+UNIT. An official series is K = `series_len` matches (K = 7, odd) between two live agents. Both start the series from the defined
 initial state (a fresh workspace with the sport's release kit) and keep their own workspace from match to match
 inside the series; both revise their systems between matches under the same budget and receive the same
 information (the verdict, the match statistics and the replay of the match just played). Match k uses the next seed
-the board draws. SEATS: seats alternate match by match; the side in seat A for match 1 also holds it in matches 3
-and 5, so it has one A seat more. The newcomer (entrant `a`) takes seat A in match 1 of its 1st, 3rd, ... series
-on the board and seat B in match 1 of its 2nd, 4th, ... series, so two series give it 5 A and 5 B; in a founding
-series the first entrant of the pair starts in A.
+the board draws. SEATS: seats alternate match by match; the side in seat A for match 1 also holds it in matches 3,
+5 and 7, so it has one A seat more (4 A, 3 B). The newcomer (entrant `a`) takes seat A in match 1 of its 1st, 3rd, ...
+series on the board and seat B in match 1 of its 2nd, 4th, ... series, so two series give it 7 A and 7 B; in a
+founding series the first entrant of the pair starts in A.
 
 SERIES SCORE of a: s = sum_k w_k r_k / sum_k w_k over the valid matches (r_k = 1 / 0.5 / 0). The protocol uses
 w_k = 1 ("flat": the share of the series' points); "linear" (w_k = k) and "late" (second half only) are kept for
 analysis. A series counts when at least K - 1 of its matches are valid (otherwise it is void and replayed from
 the fresh state). A level result the sport leaves level counts half; a series whose share is exactly 0.5 (for
-example 2 wins, 1 draw, 2 losses) stays level: no tie-break.
+example 3 wins, 1 draw, 3 losses) stays level: no tie-break.
 
 RATING. Bradley-Terry over series (rating.fit_comparisons): each series is one comparison (a, b, s, w) with
 w = discount x n_eff, n_eff = (sum w_k)^2 / sum w_k^2 (the information of a weighted mean of L results), and
@@ -352,7 +352,7 @@ def crossplay_checkpoints(p: ContinualParams = ContinualParams()) -> list:
 
 def crossplay_plan(series_id: str, a: str, b: str, p: ContinualParams = ContinualParams(), units: list | None = None) -> list:
     """Offline cross-play of the saved versions of one series: every checkpoint of a x every checkpoint of b x unit x
-    seat (CPU, no model calls; 3 x 3 x 3 x 2 = 54 games with K = 5)."""
+    seat (CPU, no model calls; 3 x 3 x 3 x 2 = 54 games, for any K)."""
     units = units or [f"u{i}" for i in range(p.crossplay_units)]
     cps = crossplay_checkpoints(p)
     jobs = []
