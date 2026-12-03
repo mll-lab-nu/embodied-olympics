@@ -7,6 +7,32 @@ deviations D1-D11 of `sport.toml`. Tasks exist for both tracks (Athlete: velocit
 in the formats racing, duel, heat, race and match, with persistent Engineer tasks for racing, heat and race. Current
 revision: `drone-race-22+core-0.2`.
 
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `drone-duel-engineer-standard` | `drone-duel-engineer` | unranked variant |
+| `drone-heat-engineer-persistent-standard` | `drone-heat-engineer-persistent` | Continual board (the heats) |
+| `drone-heat-engineer-standard` | `drone-heat-engineer` | unranked variant |
+| `drone-match-engineer-standard` | `drone-match-engineer` | unranked variant |
+| `drone-race-engineer-persistent-standard` | `drone-race-engineer-persistent` | Continual board (the final) |
+| `drone-race-engineer-standard` | `drone-race-engineer` | unranked variant |
+| `drone-racing-engineer-persistent-standard` | `drone-racing-engineer-persistent` | the time trial: both boards (Episodic: its first round; Continual: all rounds) |
+| `drone-racing-engineer-standard` | `drone-racing-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task drone-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
+
 ## Rules and formats
 
 - **Circuit**: gates with a 1.5 m opening, at least 250 m from start to finish, in a 52 x 28 x 8 m hall. Level 1: 6
@@ -42,9 +68,9 @@ revision: `drone-race-22+core-0.2`.
 The multi-drone event (time trial -> two snake-seeded heats of three -> the four-drone final; heat thirds 5th / 6th) is
 `framework/competition` `heats_final@1`.
 
-Tasks (`tasks/`): `drone-<format>-athlete-standard` and `drone-<format>-engineer-standard` for every format, and
-`drone-racing-engineer-persistent-standard`, `drone-heat-engineer-persistent-standard`,
-`drone-race-engineer-persistent-standard`.
+Tasks (`tasks/`): `drone-<format>-engineer-standard` for every format, and `drone-racing-engineer-persistent-standard`,
+`drone-heat-engineer-persistent-standard`, `drone-race-engineer-persistent-standard` (section Tasks). The Athlete
+Tasks `drone-<format>-athlete-standard` are written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked.
 
 ## Interface
 

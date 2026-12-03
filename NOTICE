@@ -75,10 +75,6 @@ holds derived works of its upstream meshes, decimated and committed under the sa
 - bodies/galaxea_r1pro: Galaxea's R1 Pro URDF and meshes of OpenGalaxea/GalaxeaManipSim (commit
   abe7f5161eeaa150e6eaffdf443af5df7f23f356), Apache License 2.0, Copyright 2025 Galaxea (bodies/galaxea_r1pro/LICENSE);
   converted to MJCF and decimated (bodies/galaxea_r1pro/tools/make_model.py).
-- bodies/tianji_marvin_pro (TEST USE ONLY): the Tianji Marvin Pro URDF and meshes of KLMmotion/marvin_pro_robotwin
-  (commit 1e30f003984ddb82d2994474b015f0933c131d94), MIT License (bodies/tianji_marvin_pro/LICENSE); converted and
-  decimated (bodies/tianji_marvin_pro/tools/make_model.py). Written confirmation from Guangdong TianJi Intelligent
-  Systems is needed before any public release that includes it.
 
 RoboCup SSL practice player (sports/soccer_ssl): TIGERs Mannheim's Sumatra (https://github.com/TIGERs-Mannheim/Sumatra,
 commit 496376d77d9e208736257f4410ad1dd5ca9cf72d), copyright TIGERs Mannheim, used and redistributed with their

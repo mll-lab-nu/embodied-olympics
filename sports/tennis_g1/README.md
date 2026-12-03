@@ -15,6 +15,27 @@ Revision `tennis_g1-11`.
 further conditions; please cite ATHLETE (`trained/LICENSE.athlete`). The practice player's network file
 (`practice_player/strong_nets.npz`) is under the same licence.
 
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `tennis_g1-duel-engineer-persistent-standard` | `tennis-g1-duel-engineer-persistent` | Continual board |
+| `tennis_g1-duel-engineer-standard` | `tennis-g1-duel-engineer` | Episodic board |
+| `tennis_g1-match-engineer-standard` | `tennis-g1-match-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task tennis-g1-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
+
 ## Rules and formats
 
 | | |

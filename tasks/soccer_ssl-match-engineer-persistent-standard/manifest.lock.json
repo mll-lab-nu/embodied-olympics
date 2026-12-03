@@ -142,7 +142,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:c604fec51f1225f35ea40e0a6ed29c9b6dab519f818f822e97d21a00d521fccf",
+   "source": "sha256:757f4c479f0b7dd9eeb115ab4edde94b4c37529b7de66fdd69442bf41bcb511f",
    "stale": null
   },
   "resolver": "framework.task.lock",

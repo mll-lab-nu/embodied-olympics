@@ -7,6 +7,27 @@ Volleyball Rules 2025-2028 with the deviations D1-D14 of `sport.toml`. The relea
 (low level): `match` against a scripted pair (levels L1-L3), `duel`, and the persistent duel. Current revision:
 `beachvolleyball-35`.
 
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `beachvolleyball-duel-engineer-persistent-standard` | `beachvolleyball-duel-engineer-persistent` | Continual board |
+| `beachvolleyball-duel-engineer-standard` | `beachvolleyball-duel-engineer` | Episodic board |
+| `beachvolleyball-match-engineer-standard` | `beachvolleyball-match-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task beachvolleyball-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
+
 ## Rules and formats
 
 - **Court and net** (D7): the official court is 16 x 8 m, the net 2.43 m (men) / 2.24 m (women). Receiving sets the

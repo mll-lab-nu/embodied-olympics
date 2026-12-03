@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Conformance of the robot library's robots (bodies/README.md "admission"): the checks every robot passes before it is
-admitted, the same for every robot (generalised from the Marvin Pro's and the R1 Pro's tools/conformance.py).
+admitted, the same for every robot (generalised from the R1 Pro's tools/conformance.py).
 
     python -m bodies.conformance                       every robot of the library
     python -m bodies.conformance unitree_g1 --json out.json
@@ -946,7 +946,8 @@ def run(name) -> Report:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("robots", nargs="*", default=list(BODIES) + list(ARMS) + list(LEGS))
+    from bodies.withdrawn import shipped  # noqa: PLC0415  (registry names this release does not ship)
+    ap.add_argument("robots", nargs="*", default=shipped(list(BODIES) + list(ARMS) + list(LEGS)))
     ap.add_argument("--json")
     a = ap.parse_args(argv)
     reps = [run(n) for n in a.robots]

@@ -7,6 +7,26 @@ task is the trick show (`trickopen`, Engineer track, real time x1), fresh and pe
 of its rounds). The scoring follows the FIS Big Air rule and FIS Aerials' difficulty x execution, adapted to a stunt
 car (`sport.toml [rulebook]`), with the deviations D1-D11 of `sport.toml`.
 
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `stuntcar-trickopen-engineer-persistent-standard` | `stuntcar-trickopen-engineer-persistent` | both boards (Episodic: its first round; Continual: all rounds) |
+| `stuntcar-trickopen-engineer-standard` | `stuntcar-trickopen-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task stuntcar-trickopen-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
+
 ## Rules of the trick show
 
 - 2 practice + 3 scored runs, levels 1-3 (seeded courses). The best two scored jumps of different tricks count;

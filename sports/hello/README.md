@@ -2,7 +2,15 @@
 
 The smallest complete sport of the framework (docs/ARCHITECTURE.md §2, §7) and the core's test fixture. Copy this
 directory to start a new sport (CONTRIBUTING.md, "Add a sport"). It is turn-based and not part of the benchmark
-(`publish = false`).
+(`publish = false`): its Tasks are written on demand into `build/tasks/`, and no board ranks them.
+
+Play one match in this process and replay it (no Docker; README, "Quick start"), or one through the Runner (Docker):
+
+```bash
+python3 tools/play_local.py hello --format duel --seed 1 --out runs/hello-duel
+python3 tools/play_local.py hello --replay runs/hello-duel
+./eo run --task hello-duel-engineer --entry oracle
+```
 
 ## Rules
 

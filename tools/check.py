@@ -406,6 +406,11 @@ def body_registry(init_py: Path, names=("BODIES", "PLANAR")) -> tuple:
     for want in names:
         reg += next((tuple(ast.literal_eval(n.value)) for n in tree.body if isinstance(n, ast.Assign)
                      and any(getattr(t, "id", "") == want for t in n.targets)), ())
+    withdrawn = init_py.parent / "withdrawn.py"     # registry names this release does not ship (bodies/withdrawn.py)
+    if withdrawn.is_file():
+        wd = next((ast.literal_eval(n.value) for n in ast.parse(withdrawn.read_text()).body
+                   if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "WITHDRAWN" for t in n.targets)), {})
+        reg = tuple(r for r in reg if r not in wd)
     return reg
 
 

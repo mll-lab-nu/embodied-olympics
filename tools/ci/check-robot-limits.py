@@ -63,7 +63,7 @@ import realism  # noqa: E402  (bodies/realism.py: stdlib only at import)
 
 HINTS = {"franka_panda": r"\bPanda\b|Franka", "kuka_iiwa14": r"iiwa|KUKA", "wheeled_humanoid": r"RB-Y1",
          "unitree_g1": r"Unitree G1", "unitree_h1": r"Unitree H1", "galaxea_r1pro": r"R1 Pro",
-         "tianji_marvin_pro": r"Marvin", "abb_irb1100": r"IRB ?1100", "booster_t1": r"Booster T1"}
+         "abb_irb1100": r"IRB ?1100", "booster_t1": r"Booster T1"}
 
 
 def replay_preview(d: dict, sport_dir: Path) -> str | None:
@@ -106,7 +106,11 @@ def main() -> int:
     fails, warns = [], []
     F = lambda m: fails.append(m)
     W = lambda m: warns.append(m)
-    bodies, robots = registry("BODIES"), registry("ROBOTS")
+    from withdrawn import WITHDRAWN, shipped       # bodies/withdrawn.py: registry names this release does not ship
+    for r in WITHDRAWN:
+        if (BODIES / r).exists():
+            F(f"L1 bodies/{r}: withdrawn (bodies/withdrawn.py) but its directory is in the tree")
+    bodies, robots = shipped(registry("BODIES")), shipped(registry("ROBOTS"))
     # ------------------------------------------------------------------ the library
     for r in robots:
         bt = BODIES / r / "body.toml"

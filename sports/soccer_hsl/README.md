@@ -10,15 +10,41 @@ parameter (`SOCCER_TEAM_SIZE` 2 or 5); the Tasks are 3 v 3 at real time (x1), ex
 
 | task | format | seats |
 |---|---|---|
-| `soccer_hsl-match-athlete-standard` | `match` | A (the three robots of team A) against the scripted team B (`coach.py`, levels 1-3, default 1) |
-| `soccer_hsl-duel-athlete-standard`, `-duel-athlete-persistent-standard` | `duel` | A (team A) against B (team B); fresh and persistent |
-| `soccer_hsl-team-athlete-standard` | `team` (preview, x10) | A1, A2, A3 against B1, B2, B3: one robot each, the team channel between teammates |
-| `soccer_hsl-team_match-athlete-standard` | `team_match` (preview, x10) | A1, A2, A3 (one robot each) against the scripted team B |
+| `soccer_hsl-match-athlete-standard` | `match` | A (the three robots of team A) against the scripted team B (`coach.py`, levels 1-3, default 1); Athlete track, written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
+| `soccer_hsl-duel-athlete-standard`, `-duel-athlete-persistent-standard` | `duel` | A (team A) against B (team B); fresh and persistent; Athlete track, written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
+| `soccer_hsl-team-athlete-standard` | `team` (preview, x10) | A1, A2, A3 against B1, B2, B3: one robot each, the team channel between teammates; Athlete track, written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
+| `soccer_hsl-team_match-athlete-standard` | `team_match` (preview, x10) | A1, A2, A3 (one robot each) against the scripted team B; Athlete track, written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
 | `soccer_hsl-match-engineer-standard` | `match` | the Engineer track (joint level) against the scripted team |
 | `soccer_hsl-duel-engineer-standard`, `-duel-engineer-persistent-standard` | `duel` | the Engineer coach duel; fresh and persistent |
 | `soccer_hsl-team-engineer-standard`, `-team-engineer-persistent-standard` | `team` | the Engineer team duel: three seats of one model, one T1 each, against three of another; per side the team workspace `/team` and the team channel |
 | `soccer_hsl-team_match-engineer-standard` | `team_match` (preview) | three Engineer seats, one T1 each, against the scripted team |
 | `soccer_hsl-match_b-engineer-standard`, `soccer_hsl-team_match_b-engineer-standard` | `match_b`, `team_match_b` | re-test only (unofficial): the seat(s) on team B |
+
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `soccer_hsl-duel-engineer-persistent-standard` | `soccer-hsl-duel-engineer-persistent` | Continual board (Humanoid Soccer) |
+| `soccer_hsl-duel-engineer-standard` | `soccer-hsl-duel-engineer` | Episodic board (Humanoid Soccer) |
+| `soccer_hsl-match-engineer-standard` | `soccer-hsl-match-engineer` | unranked variant |
+| `soccer_hsl-match_b-engineer-standard` | `soccer-hsl-match-b-engineer` | unranked variant |
+| `soccer_hsl-team-engineer-persistent-standard` | `soccer-hsl-team-engineer-persistent` | Continual board (Humanoid Soccer Team) |
+| `soccer_hsl-team-engineer-standard` | `soccer-hsl-team-engineer` | Episodic board (Humanoid Soccer Team) |
+| `soccer_hsl-team_match-engineer-standard` | `soccer-hsl-team-match-engineer` | unranked variant |
+| `soccer_hsl-team_match_b-engineer-standard` | `soccer-hsl-team-match-b-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task soccer-hsl-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
 
 ## Rules
 

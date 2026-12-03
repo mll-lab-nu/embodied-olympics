@@ -25,7 +25,6 @@ and the generator copies the part a sport uses into the task's simulator directo
 | `unitree_g1/` | **Unitree G1** 29 DOF (legged; Menagerie, BSD-3-Clause). `body.py` has only the body (model, limits, actuation, rig), no policy code; the walking policies are separate modules, imported by name only when the rig uses them: the Unitree walking policy `unitree_walk.py`, the optional FALCON / AGILE (`falcon.py`, MIT; `agile.py`, Apache-2.0; see §5 item 6), the kick `kick.py`. Sports declare them in `[package] skill_code`; an Engineer seat gets only those listed in `sport.toml [seat.low] policies` (§5.1, `policies.toml`) |
 | `unitree_h1/` | **Unitree H1-2** (legged; unitree_rl_gym, BSD-3-Clause), with the Unitree H1-2 walking policy |
 | `galaxea_r1pro/` | **Galaxea R1 Pro** (wheeled humanoid; GalaxeaManipSim, Apache-2.0) |
-| `tianji_marvin_pro/` | **Tianji Marvin Pro** (fixed-base dual arm) — **test use only**, see §8 |
 | `abb_irb1100/` | **ABB IRB 1100-4/0.58 + a two-axis gantry** (the configuration of DeepMind's table-tennis robot); there is no cleanly licensed upstream model, so it is **an approximate model built from ABB's published dimensions** (exact kinematics, simple geometry, estimated masses), see `abb_irb1100/README.md` |
 | `franka_panda/`, `franka_fr3/`, `kuka_iiwa14/` | Arm entries with limits only (`body.toml`): each sport's scene brings its own model (fencing uses the Panda) |
 | `policies.toml`, `policies.py` | **The catalogue of preset policies** (§5.1): the platform policies an Engineer seat can get, the bodies they fit, the one line for the prompt, the commands, the source, the files that go into the seat and their sha256 |
@@ -83,7 +82,6 @@ limited, with the reason).
 | Galaxea R1 Pro (r1p-2) | **arm SDK {3,3,3,3,5,5,5} rad/s, acceleration / jerk = 1.5 × velocity**; **torso 1.5 rad/s**, acceleration / jerk 2.25 | **per axis** (robot frame): 1.5 / 1.5 m/s, **x 2.5, y 1.0 m/s²**, yaw 3 rad/s, 1.0 rad/s² (the documents contradict each other; the smaller value is taken) | datasheet / URDF torque |
 | Unitree G1 (g1-6) | URDF velocity; acceleration, jerk: NOT PUBLISHED (the Unitree SDK does not limit them, the motor curve constrains them); **Unitree armature** | **walking command clipped to the Unitree joystick limits [0.8, 0.5, 1.57]**, no rate limit (Unitree's deployment `deploy_real.py` writes the joystick value directly every control cycle) | **motor torque-speed curve** (unitree_rl_lab) + URDF torque, all 29 joints |
 | Unitree H1-2 (h1-6) | as G1; armature 0.01 from the official MJCF (Unitree did not publish it) | **[0.8, 0.5, 1.57]** | URDF torque + velocity limit (Unitree did not publish the H1-2's motor curve; under the realism rule we no longer estimate our own) |
-| Marvin Pro (mp-2) | 180°/s; **acceleration 450 / 900 °/s² (SDK, enforced)**; jerk 50 × (est.); torque URDF | no base (any base motion is rejected) | URDF torque |
 | Franka Panda / FR3 | the vendor's full set (velocity, acceleration, jerk, torque, torque rate) | — | fencing's servo |
 | ABB IRB 1100 + gantry (abb-1) | velocity ABB (460/360/280/560/420/750 °/s); **acceleration: axes 1–3 derived from ABB's stop-category-0 data (30.9 / 20.3 / 22.2 rad/s²), axes 4–6 estimated**; jerk 50 × (est.); torque from DeepMind's simulation | **gantry per axis**: 2 m/s (DeepMind), 8 m/s², 200 m/s³ (est., as the table-tennis Franka's rail), drive force 4102 / 1499 N (DeepMind's simulation) | torque / drive-force limit |
 | Booster T1 legacy entry (t1-2, limits only, used by the soccer world, `realism.LEGACY`) | legs: URDF velocity and torque (45 / 30 / 30 / 60 / 24 / 15 N·m); acceleration, jerk: NOT PUBLISHED | walking command [1, 1, 1] (the policy's training range), rate [2, 2, 4] /s (est.) | **motor torque-speed curve (est.)**: full torque up to 80% of the URDF velocity, down to 0 at the URDF velocity; URDF torque |
@@ -206,7 +204,6 @@ between a robot and the venue are unchanged.
   | H1-2 (h1-4) | 349 (leg × leg 56) | torso × shoulder roll | the shoulder's second link: at the zero pose (the arm pose the walking policy was trained with) its mesh touches the torso exactly (0.0 mm), otherwise standing alone would record a permanent self-collision; from the upper arm (shoulder yaw) on, contacts as usual |
   | RB-Y1 (wh-4) | 223 | chest (torso_5) × shoulder arm_1 | the shoulder housing: the chest's fitted capsule (radius 0.149 m) covers the shoulder socket and overlaps by up to 3 cm in 29% of legal poses (the render meshes also overlap 1.8 cm at the mount, a model issue); from the upper arm arm_2 on, contacts as usual |
   | R1 Pro (r1p-3) | 189 | chest (torso_link4) × shoulder link2; shoulder bracket × the same side's link2 | the shoulder housing: link2 turns inside the bracket, and the fitted boxes / capsules overlap by up to 1.9 cm in 52–66% of legal poses; from the upper arm link3 on, contacts as usual |
-  | Marvin Pro (mp-3, test only) | 121 | bracket (base) × shoulder arm_1 | the bracket's chest box covers both shoulders and already overlaps 0.6 / 1.3 cm in the standing pose, in 80% of legal poses |
   | Franka Panda (panda-limits-2) | each sport's scene | none | only the automatic ones (parent-child, flange × tool, link0 × pedestal) |
   | ABB IRB 1100 + gantry (abb-1) | 74 | none (`same_arm` off) | arm links 1–6 and the paddle against the gantry (frame, beam, carriage) and the arm's base, the paddle against the arm; link against link is not checked: ABB's axis ranges are the mechanical design, and the approximate geometry is coarser than the real robot at the elbow and wrist and would block poses the real robot reaches |
 
@@ -513,11 +510,13 @@ The library is maintained by the project maintainers (see `CONTRIBUTING.md` and 
 whoever brought it into the library; a change to the values of `body.toml` bumps its `revision` and re-runs the
 conformance tests. A sport that upgrades a robot it uses re-records its goldens in its own PR.
 
-## 8. Tianji Marvin Pro: test use only
+## 8. A robot withdrawn from this release
 
-The `body.toml` of `tianji_marvin_pro` has `status = "test-use"`. The model comes from a vendor-related RoboTwin fork
-(KLMmotion/marvin_pro_robotwin, MIT); **a public release needs Tianji's written confirmation**. Until then it can only
-be used in sports with `publish = false` (`tools/check` refuses otherwise).
+The registry in `bodies/__init__.py` still names `tianji_marvin_pro` (a fixed-base dual arm), whose files are not in
+this release: its licence notice required the vendor's written confirmation before a public release, and no sport
+uses it. `bodies/withdrawn.py` lists it; the tools, checks and tests that walk the registry skip it, and no sport may
+declare it (`bodies/tests/test_withdrawn.py`). The name leaves `bodies/__init__.py` and `bodies/servo.py` at the
+next lock revision (both files are copied into the sports' simulators and so belong to their Task releases).
 
 ## 9. Known gaps
 

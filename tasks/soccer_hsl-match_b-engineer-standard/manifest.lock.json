@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "soccer_hsl-match_b-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:dd8bd7555143d23c62d3af22068df06531fea90ac87880c53ca7bab180eb24ab",
+   "source": "sha256:bfa33c85bbe341ea570033ae8ecbcc60310979491a98c17c13b14788151a3b28",
    "stale": null
   },
   "resolver": "framework.task.lock",

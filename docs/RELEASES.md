@@ -2,24 +2,28 @@
 
 Every match record names the code it ran on: the sport's `revision` (`sport.toml`), the core `VERSION`
 (`core/__init__.py`), the Task's release digest (`tasks/<task>/release.json`) and the Entry's `config_version`
-(`players/players.toml`). A result is reproduced on the code that carries those values; the tags below are where
-to find it. Played matches keep the revision they ran on: a rule fix applies to new matches only.
+(`players/players.toml`). A result is reproduced on the code that carries those values. Played matches keep the
+revision they ran on: a rule fix applies to new matches only.
 
-## Tags
+## Versions
 
-| Tag | Date | What it is |
-|---|---|---|
-| `v1.0.0-rc4` | 2026-11-07 | The tree of the official evaluation: the matches of the paper's Episodic and Continual boards; every real-time sport at full speed (1/1), curling and billiards turn-based |
-| `v1.0.0-rc6` | 2026-11-07 | `v1.0.0-rc4` + full-size racing `racing-full-5.5` (the six-car race's scoring hook and broadcast view; play unchanged); the full-size racing matches of the evaluation ran on it |
-| `v1.0.0` | 2026-11-19 | The first edition's code: `v1.0.0-rc6` + full-size racing's seven-car Episodic race (format `race7`, `racing-full-5.6`; the other formats play unchanged) + the Checkpoint Evaluation (replays of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, levels used only in Checkpoint Evaluation, the growth runner) and public-release hygiene. Official levels of badminton (G1) and curling changed for Checkpoint Evaluation (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
-| `v1.0.1` | (tag pending) | `v1.0.0` + Continual Learning Wheeled Soccer: `soccer_ssl-19a`, the seven-match series of the paper ([open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5) and the series driver `tools/continual/` and the Open Ranking Protocol v1.5 (`tools/openrank`; seven matches per Continual series); fixes of other sports made after the first edition (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below). The paper's series ran on commit `8ee246ec`, an earlier commit of this release; every Task release digest and every Entry digest of tag `v1.0.1` equals the as-run value (`releases/as_run_v1.0.1.json`; check: `python3 tools/release/identity_gate.py` and `python3 tools/release/entry_gate.py`), except the 15 declared successor releases whose files lost internal comments or the unused hidden skill cases (section "v1.0.1: successor releases of 15 Tasks") |
+`v1.0.1` is the published release tag. The first edition's matches ran on earlier versions of this repository; they
+are named below as facts about the first edition and identified by their commits, which are in this repository's
+history.
+
+| Version | Commit | Date | What it is |
+|---|---|---|---|
+| `v1.0.0-rc4` | `234d9bfdc` | 2026-11-07 | The tree of the official evaluation: the matches of the paper's Episodic and Continual boards; every real-time sport at full speed (1/1), curling and billiards turn-based |
+| `v1.0.0-rc6` | `277ac4e5c` | 2026-11-07 | `v1.0.0-rc4` + full-size racing `racing-full-5.5` (the six-car race's scoring hook and broadcast view; play unchanged); the full-size racing matches of the evaluation ran on it |
+| `v1.0.0` | `5f939fd64` | 2026-11-19 | The first edition's code: `v1.0.0-rc6` + full-size racing's seven-car Episodic race (format `race7`, `racing-full-5.6`; the other formats play unchanged) + the Checkpoint Evaluation (replays of saved programs against fixed opponents: seat-B variants of the fixed-opponent matches, levels used only in Checkpoint Evaluation, the growth runner) and public-release hygiene. Official levels of badminton (G1) and curling changed for Checkpoint Evaluation (`badminton-g1-15`, `curling_g1-18`); the official matches above keep the revisions they ran on |
+| `v1.0.1` | the release tag | (tag pending) | `v1.0.0` + Continual Learning Wheeled Soccer: `soccer_ssl-19a`, the seven-match series of the paper ([open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5) and the series driver `tools/continual/` and the Open Ranking Protocol v1.5 (`tools/openrank`; seven matches per Continual series); fixes of other sports made after the first edition (below); core `0.5.41`, faster real-time replies and a faster soccer_ssl step with the same results (below). The paper's series ran on commit `8ee246ec`, an earlier commit of this release; every Task release digest and every Entry digest of `v1.0.1` equals the as-run value (`releases/as_run_v1.0.1.json`; check: `python3 tools/release/identity_gate.py` and `python3 tools/release/entry_gate.py`), except the 15 declared successor releases whose files lost internal comments or the unused hidden skill cases (section "v1.0.1: successor releases of 15 Tasks") |
 
 The release evaluates the **Engineer** track (the agent builds the robot's control itself; [ARCHITECTURE.md](ARCHITECTURE.md),
 section 4). The first edition's Athlete Task releases are retired from `tasks/`
 (`releases/retired_v1.0.1.json`); `tools/generate.py` still writes them on demand into `build/tasks/`, with the same
 release digests, except `drone-match-athlete-standard` (its successor release: section "v1.0.1: successor releases of 15 Tasks").
 
-## Sport revisions per tag
+## Sport revisions per version
 
 | Sport | `v1.0.0-rc4` | `v1.0.0` | `v1.0.1` |
 |---|---|---|---|
@@ -76,8 +80,9 @@ changes:
 - **Switches.** Each speed-up has an environment switch (`EO_FASTENC`, `EO_FASTDEC`, `EO_KEEPALIVE`, `EO_WIRE`,
   `EO_NATIVE_TRAJ`, `EO_NATIVE_STEP`, `EO_NATIVE_PD`; docs/ENV.md); with a switch at `0` or a native module
   missing, the previous path runs. `EO_EARLY_FINISH=1` adds an optional early request-id finish (off by default). final.json `runtime` records what a match ran with.
-- **Played matches** keep their revision and their results and are not re-scored. The first edition's boards are reproduced
-  from tag `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`; its seven-car Episodic race: `v1.0.0`), as the table above maps.
+- **Played matches** keep their revision and their results and are not re-scored. The first edition's boards ran on
+  `v1.0.0-rc4` (commit `234d9bfdc`; full-size racing on `v1.0.0-rc6`, `277ac4e5c`; its seven-car Episodic race on
+  `v1.0.0`, `5f939fd64`), as the table above maps.
 - **Known limitation:** golden replays reproduce only on CPUs with AVX-512, and portable replays need AVX2 and FMA; the
   next version records goldens in the portable mode.
 
@@ -97,8 +102,9 @@ Athlete Task). Neither changes what a seat sees, how a match is run or how it is
   sport's private files that a Task with a scripted opponent records, so those releases change.
 
 **Matches already played keep the release ids they ran on** (the as-run digests, `releases/as_run_v1.0.1.json`).
-They are never re-scored, and they are reproduced from the as-run commit `8ee246ec`. **New matches use the successor
-releases** below. Each successor is declared with its proof in `releases/successors_v1.0.1.json`, which
+They are never re-scored. On `v1.0.1` each of them is either identical or has a declared successor below
+(`python3 tools/release/identity_gate.py`), and the as-run commit `8ee246ec` holds their exact files. **New matches use
+the successor releases** below. Each successor is declared with its proof in `releases/successors_v1.0.1.json`, which
 `tools/release/identity_gate.py` checks; certificates and replay reports are in `releases/equivalence/`.
 
 The proof column says exactly what was run:
@@ -137,20 +143,31 @@ match Tasks' per-match level, cannot be frozen).
 The retired `drone-match-athlete-standard` (written on demand into `build/tasks/`) has the successor release
 `sha256:ebaf73fd30d010bdcda1fb510c0f6323127f67abff00aaca532fe6c1a3471af0` (as-run `sha256:bb8db7669fc8b7ea3cceadfa451a1d52d289f44291551b90303558a5ae74ff74`; unused hidden skill cases removed; golden 9/9 bit-exact, conformance not run; `releases/equivalence/drone-match-athlete-standard.json`).
 
+## Left for the next lock revision
+
+These changes touch files that are copied into simulators, so they wait for the next lock revision of the Tasks
+concerned:
+
+- `bodies/__init__.py` still names the robot `tianji_marvin_pro` in its registry, and `bodies/servo.py` mentions it in
+  a comment. The robot's files are not in this release (its licence notice required the vendor's written confirmation
+  before a public release; no sport uses it); `bodies/withdrawn.py` lists it, and the tools and checks skip it.
+- `sport.toml` `[modes.low.cases] hidden` still names the withdrawn hidden skill cases (section above).
+
 ## The result sets
 
 - **The first edition's boards** (Episodic and Continual, 18 sports; 7 models in Episodic, 6 of them in Continual): matches on `v1.0.0-rc4` (full-size racing:
-  `v1.0.0-rc6`, its seven-car Episodic race: `v1.0.0`); the Checkpoint Evaluation on `v1.0.0`. Two parts ran with
-  changes that no tag carries yet: the Checkpoint Evaluation runner (extra files for a replayed program, a retry of a
-  replay's start) and the billiards standings order (remaining balls read as lower-is-better). To replay one, check out the tag that carries the match
-  record's revision and follow [SEEDS.md](SEEDS.md) ("reproduce an official result").
+  `v1.0.0-rc6`, its seven-car Episodic race: `v1.0.0`; commits in the table "Versions"); the Checkpoint Evaluation on
+  `v1.0.0`. Two parts ran with changes that only `v1.0.1` carries: the Checkpoint Evaluation runner (extra files for a replayed program, a retry of a
+  replay's start) and the billiards standings order (remaining balls read as lower-is-better). To replay one, use the commit of the version that
+  carries the match record's revision (the record names its Task release digest) and follow [SEEDS.md](SEEDS.md)
+  ("reproduce an official result").
 - **The wheeled soccer extension** (the Episodic board open to new models, the Continual board): the first edition's
   soccer_ssl matches keep their results and their revision (`soccer_ssl-14`); every later match is scheduled by
   the Open Ranking Protocol (v1.4 until the change to v1.5, which sets seven matches per Continual series) and played on the revision current at the time (new entrants on `soccer_ssl-19a`).
   Each record names its revision; how one board combines them: [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)
   section 8.6.
 - **Continual Learning Wheeled Soccer** (the paper's six seven-match series and the offline games of their saved
-  versions): `soccer_ssl-19a`, tag `v1.0.1` (the series ran on its earlier commit `8ee246ec`; the Task releases and Entry digests are
+  versions): `soccer_ssl-19a`, `v1.0.1` (the series ran on its earlier commit `8ee246ec`; the Task releases and Entry digests are
   the same, `releases/as_run_v1.0.1.json`); what was run: [open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5. The series driver and the Task of the series
   against the champion software are in `tools/continual/`; the analysis tools are part of the paper's materials
   ("Paper tools outside this repository" below).
@@ -160,7 +177,8 @@ The retired `drone-match-athlete-standard` (written on demand into `build/tasks/
 
 ## Reproducing the paper
 
-**What you can do today and what you cannot.** Today you can check out the tag a result ran on, judge a published
+**What you can do today and what you cannot.** Today you can check out the commit a result ran on (table "Versions"; `v1.0.1` for the
+Continual Learning Wheeled Soccer series), judge a published
 match record again from its evidence (`./eo judge`), replay saved programs offline without model access (Checkpoint
 Evaluation, `eo replay-controller`), and play new matches on the public development seeds. You cannot yet replay an
 official match: official matches ran on hidden seeds, which are published only when a sport's board version closes
@@ -169,14 +187,15 @@ official match: official matches ran on hidden seeds, which are published only w
 needs.
 
 Which code reproduces which result of the paper. Every match record names the sport revision, core version and task
-release it ran on; a result is reproduced on the tag that carries them (tables above).
+release it ran on; a result is reproduced on the version that carries them, identified by its commit (tables
+above).
 
 | Result in the paper | Code | What reproduces it |
 |---|---|---|
-| Episodic and Continual seasons of the first edition (18 sports; 7 agents in Episodic, 6 of them in Continual; medal boards, strength ratings) | `v1.0.0-rc4` (full-size racing: `v1.0.0-rc6`; its seven-car Episodic race: `v1.0.0`) | the match records and their replays ([SEEDS.md](SEEDS.md), "reproduce an official result", once the hidden seeds are revealed) |
-| Checkpoint Evaluation (match replay, cross replay, fixed opponents, solo and race re-runs) | `v1.0.0` (`eo growth`) | the saved programs of the seasons; the runner's opt-in repairs as they ran (`ckptfix`, `framework/growth/runjob.py`) |
+| Episodic and Continual seasons of the first edition (18 sports; 7 agents in Episodic, 6 of them in Continual; medal boards, strength ratings) | `v1.0.0-rc4`, `234d9bfdc` (full-size racing: `v1.0.0-rc6`, `277ac4e5c`; its seven-car Episodic race: `v1.0.0`, `5f939fd64`) | the match records and their replays ([SEEDS.md](SEEDS.md), "reproduce an official result", once the hidden seeds are revealed) |
+| Checkpoint Evaluation (match replay, cross replay, fixed opponents, solo and race re-runs) | `v1.0.0`, `5f939fd64` (`eo growth`, today `./eo checkpoint`) | the saved programs of the seasons; the runner's opt-in repairs as they ran (`ckptfix`, `framework/growth/runjob.py`) |
 | Continual Learning Wheeled Soccer: the six seven-match series, offline cross-play of saved versions, update decomposition and CSI | `v1.0.1` (`soccer_ssl-19a`, core `0.5.41`; the series ran on its earlier commit `8ee246ec`; same Task releases and Entry digests: `releases/as_run_v1.0.1.json`) | the series records; what was run: [open_ranking/EVIDENCE.md](open_ranking/EVIDENCE.md), E5; the series driver `tools/continual/`; the analysis tools are part of the paper's materials (below) |
-| Reading of the updates between matches (seasons and series) | the first-edition seasons (`v1.0.0-rc4`) and the series (`v1.0.1`) | the session records, notes and program changes of each update, with its measured change against fixed opponents (Checkpoint Evaluation; in the series, the series' fixed references); the update-reading codebook and schema are part of the paper's materials (below) |
+| Reading of the updates between matches (seasons and series) | the first-edition seasons (`v1.0.0-rc4`, `234d9bfdc`) and the series (`v1.0.1`) | the session records, notes and program changes of each update, with its measured change against fixed opponents (Checkpoint Evaluation; in the series, the series' fixed references); the update-reading codebook and schema are part of the paper's materials (below) |
 
 Match records, replays and saved programs: dataset link to be added (`<DATASET_URL>`). Project page: <https://olympics.embodied-first-exam.ai>.
 

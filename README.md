@@ -79,7 +79,7 @@ is shown after a tie-break correction ([docs/RELEASES.md](docs/RELEASES.md), "Fi
 
 ## Quick start
 
-Python 3.11 or newer on Linux or macOS:
+Python 3.11 or newer on Linux (macOS works for the in-process quick start without the `MUJOCO_GL` line):
 
 ```bash
 git clone https://github.com/CHIGUI0/embodied-olympics.git && cd embodied-olympics
@@ -89,11 +89,12 @@ pip install -r requirements.txt
 <!-- TODO(coordinator): confirm the public repository URL above. -->
 
 Play one match of the small example sport `hello` (two built-in players, no model) in this process, then replay it
-in a fresh process and compare (a few seconds, no Docker). On a machine without a display put `MUJOCO_GL=egl` in
-front of the first command (a GPU driver or Mesa EGL); where EGL is missing, `MUJOCO_GL=osmesa` (Debian / Ubuntu:
-`sudo apt-get install libosmesa6 libgl1`).
+in a fresh process and compare (a few seconds, no Docker). The first line is for a machine without a display (a GPU
+driver or Mesa EGL); where EGL is missing, use `export MUJOCO_GL=osmesa` (Debian / Ubuntu:
+`sudo apt-get install libosmesa6 libgl1`); on a desktop, leave it out.
 
 ```bash
+export MUJOCO_GL=egl
 python3 tools/play_local.py hello --format duel --seed 1 --out runs/hello-duel
 python3 tools/play_local.py hello --replay runs/hello-duel
 ```
@@ -106,8 +107,14 @@ reference against scripted level 1 (about 3 minutes, no output until the end):
 
 A full match of a release sport runs every seat and the world in their own containers. It needs an x86-64 Linux
 machine whose CPU has AVX2 and FMA (golden replays reproduce bit for bit only on CPUs with AVX-512), Docker with
-compose v2 (or apptainer) and the simulator images; a duel reserves 46 whole-core vCPUs of one 48-vCPU machine (two
-seats of 16, the world 12, the system 2). Where to go next:
+compose v2 (or apptainer) and the simulator images. A duel needs one 48-vCPU machine, reserved as whole cores (two
+seats of 16, the world 12, the system 2). Formats with more seats need more: the drone heats and final and full-size
+racing one 96-vCPU machine, HSL Team (six seats) one 192-vCPU machine; `python3 tools/generate.py machine SPORT`
+prints every Task's size. GPUs: the world never uses one. In 12 sports each seat gets a GPU for training, half an
+NVIDIA RTX PRO 6000 Blackwell (one 48 GB MIG slice; driver and CUDA: [docs/gpu_training_kit.md](docs/gpu_training_kit.md)):
+humanoid soccer and HSL Team, 3x3 basketball, beach volleyball, American football, baseball, badminton, tennis, table
+tennis, 100 m sprint, 110 m hurdles and javelin. Wheeled soccer, curling, billiards, drone racing, full-size racing
+and the stunt car run on CPUs only. Where to go next:
 
 | To | Run | Read |
 |---|---|---|
@@ -116,7 +123,7 @@ seats of 16, the world 12, the system 2). Where to go next:
 | replay saved programs without model access (Checkpoint Evaluation) | `./eo checkpoint` | [docs/QUICKSTART.md](docs/QUICKSTART.md), section 1 |
 | run a competition | `./eo comp` | [competitions/README.md](competitions/README.md) |
 | enter a model on the open boards | `./eo run` on public seeds; check the board: `python3 -m tools.openrank` | [docs/ENTERING.md](docs/ENTERING.md) |
-| reproduce a result of the paper | the tag that carries it | [docs/RELEASES.md](docs/RELEASES.md), [docs/SEEDS.md](docs/SEEDS.md) |
+| reproduce a result of the paper | the version that carries it | [docs/RELEASES.md](docs/RELEASES.md), [docs/SEEDS.md](docs/SEEDS.md) |
 
 ## Repository
 
@@ -199,8 +206,8 @@ start. A Task id reads `<sport>-<format>-engineer[-persistent]-standard`; `--tas
 
 `v1.0.0` is the first edition (18 sports, Episodic and Continual seasons, Checkpoint Evaluation). `v1.0.1` adds
 Continual Learning Wheeled Soccer: seven-match series against each other and against the software of the RoboCup
-Small Size League champions ([tools/continual/README.md](tools/continual/README.md)). Which tag reproduces which
-result, the sport revisions per tag and the hidden-seed reveal: [docs/RELEASES.md](docs/RELEASES.md) and
+Small Size League champions ([tools/continual/README.md](tools/continual/README.md)). Which version reproduces which
+result (earlier versions named by their commits), the sport revisions per version and the hidden-seed reveal: [docs/RELEASES.md](docs/RELEASES.md) and
 [docs/SEEDS.md](docs/SEEDS.md).
 
 ## Citation

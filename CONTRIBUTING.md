@@ -13,12 +13,12 @@ every boundary has a machine check:
 | You want to | Change only | Do not touch | Check |
 |---|---|---|---|
 | add a sport | `sports/<sport>/` | core, players, tools | `tools/check <sport>` |
-| add a model or a harness | `players/` (adapter + one row of `players/players.toml`) | sports, core | smoke match + no-code red-team test |
+| add a model or a harness | `players/` (adapter + one row of `players/players.toml`) | sports, core | `python3 players/players.py check` + one smoke match |
 | add a renderer | `renderers/<name>/` + one registry line | sports, core | `renderers/test_renderers.py` |
 | open a competition | `competitions/<id>.yaml` | all code | `./eo comp check`; versions frozen for the season |
 | add a viewer or a report | `tools/` | anything that affects a match | runs on existing records |
 | change match rules (protocol, formats, validity) | `core/` in its own PR, with a version bump | the sports | every sport's golden replay |
-| add or change a robot (model, limits, attachment, control library) | `bodies/` (the robot library) | core; the sports that use it change in their own PRs | `python -m bodies.conformance <robot>`, `tools/ci/check-robot-limits.py` |
+| add or change a robot (model, limits, attachment, control library) | `bodies/` (the robot library) | core; the sports that use it change in their own PRs | `python3 -m bodies.conformance <robot>`, `tools/ci/check-robot-limits.py` |
 | give a sport a skill contract (the Engineer seat's optional skill diagnostics) | `sports/<sport>/` (uses the shared `framework/skilleval/` library) | core, `framework/skilleval/` | `tools/check <sport>` (stages 1 and 6), `tools/ci/check-skilleval.py` |
 
 A pull request touches **one** part (`tools/ci/check-pr-scope.sh`, run with `RO_PR_BASE=<target>`); documentation
@@ -380,14 +380,14 @@ robot and an attachment (`sport.toml [body]`, or `[arm] body` for the limits-onl
    PUBLISHED:` with the reason it is not limited). Change a number: bump the robot's `revision`.
 3. One limit / servo path: the robot's servo is built in `bodies/servo.py`; nothing else writes its actuators, and a
    sport drives it through its rig. `tools/ci/check-robot-limits.py` fails a sport that bypasses or loosens it.
-4. Conformance: `python -m bodies.conformance <robot>` passes in a sport image (limits declared, servo reaches
+4. Conformance: `python3 -m bodies.conformance <robot>` passes in a sport image (limits declared, servo reaches
    targets, limits enforced, appearance meshes, deterministic replay, the assembled configuration's hash).
 
 A sport that adopts a new robot revision re-records its goldens in its own PR.
 
 ## Add a player
 
-A player = a model + its harness + its play configuration (program play; direct, no-code play was removed). Put the harness adapter in `players/harnesses/` (a Harbor
+A player = a model + its harness + its play configuration (program play). Put the harness adapter in `players/harnesses/` (a Harbor
 agent class) and add one `[[player]]` row to `players/players.toml` (model, harness, pinned version, play modes,
 account **variable names** only, `config_version`); `python3 players/players.py check`. Evidence: one smoke match.
 Players never know a sport and never reach match state. See [players/README.md](players/README.md).
@@ -448,7 +448,7 @@ and PRs that already do it); copy the example's code into your sport.
 | Category | In one line | Main checks |
 |---|---|---|
 | [R Resources](#res) | one set of numbers for seats, world, platform seat, practice player, GPU, memory and pids limits; a sport declares only a few measured values | `python3 tools/generate.py machine <sport>`, `python3 tools/generate.py check` |
-| [A Competition & evaluation](#a) | rules close to the rulebook; strong reference and opponents; controlled evidence per capability; fixed review windows; hidden seeds for claims | release card sections 2-4, `tools/check <sport>` |
+| [A Competition & evaluation](#a) | rules close to the rulebook; strong reference and opponents; controlled evidence per capability; fixed review windows; hidden seeds for claims | sport card (the sport's page on the project website) sections 2-4, `tools/check <sport>` |
 | [B Simulation realism](#b) | real data A+B+C; real-time sports always at real time x1 (hard), camera L = 2; time statements match reality | `tools/prompt_smoke.py`, a full x1 match's `final.json` |
 | [C Interface & resources](#c) | one rule for track conditions; prompts generated from config; the practice player is our strongest program | `tools/prompt_matrix.py`, `tools/practice_check.py` |
 | [D Fairness & integrity](#d) | the seat gets no truth, opponent internals or seeds; a leak test on every endpoint | leak tests, `tools/ci/check-hidden-seeds.sh` |
@@ -517,7 +517,7 @@ Every container has `memswap_limit` = `mem_limit` (no swap).
 #### R.3 GPU
 
 - **GPUs are not limited to humanoids: any sport may have a GPU tier, decided by evidence**: build it on CPU first;
-  then try a GPU; a GPU tier is set (and written on the release card) only if GPU training brings a match benefit in the
+  then try a GPU; a GPU tier is set (and written on the sport card) only if GPU training brings a match benefit in the
   same preparation time (controlled evidence). The humanoid / legged Engineer track gets a GPU by default today.
 - **GPU class**: per seat half an NVIDIA RTX PRO 6000 Blackwell, one MIG
   `2g.48gb+gfx` instance, 48 GB, about 1.1 x an RTX 4090. The task says `[pool] gpus = 1` (or
@@ -573,7 +573,7 @@ A practice player with `cpuset = "seat"` (pinned onto its seat's vCPUs) adds no 
 
 For every model match and every seat record: preparation used (wall clock and share of the limit), GPU-busy minutes
 and peak GPU memory, what was trained, program restarts, review actions, input / output / cached tokens, subscription
-quota. It goes into the release card's "model experiments" section (appended per round, with charts). See [E2](#e2).
+quota. It goes into the sport card's "model experiments" section (appended per round, with charts). See [E2](#e2).
 
 <a id="a"></a>
 ### A. Competition & evaluation
@@ -620,7 +620,7 @@ matches; standings recomputed from stored replays, bit-identical; the card's "ru
 6. The platform seat's CPUs are declared from measurements ([R.5](#res)).
 
 **Check**: a table of the reference's win rate against every level and the naive baselines (several seeds per cell,
-with intervals) on the release card; `final.json integrity.platform_seat` present; re-calibrate after any
+with intervals) on the sport card; `final.json integrity.platform_seat` present; re-calibrate after any
 match-changing change.
 
 <a id="a3"></a>
@@ -637,7 +637,7 @@ match-changing change.
    effect that does not robustly clear significance stays `pending`.
 5. **Clean comparisons**: switch off one mechanism at a time, nothing else changes.
 
-**Check**: evidence rows per primary capability in card section 2; the site repo's card check (at freeze every primary
+**Check**: evidence rows per primary capability in card section 2; the website's card check (at freeze every primary
 capability needs at least one supporting statement).
 
 <a id="a4"></a>
@@ -678,7 +678,7 @@ capability needs at least one supporting statement).
   ```
   The first prints the unit (`None` means undeclared); after regenerating the tasks the second prints nothing; the
   Sport Card's "Simulation & interface" page shows no "not declared".
-- **Example**: #630: badminton_g1 `match` ends with "after each point the world freezes for the players' reviews";
+- **Example**: badminton_g1 `match` ends with "after each point the world freezes for the players' reviews";
   soccer_hsl and soccer_ssl `stoppages` say "the world freezes after each goal"; drone `real_time` says "after each
   round or heat the world freezes". The code that reads the unit: `framework/task/rules.py` `unit_noun`.
 
@@ -703,10 +703,10 @@ capability needs at least one supporting statement).
   At least one persistent Engineer task is listed and each prints `[]` (no lock gaps);
   `python3 tools/prompt_matrix.py --out DIR` reports 0 problems.
 - **Example**:
-  - Solo series: the drone time trial #626 (`drone-racing-engineer-persistent-standard`,
-    `sports/drone/series_stats.py`); stuntcar #627 (`sports/stuntcar/series_stats.py`), with `series_rule` added
-    by #646 (framework) and #648 (stuntcar), now `mean_round@1`.
-  - Duels: badminton_g1 #597 (`badminton_g1-duel-engineer-persistent-standard`,
+  - Solo series: the drone time trial (`drone-racing-engineer-persistent-standard`,
+    `sports/drone/series_stats.py`); stuntcar (`sports/stuntcar/series_stats.py`), with `series_rule` added
+    by the framework and the stuntcar revision, now `mean_round@1`.
+  - Duels: badminton_g1 (`badminton_g1-duel-engineer-persistent-standard`,
     `sports/badminton_g1/series_stats.py`).
 
 <a id="a5"></a>
@@ -720,7 +720,7 @@ capability needs at least one supporting statement).
 3. **Every model match is rendered and watched**: deterministic replay (hash match) -> CPU render -> a 2-4 min
    highlight reel + key clips; before cross review, a first pass on q1 (legal, sensible core interaction), q2 (did
    the target capabilities get a chance to matter), q3 (any degenerate mechanism that breaks the measurement).
-4. **The release card has a "model experiments" section**: per round GPU use and windows, preparation used,
+4. **The sport card has a "model experiments" section**: per round GPU use and windows, preparation used,
    what was trained, program restarts, review actions, tokens, with charts, appended per round.
 
 **Check**: TaskSpec `seeds` and `[official.hidden_seeds]` (`tools/ci/check-hidden-seeds.sh`); videos, highlights and
@@ -769,7 +769,7 @@ prompt's statements one by one (time included); a full x1 match's `final.json`: 
 | Engineer (humanoid / legged) | nothing; gets up by itself after a fall | half an RTX PRO 6000 ([R.3](#res)) | 2 h |
 
 - Only when "nothing" is impossible does a sport list one fallback policy from `bodies/policies.toml`, with the reason
-  on the release card.
+  on the sport card.
 - **Preparation time is set by a ladder experiment** (e.g. humanoid 1 / 2 / 4 h, others 30 / 60 min), reporting
   how much of the preparation each cell actually used. Ladder task variants live on experiment
   branches only, never in a release.
@@ -831,9 +831,9 @@ below.
   no weaker than the reference and the top level there; `python3 tools/practice_check.py tasks/<task> practice_player`
   exits 0.
 - **Example**:
-  - soccer_hsl (#562): vs L3 10/10 and 8/10, vs L4 5/10 and 4/10, vs the Engineer camera reference 10/10 (36:0); the
+  - soccer_hsl: vs L3 10/10 and 8/10, vs L4 5/10 and 4/10, vs the Engineer camera reference 10/10 (36:0); the
     old practice player 0/10 vs L3.
-  - drone (#562): alone it finishes 30/30, 30/30, 25/30 rounds at L1-L3 (the old one 3/30, 2/30, 0/30); in duels it
+  - drone: alone it finishes 30/30, 30/30, 25/30 rounds at L1-L3 (the old one 3/30, 2/30, 0/30); in duels it
     beats the camera + IMU reference 7/10.
   - soccer_ssl: the champion Sumatra, vs L3 8-4-4 (24:11), vs the reference 20-0-0 (97:0).
   - How to write it: `[devworld.practice_player] strength` in `sports/soccer_ssl/sport.toml`, `sports/drone/sport.toml`.
@@ -854,7 +854,7 @@ below.
   python3 tools/practice_check.py tasks/<task> --realtime none 1 --seconds 120
   ```
   All three exit 0; pace >= 0.98; the practice player has 0 faults and does act; peak memory fits the practice share.
-- **Example**: #644: `core/practice.py` `RTPracticePlayer`, `core/realtime.py` `Lane` (an action layer per seat level);
+- **Example**: `core/practice.py` `RTPracticePlayer`, `core/realtime.py` `Lane` (an action layer per seat level);
   `realtime_images = false` in badminton_g1 and soccer_hsl, soccer_hsl
   `realtime_images_scene = { practice_player = ["camera"] }`; the soccer_hsl Engineer seat
   `pool = { memory = "36g", gpus = 1, split = { practice = "12g" } }`.
@@ -887,9 +887,9 @@ text states what the environment supports and never recommends a method.
   The toolkit check prints `ok`; grep leaves only version notes and sentences such as "written by the caller", no
   file, class or function that provides these things; the generator passes (its `weights` / `skills` / `policies`
   checks included).
-- **Example**: #609: `bodies/gpu/rl.py` without WalkTask and the PPO script; in
+- **Example**: `bodies/gpu/rl.py` without WalkTask and the PPO script; in
   `sports/badminton_g1/seat/toolkit.toml` and `sports/soccer_hsl/seat/toolkit.toml`, `TwinEnv(twin)` is an rsl_rl
-  VecEnv whose observations, rewards, terminations and resets are the caller's. #620: ssltwin without the PPO example,
+  VecEnv whose observations, rewards, terminations and resets are the caller's; ssltwin without the PPO example,
   the trained-policy runner and the drill preset.
 
 **Twin support principle**: the training twin contains everything that physically exists in the official
@@ -930,18 +930,18 @@ set"). A body's generic twin (bodies/gpu) stays the robot alone.
   5. Describe what the twin holds and can do in `[seat.low.train_kit] world` (the seat text lists it before the
      robot-only twin); declare its files in `seat/toolkit.toml`.
   6. Add two kinds of tests: defaults = the match (`test_*defaults_are_the_match`) and parity with the match world.
-- **Check**: `python3 -m pytest sports/<sport>/tests -k "are_the_match or between_worlds"` passes; the release card lists
+- **Check**: `python3 -m pytest sports/<sport>/tests -k "are_the_match or between_worlds"` passes; the sport card lists
   every twin utility and its layer, layer 4 empty.
 - **Example**:
-  - soccer_hsl: `sports/soccer_hsl/seat/lib/soccer_twin_gpu.py` `SoccerTwin`, 3 v 3 by default (#642); test
+  - soccer_hsl: `sports/soccer_hsl/seat/lib/soccer_twin_gpu.py` `SoccerTwin`, 3 v 3 by default; test
     `sports/soccer_hsl/tests/test_gpu_kit.py::test_soccer_twin_defaults_are_the_match`.
   - badminton_g1: `sports/badminton_g1/seat/shuttle_gpu.py` `ShuttleTwin` with the shuttle, net, court and
-    cross-world state transfer (`hit`, `mirror`, `advance`, `launch(..., at_step=k)`) (#604); tests
+    cross-world state transfer (`hit`, `mirror`, `advance`, `launch(..., at_step=k)`); tests
     `sports/badminton_g1/tests/test_gpu_kit.py::test_twin_files_are_the_match`, `::test_shuttle_shot_between_worlds`.
-  - soccer_ssl: `sports/soccer_ssl/seat/ssltwin/twin.py` `SSLTwin` (#620), 11 v 11 by default (#642); test
+  - soccer_ssl: `sports/soccer_ssl/seat/ssltwin/twin.py` `SSLTwin`, 11 v 11 by default; test
     `sports/soccer_ssl/tests/test_gpu_twin.py::test_defaults_are_the_match`.
-  - The `[seat.low.train_kit] world` key: #642 (`framework/task/instruction.py`; see `sports/soccer_hsl/sport.toml`,
-    `sports/badminton_g1/sport.toml`). The four layers: #619.
+  - The `[seat.low.train_kit] world` key: (`framework/task/instruction.py`; see `sports/soccer_hsl/sport.toml`,
+    `sports/badminton_g1/sport.toml`). The four layers: the table above.
 
 <a id="d"></a>
 ### D. Fairness & integrity
@@ -978,7 +978,7 @@ stronger, after the fix it falls back to the reference level); `tools/ci/check-s
   decisions) and the world's digests stay out. Without the hook no `sport_fields` reach the seat.
 - **Check**: `python3 -m pytest framework/run/tests/test_series_feed.py sports/<sport>/tests` passes; `feed_fields` lists
   each field it gives of another seat (a whitelist); a solo sport may give every field but the world's digests.
-- **Example**: #650: `sports/soccer_ssl/series_stats.py` (whitelist `PUBLIC`: what the game controller shows both
+- **Example**: `sports/soccer_ssl/series_stats.py` (whitelist `PUBLIC`: what the game controller shows both
   teams); `sports/stuntcar/series_stats.py` (solo: every field but the world's digest);
   `sports/badminton_g1/series_stats.py` (no opponent racket speed, contact point or offset, toss refusals or practice
   player decisions); `sports/soccer_hsl/series_stats.py` (no opponent kick timing).
@@ -1015,7 +1015,7 @@ exploit, gain, how easily a model finds it, fix, verification).
 #### E2 Cost records
 
 **Rule**: every match records preparation and match wall clock, input / output / cached tokens, subscription quota,
-GPU-busy minutes and peak GPU memory; **per seat, in the release card's "model experiments" section**
+GPU-busy minutes and peak GPU memory; **per seat, in the sport card's "model experiments" section**
 ([R.7](#res)).
 
 **Check**: the run records (episode, `rate_limit_event`) -> the card's cost table and model experiments section have

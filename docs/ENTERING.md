@@ -69,7 +69,10 @@ path, never the value:
 ```
 
 Which mechanism each vendor uses on your machine is set in `~/.config/eo/credentials.toml` (template
-[players/credentials.example.toml](../players/credentials.example.toml)); without it every vendor uses its API key.
+[players/credentials.example.toml](../players/credentials.example.toml)); without it every vendor uses its API key
+from its default variable. For Claude Code both mechanisms read `CLAUDE_CODE_OAUTH_TOKEN`, so this example needs no
+such file. Every credential name, the rows that use it and the vendor defaults: [players/README.md](../players/README.md),
+"Credential names"; the same names are in [.env.example](../.env.example).
 
 **e. A practice match**, on this machine's Docker against the built-in reference program:
 

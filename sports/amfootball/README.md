@@ -13,6 +13,27 @@ deviations from the rulebook, each with its reason, are in `sport.toml [[deviati
 | `amfootball-duel-engineer-persistent-standard` | `duel` | the persistent release (the seat's workspace carries over) |
 | `amfootball-match-engineer-standard` | `match` | A against the scripted team B (`RCB_LEVEL` 1-3, default 2; levels 2 and 3 official, level 1 a warm-up) |
 
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `amfootball-duel-engineer-persistent-standard` | `amfootball-duel-engineer-persistent` | Continual board |
+| `amfootball-duel-engineer-standard` | `amfootball-duel-engineer` | Episodic board |
+| `amfootball-match-engineer-standard` | `amfootball-match-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task amfootball-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
+
 ## The game
 
 | | NFL | here (1 yard = 0.3048 m) |

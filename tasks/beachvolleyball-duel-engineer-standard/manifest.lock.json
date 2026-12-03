@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "beachvolleyball-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:261a3f74e6723de0bb167ff2dd3a1d08bf3c183d4914f082e1c2e59032f909b5",
+   "source": "sha256:1d53b11fb2b24d2402b385b6fb31cf3bb49facabe34e1d6bff494e9107b53858",
    "stale": null
   },
   "resolver": "framework.task.lock",

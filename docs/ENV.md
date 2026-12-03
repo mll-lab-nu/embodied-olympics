@@ -34,8 +34,8 @@ its `ENV` table.
 | `RO_SEATS` | set by compose | Comma-separated seat ids of the match (match.seats). | core/taskspec.py |
 | `RO_SIDES` | set by compose | `SEAT=side,...`: which side each seat plays for (match.sides). | core/taskspec.py |
 | `RO_LEVEL` | `${RCB_LEVEL:-}` | The platform opponent's level (match.level). | core/taskspec.py |
-| `RCB_ACTION_LEVEL` | set by compose (`high`) | Action level of the seats: `high` or `low` (match.action_level). | core/taskspec.py |
-| `RCB_PLAY` | set by compose (`program`) | How the seat plays: `program` or `direct` (match.play). | core/taskspec.py |
+| `RCB_ACTION_LEVEL` | set by compose | Action level of the seats: `low` (the Engineer track) or `high` (the skill layer) (match.action_level). | core/taskspec.py |
+| `RCB_PLAY` | set by compose (`program`) | How the seat plays: `program` (match.play). | core/taskspec.py |
 | `RO_PARAMS` | unset | A JSON object of format parameters (match.params). | core/taskspec.py |
 | `RO_RENDERER` | sport's renderer (`mujoco`) | The players' camera renderer (match.renderer). | core/taskspec.py |
 | `RO_SLOWDOWN` | `${RCB_SLOWDOWN:-<task value>}` | Real-time slowdown factor of the world (timing.slowdown). | core/taskspec.py |

@@ -4,8 +4,32 @@ The straight sprints for humanoid robots: **100 m** and **110 m hurdles** under 
 Technical Rules (TR 16-22), with the deviations D1-D10 of `sport.toml`. The athlete is the robot library's **Unitree
 G1** (`bodies/unitree_g1`: MuJoCo Menagerie's G1, 29 joints, the real joint and motor limits), driven through the
 library's joint-group arbiter (`bodies/control/arbiter.py`). The released tasks are the Engineer track's: 100 m and
-110 m hurdles alone, each as a fresh and a persistent task. The duels and the Athlete track's practice tasks are
-previews. Current revision: `athletics-12`.
+110 m hurdles alone, each as a fresh and a persistent task. The duels are unranked variants; the Athlete track's
+practice tasks are written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked. Current revision: `athletics-12`.
+
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `athletics-100m-duel-engineer-standard` | `athletics-100m-duel-engineer` | unranked variant |
+| `athletics-100m-engineer-persistent-standard` | `athletics-100m-engineer-persistent` | 100 m Sprint: both boards (Episodic: its first round; Continual: all rounds) |
+| `athletics-100m-engineer-standard` | `athletics-100m-engineer` | unranked variant |
+| `athletics-110mh-duel-engineer-standard` | `athletics-110mh-duel-engineer` | unranked variant |
+| `athletics-110mh-engineer-persistent-standard` | `athletics-110mh-engineer-persistent` | 110 m Hurdles: both boards (Episodic: its first round; Continual: all rounds) |
+| `athletics-110mh-engineer-standard` | `athletics-110mh-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task athletics-100m-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
 
 ## Rules and formats
 
@@ -39,8 +63,8 @@ previews. Current revision: `athletics-12`.
 | `athletics-110mh-engineer-persistent-standard` | `110mh` | Engineer, low, persistent | released |
 | `athletics-100m-duel-engineer-standard` | `100m-duel` | Engineer, low | preview |
 | `athletics-110mh-duel-engineer-standard` | `110mh-duel` | Engineer, low | preview |
-| `athletics-100m-practice-athlete-standard` | `100m-practice` | Athlete, high | practice preview |
-| `athletics-100m-duel-practice-athlete-standard` | `100m-duel-practice` | Athlete, high | practice preview |
+| `athletics-100m-practice-athlete-standard` | `100m-practice` | Athlete, high | written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
+| `athletics-100m-duel-practice-athlete-standard` | `100m-duel-practice` | Athlete, high | written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
 
 The event is the format name (no task parameter reaches the match). Format names use hyphens: `tools/live.py` finds
 the sport as `family.rsplit("_", 1)[0]`.

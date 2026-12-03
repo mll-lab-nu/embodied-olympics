@@ -110,7 +110,10 @@ Other forms:
   by hand: `./eo run --persistent --series-of N` starts a line, `--carry-from RUN_ID` plays its next match.
 - **Checkpoint Evaluation** (saved programs replayed with model access cut, against fixed opponents):
   `./eo checkpoint check | lines | plan | run | status | collect | figs` (`./eo checkpoint --help`; `./eo growth` is
-  the same command); `./eo replay-controller` replays one saved program.
+  the same command); `./eo replay-controller` replays one saved program. Two runnable examples:
+  `./eo checkpoint check soccer_ssl` checks the sport's fixed-opponent configuration (`sports/<sport>/retest.toml`;
+  no Docker), and `./eo replay-controller runs/<fixture>/run-1 --seat A --vs oracle --seeds 1` replays seat A's last
+  saved program of a model Run against the reference player on public seed 1, with its model access cut.
 
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)
 
@@ -154,7 +157,7 @@ One example ships: `competitions/example-time-trial.yaml`, the reference driver'
 ./eo comp dryrun OUT --check                  # start here: six demo competitions, no model, no simulator
 ./eo comp check  competitions/example-time-trial.yaml   # schema, rules, strategy
 ./eo comp plan   competitions/<id>.yaml       # codes drawn, fixtures planned and sealed
-./eo comp run    <id> [--backend compose|harbor|apptainer] [--max N]   # the Runner plays them; SIGTERM stops cleanly
+./eo comp run    <id> [--backend compose|apptainer] [--max N]   # the Runner plays them; SIGTERM stops cleanly
 ./eo comp status <id>;  ./eo comp aggregate <id>;  ./eo comp close <id>
 ```
 

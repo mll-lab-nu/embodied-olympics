@@ -9,10 +9,32 @@ detection packets, the automatic referee's tracker frame and the game controller
 
 | task | format | seats |
 |---|---|---|
-| `soccer_ssl-match-athlete-standard` | `match` | A (the blue team's coach) against the scripted yellow team (official levels 1-3, L1 < L2 < L3, default 2) |
-| `soccer_ssl-duel-athlete-standard` | `duel` | A (blue) against B (yellow), one program per team |
-| `soccer_ssl-{match,duel}-athlete-persistent-standard` | `match`, `duel` | the persistent releases (the seat's workspace carries over from match to match) |
+| `soccer_ssl-match-athlete-standard` | `match` | A (the blue team's coach) against the scripted yellow team (official levels 1-3, L1 < L2 < L3, default 2); Athlete track, written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
+| `soccer_ssl-duel-athlete-standard` | `duel` | A (blue) against B (yellow), one program per team; Athlete track, written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
+| `soccer_ssl-{match,duel}-athlete-persistent-standard` | `match`, `duel` | the persistent releases (the seat's workspace carries over from match to match); Athlete track, written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
 | `soccer_ssl-{match,duel}-engineer[-persistent]-standard` | `match`, `duel` | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' radio in the SSL simulation protocol (`RobotControl`), no move skill; fresh and persistent |
+
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `soccer_ssl-duel-engineer-persistent-standard` | `soccer-ssl-duel-engineer-persistent` | Continual board |
+| `soccer_ssl-duel-engineer-standard` | `soccer-ssl-duel-engineer` | Episodic board |
+| `soccer_ssl-match-engineer-persistent-standard` | `soccer-ssl-match-engineer-persistent` | unranked variant |
+| `soccer_ssl-match-engineer-standard` | `soccer-ssl-match-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task soccer-ssl-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
 
 ## Rules and formats
 

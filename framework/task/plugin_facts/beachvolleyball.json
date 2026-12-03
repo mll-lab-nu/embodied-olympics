@@ -1,7 +1,7 @@
 {
  "image": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:261a3f74e6723de0bb167ff2dd3a1d08bf3c183d4914f082e1c2e59032f909b5",
+ "source": "sha256:1d53b11fb2b24d2402b385b6fb31cf3bb49facabe34e1d6bff494e9107b53858",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-engineer-persistent-standard": {
