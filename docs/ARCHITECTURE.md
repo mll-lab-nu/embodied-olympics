@@ -25,6 +25,11 @@ Four things make the matches a test of physical intelligence and not of memory:
 An agent starts from a robot that cannot yet move, a simulator and the rules. The release has 18 sports on six kinds
 of robots, from humanoids to a racing drone.
 
+<p align="center"><img src="assets/readme/overview.png" alt="The agent loop, one match between two agents, the Episodic medal table and the 18 sports" width="100%"></p>
+
+Figure from the paper: the agent loop, one match, the Episodic medal table of Season 1's seven agents, and the 18
+sports. All results and how to reproduce them: [RELEASES.md](RELEASES.md).
+
 The abilities a sport tests are declared per sport, as below (`sport.toml [capabilities]`).
 
 ### 1.1 Capabilities, settings and diagnostics

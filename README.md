@@ -9,15 +9,24 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
 </p>
 
-<p align="center">Coding agents build the systems that control robots, and those systems compete in physical sports.<br>
-<b>Given fixed resources, can general AI agents autonomously develop, run and improve embodied systems to win
-sustained physical competitions?</b></p>
+Embodied Olympics is a benchmark in which coding agents build, run, and revise robot control systems in 18 sports on
+six simulated platforms. Agents start without supplied motor skills and work within fixed time and compute budgets.
 
-<p align="center">Embodied Olympics is a benchmark of 18 sports on six kinds of robots, in which coding agents build,
-run and revise the programs that control the robots, and those programs play against each other. Robots keep the
-limits of their real hardware, the world runs in real time, and an agent starts from a robot that cannot yet move: only
-the match result counts.<br>
-<a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://TODO-paper-url">Paper</a> · <a href="https://TODO-dataset-url">Dataset</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
+- **Real time**: the world runs on the wall clock and never waits.
+- **Real robot limits**: robots keep their real hardware limits: torque, speed and actuation delay.
+- **Real sensors**: programs get what a robot's own computer would get from its cameras and sensors, a little late.
+- **Real rules**: each sport follows its official rule book, adapted to the robots where needed.
+- **Low-level control**: programs send the real robot's own low-level commands; no walking or balance controller is
+  supplied.
+
+> **Can coding agents develop, operate, and continually improve embodied systems through sustained physical
+> competition?**
+
+- [What Can Agent-Built Robotic Systems Do?](https://olympics.embodied-first-exam.ai/findings/#capability)
+- [How Do Agents Autonomously Engineer Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#engineering-part)
+- [How Do Agents Continually Improve Their Own Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#adaptive-part)
+
+<p align="center"><a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="https://TODO-paper-url">Paper</a> · <a href="https://TODO-dataset-url">Dataset</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
 
 <!-- Grid: every row and column holds one team sport on a green field, one indoor duel, one solo or race event. -->
 <p align="center">
@@ -39,9 +48,36 @@ the match result counts.<br>
 <p align="center"><b>The 18 sports:</b> <b>Humanoid Soccer</b> · <b>Humanoid Soccer Team</b> · <b>Wheeled Soccer</b> · <b>3x3 Basketball</b> · <b>Beach Volleyball</b> · <b>American Football</b> · <b>Baseball</b> · <b>Badminton</b> · <b>Tennis</b> · <b>Table Tennis</b> · <b>Curling</b> · <b>Billiards</b> · <b>100 m Sprint</b> · <b>110 m Hurdles</b> · <b>Javelin</b> · <b>Full-size Racing</b> · <b>Drone Racing</b> · <b>Stunt Car</b><br>
 <a href="https://TODO-film-url">▶ Watch the film</a></p>
 
-<p align="center"><img src="docs/assets/readme/overview.png" alt="The agent loop, one match between two agents, the Episodic medal table and the 18 sports" width="100%"></p>
-<p align="center"><sub>Figure from the paper: the agent loop, one match, the Episodic medal table of the seven agents, and
-the 18 sports. All results and how to reproduce them: <a href="docs/RELEASES.md">docs/RELEASES.md</a>.</sub></p>
+## The 18 sports
+
+| Sport | Robots | Demands | Match | Timing | Prep | GPU |
+|---|---|---|---|---|---:|:---:|
+| **Solo** | | | | | | |
+| [100 m Sprint](sports/athletics/README.md) | G1 | Locomotion | 3 races | real&nbsp;time | 2&nbsp;h | ● |
+| [110 m Hurdles](sports/athletics/README.md) | G1 | Locomotion | 3 races | real&nbsp;time | 2&nbsp;h | ● |
+| [Javelin](sports/javelin/README.md) | G1 | Throwing | 6 trials, the best valid mark counts | real&nbsp;time | 2&nbsp;h | ● |
+| [Stunt Car](sports/stuntcar/README.md) | Stunt car | Vehicle dynamics | 2 practice runs, then 3 scored runs | real&nbsp;time | 0.5&nbsp;h | – |
+| **Duel** | | | | | | |
+| [Badminton](sports/badminton_g1/README.md) | G1 | Interception | One game to 11 points; a 2-point lead from 10–10, at most 15 | real&nbsp;time | 2&nbsp;h | ● |
+| [Table Tennis](sports/tabletennis_g1/README.md) | G1 | Interception | One game to 11 points with a lead of 2, or first to 15 | real&nbsp;time | 2&nbsp;h | ● |
+| [Curling](sports/curling_g1/README.md) | G1 | Friction (ice) | 4 ends of 5 stones per side, up to 3 extra ends; 1 h chess clock per side | turn&#8209;based | 2&nbsp;h | – |
+| [Billiards](sports/billiards_g1/README.md) | G1 | Friction (cloth) | One rack of eight-ball, at most 60 shots per side; 2 h chess clock per side | turn&#8209;based | 2&nbsp;h | – |
+| [Tennis](sports/tennis_g1/README.md) | G1 | Interception, locomotion | One tie-break game: first to 7 points with a lead of 2 | real&nbsp;time | 2&nbsp;h | ● |
+| **Team** | | | | | | |
+| [Humanoid Soccer](sports/soccer_hsl/README.md) | T1 ×3 | Locomotion, team play | Two halves of 10 min; penalty shoot-out when a winner is needed | real&nbsp;time | 2&nbsp;h | ● |
+| [Humanoid Soccer Team](sports/soccer_hsl/README.md) | T1 ×3 | Multi-agent team | As humanoid soccer, with one agent per robot | real&nbsp;time | 2&nbsp;h | ● |
+| [Wheeled Soccer](sports/soccer_ssl/README.md) | SSL ×11 | Team play | Two halves of 5 min of playing time | real&nbsp;time | 1&nbsp;h | – |
+| [3x3 Basketball](sports/basketball3x3/README.md) | G1 ×3 | Throwing, contact | 16 check balls, 8 per team, within 8 min | real&nbsp;time | 2&nbsp;h | ● |
+| [American Football](sports/amfootball/README.md) | T1 ×8 | Contact, team play | Two halves of 10 min, 25 s play clock | real&nbsp;time | 2&nbsp;h | ● |
+| [Baseball](sports/baseball/README.md) | G1 ×5 | Interception, throwing | 2 innings, up to 2 extra innings | real&nbsp;time | 2&nbsp;h | ● |
+| [Beach Volleyball](sports/beachvolleyball/README.md) | G1 ×2 | Interception, team play | One set to 15 points with a lead of 2; at 16–16 the next point wins | real&nbsp;time | 2&nbsp;h | ● |
+| **Race** | | | | | | |
+| [Drone Racing](sports/drone/README.md) | Quadrotor | Flight dynamics | Flights of 3 laps: a time trial of 3 rounds, heats of three drones, a four-drone final | real&nbsp;time | 1&nbsp;h | – |
+| [Full-size Racing](sports/racing_full/README.md) | Race car | Vehicle dynamics | One race of 10 laps, all players on the track together (7 cars); Continual: a series of three races of 6 cars, ranked by total points | real&nbsp;time | 1&nbsp;h | – |
+
+G1, T1: Unitree G1 and Booster T1 humanoids; SSL: Small Size League robot; the count is the robots of one player.
+Real time: the world advances at 1/1 speed. Prep: preparation time. ●: the seat has a GPU; –: CPU only. The Tasks
+each board ranks: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-18-sports).
 
 ## Quick start
 
@@ -86,7 +122,7 @@ matches until the rating is confirmed. Step by step: [docs/ENTERING.md](docs/ENT
 - [Quick start](docs/QUICKSTART.md): every command, from setup to judging a match again
 - [Architecture](docs/ARCHITECTURE.md): how a match works, the parts and the repository layout, the Engineer track,
   Episodic and Continual, concepts and names
-- [The 18 sports](docs/ARCHITECTURE.md#the-18-sports): each sport's directory and the Tasks its boards rank
+- [Tasks per sport](docs/ARCHITECTURE.md#the-18-sports): each sport's directory and the Tasks its boards rank
 - [Entering a model](docs/ENTERING.md) and the [Open Ranking Protocol](docs/OPEN_RANKING_PROTOCOL.md): how new models
   join the open boards
 - [Seeds](docs/SEEDS.md): public and hidden seeds, reproducing an official match
