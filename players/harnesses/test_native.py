@@ -292,6 +292,7 @@ def test_credentials_plan():
     tok = login / ".gemini/antigravity-cli/antigravity-oauth-token"
     tok.parent.mkdir(parents=True)
     tok.write_text("x")
+    tok.chmod(0o600)                                       # a login file is a credential file: owner-only
     g = credentials.plan("google", cfg)
     assert (g.route, g.at, g.env) == ("cloudcode", "seat", [])
     assert credentials.route_spec(g, "medium", ["gemini-3.1-flash-lite-preview"]) == \

@@ -25,7 +25,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import captree, config as C, record, score as S
-from .queue import jobs_of, waived
+from .queue import check_plan, jobs_of, waived
 
 
 def _side(r: dict, me: str) -> str:
@@ -69,6 +69,7 @@ def side_jobs(j: dict) -> list:
 
 
 def rows_of(jobs: list, work: Path, cfg: dict, events: bool = True) -> tuple[list, dict]:
+    check_plan(work, jobs)                  # a result counts only for the job it records (queue.PLAN_KEYS)
     rows, excluded = [], defaultdict(list)
     sport = C.dir_of(cfg)                   # the sport directory of its retest_metrics.py (config `dir`)
     ev_needed = events and record.needs_events(sport)

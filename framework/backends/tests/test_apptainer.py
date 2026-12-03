@@ -1898,6 +1898,44 @@ class KeptRemote(unittest.TestCase):
         self.assertFalse((self.run_dir / "seats" / "A" / "output").exists())      # sealed evidence, never in it
         self.assertFalse(self.rdir.exists())
 
+    def teardown_with(self, cancel, state):
+        """release() of a job whose controller has not finished, the gate touch failing with a transport error."""
+        from unittest import mock
+        (self.rdir / "status" / "done.json").unlink()
+        cancelled = []
+        self.be.sched = SimpleNamespace(state=lambda j: state(cancelled), cancel=lambda j: cancel(cancelled, j))
+        real_run = self.be.tr.run
+
+        def run(cmd, *a, **kw):
+            if cmd.startswith("touch "):
+                raise site_mod.SiteError("ssh: connection reset by peer")
+            return real_run(cmd, *a, **kw)
+        with mock.patch.object(self.be.tr, "run", run), mock.patch.object(ab, "base_poll", lambda f, *a, **k: f()), \
+                mock.patch.object(self.be, "_poll", lambda h, **k: {}), \
+                mock.patch.object(self.be, "_delivered", lambda h: {"seats": {}}):
+            return self.be.release(self.h), cancelled
+
+    def test_a_transport_error_in_the_stop_still_cancels_the_job(self):
+        """The gate touch fails (transport): the job is still cancelled, and its run dir goes once it has ended."""
+        delivered, cancelled = self.teardown_with(lambda c, j: c.append(j),
+                                                  lambda c: "DONE" if c else "RUNNING")
+        self.assertEqual(cancelled, ["1"])
+        self.assertIn("connection reset", delivered["error"])
+        self.assertNotIn("job 1", delivered["leftovers"])
+        self.assertFalse(self.rdir.exists())
+
+    def test_a_job_that_may_still_run_keeps_its_run_dir(self):
+        """The cancel fails too and the scheduler cannot say the job ended: the run dir (the job's control files)
+        stays, and the job is reported as outstanding."""
+        def cancel(c, j):
+            raise site_mod.SiteError("scancel: the submit side does not answer")
+        delivered, _ = self.teardown_with(cancel, lambda c: "UNKNOWN")
+        self.assertTrue(self.rdir.is_dir())
+        self.assertIn("job 1", delivered["leftovers"])
+        self.assertEqual(delivered["job_outstanding"], {"job": "1", "dir": str(self.rdir)})
+        self.assertIn("cancel: scancel", delivered["error"])
+        self.assertTrue(any("may still be running" in str(m) for m in self.logs))
+
     def test_a_clean_collect_removes_the_remote_dir(self):
         out = self.be._carry_out(self.h, self.run_dir)
         self.assertEqual(sorted(out), ["A", "B"])

@@ -8,8 +8,8 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
 
 ## 0. Setup
 
-- Python >= 3.11 for the generator and the checks (`tomllib`); `./eo` finds python3.12 / 3.11 itself (`EO_PYTHON`
-  overrides). Docker and docker compose v2. A full match of a release sport needs a large x86-64 Linux host: a duel
+- Python >= 3.11 for the generator and the checks (`tomllib`); `./eo` takes `python3` (an active venv's) when it is
+  3.11 or newer, else finds python3.12 / 3.11 itself (`EO_PYTHON` overrides). Docker and docker compose v2. A full match of a release sport needs a large x86-64 Linux host: a duel
   reserves 46 whole-core vCPUs of a 48-vCPU machine; the drone heats and final and full-size racing need 96 vCPUs,
   HSL Team 192 (`python3 tools/generate.py machine SPORT`). In 12 sports each seat also gets a GPU (half an RTX PRO
   6000, driver 580 or newer; the list: README, "Quick start", and [gpu_training_kit.md](gpu_training_kit.md)).
@@ -112,13 +112,14 @@ Other forms:
   by hand: `./eo run --persistent --series-of N` starts a line, `--carry-from RUN_ID` plays its next match.
 - **Checkpoint Evaluation** (saved programs replayed with model access cut, against fixed opponents):
   `./eo checkpoint check | lines | plan | run | status | collect | figs` (`./eo checkpoint --help`; `./eo growth` is
-  the same command); `./eo replay-controller` replays one saved program. Two runnable examples:
+  the same command; `figs` draws with matplotlib, which `requirements.txt` does not install:
+  `pip install matplotlib`); `./eo replay-controller` replays one saved program. Two runnable examples:
   `./eo checkpoint check soccer_ssl` checks the sport's fixed-opponent configuration (`sports/<sport>/retest.toml`;
   no Docker), and `./eo replay-controller runs/<fixture>/run-1 --seat A --vs oracle --seeds 1` replays seat A's last
   saved program of a model Run against the reference player on public seed 1, with its model access cut. After a
   series of your own, `./eo checkpoint lines state/P1 --series --sport soccer_ssl --tree . --out L.json` turns its
   state directory into lines (one per model entrant, its valid matches in order), the input of
-  `./eo checkpoint plan --lines L.json`.
+  `./eo checkpoint plan --lines L.json --out jobs.jsonl`.
 
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)
 

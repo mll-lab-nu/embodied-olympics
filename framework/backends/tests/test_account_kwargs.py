@@ -45,6 +45,7 @@ class Account(unittest.TestCase):
         tok = self.login / ".gemini/antigravity-cli/antigravity-oauth-token"
         tok.parent.mkdir(parents=True)
         tok.write_text("")                                 # a placeholder: no login is read or needed here
+        tok.chmod(0o600)                                   # owner-only, as tools/eo_login.py leaves a login
         cfg = Path(self.tmp.name) / "credentials.toml"
         cfg.write_text(f'[google]\nmode = "subscription"\nlogin_dir = "{self.login}"\n')
         self.env = mock.patch.dict(os.environ, {"EO_CREDENTIALS": str(cfg)})
@@ -76,6 +77,31 @@ class Account(unittest.TestCase):
         with mock.patch.dict(os.environ, {"EO_CREDENTIALS": str(Path(self.tmp.name) / "none.toml")}):
             self.assertIsNone(ms.seat_login_row("A", g))                   # api_key mode: the file rules apply
             self.assertFalse(ms.credential_row("A", g, "", [])["ok"])
+
+    def test_an_open_or_in_repo_login_is_refused(self):
+        """A login file is a credential file (framework/run/credperm.py): refused before the start when its group or
+        other users can read it, or when the login directory lies inside the repository."""
+        from players import credentials  # noqa: PLC0415
+        g = entries.resolve("gemini")
+        tok = self.login / ".gemini/antigravity-cli/antigravity-oauth-token"
+        with mock.patch.dict(os.environ):
+            os.environ.pop("EO_ALLOW_OPEN_SECRETS", None)
+            tok.chmod(0o644)
+            row = ms.credential_row("A", g, "", [])
+            self.assertFalse(row["ok"], row)
+            self.assertIn("mode 644", row["offer"])
+            with self.assertRaisesRegex(ValueError, "subscription login refused: .*mode 644"):
+                credentials.plan("google")
+            tok.chmod(0o600)
+            self.assertTrue(ms.credential_row("A", g, "", [])["ok"])
+            (REPO / "build").mkdir(exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=REPO / "build") as inside:
+                t2 = Path(inside) / ".gemini/antigravity-cli/antigravity-oauth-token"
+                t2.parent.mkdir(parents=True)
+                t2.write_text("")
+                t2.chmod(0o600)
+                with self.assertRaisesRegex(ValueError, "inside the repository"):
+                    credentials.plan("google", {"google": {"mode": "subscription", "login_dir": inside}})
 
     def test_compose_install_passes_account(self):
         tv = view()

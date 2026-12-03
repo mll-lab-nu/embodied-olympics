@@ -103,7 +103,41 @@ def plan(vendor: str, config: dict | None = None) -> Plan:
         missing = [f for f in spec.get("required", []) if not (Path(p.login_dir) / f).exists()]
         if missing:
             raise ValueError(f"{vendor}: {p.login_dir} has no {missing} (log in first: tools/eo_login.py {vendor})")
+        why = login_problem(p)
+        if why:
+            raise ValueError(f"{vendor}: subscription login refused: {why}")
     return p
+
+
+def _credperm():
+    """framework/run/credperm.py (standard library only), also where the repository root is not on sys.path."""
+    try:
+        from framework.run import credperm  # noqa: PLC0415
+        return credperm
+    except ImportError:
+        import importlib.util  # noqa: PLC0415
+        spec = importlib.util.spec_from_file_location(
+            "_eo_credperm", Path(__file__).resolve().parents[1] / "framework" / "run" / "credperm.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+
+
+def login_problem(p: Plan) -> str | None:
+    """Why the login files of a subscription in the seat may not be uploaded, or None: the rule of every credential
+    file (framework/run/credperm.py): the login directory outside the repository, each login file there readable by
+    its owner only (tools/eo_login.py logs in under umask 077). Only modes and paths are read, never the content."""
+    cp = _credperm()
+    if os.environ.get("EO_ALLOW_OPEN_SECRETS") == "1":
+        return None
+    if cp.inside_repo(p.login_dir):
+        return (f"login_dir {p.login_dir} is inside the repository: log in again into a directory outside it "
+                f"(tools/eo_login.py {p.vendor})")
+    paths = []
+    for rel in p.files:
+        f = Path(p.login_dir) / rel
+        paths += sorted(str(x) for x in f.rglob("*") if x.is_file()) if f.is_dir() else [str(f)]
+    return cp.check(paths)
 
 
 def route_spec(p: Plan, effort: str | None = None, side: list[str] | None = None) -> str:

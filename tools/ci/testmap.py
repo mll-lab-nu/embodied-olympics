@@ -57,7 +57,7 @@ UNIT_FILES = (
     "tools/ci/test_scope.py", "tools/ci/test_testmap.py", "tools/ci/test_tiers.py", "tools/ci/test_public_clean.py",
     "tools/ci/test_check_env_doc.py", "tools/tests/test_golden.py",
     "tools/tests/test_play_local.py",
-    "tools/tests/test_check.py",
+    "tools/tests/test_check.py", "tools/tests/test_eo_launcher.py",
     "tools/tests/test_seed_count.py", "tools/tests/test_docker_limits.py", "tools/olympiad/test_live_queue_resume.py",
     "players/metering/test_think_proxy.py", "players/metering/test_think_raw.py", "players/harnesses/test_model_guard.py",
     "players/metering/test_vendor_routes.py", "players/metering/test_context_guard.py",

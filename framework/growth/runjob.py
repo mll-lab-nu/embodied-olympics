@@ -122,12 +122,12 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
 
     _state = asite.Scheduler.state
 
-    def state_held(self, jid):
-        st = _state(self, jid)
+    def state_held(self, jid, *args, **kw):         # Scheduler.state's own arguments (fail_unknown) pass through
+        st = _state(self, jid, *args, **kw)
         if st == "DONE" and self.kind == "local":
             for _ in range(4):
                 time.sleep(15)
-                again = _state(self, jid)
+                again = _state(self, jid, *args, **kw)
                 if again != "DONE":
                     return again
         return st
@@ -366,7 +366,10 @@ builtins.__import__ = __import__
                 key = f"{self.site.name}|{image_id}|{self.path(image_id)}"
                 done = json.loads(vcache.read_text()) if vcache.is_file() else {}
                 if key in done:
-                    return done[key]
+                    hit = done[key]
+                    if hit.get("ok") and hit.get("sif_sha256"):   # [site] verify = job: the node checks the SIF
+                        self.expected[self.path(image_id)] = hit["sif_sha256"]   # against this digest
+                    return hit
                 v = {}
                 for _ in range(3):
                     v = _ver(self, image_id)

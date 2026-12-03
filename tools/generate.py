@@ -2868,12 +2868,20 @@ def write_task(sport: str, tid: str, t: dict, root: Path, expect: dict | None = 
                 if not _in_place(out, want):
                     raise OSError(f"{out}: the new Task does not read back as written")
             elif _exchange(built, out):                # BUILT now holds the old Task
-                if not _in_place(out, want):
-                    if not _exchange(built, out):
-                        keep = True
+                keep = True                            # kept on every path until the new Task reads back or the old
+                if not _in_place(out, want):           # one is back in place
+                    try:
+                        back = _exchange(built, out)
+                    except OSError as e:
+                        back, why = False, f" ({e})"
+                    else:
+                        why = ""
+                    if not back:
                         raise OSError(f"{tid}: the new Task did not read back in place and the old one could not be "
-                                      f"swapped back: the old Task is kept at {built}; move it to {out}")
+                                      f"swapped back{why}: the old Task is kept at {built}; move it to {out}")
+                    keep = False
                     raise OSError(f"{tid}: the new Task did not read back in place; the old one is back")
+                keep = False
             else:
                 aside = stage_root / ".old"
                 os.rename(out, aside)

@@ -359,8 +359,10 @@ def cmd_check(a) -> int:
 
 
 def task_cell(task: Path, level) -> tuple[str, str]:
-    """(sport, cell) of a generated task's match at a level."""
-    c = json.loads((task / "tests" / "contract.json").read_text())
+    """(sport, cell) of a task's match at a level: from the generated package's tests/contract.json, else from the
+    committed taskspec.json (a fresh clone: the same sport and format, both written from the task's declaration)."""
+    f = task / "tests" / "contract.json"
+    c = json.loads((f if f.is_file() else task / "taskspec.json").read_text())
     reg = registration(c["sport"])
     if reg is None:
         raise ValueError(f"{c['sport']}: no hidden seed set registered")
@@ -371,12 +373,13 @@ def task_cell(task: Path, level) -> tuple[str, str]:
 
 
 def cmd_resolve(a) -> int:
-    if Path(a.target, "tests", "contract.json").is_file():
+    if any(Path(a.target, *f).is_file() for f in (("tests", "contract.json"), ("taskspec.json",))):
         sport, cell = task_cell(Path(a.target), a.level)
     else:
         sport, cell = a.target, a.cell
         if not cell:
-            sys.exit("resolve SPORT INDEX needs --cell (or give a task directory)")
+            sys.exit(f"resolve SPORT INDEX needs --cell ({a.target} is no task directory: tasks/<task> holds a "
+                     "taskspec.json)")
     reg = registration(sport)
     if reg is None:
         sys.exit(f"{sport}: no hidden seed set registered")
