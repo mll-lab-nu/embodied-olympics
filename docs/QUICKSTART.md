@@ -78,6 +78,16 @@ file of yours, outside the repository: copy `framework/backends/apptainer_site.e
   the nodes share, apptainer >= 1.1 or singularity >= 3.8 able to run `exec --net --network none` as a normal user,
   Python >= 3.6 on the nodes. On this machine: docker (the images are `docker save`d and converted to SIFs once, named
   by the docker image ID, with their provenance next to them).
+- **Where the heavy commands run.** Every command of the scheduler side runs on the submit side (`[site] ssh`, often
+  a cluster's login node). With the default settings that includes, besides `sbatch` / `squeue` / `scancel`, the
+  conversion of every image missing from the site's SIF store (`build = "remote"`: `docker save` streamed there, then
+  `apptainer build`) and a `sha256sum` of every SIF a match uses, once per `eo run` process (several GB for big seat
+  images). Many clusters forbid builds and checksums on login nodes. What to set today: `build = "local"` (apptainer
+  on this machine builds the SIF, which is then copied) and, if your cluster has one, `ssh` pointing at a host that
+  shares the work directory and may do such work and submit jobs (a data-transfer or submit node); the checksum
+  still runs there. Scheduler queries: one `squeue -u $USER` per `[slurm] poll_s` (default 300 s) for every match
+  driver on this machine. Planned, not implemented yet: `verify = "job"` (the job checks the SIF checksums on the
+  node) and `build = "job"` (a missing image is converted in a short job of its own).
 - A model seat's harness is installed into its seat image beforehand on this machine (the adapter's own setup(),
   docker with egress); in the match the seat has no network at all and its metering proxy in the world reaches only
   its model API through an allow-listed CONNECT proxy (`[egress.allow]` per route: Anthropic api.anthropic.com:443,
@@ -93,18 +103,7 @@ file of yours, outside the repository: copy `framework/backends/apptainer_site.e
   small PyTorch CUDA operation when the image has PyTorch, and every GPU / MIG instance it can create a CUDA context
   on: more than it was given fails the Run (`platform/gpu.json` keeps the evidence).
   Big seat images (several GB of training stack) are converted once; `build = "local"` builds the SIF here.
-- Persistent lines run on this backend (each seat's carry-in tar is uploaded with the match, its carry-out collected
-  after it); a series of them: `tools/continual/series.py`.
-- **Where the heavy commands run.** Every command of the scheduler side runs on the submit side (`[site] ssh`, often
-  a cluster's login node). With the default settings that includes, besides `sbatch` / `squeue` / `scancel`, the
-  conversion of every image missing from the site's SIF store (`build = "remote"`: `docker save` streamed there, then
-  `apptainer build`) and a `sha256sum` of every SIF a match uses, once per `eo run` process (several GB for big seat
-  images). Many clusters forbid builds and checksums on login nodes. What to set today: `build = "local"` (apptainer
-  on this machine builds the SIF, which is then copied) and, if your cluster has one, `ssh` pointing at a host that
-  shares the work directory and may do such work and submit jobs (a data-transfer or submit node); the checksum
-  still runs there. Scheduler queries: one `squeue -u $USER` per `[slurm] poll_s` (default 300 s) for every match
-  driver on this machine. Planned, not implemented yet: `verify = "job"` (the job checks the SIF checksums on the
-  node) and `build = "job"` (a missing image is converted in a short job of its own).
+- Persistent lines are not supported on this backend yet (the pre-start check refuses them).
 - Many runs on one ssh site at once: sshd caps the sessions on one connection (MaxSessions), so a few dozen runs
   sharing the site's connection get "Session open refused by peer". With `ssh_multiplex = true`, opt in per run with
   `EO_SSH_CONTROL_TAG=<tag>` (letters, digits, `_`, `-`): that run opens its own multiplexed connection
