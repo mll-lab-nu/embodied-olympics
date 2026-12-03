@@ -20,7 +20,9 @@ python = "python3"                      # Python >= 3.6 on the nodes (the job co
 apptainer = "apptainer"                 # or "singularity", or a full path; needs `exec --net --network none` as a
                                         # normal user (setuid, or user namespaces with squashfuse)
 setup = []                              # shell lines before apptainer / sbatch, e.g. ["module load apptainer"]
-build = "remote"                        # where SIFs are built from `docker save`: remote (this site's apptainer) |
+build = "remote"                        # where SIFs are built from `docker save`: remote (this site's apptainer, run ON THE
+                                        # SUBMIT SIDE, e.g. a login node: many clusters forbid that; also every SIF's
+                                        # sha256 is checked there once per run) |
 local_apptainer = ""                    # local (this machine's apptainer at local_apptainer; the SIF is copied)
 local_cache = ""                        # build = local: SIFs kept here by docker image ID (default
                                         # ~/.cache/eo-apptainer/sif), reused for every site
