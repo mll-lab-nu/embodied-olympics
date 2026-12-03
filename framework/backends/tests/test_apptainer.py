@@ -124,7 +124,6 @@ class SlurmPollCache(unittest.TestCase):
         s.cancel("11")
         self.assertEqual(s.state("11"), "DONE")
         self.assertEqual([c for c in tr.calls if "squeue" in c], tr.calls[:1])
-        self.assertIsNone(s.start_estimate("20"))           # no per-job squeue --start
 
     def test_poll_interval_floor_and_override(self):
         s = site_mod.Scheduler(site_mod.Site(name="t", scheduler="slurm", workdir=self.tmp, slurm={"poll_s": 5}),
@@ -142,6 +141,44 @@ class SlurmPollCache(unittest.TestCase):
             tr.out = ""
             self.assertEqual(s.state("11"), "DONE")                      # gone after the next query
         self.assertEqual(len(tr.calls), 2)
+
+    def test_two_drivers_a_job_submitted_during_the_query_is_pending(self):
+        """Driver A's squeue is in flight (2 s) when driver B's sbatch returns: B's job is not in A's listing, and
+        the snapshot is older than B's submission, so B sees PENDING (never DONE: a void Run, an orphaned job)."""
+        import threading  # noqa: PLC0415
+
+        class Slow(self.Tr):
+            def run(self_, cmd, timeout=120, login=False, **kw):
+                listing = self_.out                       # the listing as of the start of the query
+                time.sleep(1.0)
+                self_.calls.append(cmd)
+                return subprocess.CompletedProcess(cmd, 0, listing.encode(), b"")
+        a = site_mod.Scheduler(self.site, Slow("100 RUNNING\n"))
+        b = site_mod.Scheduler(self.site, Slow("100 RUNNING\n"))
+        seen = {}
+        th = threading.Thread(target=lambda: seen.setdefault("a", a.state("100")))
+        th.start()
+        time.sleep(0.4)
+        b._submitted["101"] = time.time()                    # B's sbatch returns while A's query runs
+        th.join()
+        self.assertEqual(seen["a"], "RUNNING")
+        self.assertEqual(b.state("101"), "PENDING")          # from the shared cache A just wrote
+
+    def test_job_state_prefers_the_jobs_own_files(self):
+        files = set()
+        tr = self.Tr("")
+        tr.exists = lambda p: p in files
+        be = ab.ApptainerBackend.__new__(ab.ApptainerBackend)
+        be.tr = tr
+        be.sched = mock.Mock()
+        h = mock.Mock(rdir="/w/runs/r", jid="7")
+        be.sched.state.return_value = "PENDING"                 # the poll is minutes old
+        self.assertEqual(be._job_state(h), "PENDING")
+        files.add("/w/runs/r/status/job.out")                   # Slurm started it meanwhile
+        self.assertEqual(be._job_state(h), "RUNNING")
+        files.add("/w/runs/r/status/done.json")                 # its controller finished
+        be.sched.state.return_value = "RUNNING"
+        self.assertEqual(be._job_state(h), "DONE")
 
     def test_unreachable_is_unknown_and_not_retried_before_poll_s(self):
         tr = self.Tr(link=True)

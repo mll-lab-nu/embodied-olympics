@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""A Task's build context under a restrictive umask, and image builds that fail: the pre-start check refuses a
+context with files other users cannot read (one line with the remedy; the Runner does not retry it), a failed
+docker build raises ImageBuildError with the build's last lines, and the Runner does not rerun a match for it.
+
+    python3 framework/backends/tests/test_build_context.py        (standard library only)
+"""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO))
+
+from framework.backends import base, docker as dk  # noqa: E402
+from framework.backends.fake import FakeBackend  # noqa: E402
+from framework.run import canon, entries, fixture as fx, runner  # noqa: E402
+from framework.run.tests.test_run import TT, Base  # noqa: E402
+
+
+class Context(unittest.TestCase):
+    def test_unreadable_files_and_dirs(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "seat" / "lib").mkdir(parents=True)
+            (root / "seat" / "Dockerfile").write_text("FROM x\n")
+            (root / "seat" / "lib" / "ro_practice.py").write_text("x = 1\n")
+            os.chmod(root / "seat" / "Dockerfile", 0o644)
+            os.chmod(root / "seat" / "lib" / "ro_practice.py", 0o644)
+            self.assertEqual(base.unreadable_build_files(root), [])
+            os.chmod(root / "seat" / "lib" / "ro_practice.py", 0o640)          # umask 027
+            os.chmod(root / "seat" / "lib", 0o750)
+            bad = base.unreadable_build_files(root)
+            self.assertIn("seat/lib/", bad)
+            self.assertIn("seat/lib/ro_practice.py", bad)
+            msg = base.build_context_remedy(bad)
+            self.assertIn("chmod -R a+rX", msg)
+            self.assertNotIn("\n", msg)
+            self.assertEqual(base.category_of("build_context.readable"), "topology")   # never waived
+            self.assertTrue("build_context.readable".startswith(runner.REFUSED_FOR_GOOD))
+
+
+class Build(unittest.TestCase):
+    def test_failed_build_shows_its_last_lines(self):
+        err = "\n".join(f"line {i}" for i in range(40)) + "\nPermissionError: [Errno 13] /opt/practice/ro_practice.py"
+        with mock.patch.object(dk, "image_present", lambda tag: False), \
+                mock.patch.object(dk, "sh", lambda *a, **k: mock.Mock(returncode=1, stderr=err, stdout="")):
+            with self.assertRaises(dk.ImageBuildError) as e:
+                dk.build_image(Path("/ctx"), "eo-seat/x:1", log=lambda *a: None)
+        text = str(e.exception)
+        self.assertIn("image build failed", text)
+        self.assertIn("PermissionError", text)
+        self.assertNotIn("line 19\n", text)                     # the last 20 lines only
+        self.assertEqual(runner._abort_code(e.exception), "image_build")
+
+
+class NoRerun(Base):
+    def test_a_build_failure_is_not_rerun(self):
+        tv = self.view(TT)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        f = fx.make(tv, ents, rerun={"max_runs": 3, "on_faults": ["plugin", "platform", "external", "undetermined"]})
+
+        class Broken(FakeBackend):
+            def provision(self, plan):
+                raise dk.ImageBuildError("image build failed: eo-seat/x:1 (rc 1); the build's last lines:\nboom")
+        recs = runner.Runner(Broken(), runs_dir=self.tmp / "runs", log=lambda *a: None, refused_wait_s=0).run(f)
+        self.assertEqual(len(recs), 1)
+        ab = canon.read_json(self.tmp / "runs" / f["fixture_id"] / "run-1" / "platform" / "abort.json")
+        self.assertEqual(ab["reason"], "image_build")
+        self.assertIn("boom", ab["detail"])
+
+
+if __name__ == "__main__":
+    unittest.main()

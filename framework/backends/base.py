@@ -293,7 +293,7 @@ CHECK_CATEGORY = {
     "gpu_driver": "resource_shape",           # ApptainerBackend: the site's NVIDIA driver is new enough (also checked
     #                                           inside every GPU seat at provisioning, never waived there)
 }
-PREFIX_CATEGORY = (("image.", "topology"), ("launch.", "harness"), ("seat_spec.", "topology"),
+PREFIX_CATEGORY = (("image.", "topology"), ("build_context.", "topology"), ("launch.", "harness"), ("seat_spec.", "topology"),
                    ("credentials.", "harness"), ("carry.", "snapshot"), ("egress.", "harness"))
 assert not set(WAIVABLE_CATEGORIES) & set(NEVER_WAIVED + NEVER_WAIVED_UNLISTED)
 assert set(CHECK_CATEGORY.values()) | {c for _, c in PREFIX_CATEGORY} <= set(CATEGORIES)
@@ -313,6 +313,33 @@ def waivable(r: dict, mode: str) -> bool:
     """Whether an unmet row may be waived: dev mode, a waivable category, not live capacity."""
     return (mode == "dev" and not r.get("ok") and r.get("category") in WAIVABLE_CATEGORIES
             and r.get("name") not in LIVE_CAPACITY)
+
+
+def unreadable_build_files(root: Path, limit: int = 5) -> list[str]:
+    """Files (and directories) under a Task's build contexts that other users cannot read (or enter): an image built
+    from them carries those permissions, and the container's non-root user cannot read the file (a clone made with a
+    restrictive umask, e.g. 027 or 077). At most `limit` of them."""
+    bad = []
+    root = Path(root)
+    if not root.is_dir():
+        return bad
+    for dirpath, dirnames, filenames in os.walk(root):
+        for n in dirnames:
+            if (os.stat(os.path.join(dirpath, n)).st_mode & 0o005) != 0o005:
+                bad.append(os.path.relpath(os.path.join(dirpath, n), root) + "/")
+        for n in filenames:
+            q = os.path.join(dirpath, n)
+            if not os.path.islink(q) and not os.stat(q).st_mode & 0o004:
+                bad.append(os.path.relpath(q, root))
+        if len(bad) >= limit:
+            break
+    return bad[:limit]
+
+
+def build_context_remedy(bad: list[str]) -> str:
+    return (f"{len(bad)}+ file(s) of the Task's build context are not readable by other users (e.g. "
+            f"environment/{bad[0]}): the image would carry those permissions and its non-root user could not read "
+            "them. Run `chmod -R a+rX .` in the repository (or clone it with umask 022)")
 
 
 def finish_row(r: dict, mode: str) -> dict:
@@ -505,6 +532,10 @@ class Backend(abc.ABC):
             f"pass ({have[0]['report']})" if have else "no full-load certificate registered on this host "
             "($EO_SERVICE_GUARANTEES or ~/.config/eo/service_guarantees.json; part of the backend's certification: "
             "an official Run requires it, a dev Run waives it)", bool(have))
+        if task is not None and getattr(self, "builds_images", True):
+            bad = unreadable_build_files(Path(task.path) / "environment")
+            row("build_context.readable", "every file readable by other users (the containers' non-root user)",
+                "ok" if not bad else build_context_remedy(bad), not bad)
         row("long_running_harness", True, c["long_running_harness"], c["long_running_harness"])
         row("collect", True, c["collect"], c["collect"])
         for seat, ev in entries.items():

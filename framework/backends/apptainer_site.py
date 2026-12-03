@@ -527,11 +527,11 @@ class Scheduler:
                     fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:            # another driver is asking right now: use what is there
                     return snap if snap and "jobs" in snap else None
-            try:
+            t = time.time()                        # BEFORE the query: a job submitted while it runs (by any driver)
+            try:                                   # is newer than the snapshot, so PENDING, never DONE
                 r = self.tr.run("squeue -u \"$USER\" -h -o '%A %T'", timeout=60)
             except LinkError:
                 r = None                           # unreachable: counted as an attempt (no retry before poll_s)
-            t = time.time()
             if r is None or r.returncode != 0:
                 new = dict(snap or {}, tried=t)    # failed: keep the old rows, wait a full poll_s before asking again
             else:
@@ -637,10 +637,6 @@ class Scheduler:
         if self.tr.link_failed(r):
             return "UNKNOWN"                       # the submit side unreachable: nothing known about the job
         return "RUNNING" if r.returncode == 0 else "DONE"
-
-    def start_estimate(self, jid: str) -> str | None:
-        """Not asked: a per-job `squeue --start` would be one scheduler query per queued job."""
-        return None
 
     def cancel(self, jid: str) -> None:
         """The job and everything in it (Slurm: scancel by job id; local: SIGTERM to the controller, which stops its

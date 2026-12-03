@@ -759,9 +759,8 @@ class ApptainerBackend(Backend):
             if time.time() > t_end:
                 raise BackendError(f"job {h.jid} did not start within {wait_s:g} s (queue)")
             if time.time() - last > 600:
-                est = self.sched.start_estimate(h.jid)
-                self.log(f"job {h.jid}: {st}" + (f", estimated start {est}" if est else ""))
-                h.events.add("job_queued", job=h.jid, state=st, estimated_start=est)
+                self.log(f"job {h.jid}: {st}")
+                h.events.add("job_queued", job=h.jid, state=st)
                 last = time.time()
             time.sleep(10)
 
@@ -1320,6 +1319,17 @@ class ApptainerBackend(Backend):
         still = set(out.get("left") or [])
         return [n for n in left if n.startswith("job ") or n in still] + sorted(still - set(left))
 
+    def _job_state(self, h: ApptainerHandle) -> str:
+        """The match job's state from its own files first (status/done.json: its controller finished;
+        status/job.out: Slurm started it), then from the scheduler's consolidated poll, which may be up to
+        [slurm] poll_s old: a job the poll still lists as PENDING but whose output exists is RUNNING."""
+        if self.tr.exists(f"{h.rdir}/status/done.json"):
+            return "DONE"
+        st = self.sched.state(h.jid)
+        if st == "PENDING" and self.tr.exists(f"{h.rdir}/status/job.out"):
+            return "RUNNING"
+        return st
+
     def release(self, h: ApptainerHandle) -> dict:
         if h.released:
             return {}
@@ -1332,13 +1342,12 @@ class ApptainerBackend(Backend):
                 for s in h.plan.entries:                 # a driver still waiting at its gate: told not to run
                     self.tr.run(f"touch {shlex.quote(h.rdir)}/gate/{s}/no", timeout=60)
                 self._ctl(h, "stop")
-                done = self.sched.state(h.jid) in ("PENDING", "DONE") or base_poll(
-                    lambda: self.tr.exists(f"{h.rdir}/status/done.json") or self.sched.state(h.jid) == "DONE",
-                    150, every=3)
+                done = self._job_state(h) in ("PENDING", "DONE") or base_poll(
+                    lambda: self._job_state(h) == "DONE", 150, every=3)
                 if not done:
                     h.events.add("job_cancel", job=h.jid, why="the controller did not stop in time")
-                if self.sched.state(h.jid) != "DONE":
-                    self.sched.cancel(h.jid)
+                if not self.tr.exists(f"{h.rdir}/status/done.json"):
+                    self.sched.cancel(h.jid)             # unless its controller finished: never a job left running
                 base_poll(lambda: self.sched.state(h.jid) == "DONE", 120, every=5)
                 if self.sched.state(h.jid) != "DONE":
                     left.append(f"job {h.jid}")

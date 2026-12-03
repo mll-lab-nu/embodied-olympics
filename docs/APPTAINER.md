@@ -1,0 +1,52 @@
+# The apptainer backend: reference
+
+What a new user needs is in [QUICKSTART.md](QUICKSTART.md) ("On apptainer"). This page holds the rest; every key is
+in `framework/backends/apptainer_site.example.toml`.
+
+## Model seats
+
+A model seat's harness is installed into its seat image beforehand on this machine (the adapter's own setup(),
+docker with egress); in the match the seat has no network at all and its metering proxy in the world reaches only
+its model API through an allow-listed CONNECT proxy (`[egress.allow]` per route: Anthropic api.anthropic.com:443,
+ChatGPT chatgpt.com:443, OpenRouter openrouter.ai:443). A credential FILE may be `remote:PATH`, a file on the
+site's submit side that is read only there.
+
+```bash
+./eo run --backend apptainer --scheduler slurm --site SITE.toml --task drone-duel-engineer \
+         --entry A=<entry> --entry B=<entry> \
+         --credential A:<VARIABLE>=<file>[:<variable in the file>] --credential B:<VARIABLE>=<file>
+```
+
+## GPU seats
+
+GPU-tier tasks: a seat whose compose service reserves a GPU gets one GPU in its own job step (`[gpu] gres`, e.g.
+`gpu:{n}`); the seat and its practice see that GPU only, the world and the other sidecars get none (`--gres=none`).
+`[gpu] isolation`: `nvccli` (default with the local scheduler; apptainer `--nvccli` with `NVIDIA_VISIBLE_DEVICES` =
+the seat's GPU or MIG instance, so nvidia-container-cli, which must be installed on the node, puts only that
+device into the container) or `nv` (default under Slurm; `--nv` shows every GPU and MIG instance of the node, so
+only for a scheduler whose device cgroup hides the others). Before anything of the entrant runs, a probe inside
+the seat checks nvidia-smi, the driver (`[gpu] min_driver`, 525 for CUDA 12), the GPU stack's cache directories, a
+small PyTorch CUDA operation when the image has PyTorch, and every GPU / MIG instance it can create a CUDA context
+on: more than it was given fails the Run (`platform/gpu.json` keeps the evidence).
+Big seat images (several GB of training stack) are converted once; `build = "local"` builds the SIF here.
+
+## Many runs at once
+
+Many runs on one ssh site at once: sshd caps the sessions on one connection (MaxSessions), so a few dozen runs
+sharing the site's connection get "Session open refused by peer". With `ssh_multiplex = true`, opt in per run with
+`EO_SSH_CONTROL_TAG=<tag>` (letters, digits, `_`, `-`): that run opens its own multiplexed connection
+(`~/.ssh/eo-cm-<tag>-%C`); without it every run shares one, as before. Only for a key-authenticated site, where a
+new connection opens unattended. A site whose connection you open yourself (password + 2FA, a ControlMaster in your
+ssh config) keeps `ssh_multiplex = false` and its one shared connection; the tag is then ignored, with a warning.
+
+## Scheduler queries, image builds and checks
+
+- One `squeue -u $USER` per `[slurm] poll_s` (default 300 s, at least 60; `EO_SLURM_POLL_S`) for every match driver
+on this machine, shared through a locked cache (`EO_SLURM_CACHE_DIR`). A job's start is also seen from its own
+output file, its end from `status/done.json`. `EO_APPTAINER_POLL_S` (default 3 s) is how often a running match's
+status files are read over ssh.
+- `build`: `remote` (the submit side's apptainer), `local` (this machine's apptainer; the SIF is copied), `job` (the
+docker archive is copied to the store and converted, hashed and given its provenance by a short job: 4 CPUs,
+16 GiB, at most 4 h).
+- `verify`: `submit` (the submit side hashes every SIF once per run) or `job` (the match's job checks every SIF
+against its provenance on its node before any container starts; a mismatch fails the job and voids the Run).
