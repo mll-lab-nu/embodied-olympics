@@ -29,6 +29,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 
 from framework.backends import apptainer as ab, apptainer_plan as ap, apptainer_site as site_mod, base  # noqa: E402
+from framework.backends import apptainer_images as img_mod  # noqa: E402
 from framework.backends.seat_env import ExecChannelEnvironment  # noqa: E402
 from framework.run import entries, tasks  # noqa: E402
 from framework.run.tests import shapes  # noqa: E402
@@ -922,7 +923,7 @@ class Controller(unittest.TestCase):
 
     def setup_run(self, scheduler: str, srun_mem: bool = True, cpuset: str = "", gpu: bool = False,
                   world_loop: str = 'exec sleep 300\n', seat_body: str = 'exec sleep 300\n',
-                  local_limits: str = "none", slug: str = "t"):
+                  local_limits: str = "none", slug: str = "t", sif_verify=None):
         self.d = Path(tempfile.mkdtemp(prefix="eo-jobctl-"))
         r = self.d / "R"
         (r / "ctl").mkdir(parents=True)
@@ -953,6 +954,8 @@ class Controller(unittest.TestCase):
                "world_step": "world", "srun_extra": [], "ready_timeout_s": 30, "job_gpus": 1 if gpu else 0}
         if gpu:
             job["steps"][1].update(gpus=1, gres="gpu:1", gpu_devices="0")
+        if sif_verify is not None:
+            job["sif_verify"] = sif_verify
         (r / "job.json").write_text(json.dumps(job))
         bin_ = self.d / "bin"
         bin_.mkdir()
@@ -1071,6 +1074,115 @@ class Controller(unittest.TestCase):
     @unittest.skipUnless(user_scopes(), "no systemd user scopes on this machine")
     def test_local_systemd_scope_ends_with_the_step(self):
         self._check_background_member_ends("systemd", f"t{os.getpid()}")
+
+    def test_bad_sif_fails_the_job_before_any_step(self):
+        d = Path(tempfile.mkdtemp(prefix="eo-sifv-"))
+        f = d / "w.sif"
+        f.write_bytes(b"world")
+        self.setup_run("local", sif_verify=[{"sif": str(f), "sha256": "sha256:" + "0" * 64}])
+        self.p.wait(timeout=60)
+        ev = self.events()
+        self.assertTrue(any(e.get("ev") == "job_failed" and e.get("why") == "sif_verify" for e in ev))
+        self.assertFalse(any(e.get("ev") == "step_start" for e in ev))
+        self.assertFalse(json.loads((self.r / "status" / "sif_verify.json").read_text())["ok"])
+        shutil.rmtree(d, ignore_errors=True)
+
+    def test_good_sif_lets_the_match_start(self):
+        import hashlib  # noqa: PLC0415
+        d = Path(tempfile.mkdtemp(prefix="eo-sifv-"))
+        f = d / "w.sif"
+        f.write_bytes(b"world")
+        self.setup_run("local", sif_verify=[{"sif": str(f), "sha256": "sha256:" + hashlib.sha256(b"world").hexdigest()}])
+        self.assertIsNotNone(wait_for(lambda: (self.r / "status" / "sif_verify.json").is_file() or None))
+        self.assertIsNotNone(wait_for(lambda: any(e.get("ev") == "sif_verify" and e.get("ok") for e in self.events())
+                                      or None))
+        self.assertIsNotNone(wait_for(lambda: (self.r / "prepared.txt").is_file() or None))
+        shutil.rmtree(d, ignore_errors=True)
+
+
+class JobSideImages(unittest.TestCase):
+    """[site] build = job and verify = job: nothing heavy on the submit side (no apptainer build, no sha256sum there);
+    the build runs as a short job (here: the local scheduler, a stand-in apptainer), the node checks the SIFs."""
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp(prefix="eo-sifjob-"))
+        app = self.d / "fake-apptainer"
+        app.write_text('#!/bin/bash\nif [ "$1" = --version ]; then echo "apptainer version 9.9"; exit 0; fi\n'
+                       '# build --force OUT docker-archive://TAR\ncp "${4#docker-archive://}" "$3"\n')
+        app.chmod(0o755)
+        self.site = site_mod.Site(name="t", scheduler="local", workdir=str(self.d / "w"), build="job",
+                                  verify="job", apptainer=str(app), python=sys.executable)
+        self.cmds = []
+        self.tr = site_mod.Transport(self.site, lambda *a: None)
+        real_run = self.tr.run
+
+        def run(cmd, *a, **k):
+            self.cmds.append(cmd)
+            return real_run(cmd, *a, **k)
+        self.tr.run = run
+
+        def pipe_in(producer, remote_cmd, timeout=3600, login=False):   # docker save -> the archive on the site
+            self.cmds.append(" ".join(producer) + " | " + remote_cmd)
+            subprocess.run(["bash", "-c", remote_cmd], input=b"ARCHIVE OF " + producer[-1].encode(), check=True)
+        self.tr.pipe_in = pipe_in
+        self.patches = [mock.patch.object(img_mod, "BUILD_JOB_POLL_S", 0.2),
+                        mock.patch.object(img_mod.dk, "image_identity",
+                                          lambda ref: {"id": "sha256:" + "ab" * 32, "ref": ref, "repo_digests": []})]
+        for x in self.patches:
+            x.start()
+
+    def tearDown(self):
+        for x in self.patches:
+            x.stop()
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def test_build_job_then_deferred_verify(self):
+        store = img_mod.SifStore(self.tr, lambda *a: None, site_mod.Scheduler(self.site, self.tr))
+        got = store.ensure("example/image:1")
+        sif = Path(got["sif"])
+        self.assertTrue(sif.is_file())
+        rec = json.loads(Path(str(sif) + ".json").read_text())
+        import hashlib  # noqa: PLC0415
+        self.assertEqual(rec["sif_sha256"], "sha256:" + hashlib.sha256(sif.read_bytes()).hexdigest())
+        self.assertEqual((rec["docker_id"], rec["ref"], rec["size"]), ("sha256:" + "ab" * 32, "example/image:1",
+                                                                       sif.stat().st_size))
+        self.assertIn("built in a job", rec["apptainer"])
+        self.assertEqual(got["sif_sha256"], rec["sif_sha256"])
+        self.assertEqual(store.expected, {str(sif): rec["sif_sha256"]})
+        self.assertFalse(list(sif.parent.glob(".*.tar*")))                 # archive, script and output removed
+        joined = "\n".join(self.cmds)
+        self.assertNotIn("sha256sum", joined)                               # nothing hashed on the submit side
+        self.assertNotIn(" build --force", joined)                          # nor built there
+        store2 = img_mod.SifStore(self.tr, lambda *a: None)
+        self.assertTrue(store2.verify("sha256:" + "ab" * 32)["deferred"])   # a later run: existence + provenance
+
+    def test_build_job_failure_is_reported(self):
+        Path(self.site.apptainer).write_text("#!/bin/bash\nexit 1\n")
+        store = img_mod.SifStore(self.tr, lambda *a: None, site_mod.Scheduler(self.site, self.tr))
+        with self.assertRaises(site_mod.SiteError) as e:
+            store.ensure("example/image:1")
+        self.assertIn("apptainer build failed", str(e.exception))
+
+    def test_site_file_values(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "s.toml"
+            f.write_text('[site]\nworkdir = "/x"\nbuild = "job"\nverify = "job"\n')
+            s = site_mod.Site.load(str(f))
+            self.assertEqual((s.build, s.verify), ("job", "job"))
+            f.write_text('[site]\nworkdir = "/x"\nverify = "node"\n')
+            with self.assertRaises(site_mod.SiteError):
+                site_mod.Site.load(str(f))
+
+    def test_node_check(self):
+        sys.path.insert(0, str(NODE))
+        import sif_check  # noqa: PLC0415
+        f = self.d / "a.sif"
+        f.write_bytes(b"x" * 3000)
+        good = sif_check.sha256_of(str(f))
+        self.assertTrue(sif_check.check([{"sif": str(f), "sha256": good}])["ok"])
+        self.assertFalse(sif_check.check([{"sif": str(f), "sha256": "sha256:" + "0" * 64}])["ok"])
+        self.assertFalse(sif_check.check([{"sif": str(self.d / "missing.sif"), "sha256": good}])["ok"])
+        self.assertFalse(sif_check.check([{"sif": str(f), "sha256": None}])["ok"])
 
 
 class Reaper(unittest.TestCase):
