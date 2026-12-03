@@ -368,9 +368,14 @@ class Series:
                 last = runs[-1] if runs else None
                 valid = bool(last and last["outcome"]["valid"])
                 run_dir = (self.runs_dir / last["fixture"]["id"] / f"run-{last['attempt']}") if last else None
+                from framework.run import canon  # noqa: PLC0415
+                verdict = (canon.read_json(run_dir / "verdict.json") or {}) if run_dir else {}
+                faults = [f"{f.get('class')}:{f.get('code')}" for f in verdict.get("faults") or []]
                 rec.setdefault("history", []).append({"fixture": fixture["fixture_id"], "valid": valid,
-                                                      "runs": [x["run_id"] for x in runs], "ended": time.time()})
-                self.log(f"match {k} try {rec['tries']}: valid {valid}" + (f", {last['run_id']}" if last else ""))
+                                                      "runs": [x["run_id"] for x in runs], "faults": faults,
+                                                      "ended": time.time()})
+                self.log(f"match {k} try {rec['tries']}: valid {valid}" + (f", {last['run_id']}" if last else "")
+                         + (f", faults {', '.join(faults)}" if faults and not valid else ""))
                 if valid:
                     n = manifest(run_dir.parent, self.dir / "manifests" / f"m{k}.sha256")
                     rec.update(status="valid", run_dir=str(run_dir), run_id=last["run_id"], manifest_files=n)
