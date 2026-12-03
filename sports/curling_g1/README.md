@@ -28,9 +28,8 @@ One match with the built-in reference player in every seat (Docker; machine and 
 ./eo run --task curling-g1-duel-engineer --entry oracle
 ```
 
-A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
-(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
-`build/tasks/` on demand.
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). This sport has
+Engineer-track Tasks only.
 
 ## The delivery
 

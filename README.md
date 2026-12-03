@@ -107,7 +107,7 @@ reference against scripted level 1 (about 3 minutes, no output until the end):
 
 A full match of a release sport runs every seat and the world in their own containers. It needs an x86-64 Linux
 machine whose CPU has AVX2 and FMA (golden replays reproduce bit for bit only on CPUs with AVX-512), Docker with
-compose v2 (or apptainer) and the simulator images. A duel needs one 48-vCPU machine, reserved as whole cores (two
+compose v2 (or apptainer) and the simulator images. A duel reserves 46 whole-core vCPUs of one 48-vCPU machine (two
 seats of 16, the world 12, the system 2). Formats with more seats need more: the drone heats and final and full-size
 racing one 96-vCPU machine, HSL Team (six seats) one 192-vCPU machine; `python3 tools/generate.py machine SPORT`
 prints every Task's size. GPUs: the world never uses one. In 12 sports each seat gets a GPU for training, half an

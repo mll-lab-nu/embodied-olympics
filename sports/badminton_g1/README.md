@@ -7,7 +7,7 @@ racket meets it by a rigid-body impact. Rally scoring, one game to 11. Formats `
 levels 1-3) and `duel`, on two tracks: Athlete (the skill layer, slowed x20) and Engineer (the joint layer, real time,
 nothing given), with persistent variants. Committed Tasks: `badminton_g1-{match,duel}-engineer-standard`,
 `badminton_g1-{match,duel}-engineer-persistent-standard` (section Tasks). The Athlete Tasks
-(`badminton_g1-{match,duel}-athlete-standard`, `badminton_g1-match-athlete-persistent-standard`) are written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked. Rules: BWF
+(`badminton_g1-{match,duel}-athlete-standard`, `badminton_g1-match-athlete-persistent-standard`) are written on demand into `build/tasks/` (section Tasks), unranked. Rules: BWF
 Laws of Badminton (Statutes Section 4.1, version 5.0) with the deviations D1-D12 and the declared asymmetries OP1 and
 OP3 of `sport.toml`. Revision `badminton-g1-17`.
 
@@ -37,9 +37,9 @@ One match with the built-in reference player in every seat (Docker; machine and 
 ./eo run --task badminton-g1-duel-engineer --entry oracle
 ```
 
-A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
-(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
-`build/tasks/` on demand.
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). This sport also defines
+Athlete-track Tasks (the skill layer, unranked): `badminton_g1-match-athlete-standard`, `badminton_g1-duel-athlete-standard`, `badminton_g1-match-athlete-persistent-standard`. They are not committed;
+`python3 tools/generate.py ensure badminton_g1-match-athlete-standard` writes one into `build/tasks/` on demand.
 
 ## Rules and formats
 

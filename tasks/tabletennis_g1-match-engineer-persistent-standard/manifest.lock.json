@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "tabletennis_g1-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:67bae64e7a90fbb2726dec153a3b0140f24ee5d6f22654442f8ce5ce325d5387",
+   "source": "sha256:1abae6caf1307c1abcca89d2c4370f394fa823c56ff5bccda5a04c8ef96bdb23",
    "stale": null
   },
   "resolver": "framework.task.lock",

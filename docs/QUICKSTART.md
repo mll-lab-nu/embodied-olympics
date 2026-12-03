@@ -9,8 +9,10 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
 ## 0. Setup
 
 - Python >= 3.11 for the generator and the checks (`tomllib`); `./eo` finds python3.12 / 3.11 itself (`EO_PYTHON`
-  overrides). Docker and docker compose v2. A full match of a release sport needs a large Linux host (a duel about 48
-  vCPUs).
+  overrides). Docker and docker compose v2. A full match of a release sport needs a large x86-64 Linux host: a duel
+  reserves 46 whole-core vCPUs of a 48-vCPU machine; the drone heats and final and full-size racing need 96 vCPUs,
+  HSL Team 192 (`python3 tools/generate.py machine SPORT`). In 12 sports each seat also gets a GPU (half an RTX PRO
+  6000, driver 580 or newer; the list: README, "Quick start", and [gpu_training_kit.md](gpu_training_kit.md)).
 - The simulator images. They are public from the release day on; no `docker login` is needed. Pull the ones of the
   sports you run (recipes in `tools/images/`, `tools/build_images.sh`):
 
@@ -85,7 +87,7 @@ its last Run.
 ./eo run --task soccer-ssl-duel-engineer --entry A=oracle --entry B=oracle --seed 2
 ```
 
-It needs a host with about 46 vCPUs (two seats of 16, the world 12, the system 2); the match is played in real time
+It reserves 46 whole-core vCPUs of a 48-vCPU host (two seats of 16, the world 12, the system 2); the match is played in real time
 (two halves and a break, about half an hour), and the Task allows at most 2.9 h.
 
 Other forms:

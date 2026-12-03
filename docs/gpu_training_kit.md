@@ -18,20 +18,21 @@ tiers. On a CPU-only seat the same code runs on the CPU.
 
 ## The official seat GPU
 
-A seat that gets a GPU (`sport.toml [pool] gpus = 1`; today the Engineer humanoid tasks) gets **half an NVIDIA RTX
-PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory**. Equivalence: about 1.1 × an
-RTX 4090 (the earlier class was one whole RTX 4090 with 24 GB per seat). One place holds it:
-`framework/task/defaults.toml [seat.gpu]`; the TaskSpec writes `seat_resources.gpu_class =
-"rtxpro6000/mig-2g.48gb+gfx"` and `seat_resources.gpu_slice` (model, MIG profile, memory, equivalence), and chapter 5
-of the instruction states it. The pre-start check (`framework/backends/base.py gpu_class_matches`) accepts only an
-instance of that profile: a whole card or another slice is not of the class (a dev Run waives the row). The
-allocator (`tools/pool_alloc.py gpus`) hands each GPU seat its own MIG instance by its MIG UUID (the compose
-`device_ids` and apptainer's `CUDA_VISIBLE_DEVICES` take it as they take an index). `nvidia-smi -L` names an
-instance by its base profile (`MIG 2g.48gb` on the test VM), so the check compares the base; that the instance is
-the `+gfx` variant is not visible there. The `+gfx`
-profile is the MIG profile with graphics support (EGL rendering in the slice). The kit's torch build has sm_120 kernels
-(below), so the same image runs there. The throughput numbers in section 5 were measured on A100, A40 and RTX
-4090 cards, not yet on the official slice.
+A seat that gets a GPU (its Task's `taskspec.json` `seat_resources.gpus`, from `sport.toml [pool] gpus = 1`; in this
+release the Tasks of the sport directories `amfootball`, `athletics`, `badminton_g1`, `baseball`, `basketball3x3`,
+`beachvolleyball`, `javelin`, `soccer_hsl`, `tabletennis_g1`, `tennis_g1`; the Tasks of `billiards_g1`, `curling_g1`,
+`drone`, `racing_full`, `soccer_ssl`, `stuntcar` run on CPUs only) gets **half an NVIDIA RTX PRO 6000 Blackwell: one
+MIG 2g.48gb+gfx instance with 48 GB of GPU memory**. Equivalence: about 1.1 × an RTX 4090 (the earlier class was one
+whole RTX 4090 with 24 GB per seat). One place holds it: `framework/task/defaults.toml [seat.gpu]`; the TaskSpec
+writes `seat_resources.gpu_class = "rtxpro6000/mig-2g.48gb+gfx"` and `seat_resources.gpu_slice` (model, MIG profile,
+memory, equivalence), and chapter 5 of the instruction states it. The pre-start check (`framework/backends/base.py
+gpu_class_matches`) accepts only an instance of that profile: a whole card or another slice is not of the class (a dev
+Run waives the row). The allocator (`tools/pool_alloc.py gpus`) hands each GPU seat its own MIG instance by its MIG
+UUID (the compose `device_ids` and apptainer's `CUDA_VISIBLE_DEVICES` take it as they take an index). `nvidia-smi -L`
+names an instance by its base profile (`MIG 2g.48gb` on the test VM), so the check compares the base; that the
+instance is the `+gfx` variant is not visible there. The `+gfx` profile is the MIG profile with graphics support (EGL
+rendering in the slice). The kit's torch build has sm_120 kernels (below), so the same image runs there. The
+throughput numbers in section 5 were measured on A100, A40 and RTX 4090 cards, not yet on the official slice.
 
 ### Allocating the halves
 
