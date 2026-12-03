@@ -175,6 +175,23 @@ class Check(unittest.TestCase):
         self.assertEqual(len(keys), 2)
         self.assertIn("no registered hidden seeds", tasks.hidden_ref_problem("hidden-pool/match/1", mt))
 
+    def test_the_series_level_must_be_the_seeds_level(self):
+        """Drone racing plays racing/L2: a series with level 1 and racing/l2 seeds is refused (the fixture would draw
+        a level-2 seed while the run plays level 1); level 2 passes; a soccer match series at level 2 with a
+        match/l1 seed is refused."""
+        from framework.run import tasks  # noqa: PLC0415
+        dr = tasks.view(REPO / "tasks" / "drone-racing-engineer-persistent-standard")
+        refs = ["hidden-pool/racing/l2/1", "hidden-pool/racing/l2/2"]
+        bad = S.hidden_problems({"matches": 2, "level": 1, "seeds": {"hidden": refs}}, dr)
+        self.assertTrue(any("level" in b for b in bad), bad)
+        self.assertEqual(S.hidden_problems({"matches": 2, "level": 2, "seeds": {"hidden": refs}}, dr), [])
+        self.assertEqual(S.hidden_problems({"matches": 2, "seeds": {"hidden": refs}}, dr), [])
+        mt = tasks.view(REPO / "tasks" / "soccer_ssl-match-engineer-persistent-standard")
+        bad = S.hidden_problems({"matches": 2, "level": 2, "seeds": {"hidden": ["hidden-pool/match/l2/1",
+                                                                                "hidden-pool/match/l1/2"]}}, mt)
+        self.assertEqual(len(bad), 1, bad)
+        self.assertIn("level-1 seed", bad[0])
+
     def test_hidden_reference_of_another_pool_refused_on_the_task(self):
         ex = S.load(REPO / "tools" / "continual" / "examples" / "duel_series.json")
         s = dict(ex, seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/match/2", "hidden-pool/duel/3"],

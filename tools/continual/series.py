@@ -165,12 +165,27 @@ def hidden_problems(s: dict, task) -> list[str]:
     index the Runner resolves: duel/1, duel/01 and duel/l1/1 are one seed on a duel without levels)."""
     from framework.run import tasks  # noqa: PLC0415
     bad, seen = [], {}
+    lv = s.get("level")
+    declared = [str(c) for c in (getattr(task, "hidden_cells", None) or
+                                 ([task.seed_cell] if getattr(task, "seed_cell", None) else []))]
+    fixed = sorted({f for f in (tasks._fmt_level(c)[1] for c in declared) if f is not None})
+    if _int(lv) and fixed and lv not in fixed:
+        bad.append(f"level {lv}: the Task plays its hidden cell at level {', '.join(map(str, fixed))} only (the series' "
+                   "level is the run's RCB_LEVEL; it must be the seeds' level)")
     for x in ((s.get("seeds") or {}).get("hidden") or [])[:s["matches"]]:
         key, why = tasks.resolve_hidden_cell(x, task)
         if why:
             bad.append(why)
-        else:
-            seen.setdefault(key, []).append(x)
+            continue
+        try:
+            ref_level = tasks.parse_hidden_ref(x)[2]
+        except ValueError:
+            ref_level = None
+        if _int(lv) and ref_level is not None and ref_level != lv:
+            bad.append(f"{x!r}: a level-{ref_level} seed, but the series plays level {lv} (its RCB_LEVEL): the "
+                       "seed reference's level must be the series' level")
+            continue
+        seen.setdefault(key, []).append(x)
     rep = [v for v in seen.values() if len(v) > 1]
     if rep:
         bad.append("repeated seed: " + ", ".join(" = ".join(v) for v in rep) + " resolve to the same seed on this Task "
