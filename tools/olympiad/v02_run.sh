@@ -7,7 +7,8 @@
 # callers; the Runner derives the same values from players/players.toml).
 #   eo_python              a python >= 3.11 (tomllib) for the framework: $EO_PYTHON, python3.12, python3.11, uv's, python3
 #   eo_legacy ARGS...      exec the Runner's legacy entry (framework/run/legacy.py) with ARGS
-#   task_dir NAME|PATH     tasks/NAME, or a task directory given as a path (e.g. build/tasks/<id> of an unpublished sport)
+#   task_dir NAME|PATH     tasks/NAME, else build/tasks/NAME (an Athlete Task, an unpublished sport's), or a task
+#                          directory given as a path
 #   task_seats DIR         the task's seats (task.toml [[seats]] names, generated from the format's seats), space-separated
 #   seat_account SEAT N    the Claude subscription of a seat: CLAUDE_ACCOUNT_<seat>=N for the legacy launchers, and for
 #                          the v0.2 launcher RO_SEAT_SELECT_<seat> ("VAR=SOURCE": that seat's metering proxy takes
@@ -60,7 +61,13 @@
 #                          record of every trial of the job, jobs/JOB/<trial>/matchrun.json (tools/olympiad/
 #                          matchrun.py; its log jobs/JOB.matchrun.log; never on stdout, whose last line is the result).
 #                          RO_RERUN_OF / RO_RERUN_REASON (run_round.py) name the match this one replays
-task_dir() { case $1 in */*) echo "${1%/}";; *) echo "tasks/$1";; esac; }
+# task_dir: an Engineer Task is in tasks/, an Athlete Task (or the example sport's) in build/tasks/ (tools/generate.py)
+task_dir() {
+  case $1 in
+    */*) echo "${1%/}";;
+    *) if [ -d "tasks/$1" ] || [ ! -d "build/tasks/$1" ]; then echo "tasks/$1"; else echo "build/tasks/$1"; fi;;
+  esac
+}
 task_seats() { sed -n '/^\[\[seats\]\]/,/^name/s/^name = "\(.*\)"$/\1/p' "$1/task.toml" | tr '\n' ' '; }
 seat_account() {
   export "CLAUDE_ACCOUNT_$1=$2"
