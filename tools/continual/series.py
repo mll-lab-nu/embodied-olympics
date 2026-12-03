@@ -12,7 +12,8 @@ directly on this machine); it adds no rule of its own to a match: every match is
                        [--entry-record FILE|DIR] [--preflight dev|official] [--video]
     ./eo series status --state DIR [--json]
     ./eo series retry  --state DIR --match K [--note TEXT]   clear match K's tries (no_result, void or stopped)
-                       so the next run plays it again; noted in its history
+                       so the next run plays it again; noted in its history; refused once a later match has
+                       started (its successors ran on the line without it: start a new series instead)
     touch DIR/STOP                                    stop before the next match
 (`./eo series ...` runs this file; `python3 tools/continual/series.py ...` is the same command.)
 
@@ -491,7 +492,9 @@ def driver_alive(d: Path) -> bool:
 
 def retry(state_dir: Path, k: int, note: str | None = None) -> str:
     """Clear match k's tries so the next run plays it again (a no_result, void or stopped match whose voids came from
-    the operator's side: a broken backend, a missing image). A valid match is never cleared. Returns one line."""
+    the operator's side: a broken backend, a missing image). A valid match is never cleared, and neither is a match
+    any later match of the series has already started after (its successors carried the line without it). Returns
+    one line."""
     d = Path(state_dir)
     sp = d / "state.json"
     if not sp.is_file():
@@ -510,13 +513,19 @@ def retry(state_dir: Path, k: int, note: str | None = None) -> str:
         if rec.get("pending"):
             raise SeriesError(f"match {k} has a Fixture whose result is not recorded yet ({rec['pending']}); start "
                               "the series again first, so its Runs are reconciled (a valid one is adopted)")
+        later = sorted((kk for kk, r in st["matches"].items()
+                        if int(kk) > k and (r.get("status") or r.get("history") or r.get("pending"))), key=int)
+        if later:
+            raise SeriesError(f"match {k}: later matches {later} already ran on the lines without it; playing it now "
+                              "would put a result under successors that carried the old line (a valid match is never "
+                              "played again). Only the last match a series reached can be retried; to play this line "
+                              "again, start a new series")
         was = {"status": rec.get("status"), "tries": rec.get("tries", 0)}
         rec.pop("status", None)
         rec.pop("pending", None)
         rec.pop("pending_error", None)
         rec["tries"] = 0
         rec.setdefault("history", []).append({"reset": True, "was": was, "note": note or "", "ended": time.time()})
-        later = [kk for kk, r in st["matches"].items() if int(kk) > k and r.get("status") in ("valid", "no_result")]
         st["status"] = "reset"
         st.pop("valid_matches", None)
         st.pop("error", None)
@@ -526,8 +535,7 @@ def retry(state_dir: Path, k: int, note: str | None = None) -> str:
                      f"{was['tries']} tries){': ' + note if note else ''}\n")
     finally:
         f.close()
-    return (f"match {k}: cleared (was {was['status'] or 'pending'}, {was['tries']} tries); the next run plays it"
-            + (f". Note: later matches {sorted(later, key=int)} already ran on the lines without it" if later else ""))
+    return f"match {k}: cleared (was {was['status'] or 'pending'}, {was['tries']} tries); the next run plays it"
 
 
 # --------------------------------------------------------------------------------------------------- the driver

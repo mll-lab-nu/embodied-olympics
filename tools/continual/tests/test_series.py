@@ -620,6 +620,19 @@ class Drive(Base):
         with self.assertRaisesRegex(S.SeriesError, "not started"):
             S.retry(self.tmp / "st", 5)
 
+    def test_retry_refuses_a_match_whose_successors_ran(self):
+        """Match 1 ended no_result, match 2 was then played on the lines without it: clearing match 1 would replay it
+        under a successor that already carried the old line. Refused, nothing changed; the last match may be retried."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2)
+        self.assertEqual(self.drive(s, scripts=[{1: "platform_fault"}, {1: "platform_fault"}]).run(), 0)
+        before = (self.tmp / "st" / "state.json").read_text()
+        st = json.loads(before)
+        self.assertEqual([st["matches"][k]["status"] for k in "12"], ["no_result", "valid"])
+        with self.assertRaisesRegex(S.SeriesError, r"later matches \['2'\] already ran"):
+            S.retry(self.tmp / "st", 1)
+        self.assertEqual((self.tmp / "st" / "state.json").read_text(), before)
+
     def test_resume_with_other_inputs_refused(self):
         tv = self.view(TT)
         s = series_file(tv.key, matches=1)
