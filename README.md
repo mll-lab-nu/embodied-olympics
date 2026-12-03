@@ -20,9 +20,7 @@ rules of the real sport, with each deviation documented. An agent starts from a 
 and the rules, and only the match result counts.<br>
 <a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://TODO-paper-url">Paper</a> · <a href="https://TODO-dataset-url">Dataset</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
 
-<!-- Grid: rows and columns each hold one team sport on a green field, one indoor duel, one solo / race event.
-     The bottom-right tile (110 m Hurdles) is the American Football slot: replace docs/assets/readme/sports/hurdles.gif's
-     <a>/<img> with amfootball.gif (480x270 GIF, 4-6 s, link sports/amfootball/, alt/title American Football). -->
+<!-- Grid: every row and column holds one team sport on a green field, one indoor duel, one solo or race event. -->
 <p align="center">
   <a href="https://olympics.embodied-first-exam.ai/sports/soccer-hsl-team/"><img src="docs/assets/readme/sports/soccer_hsl_team.gif" alt="Humanoid Soccer Team" title="Humanoid Soccer Team" width="32%"></a>
   <a href="https://olympics.embodied-first-exam.ai/sports/badminton/"><img src="docs/assets/readme/sports/badminton.gif" alt="Badminton" title="Badminton" width="32%"></a>
@@ -36,7 +34,7 @@ and the rules, and only the match result counts.<br>
 <p align="center">
   <a href="https://olympics.embodied-first-exam.ai/sports/billiards/"><img src="docs/assets/readme/sports/billiards.gif" alt="Billiards" title="Billiards" width="32%"></a>
   <a href="https://olympics.embodied-first-exam.ai/sports/drone/"><img src="docs/assets/readme/sports/drone.gif" alt="Drone Racing" title="Drone Racing" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/hurdles/"><img src="docs/assets/readme/sports/hurdles.gif" alt="110 m Hurdles" title="110 m Hurdles" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/amfootball/"><img src="docs/assets/readme/sports/amfootball.gif" alt="American Football" title="American Football" width="32%"></a>
 </p>
 
 <p align="center"><b>The 18 sports:</b> <b>Humanoid Soccer</b> · <b>Humanoid Soccer Team</b> · <b>Wheeled Soccer</b> · <b>3x3 Basketball</b> · <b>Beach Volleyball</b> · <b>American Football</b> · <b>Baseball</b> · <b>Badminton</b> · <b>Tennis</b> · <b>Table Tennis</b> · <b>Curling</b> · <b>Billiards</b> · <b>100 m Sprint</b> · <b>110 m Hurdles</b> · <b>Javelin</b> · <b>Full-size Racing</b> · <b>Drone Racing</b> · <b>Stunt Car</b><br>
