@@ -1035,9 +1035,13 @@ class CredentialProbe(Base):
         fired = []
 
         def redeliver_when_refused():
-            p = self.tmp / "runs" / f["fixture_id"] / "run-2" / "platform" / "credential_probe.json"
+            # once run-2's record says refused (the probe was recorded before that), and a moment later: the Runner
+            # takes the files' signature only then; a delivery before it would not count as a change (a test race,
+            # seen as "passed only alone" in unit.sh)
+            p = self.tmp / "runs" / f["fixture_id"] / "run-2" / "run.json"
             for _ in range(400):
-                if p.exists():
+                if (canon.read_json(p) or {}).get("state") == "refused":
+                    threading.Event().wait(0.5)
                     self.deliver("token-2")
                     fired.append(1)
                     return
