@@ -76,7 +76,6 @@ if str(REPO) not in sys.path:
 SCHEMA = "eo-series/1"
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,40}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,60}$")
-HIDDEN_REF_RE = re.compile(r"^hidden-pool/[a-z0-9_-]+/[0-9]+$")
 KEYS = {"schema", "id", "title", "task", "matches", "entrants", "seats", "first", "seeds", "level", "platform_cpus",
         "draws", "series_feed", "save_everything", "max_runs", "max_tries", "no_result", "competition_record", "notes"}
 TEXT_KEYS = ("title", "notes")          # free text: changing them does not change the series (resume compares the rest)
@@ -152,6 +151,10 @@ def check_resolved(s: dict) -> list[str]:
         off = sorted({x for x in dev[:s["matches"]] if tv.dev_seeds and x not in tv.dev_seeds})
         if off:
             bad.append(f"seeds.dev: {off} are not the Task's public dev seeds {list(tv.dev_seeds)}")
+        for x in ((s.get("seeds") or {}).get("hidden") or [])[:s["matches"]]:
+            why = tasks.hidden_ref_problem(x, tv)
+            if why:
+                bad.append(f"seeds.hidden: {why}")
     try:
         resolve_entries(s)
     except SeriesError as e:
@@ -163,9 +166,17 @@ def inputs_of(s: dict, task, ents: dict) -> dict:
     """What a resumed series must have in common with the one recorded in its state: the series file (without
     its free text), the Task release and the entries."""
     body = {k: v for k, v in s.items() if k not in TEXT_KEYS and k != "_dir"}
-    return {"series_sha256": hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest(),
-            "task": {"key": task.key, "release": task.release},
-            "entries": {n: ev.ref for n, ev in sorted(ents.items())}}
+    out = {"series_sha256": hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest(),
+           "task": {"key": task.key, "release": task.release},
+           "entries": {n: ev.ref for n, ev in sorted(ents.items())}}
+    cr = s.get("competition_record")
+    if cr:                       # its CONTENT (its brief reaches every seat), never just its path
+        p = Path(cr) if Path(cr).is_absolute() else Path(s.get("_dir", ".")) / cr
+        try:
+            out["competition_sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()
+        except OSError as e:
+            raise SeriesError(f"competition_record {cr}: not readable ({e.strerror or e})") from None
+    return out
 
 
 def _int(x) -> bool:
@@ -227,14 +238,22 @@ def check(s) -> list[str]:
             bad.append("seeds.competition: only with hidden seed references (a dev-seed series is unofficial)")
     else:
         refs = seeds["hidden"]
-        if not isinstance(refs, list) or not all(isinstance(x, str) and HIDDEN_REF_RE.match(x) for x in refs):
-            bad.append("seeds.hidden: a list of references hidden-pool/<cell>/<index> only")
+        from framework.run import tasks as _tasks  # noqa: PLC0415  (the Runner's own reading of a reference)
+        probs = [p for x in (refs if isinstance(refs, list) else [None])
+                 if (p := (_tasks.hidden_ref_problem(x) if isinstance(x, str) else f"{x!r} is not a string"))]
+        if not isinstance(refs, list) or probs:
+            bad.append("seeds.hidden: a list of references hidden-pool/<cell>[/l<level>]/<index> only"
+                       + (f" ({probs[0]})" if probs else ""))
         else:
             if len(refs) < k:
                 bad.append(f"seeds.hidden: {len(refs)} references for {k} matches")
-            rep = sorted({x for x in refs[:k] if refs[:k].count(x) > 1})
+            seen: dict = {}
+            for x in refs[:k]:                      # repeated after canonicalisation: the seed the Runner resolves
+                seen.setdefault(_tasks.hidden_seed_key(x), []).append(x)
+            rep = [v for v in seen.values() if len(v) > 1]
             if rep:
-                bad.append(f"seeds.hidden: {rep} repeated (an official series never uses a seed twice)")
+                bad.append(f"seeds.hidden: repeated seed: {', '.join(' = '.join(v) for v in rep)} resolve to the same seed (the Runner "
+                           "reads the index and level only; an official series never uses a seed twice)")
         if not (isinstance(seeds.get("competition"), str) and seeds["competition"]):
             bad.append("seeds.hidden: an official fixture names its competition (seeds.competition, a string)")
     if s.get("level") is not None and not _int(s["level"]):
@@ -395,15 +414,29 @@ def write_atomic(p: Path, text: str) -> None:
 
 
 def sealed_runs(runs_dir: Path, fixture_id: str) -> list[dict]:
-    """The sealed Runs of one Fixture (run-1, run-2, ...), oldest first."""
+    """The Runs of one Fixture that carry a final verdict (state "judged"), oldest first. A Run record exists from its
+    creation with outcome.valid false, so only the judged state says the outcome is a result; a Run left created,
+    running, sealing or sealed (the driver died before the Judge ruled) is no result, and a refused one is no try."""
     from framework.run import canon  # noqa: PLC0415
     d = Path(runs_dir) / fixture_id
     out = []
     for r in sorted(d.glob("run-*"), key=lambda x: int(x.name[4:]) if x.name[4:].isdigit() else 0):
         rec = canon.read_json(r / "run.json")
-        if rec and rec.get("outcome") is not None:
+        if rec and rec.get("state") == "judged" and rec.get("outcome") is not None:
             out.append(dict(rec, _dir=str(r)))
     return out
+
+
+def promote(runs_dir: Path, run: dict) -> None:
+    """Make a judged valid Run's carry-out snapshots advanceable, as the Runner does right after judging (idempotent):
+    a driver that died between the verdict and that step leaves the next match's carry-in otherwise refused."""
+    from framework.run import carry  # noqa: PLC0415
+    if run.get("state") != "judged" or not (run.get("outcome") or {}).get("valid"):
+        return
+    store = carry.SnapshotStore(Path(runs_dir) / "_snapshots")
+    for c in (run.get("carry") or {}).values():
+        if c.get("out_candidate") and c.get("carried", True) and store.meta(c["out_candidate"]) is not None:
+            store.mark_advanceable(c["out_candidate"], run["run_id"])
 
 
 def lock_dir(d: Path):
@@ -442,6 +475,9 @@ def retry(state_dir: Path, k: int, note: str | None = None) -> str:
             raise SeriesError(f"match {k}: not started in {d}; nothing to clear")
         if rec.get("status") == "valid":
             raise SeriesError(f"match {k} is valid ({rec.get('run_id')}); a valid match is never played again")
+        if rec.get("pending"):
+            raise SeriesError(f"match {k} has a Fixture whose result is not recorded yet ({rec['pending']}); start "
+                              "the series again first, so its Runs are reconciled (a valid one is adopted)")
         was = {"status": rec.get("status"), "tries": rec.get("tries", 0)}
         rec.pop("status", None)
         rec.pop("pending", None)
@@ -505,9 +541,14 @@ class Series:
                 raise SeriesError(f"{self.state_p} belongs to series {st.get('series')}, not {self.s['id']}: use a "
                                   "new state directory")
             old = st.get("inputs")
+            if inputs is not None and old is None and st.get("matches"):
+                raise SeriesError(f"{self.state_p}: a state with matches but no recorded inputs (an older driver's): "
+                                  "its series file, Task and entries cannot be checked; use a new state directory")
             if inputs is not None and old is not None and old != inputs:
-                what = [k for k in ("series_sha256", "task", "entries") if old.get(k) != inputs.get(k)]
-                names = {"series_sha256": "the series file", "task": "the Task release", "entries": "the entries"}
+                what = [k for k in ("series_sha256", "task", "entries", "competition_sha256")
+                        if old.get(k) != inputs.get(k)]
+                names = {"series_sha256": "the series file", "task": "the Task release", "entries": "the entries",
+                         "competition_sha256": "the competition record's content"}
                 verb = "differs" if len(what) == 1 else "differ"
                 raise SeriesError(f"{self.state_p}: {', '.join(names[w] for w in what)} {verb} from the ones this "
                                   "series started with; a changed series is a new series (a new state directory)")
@@ -530,6 +571,7 @@ class Series:
         if last and (last.get("outcome") or {}).get("valid"):
             rec["tries"] = int(rec.get("tries", 0)) + 1
             run_dir = Path(last["_dir"])
+            promote(self.runs_dir, last)
             rec.setdefault("history", []).append({"fixture": fid, "valid": True, "runs": [r.get("run_id") for r in runs],
                                                   "faults": [], "ended": time.time(), "recovered": True})
             rec.update(status="valid", run_dir=str(run_dir), run_id=last.get("run_id"))
@@ -583,6 +625,10 @@ class Series:
                      f"{self.dir / 'STOP'}) and start the same command again to go on")
             return EXIT_STOP_FILE
         st.setdefault("inputs", inputs)
+        rd = str(self.runs_dir.resolve())
+        if st.setdefault("runs_dir", rd) != rd:
+            raise SeriesError(f"{self.state_p}: this series' Runs are in {st['runs_dir']}, not {rd}: resume with "
+                              f"--runs-dir {st['runs_dir']} (another runs directory would play its matches again)")
         st.update(status="running", task=dict(inputs["task"]), started_by=os.uname().nodename)
         self.save(st)
         self.log(f"series {s['id']}: {task.key}, {s['matches']} matches, feed {options['series_feed']}")
@@ -660,6 +706,18 @@ class Series:
                     self.log(f"match {k}: stopped by an error that is no match result ({cause}); the try does not "
                              "count; fix the cause and start the same command again")
                     return EXIT_ERROR
+                judged = [x for x in runs if x.get("state") == "judged"]
+                if runs and not judged:         # refused before the start (admission, pre-start check): no match
+                    rec["pending_error"] = True
+                    cause = "the Run was refused before it started (see the runner's lines above)"
+                    st.update(status="error", error=f"match {k}: {cause}")
+                    rec.setdefault("history", []).append({"fixture": fixture["fixture_id"], "valid": False,
+                                                          "refused": True, "error": cause, "ended": time.time()})
+                    self.save(st)
+                    self.log(f"match {k}: {cause}; the try does not count; fix the cause and start the same command "
+                             "again")
+                    return EXIT_ERROR
+                runs = judged
                 rec.pop("pending", None)
                 rec["tries"] += 1
                 last = runs[-1] if runs else None

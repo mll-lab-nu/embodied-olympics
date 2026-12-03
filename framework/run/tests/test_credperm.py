@@ -91,6 +91,36 @@ class Helper(unittest.TestCase):
         self.assertIn("mode 640", err.getvalue())
         self.assertFalse((Path(self.tmp.name) / "st" / "state.json").exists())
 
+    def test_the_node_reader_skips_an_open_file(self):
+        """apptainer_node/jobctl.py node_credentials reads a `remote:` file on the node: an open one (0644) is not
+        read (an event says why), a private one (0600) is."""
+        import importlib.util  # noqa: PLC0415
+        import shutil  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        r = Path(self.tmp.name) / "job"
+        (r / "ctl").mkdir(parents=True)
+        (r / "status").mkdir()
+        node = REPO / "framework" / "backends" / "apptainer_node"
+        shutil.copy(node / "relay.py", r / "ctl" / "relay.py")
+        (r / "job.json").write_text(json.dumps({"slug": "t", "node_tmp": str(Path(self.tmp.name) / "nt"),
+                                                "scheduler": "local"}))
+        (Path(self.tmp.name) / "nt" / "eo-t").mkdir(parents=True)
+        (r / "credentials.json").write_text(json.dumps([{"seat": "A", "var": "FAKE_VAR", "from": "FAKE_VAR",
+                                                         "to": "RO_SEAT_ENV_FAKE_VAR_A", "file": str(self.f)}]))
+        with mock.patch.object(sys, "argv", ["jobctl.py", str(r)]):
+            spec = importlib.util.spec_from_file_location("_eo_jobctl", node / "jobctl.py")
+            jc = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(jc)
+        env = Path(self.tmp.name) / "nt" / "eo-t" / "world.env"
+        os.chmod(self.f, 0o644)
+        jc.node_credentials()
+        self.assertNotIn("not-a-secret", env.read_text() if env.is_file() else "")
+        ev = [json.loads(x) for x in (r / "status" / "events.jsonl").read_text().splitlines()]
+        self.assertIn("mode 644", ev[-1].get("refused", ""))
+        os.chmod(self.f, 0o600)
+        jc.node_credentials()
+        self.assertIn("RO_SEAT_ENV_FAKE_VAR_A='not-a-secret'", env.read_text())
+
     def test_comp_run_refuses(self):
         os.chmod(self.f, 0o644)
         creds = Path(self.tmp.name) / "creds.json"

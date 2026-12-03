@@ -605,6 +605,14 @@ def node_credentials():
     with open(os.path.join(NT, "world.env"), "a") as out:
         for c in rows:
             path = os.path.expanduser(c["file"])
+            try:                         # never read a secret others can read (framework/run/credperm.py's rule)
+                mode = os.stat(path).st_mode & 0o777
+            except OSError:
+                mode = None
+            if mode is not None and mode & 0o077 and os.environ.get("EO_ALLOW_OPEN_SECRETS") != "1":
+                event("credential", seat=c.get("seat"), var=c.get("var"), file=c["file"], found=False,
+                      refused="mode %03o: readable by its group or other users (chmod 600 it)" % mode)
+                continue
             p = subprocess.run(["bash", "-c", 'set -a; . "$1" >/dev/null 2>&1 </dev/null; printenv -- "$2"', "x",
                                 path, c["from"]], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                universal_newlines=True)

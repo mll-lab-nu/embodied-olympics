@@ -2750,10 +2750,36 @@ def _conventions():
 
 
 def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
+    """Write Task `tid` into root/tid. It is built in a staging directory beside it (root/.staging-*/tid, the same
+    file system) and swapped in only when complete, under a per-Task lock: a failure leaves the Task as it was (its
+    committed files included), and two writers of one Task never interleave (tools/generate.py ensure from two
+    processes, a reader such as the identity gate meanwhile sees the old or the new Task, never none)."""
+    import fcntl  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    out = root / tid
+    key = hashlib.sha256(str(out.resolve()).encode()).hexdigest()[:16]
+    with open(Path(tempfile.gettempdir()) / f"eo-generate-{key}.lock", "a+") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        stage_root = Path(tempfile.mkdtemp(prefix=".staging-", dir=root))
+        try:
+            built = _write_task_into(sport, tid, t, stage_root / tid)
+            old = None
+            if out.exists():
+                old = stage_root / ".old"
+                os.rename(out, old)
+            os.rename(built, out)
+        finally:
+            shutil.rmtree(stage_root, ignore_errors=True)
+    return out
+
+
+def _write_task_into(sport: str, tid: str, t: dict, out: Path) -> Path:
+    """write_task's body: the Task's files and package into `out` (a fresh directory named tid)."""
     d = task_decl(sportlib.decl(sport), t)
     request_max_kib(d)                             # core 0.5.20: refuse a [limits] declaration the core refuses
     src = sportlib.SPORTS / sport
-    out = root / tid
     if out.exists():
         shutil.rmtree(out)
     env = out / "environment"

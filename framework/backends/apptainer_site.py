@@ -214,9 +214,9 @@ class Site:
         return int(self.gpu.get("per_node") or 0)
 
     def min_driver(self) -> int:
-        """The NVIDIA driver's lowest major version the seat images' CUDA stacks need ([gpu] min_driver; 525: the
-        CUDA 12 runtimes)."""
-        return int(self.gpu.get("min_driver") or 525)
+        """The NVIDIA driver's lowest major version the seat images' CUDA stacks need ([gpu] min_driver; 580: the
+        training kit's PyTorch is a CUDA 13 build, docs/gpu_training_kit.md)."""
+        return int(self.gpu.get("min_driver") or 580)
 
     def gpu_isolation(self) -> str:
         """How a GPU container gets its GPU ([gpu] isolation):
@@ -468,6 +468,20 @@ def size_mb(v) -> int:
 MIN_POLL_S = 60.0                             # the shortest [slurm] poll_s a site file can set
 
 
+def parse_squeue(out) -> dict | None:
+    """{jobid: state} from `squeue -h -o '%A %T'`, or None when any non-empty row is not "<numeric id> <STATE>"
+    (a truncated or malformed answer: the absence of a job from it proves nothing)."""
+    jobs = {}
+    for line in (out or b"").decode(errors="replace").split("\n"):
+        parts = line.split()
+        if not parts:
+            continue
+        if len(parts) < 2 or not parts[0].isdigit() or not re.fullmatch(r"[A-Z_]+", parts[1]):
+            return None
+        jobs[parts[0]] = parts[1]
+    return jobs
+
+
 class Scheduler:
     """Start / watch / cancel the job of one Run. `slurm`: one sbatch job on one node (its steps are the match's
     containers); `local`: the job controller as a detached process of this machine (its pid is the job id)."""
@@ -485,6 +499,7 @@ class Scheduler:
         self.kind = site.scheduler
         self._submitted: dict = {}                 # jid -> time this process submitted it
         self._cancelled: set = set()               # scancel accepted: the job counts as DONE
+        self._unknown_since: dict = {}             # jid -> since when its state has been UNKNOWN
 
     def poll_s(self) -> float:
         """Seconds between two scheduler queries: EO_SLURM_POLL_S (any value; tests use 0), else the site file's
@@ -515,7 +530,7 @@ class Scheduler:
             except (OSError, ValueError):
                 pass
             if snap and time.time() - max(snap.get("t", 0), snap.get("tried", 0)) < ttl:
-                return snap if "jobs" in snap else None
+                return snap if "jobs" in snap and not snap.get("stale") else None
         try:
             cdir.mkdir(parents=True, exist_ok=True)
             lk = open(cdir / f"fw-{key}.lock", "a+")
@@ -526,17 +541,24 @@ class Scheduler:
                 try:
                     fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:            # another driver is asking right now: use what is there
-                    return snap if snap and "jobs" in snap else None
+                    return snap if snap and "jobs" in snap and not snap.get("stale") else None
+                try:                               # holding the lock: another driver may have asked between our
+                    disk = json.loads(cf.read_text())      # cache read and the lock; its fresh answer serves us too
+                    if time.time() - max(disk.get("t", 0), disk.get("tried", 0)) < ttl:
+                        Scheduler._SNAP[key] = disk
+                        return disk if "jobs" in disk and not disk.get("stale") else None
+                except (OSError, ValueError):
+                    pass
             t = time.time()                        # BEFORE the query: a job submitted while it runs (by any driver)
             try:                                   # is newer than the snapshot, so PENDING, never DONE
                 r = self.tr.run("squeue -u \"$USER\" -h -o '%A %T'", timeout=60)
-            except LinkError:
-                r = None                           # unreachable: counted as an attempt (no retry before poll_s)
-            if r is None or r.returncode != 0:
-                new = dict(snap or {}, tried=t)    # failed: keep the old rows, wait a full poll_s before asking again
-            else:
-                rows = (r.stdout or b"").decode(errors="replace").split("\n")
-                new = {"t": t, "tried": t, "jobs": {a: b for a, b in (l.split()[:2] for l in rows if len(l.split()) >= 2)}}
+            except SiteError:                      # unreachable or timed out (LinkError, a local timeout): counted
+                r = None                           # as an attempt (no retry before poll_s)
+            jobs = parse_squeue(r.stdout) if r is not None and r.returncode == 0 else None
+            if jobs is None:                       # failed, or output we cannot read in full (a row without a state):
+                new = dict(snap or {}, tried=t, stale=True)   # wait a full poll_s before asking again; until then
+            else:                                  # every job is UNKNOWN (an old or unreadable answer: never DONE)
+                new = {"t": t, "tried": t, "jobs": jobs}
             Scheduler._SNAP[key] = new
             if ttl > 0:
                 tmp = cf.with_name(f".{cf.name}.{os.getpid()}")
@@ -544,7 +566,9 @@ class Scheduler:
                 os.replace(tmp, cf)
             if r is None:
                 raise LinkError("submit side unreachable (squeue)")
-            return new if "jobs" in new else None
+            if jobs is None:
+                return None                        # unknown this round: the caller keeps polling (state UNKNOWN)
+            return new
         finally:
             if lk is not None:
                 lk.close()
@@ -613,12 +637,30 @@ class Scheduler:
             raise SiteError(f"local job controller did not start ({out[-300:]})")
         return pid
 
-    def state(self, jid: str) -> str:
-        """PENDING | RUNNING | DONE (gone or finished) | UNKNOWN (also: the submit side unreachable)."""
+    def state(self, jid: str, fail_unknown: bool = False) -> str:
+        """PENDING | RUNNING | DONE (gone or finished) | UNKNOWN (the submit side unreachable or its answer
+        unreadable). UNKNOWN is never DONE. With fail_unknown (the waits for a job's start and progress), a job whose
+        state stays unknown for longer than unknown_limit_s() raises SiteError: the Run fails loudly instead of
+        waiting for ever. Teardown asks without it, so a cancel is never skipped."""
         try:
-            return self._state(jid)
-        except LinkError:
-            return "UNKNOWN"
+            st = self._state(jid)
+        except SiteError:
+            st = "UNKNOWN"
+        if st != "UNKNOWN":
+            self._unknown_since.pop(str(jid), None)
+            return st
+        since = self._unknown_since.setdefault(str(jid), time.time())
+        if fail_unknown and time.time() - since > self.unknown_limit_s():
+            raise SiteError(f"job {jid}: the scheduler's state of this job has been unknown for "
+                            f"{time.time() - since:.0f} s (submit side unreachable or squeue output unreadable)")
+        return "UNKNOWN"
+
+    def unknown_limit_s(self) -> float:
+        """How long a job's state may stay UNKNOWN: EO_SLURM_UNKNOWN_S, else 4 poll intervals and at least 30 min."""
+        env = os.environ.get("EO_SLURM_UNKNOWN_S")
+        if env not in (None, ""):
+            return float(env)
+        return max(1800.0, 4 * self.poll_s())
 
     def _state(self, jid: str) -> str:
         if self.kind == "slurm":

@@ -89,6 +89,27 @@ class Check(unittest.TestCase):
         self.assertEqual(S.check([1, 2]), ["the series file must be a JSON object (an eo-series/1 record), not a list"])
         self.assertEqual(S.check(series_file("k", draws=False, save_everything=True)), [])
 
+    def test_equivalent_hidden_references_are_one_seed(self):
+        """The Runner resolves Task + integer index (+ level): duel/1, duel/01 and other/1 are one seed; a five-digit
+        index is no reference; a level cell (match/l4/1) is one."""
+        same = series_file("k", seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/duel/01", "hidden-pool/other/1"],
+                                       "competition": "c"})
+        self.assertTrue(any("resolve to the same seed" in p for p in S.check(same)), S.check(same))
+        five = series_file("k", seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/duel/2", "hidden-pool/duel/12345"],
+                                       "competition": "c"})
+        self.assertTrue(any("not a hidden seed reference" in p for p in S.check(five)))
+        lvl = series_file("k", seeds={"hidden": ["hidden-pool/match/l4/1", "hidden-pool/match/l4/2",
+                                                 "hidden-pool/match/l4/3"], "competition": "c"})
+        self.assertEqual(S.check(lvl), [])
+
+    def test_hidden_reference_of_another_pool_refused_on_the_task(self):
+        ex = S.load(REPO / "tools" / "continual" / "examples" / "duel_series.json")
+        s = dict(ex, seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/match/2", "hidden-pool/duel/3"],
+                            "competition": "c"})
+        self.assertTrue(any("is not the Task's hidden cell" in p for p in S.check_resolved(s)), S.check_resolved(s))
+        s["seeds"]["hidden"][1] = "hidden-pool/duel/2"
+        self.assertEqual(S.check_resolved(s), [])
+
     def test_hidden_references_never_repeat(self):
         rep = series_file("k", seeds={"hidden": ["hidden-pool/duel/1"] * 3, "competition": "c"})
         self.assertTrue(any("repeated" in p for p in S.check(rep)))
@@ -121,6 +142,21 @@ class Drive(Base):
 
     def fixture(self, st_dir, k, t):
         return json.loads((st_dir / "fixtures" / f"T1-m{k}-t{t}.json").read_text())
+
+    def test_an_official_fixture_names_its_tasks_pool(self):
+        """framework/run/fixture.validate: an official Fixture's hidden reference must be resolvable and of the
+        Task's own cell (one place, the one the Runner reads)."""
+        from framework.run import entries, fixture as fx  # noqa: PLC0415
+        tv = self.view(TT)
+        seats = dict(zip(tv.seats, (entries.resolve("oracle"), entries.resolve("nop"))))
+        cell = (tv.hidden_cells or [tv.seed_cell])[0]
+        ok = fx.make(tv, seats, kind="official", seed={"kind": "hidden", "ref": f"hidden-pool/{cell}/1"},
+                     competition="c")
+        self.assertEqual([p for p in fx.validate(ok, tv) if "hidden" in p], [])
+        with self.assertRaisesRegex(fx.FixtureError, "is not the Task's hidden cell"):
+            fx.make(tv, seats, kind="official", seed={"kind": "hidden", "ref": "hidden-pool/zzz/1"}, competition="c")
+        ok["seed"] = {"kind": "hidden", "ref": "hidden-pool/zzz/1"}
+        self.assertTrue(any("is not the Task's hidden cell" in p for p in fx.validate(ok, tv)))
 
     def test_three_matches_carried_by_entrant(self):
         tv = self.view(TT)
@@ -257,6 +293,103 @@ class Drive(Base):
         self.assertTrue(st["matches"]["1"]["history"][-1]["recovered"])
         self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
         self.assertTrue((self.tmp / "st" / "manifests" / "m1.sha256").is_file())
+
+    def _die_after(self, edit):
+        """Runner.run plays the Fixture, then `edit(run_dir)` rewrites what was on disk when the driver died, and
+        the driver dies (SystemExit) before the state records anything."""
+        from framework.run import runner  # noqa: PLC0415
+        real = runner.Runner.run
+
+        def run_then_die(self_, fixture, *a, **k):
+            runs = real(self_, fixture, *a, **k)
+            edit(Path(self_.runs_dir) / fixture["fixture_id"] / f"run-{runs[-1]['attempt']}")
+            raise SystemExit("the driver host went down")
+        return mock.patch.object(runner.Runner, "run", run_then_die)
+
+    def test_a_run_record_without_a_verdict_is_no_result(self):
+        """The driver died right after the Run record was created (outcome.valid false, state created): that is no
+        verdict, the try does not count, and the match is played (max_tries 1 would otherwise make it no_result)."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+
+        def unjudged(rd):
+            r = json.loads((rd / "run.json").read_text())
+            r.update(state="created", outcome={"valid": False, "rerun": "none", "next_run": None})
+            (rd / "run.json").write_text(json.dumps(r))
+        with self._die_after(unjudged):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+
+    def test_a_judged_valid_run_whose_snapshots_were_not_promoted_is_adopted_and_promoted(self):
+        """The driver died after the verdict but before the Runner made the carry-out advanceable: the next start
+        adopts the Run and promotes its snapshots, so match 2 carries them in (it stopped with exit 6 before)."""
+        from framework.run import carry  # noqa: PLC0415
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2)
+
+        def unpromoted(rd):
+            r = json.loads((rd / "run.json").read_text())
+            store = carry.SnapshotStore(self.tmp / "runs" / "_snapshots")
+            for c in r["carry"].values():
+                meta = store.meta(c["out_candidate"])
+                meta["advanceable_from"] = [x for x in meta["advanceable_from"] if x != r["run_id"]]
+                canon.write_json(store.meta_path(c["out_candidate"]), meta)
+        with self._die_after(unpromoted):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([st["matches"][k]["status"] for k in "12"], ["valid", "valid"])
+
+    def test_a_refused_run_is_no_try(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+        from framework.run import runner  # noqa: PLC0415
+        with mock.patch.object(runner.Runner, "run", lambda self_, fx, *a, **k: [{"state": "refused", "run_id": "r",
+                                                                                  "outcome": {"valid": False}}]):
+            self.assertEqual(self.drive(s).run(), S.EXIT_ERROR)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["status"], st["matches"]["1"]["tries"]), ("error", 0))
+        self.assertEqual(self.drive(s).run(), 0)
+
+    def test_resume_checks_the_competition_records_content_and_the_runs_directory(self):
+        tv = self.view(TT)
+        rec = self.tmp / "comp.json"
+        rec.write_text(json.dumps({"schema": "eo-competition/1", "official": False, "competition_id": "c",
+                                   "title": "one"}))
+        s = dict(series_file(tv.key, matches=1, competition_record=str(rec)), _dir=str(self.tmp))
+        self.assertEqual(self.drive(s).run(), 0)
+        rec.write_text(json.dumps({"schema": "eo-competition/1", "official": False, "competition_id": "c",
+                                   "title": "another brief"}))
+        with self.assertRaisesRegex(S.SeriesError, "competition record's content"):
+            self.drive(s).run()
+        rec.write_text(json.dumps({"schema": "eo-competition/1", "official": False, "competition_id": "c",
+                                   "title": "one"}))
+        other = S.Series(s, self.tmp / "st", self.tmp / "runs2", lambda rows: FakeBackend(),
+                         runner_kw={"log": lambda *a: None, "refused_wait_s": 0})
+        with self.assertRaisesRegex(S.SeriesError, "--runs-dir"):
+            other.run()
+
+    def test_a_populated_state_without_inputs_is_refused(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1)
+        (self.tmp / "st").mkdir()
+        (self.tmp / "st" / "state.json").write_text(json.dumps({"schema": "eo-series-state/1", "series": "T1",
+                                                                "matches": {"1": {"tries": 1, "status": "void"}}}))
+        with self.assertRaisesRegex(S.SeriesError, "no recorded inputs"):
+            self.drive(s).run()
+
+    def test_retry_refuses_a_pending_fixture(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1)
+        with self._die_after(lambda rd: None):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        with self.assertRaisesRegex(S.SeriesError, "not recorded yet"):
+            S.retry(self.tmp / "st", 1)
 
     def test_crash_while_hashing_keeps_the_valid_result(self):
         """The manifest fails after a valid Run: the state already says valid; the next start writes the manifest and

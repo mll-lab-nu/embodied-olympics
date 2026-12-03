@@ -23,7 +23,8 @@ def test_b9_every_hidden_request_feasible():
     from skilleval.sandbox import InProcessSkill
     ev = evaluator()
     contract = ev.CONTRACTS["shoot"]
-    for case in cases.load(HERE / "lowlevel" / "cases" / "hidden.jsonl"):
+    hidden = HERE / "lowlevel" / "cases" / "hidden.jsonl"      # withheld from the public release: its public cases
+    for case in cases.load(hidden if hidden.is_file() else hidden.with_name("public.jsonl")):
         got = ev.api_case(case, InProcessSkill(ev.platform(), context={"spec": ev.skill_spec()}))
         assert contract.judge(got)["success"], (case["id"], got)
 

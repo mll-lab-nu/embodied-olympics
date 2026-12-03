@@ -8,7 +8,8 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 python3 - "$root" "$@" <<'PY'
 import re, sys, pathlib
 root = pathlib.Path(sys.argv[1])
-tasks = [pathlib.Path(a) for a in sys.argv[2:]] or sorted(p for p in (root / "tasks").iterdir() if p.is_dir())
+tasks = [pathlib.Path(a) for a in sys.argv[2:]] or sorted(p for p in (root / "tasks").iterdir()
+                                                          if p.is_dir() and "__" not in p.name)   # no variant
 stale_file = root / "tasks" / "STALE"
 stale = set()
 if stale_file.is_file():

@@ -176,13 +176,35 @@ def hidden_withdrawn(d: dict, sport_dir: Path) -> bool:
         and bool(cs.get("public")) and (Path(sport_dir) / cs["public"]).is_file()
 
 
+def public_cases_problems(path: Path) -> list[str]:
+    """The public practice file alone, as declare.check reads it beside the hidden one: it loads (one JSON object per
+    line), holds at least one case, unique ids, and only the practice view (cases.PRACTICE_KEYS)."""
+    import importlib.util  # noqa: PLC0415  (framework/skilleval/cases.py, read only: it is part of every simulator)
+    spec = importlib.util.spec_from_file_location("_eo_skilleval_cases", REPO / "framework" / "skilleval" / "cases.py")
+    cases = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cases)
+    try:
+        pub = cases.load(path)
+    except (OSError, ValueError, EOFError) as e:
+        return [f"{Path(path).name}: not readable as JSON lines ({type(e).__name__}: {str(e)[:120]})"]
+    if not pub:
+        return [f"{Path(path).name}: no case"]
+    if not all(isinstance(c, dict) for c in pub):
+        return [f"{Path(path).name}: a line is not a JSON object"]
+    return [b for b in cases.problems([], pub) if b != "no hidden case"]
+
+
 def skilleval_rows(rows, d: dict, sport_dir: Path):
     """framework/skilleval/declare.check's rows with its "hidden and public files exist" row read for a tree without
-    the hidden requests (hidden_withdrawn): that row passes with HIDDEN_WITHDRAWN as its detail."""
+    the hidden requests (hidden_withdrawn): that row is replaced by a check of the public practice file's content
+    (public_cases_problems), which passes with HIDDEN_WITHDRAWN as its detail only when the file is valid."""
     out = []
     for name, ok, det in rows:
         if name.startswith("[modes.low.cases] hidden and public files exist") and hidden_withdrawn(d, sport_dir):
-            name, ok, det = "[modes.low.cases] the public practice file exists", True, HIDDEN_WITHDRAWN
+            cs = ((d.get("modes") or {}).get("low") or {}).get("cases") or {}
+            bad = public_cases_problems(Path(sport_dir) / cs["public"])
+            name, ok, det = ("[modes.low.cases] the public practice file is valid", not bad,
+                             "; ".join(bad) or HIDDEN_WITHDRAWN)
         out.append((name, ok, det))
     return out
 

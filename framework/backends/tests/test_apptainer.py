@@ -195,6 +195,57 @@ class SlurmPollCache(unittest.TestCase):
         self.assertEqual(len(tr2.calls), 1)
 
 
+    def test_a_malformed_answer_is_unknown_never_done(self):
+        """`11\n12 RUNNING\n` (a row without its state): job 11's absence proves nothing; it stays UNKNOWN until a
+        readable answer, and within poll_s the stale rows are not used to call any job DONE."""
+        tr = self.Tr("11\n12 RUNNING\n")
+        s = site_mod.Scheduler(self.site, tr)
+        for _ in range(5):
+            self.assertEqual(s.state("11"), "UNKNOWN")
+            self.assertEqual(s.state("13"), "UNKNOWN")
+        self.assertEqual(len(tr.calls), 1)
+        self.assertIsNone(site_mod.parse_squeue(b"11\n12 RUNNING\n"))
+        self.assertEqual(site_mod.parse_squeue(b"11 RUNNING\n\n12 PENDING\n"), {"11": "RUNNING", "12": "PENDING"})
+
+    def test_a_local_timeout_is_unknown(self):
+        class Slow(self.Tr):
+            def run(self, cmd, timeout=120, login=False, **kw):
+                self.calls.append(cmd)
+                raise site_mod.SiteError("local: timed out after 60 s: squeue")
+        s = site_mod.Scheduler(self.site, Slow())
+        self.assertEqual(s.state("11"), "UNKNOWN")
+
+    def test_unknown_for_too_long_fails_loudly(self):
+        tr = self.Tr(link=True)
+        s = site_mod.Scheduler(self.site, tr)
+        with mock.patch.dict(os.environ, {"EO_SLURM_UNKNOWN_S": "0.5", "EO_SLURM_POLL_S": "0"}):
+            self.assertEqual(s.state("11", fail_unknown=True), "UNKNOWN")   # the first unknown starts the clock
+            time.sleep(0.6)
+            self.assertEqual(s.state("11"), "UNKNOWN")                 # teardown asks without: never raises
+            with self.assertRaisesRegex(site_mod.SiteError, "unknown for"):
+                s.state("11", fail_unknown=True)
+
+    def test_the_cache_is_read_again_under_the_lock(self):
+        """Two drivers between their cache read and the lock: the second finds the first one's fresh answer in the
+        cache file and asks the scheduler no second time in one poll_s."""
+        tr = self.Tr("11 RUNNING\n")
+        a = site_mod.Scheduler(self.site, tr)
+        stale = {"t": time.time() - 1000, "tried": time.time() - 1000, "jobs": {}}
+        site_mod.Scheduler._SNAP[a._snap_key()] = stale              # what both read before the lock
+        self.assertEqual(a.state("11"), "RUNNING")                   # the first asks
+        site_mod.Scheduler._SNAP[a._snap_key()] = stale              # the second still holds the old read
+        real = json.loads
+        calls = {"n": 0}
+
+        def loads_old_then_real(text, *k, **kw):                     # its first (pre-lock) cache read was old too
+            calls["n"] += 1
+            return stale if calls["n"] == 1 else real(text, *k, **kw)
+        b = site_mod.Scheduler(self.site, tr)
+        with mock.patch.object(site_mod.json, "loads", loads_old_then_real):
+            self.assertEqual(b.state("11"), "RUNNING")
+        self.assertEqual(len(tr.calls), 1)
+
+
 class SiteFile(unittest.TestCase):
     def test_defaults_and_overrides(self):
         with tempfile.TemporaryDirectory() as d:
@@ -635,7 +686,7 @@ class GpuPlan(unittest.TestCase):
 
     def test_site_gpu(self):
         s = site_mod.Site(gpu={"per_node": 4, "model": "NVIDIA A100-SXM4-40GB", "gres": "gpu:{n}"})
-        self.assertEqual((s.gres(2), s.gpus_per_node(), s.min_driver()), ("gpu:2", 4, 525))
+        self.assertEqual((s.gres(2), s.gpus_per_node(), s.min_driver()), ("gpu:2", 4, 580))
         sched = site_mod.Scheduler(s, site_mod.Transport(s))
         self.assertIn("#SBATCH --gres=gpu:1", sched.batch_script("/r", "x", 12, 1000, 3600, gpus=1))
         self.assertNotIn("--gres", sched.batch_script("/r", "x", 12, 1000, 3600))

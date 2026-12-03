@@ -27,8 +27,8 @@ GPU-tier tasks: a seat whose compose service reserves a GPU gets one GPU in its 
 the seat's GPU or MIG instance, so nvidia-container-cli, which must be installed on the node, puts only that device
 into the container) or `nv` (default under Slurm; `--nv` shows every GPU and MIG instance of the node, so only for a
 scheduler whose device cgroup hides the others). Before anything of the entrant runs, a probe inside the seat checks
-nvidia-smi, the driver (`[gpu] min_driver`: set it to 580, since the training kit's PyTorch is a CUDA 13 build
-([gpu_training_kit.md](gpu_training_kit.md)); a site file without the key checks only for 525, the CUDA 12 minimum),
+nvidia-smi, the driver (`[gpu] min_driver`, default 580: the training kit's PyTorch is a CUDA 13 build
+([gpu_training_kit.md](gpu_training_kit.md))),
 the GPU stack's cache directories, a small PyTorch CUDA operation when the image has PyTorch, and every GPU / MIG
 instance it can create a CUDA context on: more than it was given fails the Run (`platform/gpu.json` keeps the
 evidence).

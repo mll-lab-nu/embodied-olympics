@@ -22,6 +22,7 @@ def test_b9_valid_marks_and_every_request_feasible():
     if not any(library.match_validity(SPORT.ev, t, world=w) >= library.B9_VALID for t in SPORT.ev.techniques.values()):
         raise AssertionError({n: library.match_validity(SPORT.ev, t, world=w) for n, t in SPORT.ev.techniques.items()})
     ev = Evaluation(HERE)
-    for case in skilleval_cases.load(HERE / "lowlevel" / "cases" / "hidden.jsonl"):
+    hidden = HERE / "lowlevel" / "cases" / "hidden.jsonl"      # withheld from the public release: its public cases
+    for case in skilleval_cases.load(hidden if hidden.is_file() else hidden.with_name("public.jsonl")):
         got = ev.api_case(case, ev.platform_skill())
         assert SPORT.ev.contract.judge(got)["success"], (case["id"], got)

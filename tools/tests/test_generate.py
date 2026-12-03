@@ -384,7 +384,8 @@ class PublishedTracks(unittest.TestCase):
                 self.assertEqual(root.name == "tasks" and root.parent == g.REPO,
                                  bool(d["sport"].get("publish")) and g.track(d, t) in g.PUBLISHED_TRACKS, tid)
                 (want if root.parent == g.REPO else other).add(tid)
-        have = {p.name for p in (g.REPO / "tasks").iterdir() if (p / "release.json").is_file()}
+        have = {p.name for p in (g.REPO / "tasks").iterdir() if (p / "release.json").is_file()
+                and "__" not in p.name}                 # a variant (gitignored, e.g. the champion Task): no Task
         self.assertEqual(have, want - g.stale_ids())
         self.assertTrue(any("-athlete-" in t for t in other))
         self.assertFalse([t for t in have if "-athlete-" in t])
@@ -400,6 +401,64 @@ class PublishedTracks(unittest.TestCase):
         d = run_tasks.locate("soccer-hsl-duel-athlete")
         self.assertEqual(d, (g.REPO / "build" / "tasks" / "soccer_hsl-duel-athlete-standard").resolve())
         self.assertEqual(json.loads((d / "taskspec.json").read_text())["task_key"], "soccer-hsl-duel-athlete")
+
+
+class StagedWrite(unittest.TestCase):
+    """write_task builds in a staging directory and swaps the Task in only when complete, under a per-Task lock."""
+
+    def test_a_failed_build_leaves_the_task_as_it_was(self):
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            g.write_task(BED, BED_LOW, t, root)
+            before = {f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}
+            with mock.patch.object(g.sportlib, "assemble_sim", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    g.write_task(BED, BED_LOW, t, root)
+            self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
+            self.assertEqual(sorted(p.name for p in root.iterdir()), [BED_LOW])     # no staging left behind
+
+    def test_two_writers_of_one_task_both_succeed(self):
+        import threading  # noqa: PLC0415
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root, errs = Path(d), []
+
+            def go():
+                try:
+                    g.write_task(BED, BED_LOW, t, root)
+                except Exception as e:  # noqa: BLE001
+                    errs.append(repr(e))
+            ts = [threading.Thread(target=go) for _ in range(2)]
+            [x.start() for x in ts]
+            [x.join() for x in ts]
+            self.assertEqual(errs, [])
+            self.assertTrue(all((root / BED_LOW / f).is_file() for f in g.TASK_FILES))
+            self.assertEqual(sorted(p.name for p in root.iterdir()), [BED_LOW])
+
+
+class PublicCases(unittest.TestCase):
+    """The release ships the skill diagnostic's public practice cases only (sportlib.hidden_withdrawn): the check
+    that stands in for declare.check's "hidden and public files exist" row validates the public file's content."""
+
+    def rows(self, text):
+        import sportlib  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            sd = Path(d)
+            (sd / "lowlevel" / "cases").mkdir(parents=True)
+            (sd / "lowlevel" / "cases" / "public.jsonl").write_text(text)
+            decl = {"modes": {"low": {"cases": {"hidden": "lowlevel/cases/hidden.jsonl",
+                                                "public": "lowlevel/cases/public.jsonl"}}}}
+            rows = [("[modes.low.cases] hidden and public files exist", False, {})]
+            return sportlib.skilleval_rows(rows, decl, sd)
+
+    def test_a_valid_public_file_passes(self):
+        self.assertTrue(self.rows('{"id": "c1", "request": {}}\n{"id": "c2", "request": {}}\n')[0][1])
+
+    def test_a_corrupt_or_empty_public_file_fails(self):
+        for text in ("{broken\n", "", '[1, 2]\n', '{"id": "c1"}\n{"id": "c1"}\n', '{"id": "c1", "answer": 3}\n'):
+            name, ok, det = self.rows(text)[0]
+            self.assertFalse(ok, (text, det))
 
 
 class Stale(unittest.TestCase):

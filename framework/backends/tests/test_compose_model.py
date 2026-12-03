@@ -344,6 +344,7 @@ class Credentials(unittest.TestCase):
                 return subprocess.run(["bash", "-c", cmd], capture_output=True, timeout=30)
         router = route_entry("router")
         slot = "${OPENROUTER_API_KEY_A"
+        os.chmod(self.f, 0o600)
         for prefix in ("", "remote:"):
             rows = ms.credential_sources("A", router, None, [{"seat": "A", "var": "OPENROUTER_API_KEY",
                                                              "file": prefix + str(self.f), "from": "OTHER_TOKEN"}])
@@ -354,6 +355,26 @@ class Credentials(unittest.TestCase):
             self.assertFalse(r["ok"], (prefix, r))
             self.assertIn("seat A: credential not set: OPENROUTER_API_KEY (OPENROUTER_KEY_TYPO in", r["offer"])
             self.assertNotIn(SECRET, json.dumps(r))
+
+    def test_a_remote_credentials_file_others_can_read_is_refused_on_the_submit_side(self):
+        from framework.backends import apptainer
+
+        class Tr:                                         # the submit side is this host here
+            def exists(self, p):
+                return Path(p).exists()
+
+            def run(self, cmd, **kw):
+                return subprocess.run(["bash", "-c", cmd], capture_output=True, timeout=30)
+        router = route_entry("router")
+        rows = ms.credential_sources("A", router, None, [{"seat": "A", "var": "OPENROUTER_API_KEY",
+                                                         "file": "remote:" + str(self.f), "from": "OTHER_TOKEN"}])
+        os.chmod(self.f, 0o644)
+        r = apptainer._credential_row("A", router, "${OPENROUTER_API_KEY_A", rows, Tr())
+        self.assertFalse(r["ok"], r)
+        self.assertIn("mode 644", r["offer"])
+        self.assertNotIn(SECRET, json.dumps(r))
+        os.chmod(self.f, 0o600)
+        self.assertTrue(apptainer._credential_row("A", router, "${OPENROUTER_API_KEY_A", rows, Tr())["ok"])
 
     def test_record_has_names_only(self):
         rows = {"A": ms.credential_sources("A", route_entry("router"), str(self.f), [])}

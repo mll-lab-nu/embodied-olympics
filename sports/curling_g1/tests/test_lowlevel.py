@@ -158,6 +158,13 @@ def test_exploit_toolkit_is_the_manifest():
     if HERE.parent.name == "sports":
         assert toolkit.problems(HERE / "seat" / "toolkit.toml", "curling_g1", "low") == []
         rows = declare.check("curling_g1", _toml(), HERE)
+        _sl = HERE.parents[1] / "tools" / "sportlib.py"   # the release ships the public practice cases only:
+        if _sl.is_file():                                   # its declaration rows read as the release check reads them
+            import importlib.util as _iu
+            _sp = _iu.spec_from_file_location("_eo_sportlib", _sl)
+            _m = _iu.module_from_spec(_sp)
+            _sp.loader.exec_module(_m)
+            rows = _m.skilleval_rows(rows, _toml(), HERE)
         assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
     assert _imports(HERE / "seat" / "lib" / "slide.py") <= {"__future__", "json", "math", "sys", "pathlib", "types",
                                                             "mujoco", "numpy", "bodies", "g1_hold"}

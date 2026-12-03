@@ -71,6 +71,11 @@ UNIT_FILES = (
     "players/harnesses/test_persistence.py", "players/harnesses/test_prep_wake.py",
     "tools/tests/test_site_config.py", "tools/continual/tests/test_series.py", "framework/run/tests/test_credperm.py",
     "tools/release/tests/test_gates.py",
+    "tools/openrank/tests/test_protocol.py", "tools/openrank/tests/test_openrank.py",
+    "tools/tests/test_evalunit_tools.py", "tools/tests/test_frozen.py", "tools/tests/test_fullload.py",
+    "tools/tests/test_stateless_check.py", "tools/tests/test_wallcap.py", "tools/screen/test_reference_hook.py",
+    "bodies/control/test_selfcollision_ik.py", "bodies/gpu/tests/test_twin_gpu.py", "bodies/tests/test_contacts.py",
+    "bodies/tests/test_native_pd.py", "bodies/tests/test_ssl_robot.py", "bodies/tests/test_trajopt.py",
     # the run scripts' model lock (fake Harbor; was check-model-lock.sh in run_all.sh, 5 min of the static step)
     "tools/olympiad/test_model_lock.py",
 )
@@ -87,10 +92,42 @@ def unit_tests(root: Path = ROOT) -> list[str]:
     for f in UNIT_FILES:
         if f == "@tasks":
             out += [f"{PER_TASK} {t.relative_to(root).as_posix()}/" for t in sorted(root.glob("tasks/*/"))
-                    if t.is_dir()]
+                    if t.is_dir() and "__" not in t.name]     # a variant (tasks/<id>__<v>/, gitignored): no Task
         elif f not in out:
             out.append(f)
     return out
+
+
+NOT_IN_CI = ROOT / "tools" / "ci" / "tests_not_in_ci.txt"
+
+
+def sport_ci_tests(root: Path = ROOT) -> set[str]:
+    """The sports' own test files the CI runs (tools/ci/runner/sport_tests.sh FILES)."""
+    txt = (root / "tools" / "ci" / "runner" / "sport_tests.sh").read_text()
+    return {f"sports/{m.group(1)}/{f}" for m in re.finditer(r'\[([a-z0-9_]+)\]="([^"]*)"', txt) for f in m.group(2).split()}
+
+
+def not_in_ci(path: Path = NOT_IN_CI) -> dict:
+    """path -> why, the test files no CI job runs (tools/ci/tests_not_in_ci.txt)."""
+    out = {}
+    for line in Path(path).read_text().splitlines() if Path(path).is_file() else []:
+        if line.strip() and not line.startswith("#"):
+            f, _, why = line.strip().partition(" ")
+            out[f] = why.strip()
+    return out
+
+
+def unmapped(root: Path = ROOT) -> dict:
+    """{"unmapped": test files no job runs and the exclusion list does not name, "stale": listed ones that are gone or
+    mapped, "unreasoned": listed without a why}: tracked test_*.py outside tasks/ and build/."""
+    files = [f for f in subprocess.run(["git", "-C", str(root), "ls-files"], capture_output=True, text=True,
+                                       check=True).stdout.split()
+             if re.search(r"(^|/)test_[^/]*\.py$", f) and not f.startswith(SKIP_DIRS)]
+    mapped = {x.split()[0] for x in unit_tests(root)} | set(core_tests(root)) | sport_ci_tests(root)
+    excl = not_in_ci(root / "tools" / "ci" / "tests_not_in_ci.txt")
+    return {"unmapped": sorted(set(files) - mapped - set(excl)),
+            "stale": sorted(f for f in excl if f not in files or f in mapped),
+            "unreasoned": sorted(f for f, why in excl.items() if not why)}
 
 
 def core_tests(root: Path = ROOT) -> list[str]:
