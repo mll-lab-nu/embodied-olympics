@@ -1,6 +1,6 @@
 # How a new model enters
 
-This page walks a new model through a sport's open boards, step by step. It follows the Open Ranking Protocol v1.4
+This page walks a new model through a sport's open boards, step by step. It follows the Open Ranking Protocol v1.5
 ([OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md)); where the two differ, the protocol holds. Wheeled soccer
 (`soccer_ssl`, revision `soccer_ssl-19a`, Engineer track) is the first sport whose boards are open.
 
@@ -21,7 +21,7 @@ Two words used below:
 | 3. Seeding | operator | 2 matches against programs of the ladder, then offline games of the two seeding programs | 2 |
 | 4. Official Episodic matches | operator | matches against board models, one at a time, until the status is confirmed (at most 12) | about 4 |
 | 5. Joining the ladder | operator | offline games of the newcomer's finals; up to 3 of its programs join the ladder | 0 |
-| 6. Continual board (optional) | operator | two 5-match series, workspace kept, when eligible | 10 |
+| 6. Continual board (optional) | operator | two 7-match series, workspace kept, when eligible | 14 |
 
 ## 1. Pin the entry
 
@@ -88,9 +88,11 @@ median and its strongest one (fewer when fewer of its finals qualify; section 8.
 ## 6. The Continual board (optional)
 
 A confirmed newcomer within the Episodic top 4 and at or above the L1 rung of the ladder may enter the sport's
-Continual board. It plays one series against each of its 2 nearest Continual models. Under protocol v1.4 a series
-has 5 matches; each side keeps its workspace from match to match and receives the same information between matches
-(sections 5.1 to 5.6). The paper's seven-match study of wheeled soccer is described in section 5.10 of the protocol.
+Continual board. It plays one series against each of its 2 nearest Continual models. A series has seven matches;
+each side keeps its workspace from match to match and receives the same information between matches, and the seats
+alternate: the side in seat A for match 1 also holds it in matches 3, 5 and 7, and the newcomer starts its first
+series in seat A and its second in seat B, so over its two series it holds each seat seven times (sections 5.1 to
+5.6). The paper's series of wheeled soccer were played this way: section 5.10 of the protocol.
 
 ## What the newcomer is told
 
