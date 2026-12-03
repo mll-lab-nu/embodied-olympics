@@ -1108,7 +1108,17 @@ class SeatLoginModes(unittest.TestCase):
                         (login / f).parent.mkdir(parents=True, exist_ok=True)
                         (login / f).write_text("fake-login-for-test")
                         os.chmod(login / f, 0o644)            # a carelessly readable login on the host
+                    real, open_seen = env.exec, []
+
+                    async def exec_(command, **kw):          # before each seat command: no login file anywhere
+                        for x in (d / "home").rglob("*"):    # in the seat may be readable by others (the old path
+                            if x.is_file() and stat.S_IMODE(x.stat().st_mode) & 0o077:   # uploaded 0644, then
+                                open_seen.append((x.name, oct(x.stat().st_mode)))       # chmod'ed it)
+                        return await real(command, **kw)
+                    env.exec = exec_
                     done = asyncio.run(self.seat(files, login).install_login(env))
+                    env.exec = real
+                    self.assertEqual(open_seen, [], vendor)
                     self.assertEqual(len(done), len(files))
                     for f in files:
                         st = os.stat(d / "home" / f)
@@ -1121,6 +1131,50 @@ class SeatLoginModes(unittest.TestCase):
                     os.chmod(src, 0o600)
                     asyncio.run(env.upload_file(src, str(d / "home" / "plain.txt")))
                     self.assertEqual(stat.S_IMODE(os.stat(d / "home" / "plain.txt").st_mode) & 0o044, 0o044)
+
+    def _login(self, d, rel=".kimi-code/credentials", text="fake-login-for-test"):
+        login = d / "login"
+        (login / rel).parent.mkdir(parents=True, exist_ok=True)
+        (login / rel).write_text(text)
+        return login
+
+    def _failing(self, env, word, shell_fn):
+        real = env.exec
+
+        async def exec_(command, **kw):
+            return await real((shell_fn + command) if word in command else command, **kw)
+        env.exec = exec_
+
+    def test_a_failed_move_keeps_the_old_login(self):
+        """The new login cannot be moved into place: the seat keeps its old login (it used to be removed first)."""
+        d, env = self.agent(0o022)
+        old = d / "home" / ".kimi-code" / "credentials"
+        old.parent.mkdir(parents=True)
+        old.write_text("old-login")
+        os.chmod(old, 0o600)
+        self._failing(env, "chmod -R go-rwx", "mv() { return 1; }; ")
+        with self.assertRaisesRegex(RuntimeError, "restrict and place"):
+            asyncio.run(self.seat([".kimi-code/credentials"], self._login(d)).install_login(env))
+        self.assertEqual(old.read_text(), "old-login")
+
+    def test_an_error_of_the_mode_check_fails(self):
+        """`find` itself failing is no "nothing open": the seat is refused."""
+        d, env = self.agent(0o022)
+        self._failing(env, "-perm /077", "find() { return 2; }; ")
+        with self.assertRaisesRegex(RuntimeError, "owner-only mode on"):
+            asyncio.run(self.seat([".kimi-code/credentials"], self._login(d)).install_login(env))
+
+    def test_a_255_byte_name_uploads(self):
+        """A legal 255-byte file name goes through the exec agent (its temporary name is short), as a login and as
+        an ordinary upload."""
+        d, env = self.agent(0o022)
+        name = "c" * 255
+        login = self._login(d, rel=f".kimi-code/{name}")
+        done = asyncio.run(self.seat([f".kimi-code/{name}"], login).install_login(env))
+        self.assertEqual(len(done), 1)
+        self.assertEqual((d / "home" / ".kimi-code" / name).read_text(), "fake-login-for-test")
+        asyncio.run(env.upload_file(login / ".kimi-code" / name, str(d / "home" / name)))
+        self.assertTrue((d / "home" / name).is_file())
 
     def test_private_upload_is_never_wider(self):
         """The exec agent creates every file owner-only first: a private upload is 0600 at every moment (watched by

@@ -121,12 +121,17 @@ class SeatThink(GuardedModelRequests):
                     await environment.upload_file(src, staged, **private)
                 own = f"chown -R {q(str(user))} {q(staged)} 2>/dev/null; " if user not in (None, "") else ""
                 await _checked(environment.exec(
-                    command=f"{own}chmod -R go-rwx {q(staged)} && rm -rf {q(dst)} && mv -T {q(staged)} {q(dst)}",
+                    command=(f"{own}chmod -R go-rwx {q(staged)} && "      # the new login in place before the old
+                             f"if [ -d {q(dst)} ] && [ ! -L {q(dst)} ]; then "   # one goes: a file is renamed over,
+                             f"mv -T {q(dst)} {q(stage + '/.old')} && "        # a directory moved aside and back
+                             f"{{ mv -T {q(staged)} {q(dst)} || {{ mv -T {q(stage + '/.old')} {q(dst)}; exit 1; }}; }}; "
+                             f"else mv -T -f {q(staged)} {q(dst)}; fi"),
                     user="root"), "restrict and place", dst)
             finally:
                 await environment.exec(command=f"rm -rf {q(stage)}", user="root")
-            await _checked(environment.exec(command=f'test -z "$(find {q(dst)} -perm /077 -print -quit)"',
-                                            user="root"), "owner-only mode on", dst)
+            await _checked(environment.exec(        # any error of find itself fails the check (never "nothing found")
+                command=f'open_=$(find {q(dst)} -perm /077 -print -quit) || exit 1; [ -z "$open_" ]',
+                user="root"), "owner-only mode on", dst)
             await _checked(self.exec_as_agent(environment, command=f"test -r {q(dst)}"), "seat user reads", dst)
             done.append(dst)
         if not done:
