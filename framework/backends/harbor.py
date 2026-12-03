@@ -78,7 +78,9 @@ def guard(harbor: str | None = None) -> tuple[bool, str]:
                        capture_output=True, text=True, timeout=180,
                        env={**os.environ, "HARBOR": harbor or harbor_bin()})
     ok = r.returncode == 0 and "HARBOR_GUARD_PASSED" in r.stdout
-    return ok, (r.stderr or r.stdout).strip()[-400:]
+    lines = [x for x in (r.stderr or r.stdout).strip().splitlines() if x.strip()]
+    mine = [x for x in lines if x.startswith("harbor:")]       # the guard's own sentence, whole (never cut mid-way)
+    return ok, (mine[-1] if mine else (lines[-1] if lines else "")).strip()
 
 
 def job_name(run_id: str) -> str:

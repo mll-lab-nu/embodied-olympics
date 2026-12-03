@@ -47,9 +47,10 @@ These fixes touch files that are copied into every simulator, so making them wou
 - **A Run left sealed without a verdict is played again.** A driver can die in the seconds between sealing a Run's
   evidence and the Judge's verdict. The next start then treats that Run as no result and plays the match again, even
   though `./eo judge RUN` could still rule on the sealed evidence. A Run whose `verdict.json` was written is adopted.
-- **A Run directory created without its record is reused.** The Runner numbers a Fixture's next Run after the run
-  directories that hold a `run.json`. A `run-N` directory left without one (a crash while it was being created) is
-  reused for the next Run, together with whatever it holds.
+- **A killed driver's containers are not removed automatically.** After SIGKILL or the OOM killer, a Run's compose
+  containers stay up (and keep their cores) until the operator removes them with `docker compose -p <project> down -v`;
+  the next start's `whole_cores` refusal names the project. The pool reservation of a holder that has ended is freed
+  at the next start once those containers are gone. The Run's record stays `running` (`eo show` says so).
 - **`players/players.py check` accepts an unknown credential variable.** It passes a row whose `account_env` is not
   one of the frozen variable names, and the refusal comes later, from the generator. A new vendor's entrant cannot
   use its own variable name in v1.0.1 (players/README.md says so; docs/ENTERING.md does not yet).

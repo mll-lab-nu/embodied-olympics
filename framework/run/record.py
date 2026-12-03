@@ -73,6 +73,9 @@ class RunRecord:
             "verdict": None,
             "outcome": {"valid": False, "rerun": "none", "next_run": None},
         }
+        run_dir = Path(run_dir)
+        run_dir.parent.mkdir(parents=True, exist_ok=True)
+        run_dir.mkdir()                            # exclusive: FileExistsError when another Runner has claimed it
         rec = cls(run_dir, data)
         rec.save()
         return rec

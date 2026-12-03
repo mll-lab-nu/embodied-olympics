@@ -17,7 +17,8 @@ register(subparsers) is picked up here, so no package edits this file to add its
                                      records its seats name (entries outside players/players.toml), --preflight dev
                                      an explicit dev-mode pre-start check (waivable rows waived and recorded: the
                                      result is unofficial)
-    eo show RUN_DIR|RUN_ID           the Run record, its verdict and its evidence check
+    eo show RUN_DIR|RUN_ID           the Run record, its verdict and its evidence check (exit 1 when verdict.json
+                                     disagrees with the record)
     eo analyze RUN_DIR [--compare RUN_DIR...]   post-match analysis (analysis.json + analysis.md; eo run writes it
                                      after every Run unless --no-analysis)
     eo fixture FIXTURE.json          validate a fixture against its task (no run)
@@ -30,6 +31,8 @@ register(subparsers) is picked up here, so no package edits this file to add its
 Entries: a players/players.toml id (oracle, opus, ...), an Entry ID (oracle@v1) or an eo-entry/1 JSON file; one per
 entrant seat in the task's seat order, one for every seat, one per entrant side, or SEAT=ENTRY / SIDE=ENTRY.
 Ad-hoc fixtures use the task's public dev seeds only (default: the first) and their results are unofficial.
+A path the command cannot read or write (a missing file, a read-only runs directory): one line on stderr, exit 1 or 2
+(EO_TRACEBACK=1 shows where).
 """
 from __future__ import annotations
 
@@ -206,7 +209,16 @@ def cmd_run(a) -> int:
     import os  # noqa: PLC0415
     from framework.run import canon, entries, fixture as fx, runner, tasks  # noqa: PLC0415
     if a.runs_dir:
-        os.environ["EO_RUNS_DIR"] = str(Path(a.runs_dir).resolve())
+        rd = Path(a.runs_dir).resolve()
+        try:
+            rd.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise SystemExit(f"eo run: cannot make the runs directory {rd} ({e.strerror}): give a writable --runs-dir")
+        if not os.access(rd, os.W_OK | os.X_OK):
+            raise SystemExit(f"eo run: the runs directory {rd} is not writable: give a writable --runs-dir")
+        os.environ["EO_RUNS_DIR"] = str(rd)
+    if getattr(a, "carry_from", None) and not a.persistent:
+        raise SystemExit("eo run: --carry-from continues a Persistent line: give --persistent with it")
     _keep_entry_records(a.entry_record)
     if a.fixture:
         fixture, task = _sealed_fixture(a)
@@ -441,21 +453,39 @@ def cmd_collect(a) -> int:
 def cmd_show(a) -> int:
     from framework.run import canon, evidence, record, runner  # noqa: PLC0415
     d = _load_run(a.run, runner.runs_root())
-    p = Path(a.run) if (Path(a.run) / "run.json").is_file() else \
-        runner.runs_root() / d["fixture"]["id"] / f"run-{d['attempt']}"
+    p = _find_run(a.run, runner.runs_root())        # the Run directory whose run.json was read (anywhere)
     v = canon.read_json(p / "verdict.json") or {}
     rp, ep = record.validate(d), evidence.verify(p)
+    vp = verdict_problems(d, v, p)
     if getattr(a, "json", False):
         print(json.dumps({"run": d, "verdict": {k: v.get(k) for k in ("valid", "termination", "winner", "ranking",
                                                                        "faults", "official", "checks")},
-                          "record_problems": rp, "evidence_problems": ep}, indent=1))
-        return 0
-    print("\n".join(show_summary(d, v, p, rp, ep, canon.read_json(p.parent / "fixture.json") or {})))
-    return 0
+                          "record_problems": rp, "evidence_problems": ep, "verdict_problems": vp}, indent=1))
+        return 1 if vp else 0
+    print("\n".join(show_summary(d, v, p, rp, ep, canon.read_json(p.parent / "fixture.json") or {}, vp)))
+    return 1 if vp else 0
+
+
+def verdict_problems(d: dict, v: dict, p: Path) -> list[str]:
+    """Where verdict.json and the Run record disagree (a judged Run whose verdict file is missing, unreadable, of
+    another Run, or of the other validity); [] when they agree or the Run has no verdict yet."""
+    if d.get("state") != "judged":
+        return [f"verdict.json exists but the record says {d.get('state')}"] if v and d.get("state") != "sealed" \
+            else []
+    if not v:
+        return ["the record says judged but verdict.json is missing or unreadable"
+                + (" (it exists)" if (p / "verdict.json").exists() else "")]
+    out = []
+    if v.get("run_id") not in (None, d.get("run_id")):
+        out.append(f"verdict.json is for {v.get('run_id')}")
+    if bool(v.get("valid")) != bool((d.get("outcome") or {}).get("valid")):
+        out.append(f"verdict.json says {'valid' if v.get('valid') else 'void'}, the record says "
+                   f"{'valid' if (d.get('outcome') or {}).get('valid') else 'void'}")
+    return out
 
 
 def show_summary(d: dict, v: dict, p: Path, record_problems: list, evidence_problems: list,
-                 fx: dict | None = None) -> list[str]:
+                 fx: dict | None = None, verdict_problems: list | None = None) -> list[str]:
     """`eo show`'s first screen: the result, its validity and faults, the seats, where the files are."""
     sides = v.get("sides") or {}
     score = "  ".join(f"{s} {(x or {}).get('score')}" for s, x in sides.items()) or "none"
@@ -477,14 +507,18 @@ def show_summary(d: dict, v: dict, p: Path, record_problems: list, evidence_prob
             f"task     {task.get('key', '?')}  release {str(task.get('release') or d.get('task_release') or '?')[:19]}..."
             f"  seed {fx.get('seed')}",
             f"checks   record {'ok' if not record_problems else '; '.join(map(str, record_problems))[:200]}, "
-            f"evidence {'ok' if not evidence_problems else '; '.join(map(str, evidence_problems))[:200]}",
+            f"evidence {'ok' if not evidence_problems else '; '.join(map(str, evidence_problems))[:200]}, "
+            f"verdict {'agrees with the record' if not verdict_problems else 'DISAGREES: ' + '; '.join(verdict_problems)}",
             f"files    {p}/  (run.json, verdict.json, evidence.json, world/, seats/; `eo show --json` prints the "
             "record and the verdict)"]
 
 
 def cmd_fixture(a) -> int:
     from framework.run import fixture as fx, tasks  # noqa: PLC0415
-    f = fx.load(Path(a.fixture))
+    try:
+        f = fx.load(Path(a.fixture))
+    except fx.FixtureError as e:
+        raise SystemExit(f"eo fixture: {e}") from None
     probs = fx.validate(f, tasks.resolve(f["task"]["key"]))
     print(json.dumps({"fixture": f.get("fixture_id"), "problems": probs}, indent=1))
     return 1 if probs else 0
@@ -565,8 +599,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
+    """Exit codes: 0 done, 1 a check failed or a Run had no valid result (each command says), 2 a file or directory
+    the command was given cannot be read or written (one line; EO_TRACEBACK=1 shows where)."""
+    import os  # noqa: PLC0415
     a = build_parser().parse_args(argv)
-    return a.f(a)
+    try:
+        return a.f(a)
+    except (FileNotFoundError, PermissionError, IsADirectoryError, NotADirectoryError) as e:
+        if os.environ.get("EO_TRACEBACK") == "1":
+            raise
+        what = f"{e.strerror}: {e.filename}" if getattr(e, "filename", None) else str(e)
+        print(f"eo {a.cmd}: {what}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

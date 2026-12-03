@@ -14,6 +14,8 @@ a RunnerPort and records what it reports; `advance` collects results another pro
 """
 from __future__ import annotations
 
+import fcntl
+import os
 import secrets
 import threading
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -53,6 +55,47 @@ def stop_requested() -> bool:
     except ImportError:
         return False
     return stop.requested()
+
+LOCK_FILE = ".lock"
+
+
+def lock_state(state_dir) -> "object":
+    """One `eo comp run` per competition: an exclusive lock on STATE/.lock (the open file; closing it, or the process
+    ending however it ends, releases it). A second driver gets a one-line CompetitionError naming the holder. The file
+    keeps the last holder's pid and host: a driver that died left only that text, never the lock, so the next driver
+    takes over at once and says so."""
+    f = open(Path(state_dir) / LOCK_FILE, "a+", encoding="utf-8")
+    f.seek(0)
+    before = f.read().strip()
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        raise model.CompetitionError(f"{state_dir}: another `eo comp run` holds this competition "
+                                     f"({before or 'a driver'}); wait for it to end or stop it first (one driver per "
+                                     "competition: two would play a fixture twice)") from None
+    f.seek(0)
+    f.truncate()
+    f.write(f"pid {os.getpid()} on {os.uname().nodename}\n")
+    f.flush()
+    f.taken_over = before or None                  # the text an ended driver left (shown by the caller)
+    return f
+
+
+def driver_alive(state_dir) -> str | None:
+    """The holder ("pid N on HOST") when a driver holds the competition's lock now, else None."""
+    lk = Path(state_dir) / LOCK_FILE
+    if not lk.is_file():
+        return None
+    with open(lk, "a+", encoding="utf-8") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.seek(0)
+            return f.read().strip() or "a driver"
+        fcntl.flock(f, fcntl.LOCK_UN)
+        return None
+
 
 class Driver:
     def __init__(self, state_dir: Path | str, *, catalog: model.Catalog | None = None, clock=None, alias_rng=None):
@@ -382,6 +425,10 @@ class Driver:
                         out = self.record(rep)
                     except persistent.CarryIncomplete as e:   # the next match of its lines never starts empty
                         failed[fid] = f"carry-out incomplete, the line waits: {e}"
+                        log(f"{fid}: {failed[fid]}")
+                        continue
+                    except (model.CompetitionError, LedgerError) as e:   # e.g. another driver recorded it first:
+                        failed[fid] = str(e)                              # one sentence, the others go on
                         log(f"{fid}: {failed[fid]}")
                         continue
                     log(f"{fid}: {out['status']} ({len(rep.attempts)} run(s))")

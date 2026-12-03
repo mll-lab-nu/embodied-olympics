@@ -246,6 +246,10 @@ class LedgerState:
     def _ev_run(self, ev, check):
         r = self._row(ev)
         if check:
+            if r.status in TERMINAL:
+                raise LedgerError(f"{r.fixture_id}: {ev.get('run_id')} was reported after the fixture's result was "
+                                  f"recorded ({r.status}): another driver played it too; that run is not recorded "
+                                  "(one `eo comp run` per competition)")
             if r.status not in ("ready", "running"):
                 raise LedgerError(f"{r.fixture_id}: a run reported while {r.status}")
             if ev["run_id"] in r.run_ids:

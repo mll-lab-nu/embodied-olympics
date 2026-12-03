@@ -40,15 +40,26 @@ def load_file(path: Path | str) -> list[dict]:
     p = Path(path)
     text = p.read_text(encoding="utf-8")
     if p.suffix == ".jsonl":
-        out = [json.loads(line) for line in text.splitlines() if line.strip()]
+        try:
+            out = [json.loads(line) for line in text.splitlines() if line.strip()]
+        except ValueError as e:
+            raise RecordError(f"{p}: not valid JSON lines ({e})") from None
     elif p.suffix == ".json":
-        data = json.loads(text)
+        try:
+            data = json.loads(text)
+        except ValueError as e:
+            raise RecordError(f"{p}: not valid JSON ({e})") from None
         out = data if isinstance(data, list) else [data]
     elif p.suffix in (".yaml", ".yml"):
         yaml = _yaml()
         if yaml is None:
             raise RecordError(f"{p}: reading YAML needs PyYAML (or give the record as JSON)")
-        out = [d for d in yaml.safe_load_all(text) if d is not None]
+        try:
+            out = [d for d in yaml.safe_load_all(text) if d is not None]
+        except yaml.YAMLError as e:               # one line: where the YAML breaks
+            mark = getattr(e, "problem_mark", None)
+            at = f" at line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+            raise RecordError(f"{p}: not valid YAML{at} ({getattr(e, 'problem', None) or e})") from None
     else:
         raise RecordError(f"{p}: not a .json, .jsonl, .yaml or .yml file")
     for i, d in enumerate(out):

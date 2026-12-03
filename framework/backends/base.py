@@ -614,8 +614,8 @@ class Backend(abc.ABC):
                                or None, "networks": request["networks"], "until": "release",
                                "key": ids.slug(run_id), "env": env}
                 row("whole_cores", need_cores, need_cores, True)
-            except alloc.NoRoom as e:
-                row("whole_cores", need_cores, str(e)[:120], False)
+            except alloc.NoRoom as e:                  # whole: it names who holds the cores
+                row("whole_cores", need_cores, str(e)[:1500], False)
         result = verdict_of(rows, mode)
         if result == "refuse" and reservation:
             alloc.release(reservation["key"])

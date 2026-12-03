@@ -63,6 +63,11 @@ LINK_PATIENCE_S = float(os.environ.get("EO_LINK_PATIENCE_S", 1800))  # after the
 CONTROLLER = {"cpus": 1, "mem_mb": 2048}              # the job controller and the egress proxies (the batch step)
 
 
+def _say(*a) -> None:
+    """The backend's default log line: runner.say (a write error to a closed terminal or pipe is dropped)."""
+    from framework.run.runner import say  # noqa: PLC0415
+    say(*a)
+
 class ApptainerHandle:
     def __init__(self, plan: Plan, events: EventLog, rdir: str):
         self.plan, self.events, self.rdir = plan, events, rdir
@@ -105,7 +110,7 @@ class ApptainerBackend(Backend):
         self.site = site if isinstance(site, Site) else Site.load(site, scheduler)
         super().__init__(backend_id=backend_id or f"apptainer-{self.site.name}-{self.site.scheduler}",
                          certification=certification)
-        self.log = log or (lambda *a: print("[apptainer]", *a, flush=True))
+        self.log = log or (lambda *a: _say("[apptainer]", *a))   # a dead terminal or pipe never breaks a cleanup
         self.tr = Transport(self.site, self.log)
         self.sched = Scheduler(self.site, self.tr)
         self.store = SifStore(self.tr, self.log, self.sched)

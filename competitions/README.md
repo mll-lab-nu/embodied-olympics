@@ -27,6 +27,11 @@ eo comp aggregate <id>                                # standings
 eo comp close  <id>                                   # codes may now be revealed (aliasing.reveal)
 ```
 
+One `eo comp run` plays a competition at a time: it holds `competitions/<id>/.lock`, and a second one is refused
+with the holder's pid and host (a driver that ended, however it ended, leaves no lock). `eo comp status` says whether
+a driver is running; a fixture shown `running` without one was left by a stopped driver, and the next `eo comp run`
+resumes it.
+
 `eo comp advance <id> --runs DIR` records results a Runner wrote elsewhere and makes the fixtures that became
 playable (persistent lines, ladder levels). `eo comp admit <id> --entry FILE` adds an entrant to an open board.
 `eo comp dryrun OUT --check` plays six demo competitions with stand-in reference players and checks every record

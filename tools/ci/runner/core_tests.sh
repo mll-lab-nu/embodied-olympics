@@ -21,7 +21,7 @@ if [ "${1:-}" = --select ]; then
   [ -n "${2:-}" ] && [ -f "$2" ] || { echo "::error::core_tests.sh --select: no selection file ${2:-(none given)}"; exit 1; }
   sel=(--select "$2")
 fi
-py="$(bash tools/ci/runner/venv.sh)"
+py="$(bash tools/ci/runner/venv.sh)" || exit 1      # no CI venv: stop (never another python)
 selected="$(mktemp)"
 # the selection first, into a file: testmap's own exit status (an unknown id, an unreadable file) fails the job
 "$py" tools/ci/testmap.py list core "${sel[@]}" > "$selected" || { rm -f "$selected"; echo "::error::testmap.py failed"; exit 1; }

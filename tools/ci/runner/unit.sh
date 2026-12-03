@@ -15,7 +15,7 @@ if [ "${1:-}" = --select ]; then
   [ -n "${2:-}" ] && [ -f "$2" ] || { echo "::error::unit.sh --select: no selection file ${2:-(none given)}"; exit 1; }
   sel=(--select "$2")
 fi
-py="$(bash tools/ci/runner/venv.sh)"
+py="$(bash tools/ci/runner/venv.sh)" || exit 1      # no CI venv: stop (never another python)
 export PATH="$(dirname "$py"):$PATH"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

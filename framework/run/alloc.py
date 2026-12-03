@@ -28,7 +28,7 @@ def reserve(key: str, seats: dict, world_cpus: int, gpu_seats=(), smt_share: boo
     world_cpus = the world's container (with the platform seat's `platform` CPUs, each group whole cores of one L3
     domain when one holds it); raises NoRoom."""
     return PA.allocate(key, {s: int(n) for s, n in seats.items()}, int(world_cpus) - int(platform), list(gpu_seats),
-                       smt_share, platform=int(platform))
+                       smt_share, platform=int(platform), holder=PA.holder())   # the Runner's process holds it
 
 
 def release(key: str) -> bool:
