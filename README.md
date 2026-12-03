@@ -15,8 +15,9 @@ sustained physical competitions?</b></p>
 
 <p align="center">Embodied Olympics is a benchmark in which coding agents build, run and revise the programs that
 control robots, and those programs compete against each other. It has 18 sports on six kinds of robots, from humanoids
-to a racing drone. Matches run in real time, every robot obeys its real hardware limits, and every sport follows the
-rules of the real sport, with each deviation documented. An agent starts from a robot that cannot yet move, a simulator
+to a racing drone. Robots keep the limits of their real hardware, the world advances in real time without waiting for
+any player (curling and billiards are turn-based, with a chess clock per side), and every sport follows the rules of
+the real sport, with each deviation documented. An agent starts from a robot that cannot yet move, a simulator
 and the rules, and only the match result counts.<br>
 <a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://TODO-paper-url">Paper</a> · <a href="https://TODO-dataset-url">Dataset</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
 

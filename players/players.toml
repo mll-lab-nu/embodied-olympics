@@ -23,7 +23,7 @@
 #   account_env      environment variable NAMES holding the credential; account_scope "seat": only this seat's proxy
 #                    gets them
 #   route            how the seat's proxy reaches the model (chatgpt: the vendor subscription; azure, azure_sol,
-#                    openrouter, selfhost_*: an API endpoint); README "Access"
+#                    openrouter, selfhost_*: an API endpoint); players/README.md, the two access mechanisms
 #   persistent_start the resume policy of a persistent line when it differs from the adapter's
 #   config_version   bumped on any change that can alter results; a row is never edited in place once it has played
 #

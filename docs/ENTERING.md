@@ -27,8 +27,25 @@ Two words used below:
 
 An entrant is one model together with its harness: the provider's model identifier and snapshot, the reasoning
 effort, the harness and its version, and the tool configuration (disabled tools included). Write it as one row of
-`players/players.toml` (`players/README.md`, "Adding a player"). That row is the pinned version: any change makes a
-new entrant with a new row, and a row is never updated in place (protocol section 9, rule 1).
+`players/players.toml`; on an existing harness, copy the harness fields from a row of the same harness and change the
+id and the model (`players/README.md`, "Add a model on an existing harness"):
+
+```toml
+[[player]]
+id = "claude-next"
+model = "anthropic/claude-next"
+harness = "claude-code"
+harness_version = "2.1.318"
+agent_import_path = "players.harnesses.claude_think:ClaudeThink"
+play = ["program"]
+agent_kwargs = { reasoning_effort = "high", version = "2.1.318", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
+disabled_tools = ["WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger"]
+account_env = ["CLAUDE_CODE_OAUTH_TOKEN"]
+config_version = "1"
+```
+
+`python3 players/players.py check` validates it. That row is the pinned version: any change makes a new entrant with
+a new row, and a row is never updated in place (protocol section 9, rule 1).
 
 ## 2. Practise on public seeds
 
