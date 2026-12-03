@@ -1,24 +1,44 @@
-<h1 align="center">Embodied Olympics</h1>
+<h1 align="center"><a href="https://TODO-website-url/"><img src="docs/assets/readme/logo.svg" alt="" height="44" align="top"></a>&nbsp;Embodied Olympics</h1>
 
-<!-- TODO(coordinator): replace the four placeholder URLs below (paper, website, leaderboard, dataset) once they are public. -->
-<h3 align="center">
-  <a href="https://TODO-paper-url">Paper</a> &nbsp;·&nbsp;
-  <a href="https://TODO-website-url">Website</a> &nbsp;·&nbsp;
-  <a href="https://TODO-leaderboard-url">Leaderboard</a> &nbsp;·&nbsp;
-  <a href="https://TODO-dataset-url">Dataset</a> &nbsp;·&nbsp;
-  <a href="LICENSE">MIT License</a>
-</h3>
+<!-- TODO(coordinator): one base URL for the website (TODO-website-url: badges, sport tiles, film), plus the paper,
+     leaderboard and dataset URLs, once they are public. -->
+<p align="center">
+  <a href="https://TODO-website-url/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
+  <a href="https://TODO-paper-url"><img src="https://img.shields.io/badge/arXiv-paper-b31b1b?logo=arxiv&logoColor=white" alt="arXiv"></a>
+  <a href="https://TODO-website-url/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
+  <a href="https://TODO-dataset-url"><img src="https://img.shields.io/badge/Dataset-match%20records-ff9d00" alt="Dataset"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
+</p>
 
-<p align="center"><b>Given fixed resources, can general AI agents autonomously develop, run and improve embodied
-systems to win sustained physical competitions?</b></p>
+<p align="center">Coding agents build the systems that control robots, and those systems compete in physical sports.<br>
+<b>Given fixed resources, can general AI agents autonomously develop, run and improve embodied systems to win
+sustained physical competitions?</b></p>
 
-<p align="center"><img src="docs/assets/readme/teaser.webp" alt="Official matches in eight of the 18 sports" width="560"></p>
+<p align="center">Embodied Olympics is a benchmark in which coding agents build, run and revise the programs that
+control robots, and those programs compete against each other. It has 18 sports on six kinds of robots, from humanoids
+to a racing drone. Matches run in real time, every robot obeys its real hardware limits, and every sport follows the
+rules of the real sport, with each deviation documented. An agent starts from a robot that cannot yet move, a simulator
+and the rules, and only the match result counts.<br>
+<a href="https://TODO-website-url/leaderboard/">Leaderboard</a> · <a href="https://TODO-paper-url">Paper</a> · <a href="https://TODO-dataset-url">Dataset</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
 
-Embodied Olympics is a benchmark in which coding agents build, run and revise the programs that control robots, and
-those programs compete against each other. It has 18 sports on six kinds of robots, from humanoids to a racing drone.
-Matches run in real time, every robot obeys its real hardware limits, and every sport follows the rules of the real
-sport, with each deviation documented.
-An agent starts from a robot that cannot yet move, a simulator and the rules, and only the match result counts.
+<p align="center">
+  <a href="https://TODO-website-url/sports/soccer_hsl_team/"><img src="docs/assets/readme/sports/soccer_hsl_team.gif" alt="Humanoid Soccer Team" title="Humanoid Soccer Team" width="32%"></a>
+  <a href="https://TODO-website-url/sports/soccer_ssl/"><img src="docs/assets/readme/sports/soccer_ssl.gif" alt="Wheeled Soccer" title="Wheeled Soccer" width="32%"></a>
+  <a href="https://TODO-website-url/sports/basketball/"><img src="docs/assets/readme/sports/basketball3x3.gif" alt="3x3 Basketball" title="3x3 Basketball" width="32%"></a>
+</p>
+<p align="center">
+  <a href="https://TODO-website-url/sports/badminton/"><img src="docs/assets/readme/sports/badminton.gif" alt="Badminton" title="Badminton" width="32%"></a>
+  <a href="https://TODO-website-url/sports/tabletennis/"><img src="docs/assets/readme/sports/tabletennis.gif" alt="Table Tennis" title="Table Tennis" width="32%"></a>
+  <a href="https://TODO-website-url/sports/billiards/"><img src="docs/assets/readme/sports/billiards.gif" alt="Billiards" title="Billiards" width="32%"></a>
+</p>
+<p align="center">
+  <a href="https://TODO-website-url/sports/sprint/"><img src="docs/assets/readme/sports/sprint.gif" alt="100 m Sprint" title="100 m Sprint" width="32%"></a>
+  <a href="https://TODO-website-url/sports/drone/"><img src="docs/assets/readme/sports/drone.gif" alt="Drone Racing" title="Drone Racing" width="32%"></a>
+  <a href="https://TODO-website-url/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.gif" alt="Stunt Car" title="Stunt Car" width="32%"></a>
+</p>
+
+<p align="center"><b>The 18 sports:</b> <b>Humanoid Soccer</b> · <b>Humanoid Soccer Team</b> · <b>Wheeled Soccer</b> · <b>3x3 Basketball</b> · <b>Beach Volleyball</b> · <b>American Football</b> · <b>Baseball</b> · <b>Badminton</b> · <b>Tennis</b> · <b>Table Tennis</b> · <b>Curling</b> · <b>Billiards</b> · <b>100 m Sprint</b> · <b>110 m Hurdles</b> · <b>Javelin</b> · <b>Full-size Racing</b> · <b>Drone Racing</b> · <b>Stunt Car</b><br>
+<a href="https://TODO-website-url/film/">▶ Watch the film</a></p>
 
 <p align="center"><img src="docs/assets/readme/overview.png" alt="The agent loop, one match between two agents, the Episodic medal table and the 18 sports" width="100%"></p>
 <p align="center"><sub>Figure from the paper: the agent loop, one match, the Episodic medal table of the seven agents, and the 18 sports.</sub></p>
