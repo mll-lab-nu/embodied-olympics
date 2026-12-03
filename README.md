@@ -135,12 +135,53 @@ A full match of a release sport runs every seat and the world in their own conta
 How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Add a sport, a robot or a player:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-**Names.** The docs say *Episodic* and *Continual*; Task ids and code say `fresh` and `persistent` (a Continual Task's
-directory has `-persistent` in its name, e.g. `soccer_ssl-duel-engineer-persistent-standard`). A sport's directory
-spells its name with `_` (`sports/soccer_ssl`), its task keys with `-` (`soccer-ssl-duel-engineer`); `--task` takes
-either the key or the directory name. Identifiers keep the project's earlier names: robot_coding_bench (`RCB_`
-variables, the Harbor branch `rcb-multiseat`), Olympiad (`tools/olympiad/`, the images `eai-olympiad*`) and
-RoboOlympics (`RO_` variables, [docs/ENV.md](docs/ENV.md)).
+## Concepts and names
+
+| Concept | What it is | Where to start |
+|---|---|---|
+| Sport | the rules and the physical world of one sport (`sports/<sport>/`) | `python3 tools/play_local.py SPORT` |
+| Task | a sport x match format x track x continuity, frozen in `tasks/<id>/` | `tasks/<id>/instruction.md`; contributors: `python3 tools/generate.py check` |
+| Entry | a player: a model + its harness + its settings, or a built-in program | one row of `players/players.toml` |
+| Run | one match of a Task between Entries on one seed | `./eo run` -> `runs/<fixture>/run-<n>/`; `./eo show`, `./eo judge` |
+| Series | K matches of one Task back to back, workspaces kept (Continual) | `tools/continual/series.py` |
+| Competition / Board | many Runs -> one ranking; the open boards' scheduling | `./eo comp`; `python3 -m tools.openrank` |
+| Checkpoint Evaluation | replaying saved programs without model access | `./eo growth`, `./eo replay-controller` |
+| Backend / Site | where a match runs: Docker on this host, or apptainer (with Slurm) | `--backend`; a site file of yours |
+
+Words that mean the same thing: *Episodic* = `fresh` and *Continual* = `persistent` (Task ids and code); the
+*Engineer* track = action level `low`, the *Athlete* track = `high`; *Checkpoint Evaluation* = `growth`, `retest` and
+`ckpt` in identifiers. A sport's directory spells its name with `_` (`sports/soccer_ssl`), its task keys with `-`
+(`soccer-ssl-duel-engineer`); `--task` takes either the key or the directory name. Identifiers keep five names from
+the project's history: robot_coding_bench (`RCB_` variables, the Harbor branch `rcb-multiseat`), Olympiad
+(`tools/olympiad/`, the images `eai-olympiad*`), RoboOlympics (`RO_` variables, [docs/ENV.md](docs/ENV.md)), `eai`
+(the seat protocol `eai-standard`) and `EO_` (Embodied Olympics, the current name).
+
+<details><summary>The 18 sports: directory and task ids</summary>
+
+| Sport | Directory | Task ids (an Engineer example) |
+|---|---|---|
+| Humanoid Soccer | `sports/soccer_hsl` | `soccer_hsl-duel-engineer-standard` |
+| Humanoid Soccer Team | `sports/soccer_hsl` | `soccer_hsl-team-engineer-standard` |
+| Wheeled Soccer | `sports/soccer_ssl` | `soccer_ssl-duel-engineer-standard` |
+| 3x3 Basketball | `sports/basketball3x3` | `basketball3x3-duel-engineer-standard` |
+| Beach Volleyball | `sports/beachvolleyball` | `beachvolleyball-duel-engineer-standard` |
+| American Football | `sports/amfootball` | `amfootball-duel-engineer-standard` |
+| Baseball | `sports/baseball` | `baseball-duel-engineer-standard` |
+| Badminton | `sports/badminton_g1` | `badminton_g1-duel-engineer-standard` |
+| Tennis | `sports/tennis_g1` | `tennis_g1-duel-engineer-standard` |
+| Table Tennis | `sports/tabletennis_g1` | `tabletennis_g1-duel-engineer-standard` |
+| Curling | `sports/curling_g1` | `curling_g1-duel-engineer-standard` |
+| Billiards | `sports/billiards_g1` | `billiards_g1-duel-engineer-standard` |
+| 100 m Sprint | `sports/athletics` | `athletics-100m-duel-engineer-standard` |
+| 110 m Hurdles | `sports/athletics` | `athletics-110mh-duel-engineer-standard` |
+| Javelin | `sports/javelin` | `javelin-solo-engineer-standard` |
+| Full-size Racing | `sports/racing_full` | `racing_full-race-engineer-standard` |
+| Drone Racing | `sports/drone` | `drone-duel-engineer-standard` |
+| Stunt Car | `sports/stuntcar` | `stuntcar-trickopen-engineer-standard` |
+
+`sports/hello` is the small example sport of the quick start. A Task id reads `<sport>-<format>-<track>[-persistent]-standard`.
+
+</details>
 
 ## Releases and reproducing the paper
 
