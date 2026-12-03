@@ -3,7 +3,6 @@
 A full-size autonomous single-seater (A2RL EAV24 / Super Formula SF23 class) on seeded 2.8–3.0 km night circuits,
 driven through the drive-by-wire interface real autonomous race cars give their computers: throttle, brake,
 steering angle and gear at 100 Hz, no traction control, no ABS. Alongside the 1:10 `racing` sport (RoboRacer).
-Design, research and prototype: the review repository's internal design notes (reader `?doc=f1full`).
 
 | file | what |
 |---|---|

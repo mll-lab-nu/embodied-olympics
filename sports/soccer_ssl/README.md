@@ -8,9 +8,7 @@ of playing time, a shoot-out when level, an automatic referee, and the robots' o
 
 **Archived preview formats.** The seven preview formats (`match_cam`, `duel_cam`: the overhead camera images;
 `match_b`, `duel_b`, `team_b`: Division B 5 v 5, the last one a seat per robot with the team channel; `match_onboard`,
-`duel_onboard`: each robot's own front camera with wheel odometry) were removed on 10-29. They live on the branch and
-tag `archive/soccer_ssl-preview-formats` (main 984d5b065, the last commit with them); what they were and how to bring
-them back: internal design notes. `sim/division.py` still holds Division B's numbers: the
+`duel_onboard`: each robot's own front camera with wheel odometry) were removed on 10-29. They are not part of this release. `sim/division.py` still holds Division B's numbers: the
 rule tests (`tests/test_rules.py` and others) are written on its 9 x 6 m field.
 
 | task | format | seats |

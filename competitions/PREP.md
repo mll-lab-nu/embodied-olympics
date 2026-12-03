@@ -36,8 +36,8 @@ difficulty measurements recorded.
 
 ## S2. Season sports and formats (source: decision of 2026-10-06, "season and task list not settled")
 
-Decide which sports and formats (solo or duel, control level high / low) enter the season (play is program only: the
-direct play moved to branch `archive/direct-play` on 2026-10-10).
+Decide which sports and formats (solo or duel, control level high / low) enter the season (play is program only: direct
+play was removed on 2026-10-10).
 
 Multi-agent, first version (review C5, 2026-10-07):
 - Main board: the head-to-head matches of every sport, heterogeneous (different models play each other); homogeneous

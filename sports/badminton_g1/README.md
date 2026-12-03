@@ -227,7 +227,7 @@ walking policy, the canned stroke library, the receive planned from the server's
 point. It plays robot B of a practice world at the joint layer (sport.toml [devworld.practice_player]: level low,
 every 2 steps, 2 CPUs of its own) in its own container, a black box to the seat; the same files make the Engineer
 task's oracle (generate.py copies them flat into solution/). Both duel seats meet the same practice player; the
-duel's opponent is the other model. Measurements: internal design notes.
+duel's opponent is the other model.
 
 Receive: the reference asks for a receiving stance per service court (the
 `stance` command; right court +0.15 / +0.3 m from the spot, left court -0.05 / 0) and receives the other's serve
@@ -248,7 +248,6 @@ walking and strokes unchanged). The practice world gives this truth to the pract
 to a seat; as HSL's practice player reads the ball. It returns 64.9 % of the 11-01 match serve types (47.2 % with its
 cameras) and won 26 of 26 practice-world games against the camera reference. The earlier practice player
 (`refpartner:RefPartner`) and the hard-serve variant (`hardserve:HardServePartner`) stay selectable in sport.toml.
-Measurements: internal design notes.
 
 Since G1PPTWIN 11-03 (decision: "the practice player is the strongest program we have") the practice player plays its rallies
 with a learned controller (`twinstroke.py`, `rl/g1_twinstroke.npz`; sport.toml player `twinstroke:TwinStrokePartner`,
@@ -285,7 +284,7 @@ directory (private_official: never in a practice sandbox or a seat).
 In the official world it returns 122 of 129 serves of the 11-01 match serve types (the truth practice player 58) and
 88 % of 285 measured G1 serves (58 %); against the camera reference it won 32 of 32 practice-world games with a point
 share of 0.86 (the truth practice player 0.73, paired +13 points), returning the third stroke 91 % of the time (65 %);
-it won 32 of 32 games against the truth practice player (353:133). Measurements: internal design notes.
+it won 32 of 32 games against the truth practice player (353:133).
 `truthpartner:TruthPartner` stays selectable.
 
 The skill-layer partner (`practice_player/partner.py`, v2: its own toss tracking, a stroke-variant ladder, a
@@ -342,7 +341,7 @@ trees carry sport.toml, so it names no detail of the platform's players).
 - 12 (11-04): the right rubber hand is no longer drawn (the racket's grip ran through its fingers); the racket sits on the wrist's end face in an adapter (a flange and a clamp sleeve, scene.py racket_adapter). Drawing only (the players' head-camera images and the spectators' video): the hand had no collision geom and no mass of its own (its mass stays in the wrist_yaw_link's inertial), the adapter has neither; the physics, world.py's model and the GPU twin are unchanged
 - 11 (11-04): format match takes the retest-only opponent levels 21 / 22 (the practice player as the opponent: "The practice player"); level 1 and every task unchanged in play
 - 10 (11-04): the strings are the oval inside the frame (racket.xml ellipsoid 0.085 x 0.10 m; the hit test contact.rim <= 1 in rally.py and the twin), was a 0.10 m circle (the drawn strings a box) reaching the frame's outside edge
-- 9 (G1PPTWIN 11-03): the practice player plays its rallies with a controller trained in the GPU twin (twinstroke:TwinStrokePartner, every control step; internal design notes)
+- 9 (G1PPTWIN 11-03): the practice player plays its rallies with a controller trained in the GPU twin (twinstroke:TwinStrokePartner, every control step)
 - 8 (G1GATE 11-03): the Engineer reference (the oracle and the practice player) waits between shots 1.70 m from the net (was 1.45 m) and turns back to face the net twice as fast (practice_player/engref.py HOME, YAW_K): the gate drill's back-move feeds and wide returns. The toss for service follows BWF Law 6 (D7): a coin toss drawn from the match seed (plugin.toss_winner; as curling's hammer and billiards' break), its winner chooses to serve or receive first ({'type': 'service'}; default: serve); before, the side named first always served
 - (PCAM 11-03, same revision:) every practice world observes its task format's keys (opponent_level in format match only; before, it followed the world's seat count); with core 0.5.21 every practice world draws the match's every-step camera (2 x 480 x 360, latency L)
 - 7 (OURGAPS 11-03): the match's 400th hit ends the rally (a let) and the match at once (match.py _hit_cap; before, MAX_HITS was checked only at a point's end, so a rally had no finite length); [termination] declared from the rules; [safe_action] declared per track

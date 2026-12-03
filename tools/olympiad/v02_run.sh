@@ -81,7 +81,7 @@ seat_opus_token() {
   export "CLAUDE_CODE_OAUTH_TOKEN_$s=$v"
 }
 _v02_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-RO_HARBOR_PIN=3fc74678123a2eb1845938b099e9d7856f2c6f6d     # README.md "Requirements"
+RO_HARBOR_PIN=3fc74678123a2eb1845938b099e9d7856f2c6f6d     # docs/QUICKSTART.md "0. Setup"
 # the GitHub repository of the multi-seat Harbor fork (OWNER/NAME); override with the environment variable
 RO_HARBOR_REPO=${RO_HARBOR_REPO:-CHIGUI0/harbor}   # public-clean: allow (org pending D3)
 harbor_guard() {

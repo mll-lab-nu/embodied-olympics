@@ -396,8 +396,7 @@ A sport that adopts a new robot revision re-records its goldens in its own PR.
 
 ## Add a player
 
-A player = a model + its harness + its play configuration (program play; direct, no-code play was removed and is kept on
-branch `archive/direct-play`). Put the harness adapter in `players/harnesses/` (a Harbor
+A player = a model + its harness + its play configuration (program play; direct, no-code play was removed). Put the harness adapter in `players/harnesses/` (a Harbor
 agent class) and add one `[[player]]` row to `players/players.toml` (model, harness, pinned version, play modes,
 account **variable names** only, `config_version`); `python3 players/players.py check`. Evidence: one smoke match.
 Players never know a sport and never reach match state. See [players/README.md](players/README.md).
