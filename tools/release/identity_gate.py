@@ -52,6 +52,8 @@ def tree_releases(root: Path) -> dict:
     from framework.task import release  # noqa: PLC0415
     out = {}
     for d in sorted(p.parent for p in (Path(root) / "tasks").glob("*/manifest.lock.json")):
+        if "__" in d.name:                 # a variant a tool writes beside the Tasks (e.g. the champion Task of
+            continue                       # tools/continual/champion_task.py): gitignored (/tasks/*__*/), no release
         if not ((d / "taskspec.json").is_file() and (d / "instruction.md").is_file()):
             continue
         r = release.task_release(d)

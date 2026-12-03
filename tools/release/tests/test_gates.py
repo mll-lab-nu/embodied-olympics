@@ -29,6 +29,18 @@ def rel(r, recorded=None, pre=PRE):
     return {"task_key": "k", "release": r, "preimage": dict(pre), "recorded": recorded or r}
 
 
+class Variants(unittest.TestCase):
+    def test_a_gitignored_variant_is_no_task(self):
+        """tasks/<id>__<variant>/ (gitignored, e.g. the champion Task champion_task.py writes) is not read: a tree
+        with one is the same tree for the gate, whichever order the checks run in."""
+        with tempfile.TemporaryDirectory() as d:
+            v = Path(d) / "tasks" / "soccer_ssl-match-engineer-persistent-standard__opponent-sumatra"
+            v.mkdir(parents=True)
+            for f in ("taskspec.json", "instruction.md", "manifest.lock.json", "release.json"):
+                (v / f).write_text("not a Task the gate reads")
+            self.assertEqual(G.tree_releases(Path(d)), {})
+
+
 class Identity(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
