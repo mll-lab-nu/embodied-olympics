@@ -54,10 +54,51 @@ def hidden_withdrawn(d: dict, sport_dir: Path) -> bool:
         and bool(cs.get("public")) and (Path(sport_dir) / cs["public"]).is_file()
 
 
-def public_cases_problems(path: Path) -> list[str]:
+def contracts_of(sport_dir: Path, d: dict) -> tuple[dict | None, str | None]:
+    """({skill: SkillContract}, None) from the sport's contract module ([modes.high] contract, else skill_api.py), or
+    (None, why) when there is none or it does not import here (e.g. it needs the sport's simulator packages)."""
+    sport_dir = Path(sport_dir)
+    rel = ((d.get("modes") or {}).get("high") or {}).get("contract") or "skill_api.py"
+    f = sport_dir / str(rel)
+    if not f.is_file():
+        return None, f"no contract module ({rel})"
+    _skilleval_dir()
+    sk = str(_skilleval_dir().parent)
+    added = [x for x in (str(sport_dir), sk) if x not in sys.path]
+    sys.path[:0] = added
+    try:
+        spec = importlib.util.spec_from_file_location(f"_eo_contracts_{sport_dir.name}", f)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        c = getattr(m, "CONTRACTS", None)
+        return (dict(c), None) if isinstance(c, dict) and c else (None, f"{rel} has no CONTRACTS")
+    except Exception as e:  # noqa: BLE001  (a module that needs the simulator's packages)
+        return None, f"{rel} does not import here ({type(e).__name__}: {str(e)[:80]})"
+    finally:
+        for x in added:
+            if x in sys.path:
+                sys.path.remove(x)
+
+
+def request_problem(case: dict, contracts: dict) -> str | None:
+    """A practice case's request against the sport's command schema: its skill's contract (the case's "skill", or
+    the sport's one contract), else (several skills, none named) at least one of them must accept it."""
+    req = case.get("request")
+    sk = case.get("skill")
+    if sk is not None:
+        c = contracts.get(sk)
+        return f"skill {sk!r} has no contract" if c is None else c.valid_request(req)
+    whys = [c.valid_request(req) for c in contracts.values()]
+    if any(w is None for w in whys):
+        return None
+    return whys[0] if len(whys) == 1 else f"no skill's contract accepts it ({'; '.join(sorted(set(whys)))[:160]})"
+
+
+def public_cases_problems(path: Path, contracts: dict | None = None) -> list[str]:
     """The public practice file alone, as declare.check reads it beside the hidden one: it loads (one JSON object per
     line), holds at least one case, each case a non-empty string id and a non-empty request object (state and
-    reference objects when present), unique ids, and only the practice view (cases.PRACTICE_KEYS)."""
+    reference objects when present), unique ids, and only the practice view (cases.PRACTICE_KEYS); with CONTRACTS,
+    every request also within the sport's command schema (request_problem)."""
     cases = _module("cases")
     try:
         pub = cases.load(path)
@@ -75,6 +116,10 @@ def public_cases_problems(path: Path) -> list[str]:
         for k in ("state", "reference"):
             if k in c and not isinstance(c[k], dict):
                 return [f"{Path(path).name}: case {c['id']}: {k} is not a JSON object"]
+        if contracts:
+            why = request_problem(c, contracts)
+            if why:
+                return [f"{Path(path).name}: case {c['id']}: {why}"]
     return [b for b in cases.problems([], pub) if b != "no hidden case"]
 
 
@@ -88,9 +133,11 @@ def skilleval_rows(rows, d: dict, sport_dir: Path):
         if name.startswith(ROW) and cs.get("hidden") and not (Path(sport_dir) / cs["hidden"]).exists():
             pub = Path(sport_dir) / str(cs.get("public") or "")
             if cs.get("public") and pub.is_file():
-                bad = public_cases_problems(pub)
+                contracts, why = contracts_of(sport_dir, d)
+                bad = public_cases_problems(pub, contracts)
                 name, ok, det = ("[modes.low.cases] the public practice file is valid", not bad,
-                                 "; ".join(bad) or HIDDEN_WITHDRAWN)
+                                 "; ".join(bad) or HIDDEN_WITHDRAWN
+                                 + ("" if contracts else f" (requests not checked against the contract: {why})"))
             else:
                 name, ok, det = ("[modes.low.cases] the public practice file is valid", False,
                                  f"no public practice file ({cs.get('public') or 'not declared'}); the hidden "

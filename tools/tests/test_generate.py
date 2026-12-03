@@ -618,7 +618,27 @@ class PublicCases(unittest.TestCase):
             return sportlib.skilleval_rows(rows, decl, sd)
 
     def test_a_valid_public_file_passes(self):
+        """A valid file passes, and the same file without a request does not (a check that passes anything proves
+        nothing: on fee4ef2f2 both passed)."""
         self.assertTrue(self.rows('{"id": "c1", "request": {"vx": 1}}\n{"id": "c2", "request": {"vx": 2}}\n')[0][1])
+        self.assertFalse(self.rows('{"id": "c1"}\n{"id": "c2", "request": {"vx": 2}}\n')[0][1])
+
+    def test_a_request_outside_the_sports_command_schema_fails(self):
+        """hello's contract needs aim(x, y): a public case {"id", "request": {"x": 2}} fails, the shipped file passes."""
+        import shutil  # noqa: PLC0415
+        import tomllib  # noqa: PLC0415
+        import sportlib  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            sd = Path(d) / "hello"
+            shutil.copytree(g.REPO / "sports" / "hello", sd, ignore=shutil.ignore_patterns("tests", "golden"))
+            decl = tomllib.loads((sd / "sport.toml").read_text())
+            pub = sd / decl["modes"]["low"]["cases"]["public"]
+            rows = [("[modes.low.cases] hidden and public files exist", False, {})]
+            self.assertTrue(sportlib.skilleval_rows(rows, decl, sd)[0][1])
+            pub.write_text('{"id": "c1", "request": {"x": 2}}\n')
+            name, ok, det = sportlib.skilleval_rows(rows, decl, sd)[0]
+            self.assertFalse(ok)
+            self.assertIn("aim needs y", det)
 
     def test_a_corrupt_or_empty_public_file_fails(self):
         for text in ("{broken\n", "", '[1, 2]\n', '{"id": "c1"}\n{"id": "c1"}\n', '{"id": "c1", "answer": 3}\n',
