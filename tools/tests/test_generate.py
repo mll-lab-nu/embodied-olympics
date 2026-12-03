@@ -482,6 +482,29 @@ class StagedWrite(unittest.TestCase):
             self.assertEqual(g._staging_base(g.REPO / "tasks"), g.REPO / "build" / ".staging")
             self.assertEqual(g._staging_base(root), Path(d).resolve() / ".tasks.staging")
 
+    def test_leftovers_of_a_killed_writer_neither_block_nor_show(self):
+        """A writer killed mid-write leaves its lock file and staging directory in the staging base (never in ROOT).
+        The next write takes the stale lock, builds and cleans up after itself; ROOT and every Task lister see only
+        Tasks; a stale lock of an earlier layout (a `.lock` file or a dot-directory in ROOT) is no Task either."""
+        import os  # noqa: PLC0415
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "tasks"
+            g.write_task(BED, BED_LOW, t, root)
+            base = g._staging_base(root)
+            base.mkdir(parents=True, exist_ok=True)
+            stale_lock = base / f"{BED_LOW}.deadbeefcafe.lock"          # a killed writer's lock and half-built Task
+            stale_lock.write_text("")
+            (base / f"{BED_LOW}-killed" / BED_LOW).mkdir(parents=True)
+            (root / f"{BED_LOW}.lock").write_text("")                     # an earlier layout's leftovers in ROOT
+            (root / ".staging-old" / BED_LOW).mkdir(parents=True)
+            out = g.write_task(BED, BED_LOW, t, root)                     # not blocked
+            self.assertTrue((out / "taskspec.json").is_file())
+            tasks_listed = sorted(p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
+            self.assertEqual(tasks_listed, [BED_LOW])
+            self.assertFalse(any(str(x).startswith(str(root)) for x in base.rglob("*")))
+            os.utime(stale_lock)                                          # the stale lock stays harmless if kept
+
     def test_an_existing_task_is_replaced_by_exchange(self):
         """Where renameat2 exchange works (Linux), the replace never removes the Task directory: os.rename is not
         used for the swap at all."""
