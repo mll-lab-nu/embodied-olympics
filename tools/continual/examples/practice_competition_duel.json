@@ -1,0 +1,82 @@
+{
+ "aggregate": {
+  "missing": "no_result",
+  "primary": "points_table",
+  "rule": "points_table@1",
+  "secondary": "bradley_terry"
+ },
+ "aliasing": {
+  "draw": "random_without_replacement",
+  "prefix": "Opponent",
+  "reveal": "after_competition",
+  "stable_within": "competition"
+ },
+ "backends": {
+  "allowed": [
+   "compose",
+   "apptainer"
+  ],
+  "certified_only": false
+ },
+ "code": "SSLP",
+ "competition_id": "practice-soccer-ssl-continual-duel",
+ "continuity": {
+  "mode": "persistent",
+  "persistent": {
+   "advance_on": "valid_verdict",
+   "between_fixtures": "no_compute",
+   "carry": [
+    "workspace",
+    "home"
+   ],
+   "disk": {
+    "cap": "20GiB",
+    "mode": "soft",
+    "over_cap": "not_carried",
+    "usage_in_status": true,
+    "warn_at": 0.8
+   },
+   "lines": "per_entrant",
+   "no_result": "keep_last_commit_retire_seed",
+   "one_seat_per_side": true,
+   "seeds_unique_per_line": true,
+   "snapshot_at": "after_seat_stopped",
+   "start_empty": true
+  }
+ },
+ "entrants": [],
+ "entry_policy": {
+  "budget_cap_usd": null
+ },
+ "official": false,
+ "rerun": {
+  "max_runs": 2,
+  "on_faults": [
+   "plugin",
+   "platform",
+   "external",
+   "undetermined"
+  ]
+ },
+ "schedule": {
+  "concurrency": 1,
+  "params": {
+   "first": "A",
+   "pairs": [],
+   "seat_orders": "one"
+  },
+  "strategy": "round_robin@1"
+ },
+ "schema": "eo-competition/1",
+ "season": "practice",
+ "tasks": [
+  {
+   "equivalence_class": "soccer-ssl-duel-engineer-persistent",
+   "ref": {
+    "key": "soccer-ssl-duel-engineer-persistent",
+    "release": "sha256:0ccac00444698cbb44eed834f25e7ad3a5e775686844155e3b5aa4adf6b34fe0"
+   }
+  }
+ ],
+ "title": "Practice · Wheeled Soccer (SSL) · Continual duel"
+}
