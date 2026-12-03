@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Release-identity gate: every Task release of this tree against the releases the paper's v1.0.1 matches ran on.
+
+    python3 tools/release/identity_gate.py                      check tasks/ against releases/as_run_v1.0.1.json
+    python3 tools/release/identity_gate.py --against COMMIT     check against a commit of this repository instead
+    python3 tools/release/identity_gate.py --write-table COMMIT [--out FILE]
+                                                                write the as-run table from that commit (Task
+                                                                releases and Entry digests; see entry_gate.py)
+
+Per Task directory under tasks/ the gate RECOMPUTES the release from the three committed files (taskspec.json,
+instruction.md, manifest.lock.json without its provenance; framework/task/release.py) and compares the release
+digest and its three preimage digests with the as-run value. A Task is
+
+  identical             all four digests equal;
+  a certified successor its release differs, and releases/successors_v1.0.1.json declares that change
+                        (task, from = the as-run release, to = this tree's release) with an equivalence certificate
+                        (eo-equivalence: "old" = from, "new" = to, "verdict": "equivalent") that exists in the tree;
+  dropped               in the as-run table, not in this tree (reported, allowed);
+  unexplained           anything else: a changed release without a certified successor, a new Task, a release.json
+                        that does not match its own files. Exit status 1 when there is one.
+
+Expected on the release: "identical N; certified successors 0 (or the declared ones); unexplained 0". The table
+lets anyone check a tree without the as-run commit; --against checks the table's own source (8ee246ec is in the
+repository's history). Standard library only (plus this repository's framework/task).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+TABLE = REPO / "releases" / "as_run_v1.0.1.json"
+SUCCESSORS = REPO / "releases" / "successors_v1.0.1.json"
+TABLE_SCHEMA, SUCC_SCHEMA = "eo-as-run/1", "eo-release-successors/1"
+
+
+def tree_releases(root: Path) -> dict:
+    """task directory -> {"task_key", "release", "preimage", "recorded"}, recomputed from each Task's three files;
+    "recorded" is release.json's own release (None when absent)."""
+    from framework.task import release  # noqa: PLC0415
+    out = {}
+    for d in sorted(p.parent for p in (Path(root) / "tasks").glob("*/manifest.lock.json")):
+        if not ((d / "taskspec.json").is_file() and (d / "instruction.md").is_file()):
+            continue
+        r = release.task_release(d)
+        rec = json.loads((d / "release.json").read_text()) if (d / "release.json").is_file() else {}
+        out[d.name] = {"task_key": r["task_key"], "release": r["release"], "preimage": r["preimage"],
+                       "recorded": rec.get("release")}
+    return out
+
+
+def extract(commit: str, dest: Path, paths=("tasks", "framework", "players", "core", "bodies", "tools")) -> Path:
+    """`git archive` of a commit's paths into dest (a plain directory, no checkout)."""
+    arch = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", commit, *paths], capture_output=True,
+                          check=True).stdout
+    subprocess.run(["tar", "-x", "-C", str(dest)], input=arch, check=True)
+    return dest
+
+
+def commit_table(commit: str) -> dict:
+    """The as-run table of a commit: its Task releases (recomputed with this tree's digest code from that commit's
+    files) and its Entry digests (players.toml resolved by that commit's own framework)."""
+    sha = subprocess.run(["git", "-C", str(REPO), "rev-parse", commit], capture_output=True, text=True,
+                         check=True).stdout.strip()
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import entry_gate  # noqa: PLC0415
+    with tempfile.TemporaryDirectory(prefix="eo-asrun-") as d:
+        root = extract(sha, Path(d))
+        tasks = {t: {k: v[k] for k in ("task_key", "release", "preimage")} for t, v in tree_releases(root).items()}
+        entries = entry_gate.entry_digests(root)
+    return {"schema": TABLE_SCHEMA, "as_run_commit": sha, "tasks": tasks, "entries": entries}
+
+
+def load_successors(path: Path = SUCCESSORS) -> list[dict]:
+    if not Path(path).is_file():
+        return []
+    d = json.loads(Path(path).read_text())
+    if d.get("schema") != SUCC_SCHEMA:
+        raise SystemExit(f"{path}: not an {SUCC_SCHEMA} file")
+    return list(d.get("successors") or [])
+
+
+def certified(task: str, old: str, new: str, succ: list[dict], root: Path = REPO) -> str | None:
+    """None when a successor entry with a valid certificate declares task: old -> new; else why not (one line)."""
+    rows = [s for s in succ if s.get("task") == task]
+    if not rows:
+        return "no declared successor"
+    for s in rows:
+        if (s.get("from"), s.get("to")) != (old, new):
+            continue
+        cert_p = Path(root) / str(s.get("certificate") or "")
+        if not s.get("certificate") or not cert_p.is_file():
+            return f"successor declared, certificate {s.get('certificate')!r} missing"
+        cert = json.loads(cert_p.read_text())
+        if (cert.get("old"), cert.get("new"), cert.get("verdict")) != (old, new, "equivalent"):
+            return f"certificate {s['certificate']} is not an equivalence of {old[:19]}... -> {new[:19]}..."
+        return None
+    return "a successor is declared for another pair of digests"
+
+
+def compare(asrun: dict, cand: dict, succ: list[dict], root: Path = REPO) -> dict:
+    res = {"identical": [], "successors": [], "dropped": sorted(set(asrun) - set(cand)), "unexplained": []}
+    for t, c in sorted(cand.items()):
+        if c.get("recorded") and c["recorded"] != c["release"]:
+            res["unexplained"].append((t, f"release.json says {c['recorded']}, its files give {c['release']}"))
+            continue
+        a = asrun.get(t)
+        if a is None:
+            res["unexplained"].append((t, "not in the as-run table (a new Task)"))
+        elif a["release"] == c["release"] and a["preimage"] == c["preimage"]:
+            res["identical"].append(t)
+        else:
+            why = certified(t, a["release"], c["release"], succ, root)
+            if why is None:
+                res["successors"].append(t)
+            else:
+                res["unexplained"].append((t, f"{a['release']} -> {c['release']}: {why}"))
+    return res
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--against", help="a commit of this repository in place of the as-run table")
+    ap.add_argument("--table", default=str(TABLE))
+    ap.add_argument("--successors", default=str(SUCCESSORS))
+    ap.add_argument("--write-table", metavar="COMMIT")
+    ap.add_argument("--out", default=str(TABLE))
+    a = ap.parse_args(argv)
+    if a.write_table:
+        t = commit_table(a.write_table)
+        t["note"] = (f"Written by `python3 tools/release/identity_gate.py --write-table {a.write_table}`: every Task "
+                     "release (recomputed from the commit's taskspec.json, instruction.md and manifest.lock.json) and "
+                     "every players.toml Entry digest at the commit the paper's v1.0.1 series ran on.")
+        Path(a.out).write_text(json.dumps(t, indent=1, sort_keys=True) + "\n")
+        print(f"{a.out}: {len(t['tasks'])} Task releases, {len(t['entries'])} Entry digests at {t['as_run_commit']}")
+        return 0
+    if a.against:
+        asrun, label = commit_table(a.against)["tasks"], a.against
+    else:
+        try:
+            tab = json.loads(Path(a.table).read_text())
+        except (OSError, ValueError) as e:
+            print(f"identity gate: {a.table}: {e}", file=sys.stderr)
+            return 2
+        asrun, label = tab["tasks"], f"{Path(a.table).name} ({tab.get('as_run_commit', '?')[:9]})"
+    res = compare(asrun, tree_releases(REPO), load_successors(Path(a.successors)))
+    print(f"identity gate against {label}: {len(asrun)} as-run Tasks; identical {len(res['identical'])}; certified "
+          f"successors {len(res['successors'])}; dropped from the tree {len(res['dropped'])}; unexplained "
+          f"{len(res['unexplained'])}")
+    for t, why in res["unexplained"]:
+        print(f"  UNEXPLAINED {t}: {why}")
+    return 1 if res["unexplained"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

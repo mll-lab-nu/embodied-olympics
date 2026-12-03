@@ -55,6 +55,11 @@ if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/ci/c
 # unfilled placeholders in the docs (<CONTACT>, TODO- URLs, "to be added"): each must be in
 # tools/ci/placeholders_allowed.txt, where the owner's open items are listed until they are filled
 python3 "$root/tools/ci/check-placeholders.py" || rc=1
+# release identity (tools/release): every Task release and every Entry digest equals the as-run value of v1.0.1
+# (releases/as_run_v1.0.1.json), or is a successor declared with an equivalence certificate
+# (releases/successors_v1.0.1.json); reads only committed files, so it runs in every scope
+python3 "$root/tools/release/identity_gate.py" || rc=1
+python3 "$root/tools/release/entry_gate.py" || rc=1
 # The repository's denylist holds generic rules only; a site's own names (hosts, clusters, people) come from a list
 # outside the repository named by RO_PUBLIC_DENYLIST (CI: set in the runners' environment).
 [ -n "${RO_PUBLIC_DENYLIST:-}" ] || echo "public-clean: generic rules only (RO_PUBLIC_DENYLIST names no site list)"
