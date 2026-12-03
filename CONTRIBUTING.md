@@ -104,7 +104,7 @@ capability matrix (JSON) the site uses.
    so a long match also needs a `stage_timeout_s` that holds two plays and the replay) and `video_timeout_s` (the
    spectator video, default 300). A sport with a
    skill contract also runs (6): the post-match evaluator on our implementation, the low level's reference skill and
-   boundary baseline, the B9 test and the isolation probe (next section).
+   boundary baseline, the skill feasibility test (the contract's `b9_test`) and the isolation probe (next section).
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
    `sports/<sport>/` and its generated tasks. Git holds only each task's own files (`taskspec.json`,
@@ -453,7 +453,7 @@ and PRs that already do it); copy the example's code into your sport.
 | [C Interface & resources](#c) | one rule for track conditions; prompts generated from config; the practice player is our strongest program | `tools/prompt_matrix.py`, `tools/practice_check.py` |
 | [D Fairness & integrity](#d) | the seat gets no truth, opponent internals or seeds; a leak test on every endpoint | leak tests, `tools/ci/check-hidden-seeds.sh` |
 | [E Verification & operations](#e) | hunt exploits yourself before model runs; goldens, CI, replay memory; per-seat usage recorded | `tools/check <sport>`, `tools/ci/runner/sport_tests.sh --only <sport>` |
-| [P Submission process](#p) | one PR per feature, draft `[skip ci]`, one CI per batch; no site names in code; keep raw data | `RO_PR_BASE=origin/main tools/ci/check-pr-scope.sh` |
+| [P Submission process](#p) | one PR per feature, draft first, full CI run by the maintainers before merging; no site names in code; keep raw data | `RO_PR_BASE=origin/main tools/ci/check-pr-scope.sh` |
 
 Host Python must be >= 3.11 (the tools use `tomllib`).
 
@@ -586,7 +586,7 @@ quota. It goes into the sport card's "model experiments" section (appended per r
    belong to the competition.
 2. Rules follow the real rulebook (`sport.toml [rulebook]`); every deviation has an id, a reason and whether it affects
    the result (`[[deviations]]`).
-3. A round-robin draw in regular time is a draw; play-offs and Arena must produce a winner. The tie-break order is
+3. A round-robin draw in regular time is a draw; play-offs and the open boards' matches must produce a winner. The tie-break order is
    frozen before the season.
 4. **A rule fix is the smallest change closest to the rulebook.** E.g. an HSL robot removed while fallen lies
    on its back at the touchline and returns once it stands; a pushed-over call needs >= 60 N s of contact within
@@ -631,9 +631,9 @@ match-changing change.
    "verified" needs evidence.
 2. Release gate E2: every primary capability has at least one controlled comparison (ablation); evidence carries
    `supports: yes | no | pending` and only `yes` with `current` (or `compatible` with `compatible_check`) counts.
-3. **Measure against strong opponents.** Weak opponents hide effects: the SSL ablations now run against the
-   champion Sumatra; G1 C5 was re-run against the strengthened reference.
-4. **Enough paired seeds to see the effect**: size the seed count to the effect, more seeds for small effects (e.g. SSL C4 used 80; not a fixed number), with intervals; an
+3. **Measure against strong opponents.** Weak opponents hide effects: wheeled soccer's ablations run against the
+   champion software (Sumatra), and a G1 sport's ablation was re-run against its strengthened reference.
+4. **Enough paired seeds to see the effect**: size the seed count to the effect, more seeds for small effects (e.g. one wheeled soccer ablation used 80; not a fixed number), with intervals; an
    effect that does not robustly clear significance stays `pending`.
 5. **Clean comparisons**: switch off one mechanism at a time, nothing else changes.
 
@@ -785,7 +785,7 @@ no sentence written for one sport. Say "practice player", never NPC. A sport who
 [C3](#c3)); time statements are true ([B2](#b2)).
 
 **Check**: `python3 tools/prompt_matrix.py --out DIR` reports 0 problems. **CI does not run `prompt_matrix`**:
-run it yourself on your branch and on the integration branch and put the result in the PR description.
+run it yourself on your branch and put the result in the PR description.
 
 <a id="c3"></a>
 #### C3 Practice environment and practice player
@@ -1026,9 +1026,9 @@ this round's data.
 
 1. **One PR per feature**, touching one part (core / sports / players / tools ...):
    `RO_PR_BASE=origin/main tools/ci/check-pr-scope.sh`.
-2. **Draft PR with `[skip ci]`** in the title or commits; run the tests locally; PRs do not each run a full CI. For
-   merging, several PRs go onto **one integration branch with one CI run** and merge when green. Nothing merges
-   without a maintainer's explicit OK.
+2. **Open a draft PR from your fork** and run the tests locally ([docs/QUICKSTART.md](docs/QUICKSTART.md), section 5). A PR
+   from a fork runs the static checks only; the maintainers run the full test suite before merging, often for several
+   PRs at once. Nothing merges without a maintainer's review.
 3. After a core PR, regenerate every task (`python3 tools/generate.py`).
 4. Run `python3 tools/prompt_matrix.py` yourself (CI does not, [C2](#c2)).
 5. **Generic code, no site names**: code, command-line flags, docs and PR text name generic mechanisms (container
@@ -1038,4 +1038,4 @@ this round's data.
    a private dataset; never delete them because a parsed table exists. Data files stay out of the repository (no file over
    5 MB, no videos, no agent transcripts).
 7. PR description: evidence per item of this document (R, A-E); name one contributor who did not develop the sport as
-   cross reviewer; what cannot be met goes into the card's "blockers" and the PR is still submitted on time.
+   cross reviewer; what cannot be met goes into the card's "blockers", listed in the PR description.

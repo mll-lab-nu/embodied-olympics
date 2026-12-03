@@ -29,7 +29,7 @@ ARG SUMATRA_COMMIT=496376d77d9e208736257f4410ad1dd5ca9cf72d
 ARG GC_COMMIT=e267c58abfe351b4051cd28e9380e60de6c028bb
 ARG SIMPROTO_COMMIT=65ad6148671a2b1ead58be0b625ca0f8d269ced8
 
-# Temurin 25.0.5+8: the JDK of the internal image (eao-internal/ssl-tigers, 11-01) the practice player was validated on
+# Temurin 25.0.5+8: the JDK of the earlier internal build (11-01) the practice player was validated on
 FROM docker.io/library/eclipse-temurin:25.0.5_8-jdk@sha256:83f4a7fc27df94dcc7b8de04d14cbbba8da14406f921e966969c3b09000aa507 AS sumatra
 ARG SUMATRA_COMMIT
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends git && rm -rf /var/lib/apt/lists/*

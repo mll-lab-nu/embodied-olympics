@@ -30,6 +30,9 @@ case " $seats " in *" B1 "*) [ -n "$b" ] || { echo "--b is required: the task ha
 # FIRST_PLAYER: what the v0.2 tasks read (RO_FIRST); FIRST_KICKOFF: the legacy name
 export FIRST_PLAYER=$first FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
+# Operator-only: an optional second Claude subscription of the operator who ran Season 1 (.env.acct2 with
+# CLAUDE_CODE_OAUTH_TOKEN_2). Not part of the documented path (./eo run takes --credential per seat); to be removed
+# or generalised in v1.0.2 (docs/KNOWN_ISSUES.md).
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
 account() { case $1 in opus) echo ${OPUS_ACCOUNT:-1};; fable|fable52-cc322) echo ${FABLE_ACCOUNT:-1};; *) echo 1;; esac; }
 args=()

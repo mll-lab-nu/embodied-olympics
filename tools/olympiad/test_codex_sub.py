@@ -1,5 +1,5 @@
 """Offline tests of the ChatGPT subscription players (players/players.toml astra-sub, astra62-sub; a seat pinned to a
-backend deployment as the first edition's sol-sub was, in the proxy tests):
+backend deployment as Season 1's sol-sub was, in the proxy tests):
 their credentials CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID are seat-scoped (account_scope = "seat"):
   * the generated compose passes them per seat only (RO_SEAT_ENV_CODEX_*_<seat>), never unsuffixed;
   * core/launch.py gives them to the astra-sub seat's metering proxy only; in a duel no value of the other seat's proxy

@@ -14,7 +14,8 @@ How a seat reaches its model is the player's **access**. There are two mechanism
 Whoever runs the matches chooses the access per vendor in a file outside the repository
 (`~/.config/eo/credentials.toml`; template [`credentials.example.toml`](credentials.example.toml),
 reader [`credentials.py`](credentials.py), login helper `tools/eo_login.py`). Without that file every vendor uses its
-API key from its default variable. No credential value is ever in the repository: rows and files name environment
+API key from its default variable, except Claude Code, whose `CLAUDE_CODE_OAUTH_TOKEN` holds a Claude subscription
+token in either mode (an Anthropic API key does not work there; "Credential names" below). No credential value is ever in the repository: rows and files name environment
 variables only.
 
 ```
@@ -128,7 +129,8 @@ seat's proxy can hold it.
 
 When the credentials file `~/.config/eo/credentials.toml` exists, `credentials.py` reads it each time a model seat is
 set up, to choose each vendor's mode: subscription, or API key. Without it, every vendor uses its API key from the
-default variable in the "Vendor access" column.
+default variable in the "Vendor access" column, except Claude Code: `CLAUDE_CODE_OAUTH_TOKEN` holds a Claude
+subscription token in either mode.
 
 An API-key entrant on a self-hosted server (the DeepSeek and GLM rows) needs `SELFHOST_API_KEY` and the server's base
 URL. The base URL goes in `EO_SELFHOST_ROUTES` (`ROUTE=URL`, the row's `route`; docs/ENV.md), which is also the

@@ -23,6 +23,11 @@ These fixes touch files that are copied into every simulator, so making them wou
   cells (`100m-duel`, `110mh-duel`, `match_b`, `team_match`, `team_match_b`) that the sports' seed registrations do
   not have. `./eo series check` and the argument check of `./eo run` refuse a hidden reference for them, with one
   sentence. Registering the cells changes `sport.toml`, and so every Task release of these sports.
+- **Two soccer_ssl files name the internal build of the practice player image.** `sports/soccer_ssl/sport.toml` (a
+  comment on the practice player's image) and `sports/soccer_ssl/fullload.json` (a load-test note) still give the
+  name of the unpublished internal build that the public image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra`
+  replaced (same Sumatra commit and JDK). Both files are part of the sport's Task releases, so the text changes with
+  the next lock revision.
 
 ## Edge cases the checks report without fixing
 
@@ -41,3 +46,11 @@ These fixes touch files that are copied into every simulator, so making them wou
   can differ from the one its state names. Keep competition records unchanged while a series runs.
 - **The seat login's `chown` is best effort.** If it fails, the next check (the seat user must be able to read the
   login, and nobody else may) refuses the seat. The failure is reported by that check, not by the `chown` step.
+
+## Operator scripts
+
+- **The Harbor-backend run scripts keep an operator's account switch.** `tools/olympiad/run_solo.sh`,
+  `run_duel.sh`, `run_team.sh` and `run_race.sh` (the scripts of Season 1's runs; the documented path is `./eo run`)
+  switch Opus seats to a second Claude subscription when `.env.acct2` exists and `.env` holds
+  `CLAUDE_CODE_OAUTH_TOKEN_2`. Without those files they behave as documented. The switch is to be removed or replaced by
+  `--credential` per seat.

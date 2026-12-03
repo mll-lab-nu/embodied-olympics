@@ -4,7 +4,7 @@
 # A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20), as run_solo.sh: one Fixture run on
 # HarborBackend, its Run record and evidence under runs/<fixture>/run-<n>/, reruns of the same fixture by the Runner.
 # ENTRANT: any id of players/players.toml (as run_solo.sh); *-sub: the ChatGPT subscription of $CODEX_ENV_FILE to its
-# own seat's proxy only. (The sol / luna branches below served first-edition rows no longer in players.toml.)
+# own seat's proxy only. (The sol / luna branches below served Season 1 rows no longer in players.toml.)
 # Prints `<job>: <reward.json>` last.
 set -euo pipefail
 task=badminton_g1-duel-athlete-standard a= b= slowdown= seed=1 first=A tag=bm
@@ -47,6 +47,9 @@ sol_seat() {
 [ "$a" != sol ] || sol_seat A; [ "$b" != sol ] || sol_seat B
 seat_codex A "$a"; seat_codex B "$b"     # *-sub: the ChatGPT subscription (and pinned model) for its own seat's proxy only
 # Claude subscription per seat: OPUS_ACCOUNT / FABLE_ACCOUNT (1 = CLAUDE_CODE_OAUTH_TOKEN, 2 = CLAUDE_CODE_OAUTH_TOKEN_2)
+# Operator-only: an optional second Claude subscription of the operator who ran Season 1 (.env.acct2 with
+# CLAUDE_CODE_OAUTH_TOKEN_2). Not part of the documented path (./eo run takes --credential per seat); to be removed
+# or generalised in v1.0.2 (docs/KNOWN_ISSUES.md).
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
 account() { case $1 in opus) echo ${OPUS_ACCOUNT:-1};; fable|fable52-cc322) echo ${FABLE_ACCOUNT:-1};; *) echo 1;; esac; }
 seat_account A "$(account "$a")"; seat_account B "$(account "$b")"
