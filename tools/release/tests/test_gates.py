@@ -49,11 +49,19 @@ class Identity(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    @staticmethod
-    def record(old, new, verdict="equivalent", conformance="pass", golden=(4, 4), n=4):
-        return {"schema": G.CERT_SCHEMA, "task_key": "t1", "old": old, "new": new, "verdict": verdict,
-                "cases": [{"case": f"c{i}", "identical": True, "diff": {}, "state_sha": f"{i:016x}"} for i in range(n)],
-                "conformance": {"result": conformance, "suite": "tools/conformance.py"},
+    def record(self, old, new, verdict="equivalent", conformance="pass", golden=(4, 4), n=4):
+        gd = self.root / "sports" / "s1" / "golden"                 # the sport's golden cases in the tree: c0..c<n-1>
+        if gd.is_dir():
+            import shutil  # noqa: PLC0415
+            shutil.rmtree(gd)
+        for i in range(n):
+            (gd / f"c{i}").mkdir(parents=True)
+            (gd / f"c{i}" / "expected.json").write_text("{}")
+        return {"schema": G.CERT_SCHEMA, "task_key": "t1", "sport": "s1", "old": old, "new": new, "verdict": verdict,
+                "images": {"old": "sha256:" + "d" * 64, "new": "sha256:" + "d" * 64},
+                "cases": [{"case": f"c{i}", "identical": True, "diff": {}, "state_sha": f"{i + 1:016x}"}
+                          for i in range(n)],
+                "conformance": {"result": conformance, "suite": "tools/conformance.py"} if conformance else None,
                 "golden": {"cases": golden[0], "identical": golden[1]}}
 
     def write(self, rec, name="cert.json"):
@@ -124,8 +132,12 @@ class Identity(unittest.TestCase):
              "conformance": "not run", "why": "comment-only edit; conformance needs a 48-thread host", "evidence": ev}
         r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [g], self.root)
         self.assertEqual((r["successors"], r["unexplained"]), ([("t1", "golden-equivalent")], []))
-        ran = {**g, "conformance": "run on both releases: the same two checks fail on both"}   # recorded as it is
+        ev_ran = self.write(self.record(A, B, verdict="incomplete", conformance="fail", golden=(6, 6), n=6), "evr.json")
+        ran = {**g, "evidence": ev_ran, "conformance": "fail on both releases: the same two checks"}   # as it is
         self.assertEqual(G.compare({"t1": rel(A)}, {"t1": rel(B)}, [ran], self.root)["unexplained"], [])
+        for said, ev_ in (("pass", ev), ("pass", ev_ran), ("not run", ev_ran)):    # the evidence decides
+            r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [{**g, "evidence": ev_, "conformance": said}], self.root)
+            self.assertIn("conformance", r["unexplained"][0][1], (said, ev_))
         for bad, word in (({"golden": {"episodes": 6, "bit_exact": 5}}, "bit-exact"),
                           ({"golden": {"episodes": 0, "bit_exact": 0}}, "bit-exact"),
                           ({"golden": None}, "bit-exact"),
@@ -171,13 +183,21 @@ class Identity(unittest.TestCase):
             "golden count not the cases": setk("golden", {"cases": 3, "identical": 3}),
             "golden zero": setk("golden", {"cases": 0, "identical": 0}),
             "golden bool": setk("golden", {"cases": True, "identical": True}),
+            "a zeroed state hash": case("state_sha", "0" * 16), "a short state hash": case("state_sha", "abc"),
+            "a state hash not hex": case("state_sha", "z" * 16),
+            "a case left out (summary adjusted)": lambda r: (r["cases"].pop(), r.update(golden={"cases": 3,
+                                                                                                "identical": 3})),
+            "a case not the sport's": case("case", "c9"),
+            "images missing": drop("images"), "an image digest zeroed": setk("images", {"old": "sha256:" + "0" * 64,
+                                                                                       "new": "sha256:" + "d" * 64}),
+            "sport missing": drop("sport"),
             "not an object": None,
         }
         conformance = {"conformance fail": setk("conformance", {"result": "fail"}),
                        "conformance missing": drop("conformance"), "conformance a string": setk("conformance", "pass")}
         for level in G.LEVELS:
             good = self.record(A, B, verdict="equivalent")
-            self.assertIsNone(G.proof_problem("t1", A, B, good, level))
+            self.assertIsNone(G.proof_problem("t1", A, B, good, level, self.root))
             for name, edit in {**broken, **(conformance if level == "equivalent" else {})}.items():
                 with self.subTest(level=level, field=name):
                     r = json.loads(json.dumps(good))
@@ -185,7 +205,7 @@ class Identity(unittest.TestCase):
                         r = [r]
                     else:
                         edit(r)
-                    self.assertIsNotNone(G.proof_problem("t1", A, B, r, level), name)
+                    self.assertIsNotNone(G.proof_problem("t1", A, B, r, level, self.root), name)
                     path = self.write(r)
                     row = ({"task": "t1", "from": A, "to": B, "certificate": path} if level == "equivalent" else
                            {"task": "t1", "from": A, "to": B, "verdict": level, "evidence": path, "conformance": "not run",
