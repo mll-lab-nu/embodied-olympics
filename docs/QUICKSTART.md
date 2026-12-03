@@ -190,7 +190,7 @@ The verdict is a pure function of the sealed evidence and the Judge.
 
 ```bash
 bash tools/ci/run_all.sh                      # every static check (writes every Task package first, ~0.9 GB)
-bash tools/ci/runner/unit.sh                  # the unit tests without a simulator (180 files, 6 at a time, about 10 min)
+bash tools/ci/runner/unit.sh                  # the unit tests without a simulator (`python3 tools/ci/testmap.py list unit` lists them; 6 at a time, about 10 min)
 python3 tools/continual/tests/test_series.py  # one test file: every test file runs as a script (no pytest needed)
 tools/check hello                             # every stage of one sport's checks (docker; minutes)
 ```
