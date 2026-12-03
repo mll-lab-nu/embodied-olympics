@@ -163,11 +163,12 @@ class Drive(Base):
         def run_once_then_die(self_, fixture, *a, **k):
             calls.append(fixture["labels"]["match"])
             if len(calls) == 2:
-                raise KeyboardInterrupt("killed")
+                raise runner.RunnerInterrupted("stopped by the operator")
             return real(self_, fixture, *a, **k)
         with mock.patch.object(runner.Runner, "run", run_once_then_die):
-            with self.assertRaises(KeyboardInterrupt):
-                self.drive(s).run()
+            self.assertEqual(self.drive(s).run(), 130)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["status"], st["matches"]["2"]["status"]), ("interrupted", "void"))
         self.assertEqual(self.drive(s).run(), 0)
         st = json.loads((self.tmp / "st" / "state.json").read_text())
         self.assertEqual((st["matches"]["2"]["status"], st["matches"]["2"]["tries"]), ("valid", 2))

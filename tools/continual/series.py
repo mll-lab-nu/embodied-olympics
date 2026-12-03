@@ -353,6 +353,15 @@ class Series:
                                   **self.runner_kw)
                 try:
                     runs = r.run(fixture)
+                except getattr(runner, "RunnerInterrupted", KeyboardInterrupt) as e:   # SIGTERM / SIGINT: the Run is void
+                    rec["status"] = "void"
+                    st["status"] = "interrupted"
+                    rec.setdefault("history", []).append({"fixture": fixture["fixture_id"], "valid": False,
+                                                          "interrupted": True, "ended": time.time()})
+                    self.save(st)
+                    self.log(f"match {k} try {rec['tries']}: stopped by the operator ({e}); start the series again to "
+                             "play the match again from the same carry-in")
+                    return 130
                 except runner.RunnerError as e:
                     runs = []
                     self.log(f"match {k}: runner error {e}")

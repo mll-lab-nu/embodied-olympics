@@ -78,8 +78,8 @@ touch state/S1/STOP                                                         # st
 | `no_result` | `skip` (default: the protocol's rule) or `stop` |
 | `competition_record` | an eo-competition/1 record (path relative to the series file); the driver fills in its Task, entrants and pair |
 
-State directory: `state.json` (`eo-series-state/1`: the series' status `running`, `done`, `void`, `stopped` or
-`stopped_by_operator`; per match its status `valid`, `void` or `no_result`, tries, seats, fixture, Run), `series.log`,
+State directory: `state.json` (`eo-series-state/1`: the series' status `running`, `done`, `void`, `stopped`,
+`stopped_by_operator` or `interrupted` (SIGTERM / SIGINT during a match: that Run is void, exit code 130); per match its status `valid`, `void` or `no_result`, tries, seats, fixture, Run), `series.log`,
 `fixtures/<id>-m<k>-t<try>.json` (every Fixture as sealed), `manifests/m<k>.sha256`, `STOP`.
 
 ## Against the champion software
