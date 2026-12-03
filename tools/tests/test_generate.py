@@ -558,6 +558,42 @@ class PublicCases(unittest.TestCase):
             self.assertFalse(ok, (text, det))
 
 
+class ReleaseDeclaration(unittest.TestCase):
+    """The two-mode declaration as the release reads it (tools/skilleval_release.py): in the checkout and in a check's
+    assembled simulator it reports only what the tree holds; the withheld hidden file is never named."""
+
+    def test_the_checkout_and_the_assembled_simulator_name_no_absent_file(self):
+        import subprocess  # noqa: PLC0415
+        hidden = g.sportlib.hidden_cases(g.sportlib.decl("hello"))
+        self.assertFalse((g.REPO / "sports" / "hello" / hidden).exists())          # withheld from this release
+        r = subprocess.run([sys.executable, str(g.REPO / "tools" / "skilleval_release.py"),
+                            str(g.REPO / "sports" / "hello")], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn(Path(hidden).name, r.stdout)
+        self.assertIn("withheld" if "withheld" in r.stdout else "not distributed", r.stdout)
+        with tempfile.TemporaryDirectory() as d:
+            sim = Path(d) / "sim"
+            g.sportlib.assemble_sim("hello", sim, with_tests=True)
+            helper = sim / "sport" / "tests" / "skilleval_release.py"
+            self.assertTrue(helper.is_file())
+            r = subprocess.run([sys.executable, str(helper), str(sim / "sport")], capture_output=True, text=True,
+                               timeout=300)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertNotIn(Path(hidden).name, r.stdout)
+            g.sportlib.assemble_sim("hello", Path(d) / "task_sim")                 # a Task's simulator: no helper
+            self.assertFalse((Path(d) / "task_sim" / "sport" / "tests").exists())
+
+    def test_neither_file_names_only_the_public_one(self):
+        rows = [("[modes.low.cases] hidden and public files exist", False, {"hidden": "lowlevel/cases/hidden.jsonl"})]
+        decl = {"modes": {"low": {"cases": {"hidden": "lowlevel/cases/hidden.jsonl",
+                                            "public": "lowlevel/cases/public.jsonl"}}}}
+        with tempfile.TemporaryDirectory() as d:
+            (name, ok, det), = g.sportlib.skilleval_rows(rows, decl, Path(d))
+        self.assertFalse(ok)
+        self.assertNotIn("hidden.jsonl", str(det))
+        self.assertIn("public.jsonl", str(det))
+
+
 class Stale(unittest.TestCase):
     def test_stale_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
