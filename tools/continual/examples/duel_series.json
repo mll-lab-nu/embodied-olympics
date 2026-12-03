@@ -1,0 +1,37 @@
+{
+ "schema": "eo-series/1",
+ "id": "S-astra62-fable52",
+ "title": "GPT-6.2 Astra v Fable 5.2, 7 matches, both workspaces kept, seats alternating",
+ "task": "soccer_ssl-duel-engineer-persistent-standard",
+ "matches": 7,
+ "entrants": [
+  {
+   "name": "astra62",
+   "entry": "astra62-sub"
+  },
+  {
+   "name": "fable52",
+   "entry": "fable52-cc322"
+  }
+ ],
+ "seats": "alternate",
+ "seeds": {
+  "dev": [
+   1,
+   2,
+   3,
+   1,
+   2,
+   3,
+   1
+  ]
+ },
+ "draws": false,
+ "series_feed": "on",
+ "save_everything": true,
+ "max_runs": 2,
+ "max_tries": 2,
+ "no_result": "skip",
+ "competition_record": "competition_continual_v1.0.1.json",
+ "notes": "A practice copy of a v1.0.1 duel series on the Task's three public dev seeds (an unofficial result). The official series bound one hidden seed reference of the duel cell per match instead: \"seeds\": {\"hidden\": [\"hidden-pool/duel/<i>\", ...], \"competition\": \"live-soccer-ssl-continual1125\"}; those references are published when the seeds are revealed (docs/SEEDS.md)."
+}
