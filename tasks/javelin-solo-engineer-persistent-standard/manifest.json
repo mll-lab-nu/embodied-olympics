@@ -1,0 +1,137 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/native/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client",
+    "toolkit"
+   ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "seed_pool": {
+   "cell": "solo",
+   "kind": "seed_pool",
+   "ref": "private://javelin/hidden-seeds"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "bodies/__init__.py",
+   "bodies/assembly.py",
+   "bodies/control/__init__.py",
+   "bodies/control/arbiter.py",
+   "bodies/control/kinematics.py",
+   "bodies/hands",
+   "bodies/limits.py",
+   "bodies/realism.py",
+   "bodies/selfcollision.py",
+   "bodies/servo.py",
+   "bodies/sources.py",
+   "bodies/unitree_g1/LICENSE",
+   "bodies/unitree_g1/__init__.py",
+   "bodies/unitree_g1/body.py",
+   "bodies/unitree_g1/body.toml",
+   "bodies/unitree_g1/meshes",
+   "bodies/unitree_g1/meshes_25k",
+   "bodies/unitree_g1/model.xml",
+   "core/",
+   "renderers/",
+   "sports/_kit/throwing/stand.py",
+   "sports/javelin/lowlevel/cases/public.jsonl",
+   "sports/javelin/plugin.py",
+   "sports/javelin/seat/g1_chain.json",
+   "sports/javelin/seat/g1_javelin_twin.xml",
+   "sports/javelin/seat/g1_twin.xml",
+   "sports/javelin/seat/javelin_world.json",
+   "sports/javelin/seat/make_twin.py",
+   "sports/javelin/seat/robot_only.xml",
+   "sports/javelin/seat/throw_gpu.py",
+   "sports/javelin/seat/throw_parity.py",
+   "sports/javelin/seat/thrower.xml",
+   "sports/javelin/seat/toolkit.toml",
+   "sports/javelin/skill_api.py",
+   "sports/javelin/sport.toml"
+  ],
+  "deny": [
+   "sports/javelin/builtin_players.py",
+   "sports/javelin/grade.py",
+   "sports/javelin/lowlevel/boundary/throw.py",
+   "sports/javelin/lowlevel/cases/hidden.jsonl",
+   "sports/javelin/lowlevel/evaluator.py",
+   "sports/javelin/lowlevel/reference/data.json",
+   "sports/javelin/lowlevel/reference/throw.py",
+   "sports/javelin/lowlevel/reference_results.json",
+   "sports/javelin/techniques.json",
+   "sports/javelin/throws.json"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/unitree_g1/body.toml",
+    "name": "unitree_g1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "kit": [
+   {
+    "decl": "sports/_kit/",
+    "name": "kit"
+   }
+  ],
+  "policies": [],
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/javelin/sport.toml",
+   "name": "javelin"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "javelin-solo-engineer-persistent"
+}
