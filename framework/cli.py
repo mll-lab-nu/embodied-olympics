@@ -268,7 +268,10 @@ def cmd_run(a) -> int:
 def _execute(a, fixture: dict, task, ents) -> int:
     """Hand the fixture to the Runner on the chosen backend and print each Run's outcome."""
     from framework.backends import make  # noqa: PLC0415
-    from framework.run import canon, runner  # noqa: PLC0415
+    from framework.run import canon, credperm, runner  # noqa: PLC0415
+    why = credperm.check(credperm.files_of(a.env_file, a.credential))
+    if why:
+        raise SystemExit(f"eo run: {why}")
     opts = {"keep": a.keep, "video": a.video}
     if a.backend == "harbor":
         backend = make("harbor", env_file=a.env_file)

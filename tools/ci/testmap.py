@@ -68,7 +68,8 @@ UNIT_FILES = (
     "tools/tests/test_collect.py",
     "players/harnesses/test_seat_session.py", "players/harnesses/test_stub_wake.py",
     "players/harnesses/test_persistence.py", "players/harnesses/test_prep_wake.py",
-    "tools/tests/test_site_config.py", "tools/continual/tests/test_series.py",
+    "tools/tests/test_site_config.py", "tools/continual/tests/test_series.py", "framework/run/tests/test_credperm.py",
+    "tools/release/tests/test_gates.py",
     # the run scripts' model lock (fake Harbor; was check-model-lock.sh in run_all.sh, 5 min of the static step)
     "tools/olympiad/test_model_lock.py",
 )

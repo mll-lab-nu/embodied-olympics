@@ -129,7 +129,7 @@ A full match of a release sport runs every seat and the world in their own conta
 | `players/` | model entries and harness adapters |
 | `renderers/` | camera and broadcast renderers |
 | `competitions/` | competition definitions and their state ([competitions/README.md](competitions/README.md)) |
-| `releases/` | release-equivalence records of Task releases |
+| `releases/` | the release registry (frozen Task releases, equivalence records) and the as-run digests of v1.0.1 (`as_run_v1.0.1.json`, checked by `tools/release/`) |
 | `tools/` | the task generator, checks, the series driver (`tools/continual`), the Open Ranking Protocol (`tools/openrank`) |
 | `docs/` | architecture, quick start, seeds, protocol, releases |
 

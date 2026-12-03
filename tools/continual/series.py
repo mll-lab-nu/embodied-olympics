@@ -780,6 +780,10 @@ def _main(a) -> int:
         os.environ.setdefault("EO_SAVE_EVERYTHING", "1")
     names = [e["name"] for e in s["entrants"]]
     creds = entrant_credentials(a.credential, names)
+    from framework.run import credperm  # noqa: PLC0415
+    why = credperm.check(credperm.files_of(a.env_file, creds))
+    if why:
+        raise SeriesError(why)
 
     def backend_factory(rows):
         from framework.backends import make  # noqa: PLC0415
