@@ -41,6 +41,28 @@ class Helper(unittest.TestCase):
                 self.assertNotIn("\n", why)
                 self.assertNotIn("not-a-secret", why)
 
+    def test_inside_the_repository_refused(self):
+        with tempfile.TemporaryDirectory(dir=REPO) as d:
+            f = Path(d) / "x.env"
+            f.write_text("FAKE_VAR=x\n")
+            os.chmod(f, 0o600)
+            self.assertIn("inside the repository", credperm.check_secret_file(f))
+
+    def test_private_file_under_config_passes_and_escape_hatch(self):
+        home = Path(self.tmp.name) / "home"
+        (home / ".config" / "eo").mkdir(parents=True, mode=0o700)
+        f = home / ".config" / "eo" / "astra62.env"
+        f.write_text("FAKE_VAR=x\n")
+        os.chmod(f, 0o600)
+        self.assertIsNone(credperm.check([str(f)]))
+        os.chmod(f, 0o644)
+        self.assertTrue(credperm.check([str(f)]))
+        os.environ["EO_ALLOW_OPEN_SECRETS"] = "1"
+        try:
+            self.assertIsNone(credperm.check([str(f)]))
+        finally:
+            del os.environ["EO_ALLOW_OPEN_SECRETS"]
+
     def test_missing_and_remote_files_are_left_to_the_backend(self):
         self.assertIsNone(credperm.check(["/no/such/file", "remote:/x/y.env"]))
 

@@ -336,8 +336,32 @@ def unreadable_build_files(root: Path, limit: int = 5) -> list[str]:
     return bad[:limit]
 
 
+def make_build_context_readable(root: Path) -> None:
+    """Give other users read (and directory search) permission on a Task's own build context, `<task>/environment/`:
+    a generated, untracked directory whose modes the copy from a restrictive-umask clone carried along. Digests hash
+    contents, never modes (framework/task/canon.py), so a Task's release is unchanged. Nothing outside `root` is
+    touched; files this user does not own are left for the check to name."""
+    root = Path(root)
+    if not root.is_dir() or root.is_symlink():
+        return
+    for dirpath, dirnames, filenames in os.walk(root):
+        for n in dirnames + filenames:
+            q = os.path.join(dirpath, n)
+            try:
+                if os.path.islink(q):
+                    continue
+                st = os.stat(q)
+                want = st.st_mode | (0o055 if os.path.isdir(q) else 0o044)
+                if os.path.isfile(q) and st.st_mode & 0o100:
+                    want |= 0o011
+                if want != st.st_mode:
+                    os.chmod(q, want & 0o7777)
+            except OSError:
+                continue
+
+
 def build_context_remedy(bad: list[str], ctx: Path | str | None = None) -> str:
-    where = str(ctx) if ctx else "tasks/<task>/environment"
+    where = str(ctx) if ctx else "tasks/ build/tasks/"
     return (f"{len(bad)}+ file(s) of the Task's build context are not readable by other users (e.g. "
             f"environment/{bad[0]}): the image would carry those permissions and its non-root user could not read "
             f"them. Run `chmod -R a+rX {where}` (the build context only, never a directory that holds credentials), "
@@ -535,6 +559,7 @@ class Backend(abc.ABC):
             "($EO_SERVICE_GUARANTEES or ~/.config/eo/service_guarantees.json; part of the backend's certification: "
             "an official Run requires it, a dev Run waives it)", bool(have))
         if task is not None and getattr(self, "builds_images", True):
+            make_build_context_readable(Path(task.path) / "environment")     # its own generated context only
             bad = unreadable_build_files(Path(task.path) / "environment")
             row("build_context.readable", "every file readable by other users (the containers' non-root user)",
                 "ok" if not bad else build_context_remedy(bad, Path(task.path) / "environment"), not bad)

@@ -1,9 +1,11 @@
-"""Credential files must be private: the runner refuses to start when a file it is about to read a secret from (an
-`--env-file`, a `--credential SEAT:VAR=FILE`) can be read by the file's group or by other users. A shared machine
-(and a clone made readable for the containers' non-root user) must never expose a token. Only the mode is read,
-never the content. A file on a site's submit side (`remote:PATH`) is checked there, not here.
+"""Credential files must be private and outside the repository: the runner refuses to start when a file it is about
+to read a secret from (an `--env-file`, a `--credential SEAT:VAR=FILE`, `eo comp run --credentials`) can be read by the
+file's group or by other users, or lies inside the repository tree (a clone may be made readable for the containers,
+and a file inside it can be committed by mistake). Only the mode and the path are read, never the content. A file on
+a site's submit side (`remote:PATH`) is checked there, not here. EO_ALLOW_OPEN_SECRETS=1 turns the check off (test
+fixtures only; docs/ENV.md).
 
-Keep credentials outside the repository, e.g. ~/.config/eo/secrets/<name>.env with mode 600 (docs/QUICKSTART.md).
+Keep credentials in ~/.config/eo/ (the directory mode 700, each file 600): docs/QUICKSTART.md, section 0.
 """
 from __future__ import annotations
 
@@ -11,28 +13,44 @@ import os
 import stat
 from pathlib import Path
 
+REPO = Path(__file__).resolve().parents[2]
 
-def too_open(path: str | os.PathLike) -> str | None:
-    """Why `path` may not hold a secret (one line), or None when it is private (or does not exist: the backend's own
-    check names a missing file)."""
+
+def check_secret_file(path: str | os.PathLike, repo: Path = REPO) -> str | None:
+    """Why `path` may not hold a secret (one line), or None when it is private and outside the repository (or does
+    not exist: the backend's own check names a missing file)."""
     p = Path(os.path.expanduser(str(path)))
     try:
         st = p.stat()
+        real = p.resolve()
     except OSError:
         return None
+    try:
+        real.relative_to(Path(repo).resolve())
+        inside = True
+    except ValueError:
+        inside = False
+    if inside:
+        return (f"credentials file {p} is inside the repository: move it to ~/.config/eo/ (mode 600), where a commit "
+                "or a permission change of the clone cannot expose it")
     mode = stat.S_IMODE(st.st_mode)
     if mode & 0o077:
-        return (f"credentials file {p} has mode {mode:03o}: its group or other users can read it; make it private "
-                f"(chmod 600 {p}) and keep it outside the repository (e.g. ~/.config/eo/secrets/)")
+        return (f"credentials file {p} has mode {mode:03o}: its group or other users can read it; chmod 600 {p} "
+                "(and keep it in ~/.config/eo/, mode 700)")
     return None
+
+
+too_open = check_secret_file
 
 
 def check(paths) -> str | None:
     """The first problem among the files a run is about to read secrets from, or None."""
+    if os.environ.get("EO_ALLOW_OPEN_SECRETS") == "1":
+        return None
     for x in paths:
         if not x or str(x).startswith("remote:"):
             continue
-        why = too_open(x)
+        why = check_secret_file(x)
         if why:
             return why
     return None

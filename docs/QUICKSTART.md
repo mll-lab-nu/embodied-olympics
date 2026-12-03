@@ -39,22 +39,23 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
 
 - **Model credentials live outside the clone**, in files only you can read. The tools take them as files
   (`--env-file FILE`, `--credential SEAT:VAR=FILE[:VARIABLE]`), never read or print them, and refuse to start when such
-  a file can be read by its group or by other users. One way (`.env.example` lists the variable names):
+  a file can be read by its group or by other users, or lies inside the repository (exit with one line; the escape
+  `EO_ALLOW_OPEN_SECRETS=1` is for test fixtures only). One way (`.env.example` lists the variable names):
 
   ```bash
-  (umask 077 && mkdir -p ~/.config/eo/secrets && cp .env.example ~/.config/eo/secrets/eo.env)   # then fill it in
-  chmod 600 ~/.config/eo/secrets/*.env
+  (umask 077 && mkdir -p ~/.config/eo && cp .env.example ~/.config/eo/eo.env)   # then fill it in
+  chmod 700 ~/.config/eo && chmod 600 ~/.config/eo/*.env
   ```
 
   Which account each vendor's seats use (a subscription or an API key) is set per user in
   `~/.config/eo/credentials.toml` (mode 600; names of variables only; template
   [players/credentials.example.toml](../players/credentials.example.toml)). Never keep a token file inside the
   repository.
-- **File permissions.** The containers run as a non-root user that must read the Task's build context, and the
-  pre-start check refuses a match otherwise. Clone with `umask 022`. On a cluster whose default umask is restrictive,
-  make only the build context readable, as the check's message says: `chmod -R a+rX tasks/<task>/environment` (the
-  Task's package, written before its first match; again after it is rewritten). Never run `chmod -R a+rX` on the whole
-  clone or on any directory that holds credentials.
+- **File permissions.** The containers run as a non-root user that must read the Task's build context. The backend
+  makes its own generated context (`tasks/<task>/environment/`) readable before it builds, so a clone made with a
+  restrictive umask needs nothing more; should a file there belong to another user, the pre-start check names it and
+  `chmod -R a+rX tasks/ build/tasks/` is the most that is ever needed. Never change the permissions of the whole
+  clone, and never of a directory that holds credentials.
 
 ## 1. Run one match
 
