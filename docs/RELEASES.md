@@ -100,7 +100,7 @@ release it ran on; a result is reproduced on the tag that carries them (tables a
 | Continual Learning Wheeled Soccer: the six seven-match series, offline cross-play of saved versions, update decomposition and CSI | `v1.0.1` (`soccer_ssl-19a`, core `0.5.41`; the series ran on commit `8ee246ec`) | the series records; what was run: [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md), section 5.10; the series driver `tools/continual/`; the analysis tools are part of the paper's materials (below) |
 | Reading of the updates between matches (seasons and series) | the first-edition seasons (`v1.0.0-rc4`) and the series (`v1.0.1`) | the session records, notes and program changes of each update, with its measured change against fixed opponents (Checkpoint Evaluation; in the series, the series' fixed references); the update-reading codebook and schema are part of the paper's materials (below) |
 
-Match records, replays and saved programs: dataset link to be added (`<DATASET_URL>`). Project page: `<PROJECT_URL>`.
+Match records, replays and saved programs: dataset link to be added (`<DATASET_URL>`). Project page: <https://olympics.embodied-first-exam.ai>.
 
 ### Paper tools outside this repository
 

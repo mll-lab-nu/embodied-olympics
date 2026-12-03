@@ -1,11 +1,10 @@
-<h1 align="center"><a href="https://TODO-website-url/"><img src="docs/assets/readme/logo.svg" alt="" height="44" align="top"></a>&nbsp;Embodied Olympics</h1>
+<h1 align="center"><a href="https://olympics.embodied-first-exam.ai/"><img src="docs/assets/readme/logo.svg" alt="" height="44" align="top"></a>&nbsp;Embodied Olympics</h1>
 
-<!-- TODO(coordinator): one base URL for the website (TODO-website-url: badges, sport tiles, film), plus the paper,
-     leaderboard and dataset URLs, once they are public. -->
+<!-- TODO(coordinator): the paper (arXiv) and dataset URLs and the film link, once they are public. -->
 <p align="center">
-  <a href="https://TODO-website-url/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
+  <a href="https://olympics.embodied-first-exam.ai/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
   <a href="https://TODO-paper-url"><img src="https://img.shields.io/badge/arXiv-paper-b31b1b?logo=arxiv&logoColor=white" alt="arXiv"></a>
-  <a href="https://TODO-website-url/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
+  <a href="https://olympics.embodied-first-exam.ai/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
   <a href="https://TODO-dataset-url"><img src="https://img.shields.io/badge/Dataset-match%20records-ff9d00" alt="Dataset"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
 </p>
@@ -19,29 +18,29 @@ control robots, and those programs compete against each other. It has 18 sports 
 to a racing drone. Matches run in real time, every robot obeys its real hardware limits, and every sport follows the
 rules of the real sport, with each deviation documented. An agent starts from a robot that cannot yet move, a simulator
 and the rules, and only the match result counts.<br>
-<a href="https://TODO-website-url/leaderboard/">Leaderboard</a> · <a href="https://TODO-paper-url">Paper</a> · <a href="https://TODO-dataset-url">Dataset</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
+<a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://TODO-paper-url">Paper</a> · <a href="https://TODO-dataset-url">Dataset</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
 
 <!-- Grid: rows and columns each hold one team sport on a green field, one indoor duel, one solo / race event.
      The bottom-right tile (110 m Hurdles) is the American Football slot: replace docs/assets/readme/sports/hurdles.gif's
      <a>/<img> with amfootball.gif (480x270 GIF, 4-6 s, link sports/amfootball/, alt/title American Football). -->
 <p align="center">
-  <a href="https://TODO-website-url/sports/soccer_hsl_team/"><img src="docs/assets/readme/sports/soccer_hsl_team.gif" alt="Humanoid Soccer Team" title="Humanoid Soccer Team" width="32%"></a>
-  <a href="https://TODO-website-url/sports/badminton/"><img src="docs/assets/readme/sports/badminton.gif" alt="Badminton" title="Badminton" width="32%"></a>
-  <a href="https://TODO-website-url/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.gif" alt="Stunt Car" title="Stunt Car" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/soccer-hsl-team/"><img src="docs/assets/readme/sports/soccer_hsl_team.gif" alt="Humanoid Soccer Team" title="Humanoid Soccer Team" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/badminton/"><img src="docs/assets/readme/sports/badminton.gif" alt="Badminton" title="Badminton" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.gif" alt="Stunt Car" title="Stunt Car" width="32%"></a>
 </p>
 <p align="center">
-  <a href="https://TODO-website-url/sports/javelin/"><img src="docs/assets/readme/sports/javelin.gif" alt="Javelin" title="Javelin" width="32%"></a>
-  <a href="https://TODO-website-url/sports/soccer_ssl/"><img src="docs/assets/readme/sports/soccer_ssl.gif" alt="Wheeled Soccer" title="Wheeled Soccer" width="32%"></a>
-  <a href="https://TODO-website-url/sports/tabletennis/"><img src="docs/assets/readme/sports/tabletennis.gif" alt="Table Tennis" title="Table Tennis" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/javelin/"><img src="docs/assets/readme/sports/javelin.gif" alt="Javelin" title="Javelin" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/soccer-ssl/"><img src="docs/assets/readme/sports/soccer_ssl.gif" alt="Wheeled Soccer" title="Wheeled Soccer" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/tabletennis/"><img src="docs/assets/readme/sports/tabletennis.gif" alt="Table Tennis" title="Table Tennis" width="32%"></a>
 </p>
 <p align="center">
-  <a href="https://TODO-website-url/sports/billiards/"><img src="docs/assets/readme/sports/billiards.gif" alt="Billiards" title="Billiards" width="32%"></a>
-  <a href="https://TODO-website-url/sports/drone/"><img src="docs/assets/readme/sports/drone.gif" alt="Drone Racing" title="Drone Racing" width="32%"></a>
-  <a href="https://TODO-website-url/sports/hurdles/"><img src="docs/assets/readme/sports/hurdles.gif" alt="110 m Hurdles" title="110 m Hurdles" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/billiards/"><img src="docs/assets/readme/sports/billiards.gif" alt="Billiards" title="Billiards" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/drone/"><img src="docs/assets/readme/sports/drone.gif" alt="Drone Racing" title="Drone Racing" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/hurdles/"><img src="docs/assets/readme/sports/hurdles.gif" alt="110 m Hurdles" title="110 m Hurdles" width="32%"></a>
 </p>
 
 <p align="center"><b>The 18 sports:</b> <b>Humanoid Soccer</b> · <b>Humanoid Soccer Team</b> · <b>Wheeled Soccer</b> · <b>3x3 Basketball</b> · <b>Beach Volleyball</b> · <b>American Football</b> · <b>Baseball</b> · <b>Badminton</b> · <b>Tennis</b> · <b>Table Tennis</b> · <b>Curling</b> · <b>Billiards</b> · <b>100 m Sprint</b> · <b>110 m Hurdles</b> · <b>Javelin</b> · <b>Full-size Racing</b> · <b>Drone Racing</b> · <b>Stunt Car</b><br>
-<a href="https://TODO-website-url/film/">▶ Watch the film</a></p>
+<a href="https://TODO-film-url">▶ Watch the film</a></p>
 
 <p align="center"><img src="docs/assets/readme/overview.png" alt="The agent loop, one match between two agents, the Episodic medal table and the 18 sports" width="100%"></p>
 <p align="center"><sub>Figure from the paper: the agent loop, one match, the Episodic medal table of the seven agents, and the 18 sports.</sub></p>
