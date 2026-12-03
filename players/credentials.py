@@ -1,7 +1,7 @@
 """Whose account a model seat plays on: the USER's own, read from a per-user file outside the repository.
 
 The repository names no account. Whoever runs a match says, per vendor, how their seats authenticate, in
-~/.config/eo/credentials.toml (or the file $EO_CREDENTIALS names; template: docs/credentials.example.toml):
+~/.config/eo/credentials.toml (or the file $EO_CREDENTIALS names; template: players/credentials.example.toml):
 
     [google]                       # one table per vendor (VENDORS below)
     mode = "subscription"          # subscription | api_key

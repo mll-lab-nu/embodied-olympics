@@ -12,7 +12,7 @@ How a seat reaches its model is the player's **access**. There are two mechanism
 | `api` | an API key and a base URL | the key in the runner's environment, given to that seat's metering proxy only; the base URL selects the endpoint (the vendor, a cloud deployment, a model router or a self-hosted server) |
 
 Whoever runs the matches chooses the access per vendor in a file outside the repository
-(`~/.config/eo/credentials.toml`; template [`docs/credentials.example.toml`](../docs/credentials.example.toml),
+(`~/.config/eo/credentials.toml`; template [`credentials.example.toml`](credentials.example.toml),
 reader [`credentials.py`](credentials.py), login helper `tools/eo_login.py`). Without that file every vendor uses its
 API key from its default variable. No credential value is ever in the repository: rows and files name environment
 variables only.
