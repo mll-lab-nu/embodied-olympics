@@ -40,6 +40,13 @@ These fixes touch files that are copied into every simulator, so making them wou
   provenance ("remove it and convert again"). A Run can also record the digest of its own conversion while the store
   keeps the other one's. Checkpoint Evaluation takes its own lock. Convert a new image once (one `./eo run` of the
   Task) before you start parallel runs.
+- **Checkpoint Evaluation matches a stored result to its job by run id, not by the source Run's content.** A result
+  in `WORK/res` counts for a planned job when the job it records names the same match Run as `<fixture>/run-N`, so
+  results survive a moved runs archive. Two Runs share a run id only when a competition (fixture ids
+  `<code>-F<n>`) is planned and played a second time into another runs directory, and that second play is then
+  evaluated into the first one's `--work` directory: its old results are taken as this plan's. Use one `--work`
+  directory per played competition. Planned for v1.0.2: record the source Run's evidence digest with each result and
+  compare it.
 - **A `remote:` credential file is placed by path on the submit side.** It is refused inside the site's work
   directory, and inside this checkout when the submit side is this machine. A checkout on a remote submit side is
   not known to the backend, so it is not refused. The file's mode is checked there and on the node.
