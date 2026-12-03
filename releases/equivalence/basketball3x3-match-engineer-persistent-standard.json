@@ -1,0 +1,37 @@
+{
+ "cases": [
+  {
+   "case": "duel-ref-s1-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "79f978e12559933d"
+  },
+  {
+   "case": "match-ref-L1-s1-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "65548fe8e223c772"
+  },
+  {
+   "case": "team-random-s2-B",
+   "diff": {},
+   "identical": true,
+   "state_sha": "3be675f8a74b00ed"
+  }
+ ],
+ "conformance": null,
+ "golden": {
+  "cases": 3,
+  "identical": 3
+ },
+ "images": {
+  "new": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33",
+  "old": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33"
+ },
+ "new": "sha256:c37a073ee925e22c003e8a29dd9c34d25f4d4e8226750fc11ab533bbbddc3720",
+ "old": "sha256:42e58e5e1a3a7067bf3b8996ac0e4d44a789256f68fb1527e6770638296360ef",
+ "schema": "eo-task-equivalence/1",
+ "sport": "basketball3x3",
+ "task_key": "basketball3x3-match-engineer-persistent",
+ "verdict": "incomplete"
+}

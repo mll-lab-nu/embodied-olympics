@@ -1,0 +1,25 @@
+{
+ "cases": [
+  {
+   "case": "match-random-L2-s1",
+   "diff": {},
+   "identical": true,
+   "state_sha": "2a6c80afce21fbc7"
+  }
+ ],
+ "conformance": null,
+ "golden": {
+  "cases": 1,
+  "identical": 1
+ },
+ "images": {
+  "new": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33",
+  "old": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33"
+ },
+ "new": "sha256:ad2dcef20b60582fc9e7bfce7b063668c7009c4202615568a7f6b927561bc36d",
+ "old": "sha256:521bc1cff79679501e38d9501b4c381a408d7a83f7f27afb2d0f5cb6aa133a8c",
+ "schema": "eo-task-equivalence/1",
+ "sport": "baseball",
+ "task_key": "baseball-match-engineer-persistent",
+ "verdict": "incomplete"
+}

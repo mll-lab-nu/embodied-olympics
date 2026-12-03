@@ -1,0 +1,67 @@
+{
+ "cases": [
+  {
+   "case": "duel-low-s2-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "c9c68497926cfdf5"
+  },
+  {
+   "case": "duel-random-s3-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "72d60cdccb2edf45"
+  },
+  {
+   "case": "duel-s1-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "a8fa969b771addda"
+  },
+  {
+   "case": "duel-s5-B",
+   "diff": {},
+   "identical": true,
+   "state_sha": "fc37350191361b1b"
+  },
+  {
+   "case": "match-L1-s7212",
+   "diff": {},
+   "identical": true,
+   "state_sha": "dd36e85f5c3b8003"
+  },
+  {
+   "case": "match-L2-s7303",
+   "diff": {},
+   "identical": true,
+   "state_sha": "36c883576d028b89"
+  },
+  {
+   "case": "match-L3-s7424",
+   "diff": {},
+   "identical": true,
+   "state_sha": "8ceead7b4932ddf8"
+  },
+  {
+   "case": "match-low-L2-s7313",
+   "diff": {},
+   "identical": true,
+   "state_sha": "99a7ce380dcde98e"
+  }
+ ],
+ "conformance": null,
+ "golden": {
+  "cases": 8,
+  "identical": 8
+ },
+ "images": {
+  "new": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+  "old": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43"
+ },
+ "new": "sha256:3d8ee215e3bc19082748640c5d82a31b6f928424b540381000272df051be5082",
+ "old": "sha256:56e8812d20cb7019172992478dc0ff18f8ffe32c96697222d2c7a77b0a299f83",
+ "schema": "eo-task-equivalence/1",
+ "sport": "curling_g1",
+ "task_key": "curling-g1-match-engineer-persistent",
+ "verdict": "incomplete"
+}

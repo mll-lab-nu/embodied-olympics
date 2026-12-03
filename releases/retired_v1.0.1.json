@@ -40,7 +40,7 @@
   {
    "task": "drone-match-athlete-standard",
    "release": "sha256:bb8db7669fc8b7ea3cceadfa451a1d52d289f44291551b90303558a5ae74ff74",
-   "why": "Athlete track: not part of this release (no board ranks it); tools/generate.py writes it on demand into build/tasks/ with this release digest"
+   "why": "Athlete track: not part of this release (no board ranks it). This is its as-run release digest; tools/generate.py writes it on demand into build/tasks/, and since the unused hidden skill cases left the tree that package has the successor release sha256:ebaf73fd30d010bdcda1fb510c0f6323127f67abff00aaca532fe6c1a3471af0 (docs/RELEASES.md, \"v1.0.1: successor releases of 15 Tasks\")"
   },
   {
    "task": "drone-race-athlete-standard",

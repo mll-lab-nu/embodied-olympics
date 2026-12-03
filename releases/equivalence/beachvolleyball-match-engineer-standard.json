@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "case": "duel-high-s1-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "6a7ade1b12f1ae32"
+  },
+  {
+   "case": "duel-low-random-s2-B",
+   "diff": {},
+   "identical": true,
+   "state_sha": "66cbf5c4769620a7"
+  },
+  {
+   "case": "duel-random-s3-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "64df96d16e38fcc0"
+  },
+  {
+   "case": "match-high-s1",
+   "diff": {},
+   "identical": true,
+   "state_sha": "b7ea52c474f2274f"
+  },
+  {
+   "case": "match-high-s3",
+   "diff": {},
+   "identical": true,
+   "state_sha": "bb90f7026c8bea34"
+  },
+  {
+   "case": "match-low-s2",
+   "diff": {},
+   "identical": true,
+   "state_sha": "aefd433afad2fc0e"
+  },
+  {
+   "case": "team-high-s1-A",
+   "diff": {},
+   "identical": true,
+   "state_sha": "1b2b855904eb5fb9"
+  }
+ ],
+ "conformance": null,
+ "golden": {
+  "cases": 7,
+  "identical": 7
+ },
+ "images": {
+  "new": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33",
+  "old": "sha256:1c307c2e7a4bf5ab26a583f4f3306a3d6aede11add3117bda47f8fa0574ccf33"
+ },
+ "new": "sha256:c683a93302cbadd448765179cb23b7dcf5f1574b4222d507897384170a11693c",
+ "old": "sha256:d6962d5257a0574ec1d86a528547fa65d09b617e4b3f38afdbee261b629fa4a9",
+ "schema": "eo-task-equivalence/1",
+ "sport": "beachvolleyball",
+ "task_key": "beachvolleyball-match-engineer",
+ "verdict": "incomplete"
+}
