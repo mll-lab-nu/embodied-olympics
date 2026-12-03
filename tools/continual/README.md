@@ -36,7 +36,8 @@ and pass your own credential files.
 
 **A trial run without a model** first: `examples/trial_series.json` puts the built-in reference program (`oracle`) in
 both seats for two matches. It needs no credentials and no Harbor fork, and it checks the host, the images, the
-backend, the carry of each workspace from match 1 to match 2 and the series feed in about an hour:
+backend, the carry of each workspace from match 1 to match 2 and the series feed in about an hour (a second trial
+takes a new `--state` and a new `--runs-dir`: the driver never plays a match beside a valid Run of the same series):
 
 ```
 ./eo series check  tools/continual/examples/trial_series.json

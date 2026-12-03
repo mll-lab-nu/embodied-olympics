@@ -853,6 +853,36 @@ sys.exit(rc)
         self.assertEqual(rc, 2)
         self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
 
+    def test_an_older_restored_state_never_replays_a_valid_match(self):
+        """The PR review's F1: state.json is restored from a copy taken after match 1's void first try, but a later try
+        of match 1 was valid. The driver refuses before any new Fixture of match 1 (the guard runs before every new
+        Fixture, not only a match's first): still exactly one valid verdict for match 1. An unreadable fixture.json
+        in the runs directory is counted in the line."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2, max_tries=2)
+        sp = self.tmp / "st" / "state.json"
+        copies = []
+        real_save = S.Series.save
+
+        def save_and_copy(self_, st):
+            real_save(self_, st)
+            m1 = (st.get("matches") or {}).get("1") or {}
+            if m1.get("status") == "void" and not copies:          # the copy an operator kept: after the void try
+                copies.append(sp.read_text())
+        with mock.patch.object(S.Series, "save", save_and_copy):
+            self.assertEqual(self.drive(s, scripts=[{1: "platform_fault"}, {1: "valid"}, {1: "valid"}]).run(), 0)
+        self.assertTrue(copies)
+        fixtures_before = sorted((self.tmp / "st" / "fixtures").iterdir())
+        sp.write_text(copies[0])                                    # the older state.json restored
+        (self.tmp / "runs" / "BROKEN").mkdir()
+        (self.tmp / "runs" / "BROKEN" / "fixture.json").write_text("{trunc")
+        with self.assertRaises(S.SeriesError) as e:
+            self.drive(s).run()
+        self.assertIn("already holds a valid Run of match 1", str(e.exception))
+        self.assertIn("1 fixture.json file(s) there could not be read", str(e.exception))
+        self.assertEqual(sorted((self.tmp / "st" / "fixtures").iterdir()), fixtures_before)   # no new Fixture
+        self.assertEqual(len(self._valid_verdicts()), 2)            # match 1 once, match 2 once
+
     def test_a_state_json_of_the_wrong_shape_or_an_unwritable_state_is_one_sentence(self):
         """MINOR 4: status, retry and run refuse a state.json that is valid JSON of the wrong shape with one sentence
         and exit 2 (no traceback); so does run on a state directory it cannot write."""

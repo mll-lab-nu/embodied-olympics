@@ -468,12 +468,16 @@ def records_without_state(d: Path) -> list[str]:
     return out
 
 
-def valid_runs_of_match(runs_dir: Path, series_id: str, k: int) -> list[str]:
-    """The run ids of judged valid Runs in RUNS_DIR whose Fixture is match K of series SERIES_ID (its labels)."""
+def valid_runs_of_match(runs_dir: Path, series_id: str, k: int) -> tuple[list[str], int]:
+    """(the run ids of judged valid Runs in RUNS_DIR whose Fixture is match K of series SERIES_ID (its labels), the
+    number of fixture.json files that could not be read)."""
     from framework.run import canon  # noqa: PLC0415
-    out = []
+    out, unread = [], 0
     for fx in sorted(Path(runs_dir).glob("*/fixture.json")):
-        f = canon.read_json(fx) or {}
+        f = canon.read_json(fx)
+        if not isinstance(f, dict):
+            unread += 1
+            continue
         lab = f.get("labels") or {}
         if lab.get("series") != series_id or str(lab.get("match")) != str(k):
             continue
@@ -481,7 +485,7 @@ def valid_runs_of_match(runs_dir: Path, series_id: str, k: int) -> list[str]:
             rec = canon.read_json(r) or {}
             if rec.get("state") == "judged" and (rec.get("outcome") or {}).get("valid"):
                 out.append(rec.get("run_id") or str(r.parent))
-    return out
+    return out, unread
 
 
 def competition_for(s: dict, task, ents: dict) -> dict | None:
@@ -911,13 +915,17 @@ class Series:
                     self.log(f"match {k}: {rec['tries']} void tries: no_result, skipped (the lines keep their last "
                              "valid match)")
                     break
-                if not rec.get("history") and not rec.get("fixture"):     # this state's first try of match k:
-                    held = valid_runs_of_match(self.runs_dir, s["id"], k)  # never beside a valid one already there
-                    if held:
-                        raise SeriesError(
-                            f"match {k}: {self.runs_dir} already holds a valid Run of match {k} of series {s['id']} "
-                            f"({held[0]}) that this state does not know: it is never played beside it; restore the "
-                            "state directory this series ran with, or use a new --runs-dir (a replayed series)")
+                held, unread = valid_runs_of_match(self.runs_dir, s["id"], k)   # before EVERY new Fixture: never
+                if held:                                                       # a match beside a valid Run of it
+                    raise SeriesError(
+                        f"match {k}: {self.runs_dir} already holds a valid Run of match {k} of series {s['id']} "
+                        f"({held[0]}) that this state does not record (a lost or older state.json): it is never "
+                        "played beside it; restore the state.json this series last wrote, or use a new --runs-dir "
+                        "(a replayed series)" + (f"; {unread} fixture.json file(s) there could not be read"
+                                                 if unread else ""))
+                if unread:
+                    self.log(f"match {k}: {unread} fixture.json file(s) in {self.runs_dir} could not be read; "
+                             "they were not looked at for a valid Run of this match")
                 rec["attempts"] = int(rec.get("attempts", rec["tries"])) + 1
                 fixture = make_fixture(s, k, task, ents, seat_names, prev_dir)
                 write_atomic(self.dir / "fixtures" / f"{s['id']}-m{k}-t{rec['attempts']}.json",
