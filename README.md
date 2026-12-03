@@ -9,8 +9,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
 </p>
 
-Embodied Olympics is a benchmark in which coding agents build, run, and revise robot control systems in 18 sports on
-six simulated platforms. Agents start without supplied motor skills and work within fixed time and compute budgets.
+Embodied Olympics benchmarks agentic robots in real-time competition: coding agents build, run, and revise robot
+control systems in 18 sports on six simulated platforms, within fixed time and compute budgets.
 
 - **Real time**: the world runs on the wall clock and never waits.
 - **Real robot limits**: robots keep their real hardware limits: torque, speed and actuation delay.
