@@ -15,6 +15,7 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import sys
 import tempfile
 import tomllib
@@ -384,8 +385,8 @@ class PublishedTracks(unittest.TestCase):
                 self.assertEqual(root.name == "tasks" and root.parent == g.REPO,
                                  bool(d["sport"].get("publish")) and g.track(d, t) in g.PUBLISHED_TRACKS, tid)
                 (want if root.parent == g.REPO else other).add(tid)
-        have = {p.name for p in (g.REPO / "tasks").iterdir() if (p / "release.json").is_file()
-                and "__" not in p.name}                 # a variant (gitignored, e.g. the champion Task): no Task
+        from framework.task.listing import task_dirs  # noqa: PLC0415  (no dot-entry, no variant)
+        have = {p.name for p in task_dirs(g.REPO / "tasks", need="release.json")}
         self.assertEqual(have, want - g.stale_ids())
         self.assertTrue(any("-athlete-" in t for t in other))
         self.assertFalse([t for t in have if "-athlete-" in t])
@@ -439,6 +440,76 @@ class StagedWrite(unittest.TestCase):
     @staticmethod
     def entries(root):
         return sorted(p.name for p in root.iterdir())
+
+    def test_ensure_compares_before_it_replaces_a_frozen_file(self):
+        """A generator change under a committed Task: `ensure` refuses (exit 1) and the committed frozen files stay as
+        they were, so the next `ensure` refuses again (it used to write first, compare after, and pass the second
+        time on the replacement)."""
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "tasks"
+            g.write_task(BED, BED_LOW, t, root)
+            before = {f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}
+            shutil.rmtree(root / BED_LOW / "environment")              # the package to be written again
+            real = g._write_task_into
+
+            def moved_on(*a, **k):                                     # the sources moved on: another release
+                out = real(*a, **k)
+                (out / "release.json").write_text((out / "release.json").read_text().replace("sha256:", "sha256:0"))
+                return out
+            with mock.patch.object(g, "_write_task_into", moved_on), mock.patch.object(g, "out_root", lambda s_, t_: root):
+                for _ in range(2):
+                    with contextlib.redirect_stdout(io.StringIO()) as out:
+                        self.assertEqual(g.ensure([BED_LOW]), 1)
+                    self.assertIn("another release than the committed one (release.json)", out.getvalue())
+                    self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
+            with self.assertRaises(g.ReleaseChanged):
+                g.write_task(BED, BED_LOW, t, root, expect={**before, "release.json": b"{}"})
+            self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
+
+    def test_a_double_fault_keeps_the_old_task(self):
+        """No exchange, the new Task cannot be moved in and the old one cannot be moved back: the old Task is kept
+        (the error says where), never deleted with the staging directory."""
+        import os  # noqa: PLC0415
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "tasks"
+            g.write_task(BED, BED_LOW, t, root)
+            before = {f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}
+            real = os.rename
+
+            def rename(a, b):
+                if Path(b) == root / BED_LOW:
+                    raise OSError("the move into place failed")
+                return real(a, b)
+            with mock.patch.object(g, "_exchange", return_value=False), mock.patch("os.rename", rename):
+                with self.assertRaises(OSError) as e:
+                    g.write_task(BED, BED_LOW, t, root)
+            kept = Path(str(e.exception).split("kept at ")[1].split(";")[0])
+            self.assertEqual({f: (kept / f).read_bytes() for f in g.TASK_FILES}, before)
+            self.assertFalse((root / BED_LOW).exists())
+            shutil.rmtree(kept.parent, ignore_errors=True)
+
+    def test_the_old_task_goes_only_after_the_new_one_reads_back(self):
+        """The new Task swapped in does not read back as built: the old one is swapped back (exchange) or moved
+        back (no exchange); the committed files stay."""
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        for exchange in (True, False):
+            with self.subTest(exchange=exchange), tempfile.TemporaryDirectory() as d:
+                root = Path(d) / "tasks"
+                g.write_task(BED, BED_LOW, t, root)
+                before = {f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}
+                (root / BED_LOW / "marker").write_text("old")
+                patches = [mock.patch.object(g, "_in_place", return_value=False)]
+                if not exchange:
+                    patches.append(mock.patch.object(g, "_exchange", return_value=False))
+                with contextlib.ExitStack() as st:
+                    for x in patches:
+                        st.enter_context(x)
+                    with self.assertRaises(OSError):
+                        g.write_task(BED, BED_LOW, t, root)
+                self.assertEqual((root / BED_LOW / "marker").read_text(), "old")
+                self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
 
     def test_a_failed_move_into_place_restores_the_old_task(self):
         """No exchange on this platform, and putting the new Task in place fails: the old Task is moved back (the
@@ -547,7 +618,27 @@ class PublicCases(unittest.TestCase):
             return sportlib.skilleval_rows(rows, decl, sd)
 
     def test_a_valid_public_file_passes(self):
+        """A valid file passes, and the same file without a request does not (a check that passes anything proves
+        nothing: on fee4ef2f2 both passed)."""
         self.assertTrue(self.rows('{"id": "c1", "request": {"vx": 1}}\n{"id": "c2", "request": {"vx": 2}}\n')[0][1])
+        self.assertFalse(self.rows('{"id": "c1"}\n{"id": "c2", "request": {"vx": 2}}\n')[0][1])
+
+    def test_a_request_outside_the_sports_command_schema_fails(self):
+        """hello's contract needs aim(x, y): a public case {"id", "request": {"x": 2}} fails, the shipped file passes."""
+        import shutil  # noqa: PLC0415
+        import tomllib  # noqa: PLC0415
+        import sportlib  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            sd = Path(d) / "hello"
+            shutil.copytree(g.REPO / "sports" / "hello", sd, ignore=shutil.ignore_patterns("tests", "golden"))
+            decl = tomllib.loads((sd / "sport.toml").read_text())
+            pub = sd / decl["modes"]["low"]["cases"]["public"]
+            rows = [("[modes.low.cases] hidden and public files exist", False, {})]
+            self.assertTrue(sportlib.skilleval_rows(rows, decl, sd)[0][1])
+            pub.write_text('{"id": "c1", "request": {"x": 2}}\n')
+            name, ok, det = sportlib.skilleval_rows(rows, decl, sd)[0]
+            self.assertFalse(ok)
+            self.assertIn("aim needs y", det)
 
     def test_a_corrupt_or_empty_public_file_fails(self):
         for text in ("{broken\n", "", '[1, 2]\n', '{"id": "c1"}\n{"id": "c1"}\n', '{"id": "c1", "answer": 3}\n',
@@ -556,6 +647,42 @@ class PublicCases(unittest.TestCase):
                      '{"id": "c1", "request": {"vx": 1}, "state": 3}\n'):
             name, ok, det = self.rows(text)[0]
             self.assertFalse(ok, (text, det))
+
+
+class ReleaseDeclaration(unittest.TestCase):
+    """The two-mode declaration as the release reads it (tools/skilleval_release.py): in the checkout and in a check's
+    assembled simulator it reports only what the tree holds; the withheld hidden file is never named."""
+
+    def test_the_checkout_and_the_assembled_simulator_name_no_absent_file(self):
+        import subprocess  # noqa: PLC0415
+        hidden = g.sportlib.hidden_cases(g.sportlib.decl("hello"))
+        self.assertFalse((g.REPO / "sports" / "hello" / hidden).exists())          # withheld from this release
+        r = subprocess.run([sys.executable, str(g.REPO / "tools" / "skilleval_release.py"),
+                            str(g.REPO / "sports" / "hello")], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn(Path(hidden).name, r.stdout)
+        self.assertIn("withheld" if "withheld" in r.stdout else "not distributed", r.stdout)
+        with tempfile.TemporaryDirectory() as d:
+            sim = Path(d) / "sim"
+            g.sportlib.assemble_sim("hello", sim, with_tests=True)
+            helper = sim / "sport" / "tests" / "skilleval_release.py"
+            self.assertTrue(helper.is_file())
+            r = subprocess.run([sys.executable, str(helper), str(sim / "sport")], capture_output=True, text=True,
+                               timeout=300)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertNotIn(Path(hidden).name, r.stdout)
+            g.sportlib.assemble_sim("hello", Path(d) / "task_sim")                 # a Task's simulator: no helper
+            self.assertFalse((Path(d) / "task_sim" / "sport" / "tests").exists())
+
+    def test_neither_file_names_only_the_public_one(self):
+        rows = [("[modes.low.cases] hidden and public files exist", False, {"hidden": "lowlevel/cases/hidden.jsonl"})]
+        decl = {"modes": {"low": {"cases": {"hidden": "lowlevel/cases/hidden.jsonl",
+                                            "public": "lowlevel/cases/public.jsonl"}}}}
+        with tempfile.TemporaryDirectory() as d:
+            (name, ok, det), = g.sportlib.skilleval_rows(rows, decl, Path(d))
+        self.assertFalse(ok)
+        self.assertNotIn("hidden.jsonl", str(det))
+        self.assertIn("public.jsonl", str(det))
 
 
 class Stale(unittest.TestCase):

@@ -98,7 +98,7 @@ def _put_file(t, m, p):
     """A regular file: written to an owner-only temporary next to P (os.open mode 0600, so under any umask), given its
     tar mode, then renamed over P. Nobody else can read it before its mode says so."""
     os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
-    tmp = f"{p}.eo-put-{os.getpid()}-{threading.get_ident()}"
+    tmp = os.path.join(os.path.dirname(p) or ".", ".eo-put-%s" % os.urandom(6).hex())   # short: a 255-byte name fits
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         with os.fdopen(fd, "wb") as f:

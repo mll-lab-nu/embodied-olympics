@@ -16,10 +16,16 @@ native_img="$(python3 -c 'import json; p = json.load(open("tools/images/digests.
 print(next((v["digest"] for k, v in sorted(p.items()) if v.get("natives") and "sumatra" not in k), ""))')"
 img="${EO_SIM_IMAGE:-${native_img:-ghcr.io/mll-lab-nu/eai-olympiad:0.1.0}}"
 req=0; [ -n "$native_img" ] && [ "$img" = "$native_img" ] && req=1
-py="$(bash tools/ci/runner/venv.sh)"
 sel=()
-if [ "${1:-}" = --select ]; then sel=(--select "$2"); fi
-mapfile -t tests < <("$py" tools/ci/testmap.py list core "${sel[@]}") || { echo "::error::testmap.py failed"; exit 1; }
+if [ "${1:-}" = --select ]; then
+  [ -n "${2:-}" ] && [ -f "$2" ] || { echo "::error::core_tests.sh --select: no selection file ${2:-(none given)}"; exit 1; }
+  sel=(--select "$2")
+fi
+py="$(bash tools/ci/runner/venv.sh)"
+selected="$(mktemp)"
+# the selection first, into a file: testmap's own exit status (an unknown id, an unreadable file) fails the job
+"$py" tools/ci/testmap.py list core "${sel[@]}" > "$selected" || { rm -f "$selected"; echo "::error::testmap.py failed"; exit 1; }
+mapfile -t tests < "$selected"; rm -f "$selected"
 echo "core tests: ${#tests[@]} of $(ls core/tests/test_*.py | wc -l)"
 [ ${#tests[@]} -gt 0 ] && [ -n "${tests[0]}" ] || { echo "core tests: none selected"; exit 0; }
 work="$(mktemp -d)"

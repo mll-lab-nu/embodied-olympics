@@ -74,29 +74,75 @@ REFUSED_FOR_GOOD = ("credentials.", "build_context.", "host_capacity")   # pre-s
 NOT_SERIES = ("replay-controller", "growth-retest")
 
 
+def read_record_file(p: Path):
+    """A Run's run.json or verdict.json: None when it does not exist; its content when it reads as a JSON object;
+    else RunnerError. A file that exists but cannot be read (a read error, a truncated or corrupt file) may hold a
+    result: it is never taken as "no result" (that would play the match again), the operator decides."""
+    p = Path(p)
+    try:
+        text = p.read_text()
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise RunnerError(f"{p}: exists but cannot be read ({e.strerror or type(e).__name__}): it may hold a result, "
+                          "so nothing is played again; restore it (or move the Run aside after checking it) and start "
+                          "again") from None
+    try:
+        data = json.loads(text)
+    except ValueError as e:
+        data, err = None, str(e)[:80]
+    else:
+        err = "not a JSON object"
+    if not isinstance(data, dict):
+        raise RunnerError(f"{p}: exists but is not readable JSON ({err}): it may hold a result, so nothing is played "
+                          "again; restore it (or move the Run aside after checking it) and start again")
+    return data
+
+
 def finish_judging(run_dir: Path, store=None) -> dict | None:
     """Complete a Run whose Judge ruled but whose record never said so: the process died (or was stopped) between
     writing verdict.json (atomic, over the sealed evidence) and the record's move to `judged`. That verdict is final:
     the record takes it (verdict view, outcome.valid, state judged) and, when valid, its carry-out snapshots are made
-    advanceable in STORE. Judging the sealed evidence again or playing the Fixture again could only give the match a
-    second verdict. Returns the record's data when the Run is judged (now or before), else None."""
-    try:
-        rec = RunRecord.load(run_dir)
-    except (ValueError, OSError):
+    advanceable in STORE (also for a Run already judged: a crash between the verdict and that step). Judging the
+    sealed evidence again or playing the Fixture again could only give the match a second verdict. The verdict must be
+    this Run's (its run id, Fixture and evidence digest). Returns the record's data when the Run is judged (now or
+    before), else None (no verdict was written). A run.json or verdict.json that exists but cannot be read, or a
+    verdict of another Run, raises RunnerError (read_record_file): never a silent replay."""
+    data = read_record_file(Path(run_dir) / "run.json")
+    if data is None:
         return None
-    if rec.state == "judged":
+    rec = RunRecord(run_dir, data)
+    if rec.data.get("state") == "judged":
+        if (rec.data.get("outcome") or {}).get("valid"):
+            _promote(rec, store)
         return rec.data
-    verdict = canon.read_json(Path(run_dir) / "verdict.json")
-    if rec.state != "sealed" or not isinstance(verdict, dict) or "valid" not in verdict:
+    if rec.data.get("state") != "sealed":
         return None
+    verdict = read_record_file(Path(run_dir) / "verdict.json")
+    if verdict is None:
+        return None
+    if "valid" not in verdict:
+        raise RunnerError(f"{run_dir}/verdict.json: no verdict in it (no 'valid'): restore it and start again")
+    want = {"run_id": rec.run_id, "fixture_id": (rec.data.get("fixture") or {}).get("id"),
+            "evidence_digest": (rec.data.get("evidence") or {}).get("digest")}
+    other = [k for k, v in want.items() if v is not None and verdict.get(k) != v]
+    if other:
+        raise RunnerError(f"{run_dir}/verdict.json is not this Run's verdict ({', '.join(other)} differ): nothing is "
+                          "adopted or played again; check the Run directory")
     rec.data["verdict"] = judging.verdict_view(verdict)
     rec.data["outcome"]["valid"] = bool(verdict.get("valid"))
     rec.to("judged", judged=ids.utc_now())
-    if verdict.get("valid") and store is not None:
-        for c in (rec.data.get("carry") or {}).values():
-            if c.get("out_candidate") and c.get("carried", True) and store.meta(c["out_candidate"]) is not None:
-                store.mark_advanceable(c["out_candidate"], rec.run_id)
+    if verdict.get("valid"):
+        _promote(rec, store)
     return rec.data
+
+
+def _promote(rec, store) -> None:
+    if store is None:
+        return
+    for c in (rec.data.get("carry") or {}).values():
+        if c.get("out_candidate") and c.get("carried", True) and store.meta(c["out_candidate"]) is not None:
+            store.mark_advanceable(c["out_candidate"], rec.run_id)
 
 
 class RunnerError(RuntimeError):
@@ -183,10 +229,11 @@ class Runner:
         n = len(prior)
         executed, last, last_reason = 0, None, None
         for p in prior:
-            d = canon.read_json(p / "run.json") or {}
-            if d.get("state") == "sealed":            # ruled, but the record never said so: that verdict is final
+            d = read_record_file(p / "run.json") or {}       # unreadable: RunnerError, never "no result"
+            if d.get("state") in ("sealed", "judged"):  # ruled, the record perhaps not saying so: that verdict is final
+                was = d.get("state")
                 d = finish_judging(p, self.store) or d
-                if d.get("state") == "judged":
+                if was == "sealed" and d.get("state") == "judged":
                     self.log(f"{d.get('run_id')}: its verdict was written before the record said judged: completed")
             if d.get("state") == "refused":
                 continue

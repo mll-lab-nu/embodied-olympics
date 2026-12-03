@@ -61,17 +61,23 @@ class Lists(unittest.TestCase):
         tm = [sys.executable, str(testmap.ROOT / "tools/ci/testmap.py"), "list", "unit", "--select"]
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "s.json"
-            for text in ('["tools/no/such_test.py"]', '{"a": 1}', "{broken", '[1]'):
+            for text in ('["tools/no/such_test.py"]', '{"a": 1}', "{broken", '[1]', ""):   # "" is no selection
                 f.write_text(text)
                 r = subprocess.run(tm + [str(f)], capture_output=True, text=True)
                 self.assertEqual((r.returncode, r.stdout), (1, ""), text)
             self.assertEqual(subprocess.run(tm + [str(Path(d) / "missing.json")], capture_output=True).returncode, 1)
             f.write_text("[]")
             self.assertEqual(subprocess.run(tm + [str(f)], capture_output=True, text=True).stdout.strip(), "")
-            r = subprocess.run(["bash", str(testmap.ROOT / "tools/ci/runner/unit.sh"), "--select",
-                                str(Path(d) / "missing.json")], capture_output=True, text=True, timeout=60)
-            self.assertEqual(r.returncode, 1)
-            self.assertIn("no selection file", r.stdout + r.stderr)
+            for script in ("unit.sh", "core_tests.sh"):
+                r = subprocess.run(["bash", str(testmap.ROOT / "tools/ci/runner" / script), "--select",
+                                    str(Path(d) / "missing.json")], capture_output=True, text=True, timeout=60)
+                self.assertEqual(r.returncode, 1, script)
+                self.assertIn("no selection file", r.stdout + r.stderr, script)
+            core = [sys.executable, str(testmap.ROOT / "tools/ci/testmap.py"), "list", "core", "--select"]
+            f.write_text('["core/tests/test_absent.py"]')
+            self.assertEqual(subprocess.run(core + [str(f)], capture_output=True).returncode, 1)
+            sh = (testmap.ROOT / "tools/ci/runner/core_tests.sh").read_text()   # its exit status is testmap's own
+            self.assertNotIn("mapfile -t tests < <(", sh)
 
     def test_a_dot_directory_under_tasks_is_no_task(self):
         """A writer's leftover (tasks/.staging-*/) never enters the unit map."""
@@ -92,6 +98,13 @@ class Lists(unittest.TestCase):
                         "    def test_b(self):\n        self.skipTest('n/a')\n", 0, "2 run"),
             "failing": ("import unittest\nclass K(unittest.TestCase):\n    def test_a(self):\n        self.fail('x')\n",
                         1, "1 failed"),
+            "failing_module_setup": ("def setUpModule():\n    raise RuntimeError('no sim')\n"
+                                     "def test_a():\n    pass\n", 1, "setUpModule failed"),
+            "failing_module_setup_cases": ("import unittest\ndef setUpModule():\n    raise RuntimeError('no sim')\n"
+                                           "class K(unittest.TestCase):\n    def test_a(self):\n        pass\n",
+                                           1, "setUpModule failed"),
+            "module_fixture_runs": ("import os\nSEEN = []\ndef setUpModule():\n    SEEN.append(1)\n"
+                                    "def test_a():\n    assert SEEN == [1]\n", 0, "1 run"),
             "erroring_setup": ("import unittest\nclass K(unittest.TestCase):\n    @classmethod\n"
                                "    def setUpClass(cls):\n        raise RuntimeError('no sim')\n"
                                "    def test_a(self):\n        pass\n", 1, "1 failed"),

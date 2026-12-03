@@ -153,6 +153,8 @@ concerned:
   before a public release; no sport uses it); `bodies/withdrawn.py` lists it, and the tools and checks skip it.
 - `sport.toml` `[modes.low.cases] hidden` still names the withdrawn hidden skill cases (section above).
 
+Everything else left for v1.0.2 is listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+
 ## The result sets
 
 - **The first edition's boards** (Episodic and Continual, 18 sports; 7 models in Episodic, 6 of them in Continual): matches on `v1.0.0-rc4` (full-size racing:

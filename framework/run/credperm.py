@@ -3,8 +3,10 @@ to read a secret from (an `--env-file`, a `--credential SEAT:VAR=FILE`, `eo comp
 file's group or by other users, or lies inside the repository tree (a clone may be made readable for the containers,
 and a file inside it can be committed by mistake). Only the mode and the path are read, never the content. A file on
 a site's submit side (`remote:PATH`) is checked where it is read: the apptainer backend's pre-start row asks its mode
-on the submit side (framework/backends/apptainer.py remote_secret_mode) and the node's reader skips an open one
-(apptainer_node/jobctl.py node_credentials); the same rule, group and other bits refused. EO_ALLOW_OPEN_SECRETS=1 turns the check off (test
+on the submit side (framework/backends/apptainer.py remote_secret_mode; remote_secret_place refuses one inside the
+repository, when the submit side is this machine, or inside the site's work directory) and the node's reader skips an
+open one, or one whose mode cannot be read (apptainer_node/jobctl.py node_credentials); the same rule, group and other
+bits refused. EO_ALLOW_OPEN_SECRETS=1 turns the check off (test
 fixtures only; docs/ENV.md).
 
 Keep credentials in ~/.config/eo/ (the directory mode 700, each file 600): docs/QUICKSTART.md, section 0.
@@ -33,13 +35,28 @@ def check_secret_file(path: str | os.PathLike, repo: Path = REPO) -> str | None:
     except ValueError:
         inside = False
     if inside:
-        return (f"credentials file {p} is inside the repository: move it to ~/.config/eo/ (mode 600), where a commit "
-                "or a permission change of the clone cannot expose it")
+        return inside_message(p)
     mode = stat.S_IMODE(st.st_mode)
     if mode & 0o077:
         return (f"credentials file {p} has mode {mode:03o}: its group or other users can read it; chmod 600 {p} "
                 "(and keep it in ~/.config/eo/, mode 700)")
     return None
+
+
+def inside_message(p) -> str:
+    """The one line for a credentials file inside the repository (a local file, or a `remote:` one on a submit side
+    that is this machine)."""
+    return (f"credentials file {p} is inside the repository: move it to ~/.config/eo/ (mode 600), where a commit "
+            "or a permission change of the clone cannot expose it")
+
+
+def inside_repo(path, repo: Path = REPO) -> bool:
+    """Whether PATH (already resolved, or resolved here) lies in the repository tree."""
+    try:
+        Path(os.path.realpath(os.path.expanduser(str(path)))).relative_to(Path(repo).resolve())
+        return True
+    except ValueError:
+        return False
 
 
 too_open = check_secret_file

@@ -204,24 +204,41 @@ class SlurmPollCache(unittest.TestCase):
             self.assertEqual(s.state("11"), "UNKNOWN")
             self.assertEqual(s.state("13"), "UNKNOWN")
         self.assertEqual(len(tr.calls), 1)
-        self.assertIsNone(site_mod.parse_squeue(b"11\n12 RUNNING\n"))
-        self.assertEqual(site_mod.parse_squeue(b"11 RUNNING\n\n12 PENDING\n"), {"11": "RUNNING", "12": "PENDING"})
+        self.assertEqual(site_mod.parse_squeue(b"11\n12 RUNNING\n"), ({"11": "UNKNOWN", "12": "RUNNING"}, False))
+        self.assertEqual(site_mod.parse_squeue(b"11 RUNNING\n\n12 PENDING\n"),
+                         ({"11": "RUNNING", "12": "PENDING"}, True))
 
     def test_only_the_exact_columns_and_slurms_own_states(self):
-        """Exactly "<numeric id> <STATE>" rows; a state word Slurm does not define is UNKNOWN for that job (bounded),
-        never a state of its own; an extra column or a foreign answer makes the whole answer unreadable."""
+        """A row is a job's state only when it is exactly "<decimal id> <Slurm state>"; any other row makes its job
+        UNKNOWN (bounded) and the answer incomplete, so no absent job reads DONE from it ("12 ???" once let job 11
+        read DONE); ids compare as integers ("011" is job 11); two disagreeing rows of one job make it UNKNOWN. A
+        complete answer keeps the old rule: an absent job is DONE unless submitted after the answer was taken."""
         P = site_mod.parse_squeue
-        for out in (b"11 RUNNING extra\n", b"11 RUNNING 0:01\n", b"squeue: error: slurm_load_jobs\n",
-                    b"JOBID STATE\n11 RUNNING\n", b"11\n", b"11_3 RUNNING\n"):
-            self.assertIsNone(P(out), out)
-        self.assertEqual(P(b"11 RUNNING\n12 FROBNICATED\n13 running\n14 TIMEOUT\n"),
-                         {"11": "RUNNING", "12": "UNKNOWN", "13": "UNKNOWN", "14": "TIMEOUT"})
+        for out, jobs in ((b"11 RUNNING extra\n", {"11": "UNKNOWN"}), (b"11 RUNNING 0:01\n", {"11": "UNKNOWN"}),
+                          (b"squeue: error: slurm_load_jobs\n", {}), (b"JOBID STATE\n11 RUNNING\n", {"11": "RUNNING"}),
+                          (b"11\n", {"11": "UNKNOWN"}), (b"11_3 RUNNING\n", {}), (b"12 ???\n", {"12": "UNKNOWN"}),
+                          (b"11 RUNNING\n11 FAILED\n", {"11": "UNKNOWN"}), (b"12 running\n", {"12": "UNKNOWN"})):
+            self.assertEqual(P(out), (jobs, False), out)
+        self.assertEqual(P(b"011 RUNNING\n12 TIMEOUT\n11 RUNNING\n"), ({"11": "RUNNING", "12": "TIMEOUT"}, True))
+        self.assertEqual(P(b""), ({}, True))
+        for out, want11 in (("12 ???\n", "UNKNOWN"), ("011 RUNNING\n", "RUNNING"), ("12 PENDING\n", "DONE"),
+                            ("12 PENDING\n13_1 RUNNING\n", "UNKNOWN"), ("11 RUNNING\n11 PENDING\n", "UNKNOWN")):
+            site_mod.Scheduler._SNAP.clear()
+            shutil.rmtree(self.tmp, ignore_errors=True)
+            self.assertEqual(site_mod.Scheduler(self.site, self.Tr(out)).state("11"), want11, out)
+        site_mod.Scheduler._SNAP.clear()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        s = site_mod.Scheduler(self.site, self.Tr("12 PENDING\n"))
+        s._submitted["11"] = time.time() + 5                     # submitted after the answer: PENDING, never DONE
+        self.assertEqual(s.state("11"), "PENDING")
+        site_mod.Scheduler._SNAP.clear()
+        shutil.rmtree(self.tmp, ignore_errors=True)
         tr = self.Tr("11 RUNNING\n12 FROBNICATED\n13 FAILED\n14 COMPLETING\n15 CONFIGURING\n16 SUSPENDED\n"
                      "17 REQUEUED\n18 OUT_OF_MEMORY\n")
         s = site_mod.Scheduler(self.site, tr)
         self.assertEqual({j: s.state(j) for j in "11 12 13 14 15 16 17 18 19".split()},
                          {"11": "RUNNING", "12": "UNKNOWN", "13": "DONE", "14": "RUNNING", "15": "PENDING",
-                          "16": "SUSPENDED", "17": "PENDING", "18": "DONE", "19": "DONE"})
+                          "16": "SUSPENDED", "17": "PENDING", "18": "DONE", "19": "UNKNOWN"})
         with mock.patch.dict(os.environ, {"EO_SLURM_UNKNOWN_S": "0.2"}):
             self.assertEqual(s.state("12", fail_unknown=True), "UNKNOWN")
             time.sleep(0.3)
@@ -239,6 +256,20 @@ class SlurmPollCache(unittest.TestCase):
             def state(self, jid, fail_unknown=False):
                 raise site_mod.SiteError("job 11: the scheduler's state of this job has been unknown for 2000 s")
         b.sched = Sched()
+
+        class Pending:
+            def state(self, jid, fail_unknown=False):
+                return "PENDING"
+        b.site.slurm = {"queue_wait_s": 0.001}                 # at the queue deadline the job's output decides too
+        b.sched = Pending()
+        ev = []
+        looks = []                                              # absent at the regular look, there at the deadline
+        b.tr = SimpleNamespace(exists=lambda path: bool(looks.append(path)) or len(looks) > 1)
+        with mock.patch.object(ab.time, "sleep", lambda s: None):
+            b._await_start(SimpleNamespace(jid="11", rdir="/w/r",
+                                           events=SimpleNamespace(add=lambda k, **kw: ev.append(k))))
+        self.assertEqual(ev[-1], "job_start")
+        b.site.slurm, b.sched = {"queue_wait_s": 60}, Sched()
         for has_out in (True, False):
             b.tr = SimpleNamespace(exists=lambda path, v=has_out: v and path.endswith("status/job.out"))
             ev = []
@@ -1077,7 +1108,17 @@ class SeatLoginModes(unittest.TestCase):
                         (login / f).parent.mkdir(parents=True, exist_ok=True)
                         (login / f).write_text("fake-login-for-test")
                         os.chmod(login / f, 0o644)            # a carelessly readable login on the host
+                    real, open_seen = env.exec, []
+
+                    async def exec_(command, **kw):          # before each seat command: no login file anywhere
+                        for x in (d / "home").rglob("*"):    # in the seat may be readable by others (the old path
+                            if x.is_file() and stat.S_IMODE(x.stat().st_mode) & 0o077:   # uploaded 0644, then
+                                open_seen.append((x.name, oct(x.stat().st_mode)))       # chmod'ed it)
+                        return await real(command, **kw)
+                    env.exec = exec_
                     done = asyncio.run(self.seat(files, login).install_login(env))
+                    env.exec = real
+                    self.assertEqual(open_seen, [], vendor)
                     self.assertEqual(len(done), len(files))
                     for f in files:
                         st = os.stat(d / "home" / f)
@@ -1090,6 +1131,50 @@ class SeatLoginModes(unittest.TestCase):
                     os.chmod(src, 0o600)
                     asyncio.run(env.upload_file(src, str(d / "home" / "plain.txt")))
                     self.assertEqual(stat.S_IMODE(os.stat(d / "home" / "plain.txt").st_mode) & 0o044, 0o044)
+
+    def _login(self, d, rel=".kimi-code/credentials", text="fake-login-for-test"):
+        login = d / "login"
+        (login / rel).parent.mkdir(parents=True, exist_ok=True)
+        (login / rel).write_text(text)
+        return login
+
+    def _failing(self, env, word, shell_fn):
+        real = env.exec
+
+        async def exec_(command, **kw):
+            return await real((shell_fn + command) if word in command else command, **kw)
+        env.exec = exec_
+
+    def test_a_failed_move_keeps_the_old_login(self):
+        """The new login cannot be moved into place: the seat keeps its old login (it used to be removed first)."""
+        d, env = self.agent(0o022)
+        old = d / "home" / ".kimi-code" / "credentials"
+        old.parent.mkdir(parents=True)
+        old.write_text("old-login")
+        os.chmod(old, 0o600)
+        self._failing(env, "chmod -R go-rwx", "mv() { return 1; }; ")
+        with self.assertRaisesRegex(RuntimeError, "restrict and place"):
+            asyncio.run(self.seat([".kimi-code/credentials"], self._login(d)).install_login(env))
+        self.assertEqual(old.read_text(), "old-login")
+
+    def test_an_error_of_the_mode_check_fails(self):
+        """`find` itself failing is no "nothing open": the seat is refused."""
+        d, env = self.agent(0o022)
+        self._failing(env, "-perm /077", "find() { return 2; }; ")
+        with self.assertRaisesRegex(RuntimeError, "owner-only mode on"):
+            asyncio.run(self.seat([".kimi-code/credentials"], self._login(d)).install_login(env))
+
+    def test_a_255_byte_name_uploads(self):
+        """A legal 255-byte file name goes through the exec agent (its temporary name is short), as a login and as
+        an ordinary upload."""
+        d, env = self.agent(0o022)
+        name = "c" * 255
+        login = self._login(d, rel=f".kimi-code/{name}")
+        done = asyncio.run(self.seat([f".kimi-code/{name}"], login).install_login(env))
+        self.assertEqual(len(done), 1)
+        self.assertEqual((d / "home" / ".kimi-code" / name).read_text(), "fake-login-for-test")
+        asyncio.run(env.upload_file(login / ".kimi-code" / name, str(d / "home" / name)))
+        self.assertTrue((d / "home" / name).is_file())
 
     def test_private_upload_is_never_wider(self):
         """The exec agent creates every file owner-only first: a private upload is 0600 at every moment (watched by
@@ -1132,6 +1217,48 @@ class SeatLoginModes(unittest.TestCase):
             asyncio.run(self.seat([".kimi-code/credentials"], login).install_login(env))
         self.assertIn("restrict and place", str(e.exception))
         self.assertFalse((d / "home" / ".kimi-code" / "credentials").exists())
+
+
+class NodeCredentials(unittest.TestCase):
+    """jobctl.node_credentials on the node: a `remote:` file whose mode cannot be read (stat fails) is refused and
+    never read; an owner-only one is read; an open one is refused."""
+
+    def test_a_failed_stat_refuses(self):
+        import importlib.util  # noqa: PLC0415
+        d = Path(tempfile.mkdtemp(prefix="eo-nodecred-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "ctl").mkdir()
+        shutil.copy(NODE / "relay.py", d / "ctl" / "relay.py")
+        (d / "status").mkdir()
+        (d / "job.json").write_text(json.dumps({"slug": "t", "node_tmp": str(d / "nt")}))
+        (d / "nt" / "eo-t").mkdir(parents=True)
+        cred = d / "c.env"
+        cred.write_text("TOKEN=fake-for-test\n")
+        os.chmod(cred, 0o600)
+        (d / "credentials.json").write_text(json.dumps([{"seat": "A", "var": "V", "file": str(cred), "from": "TOKEN",
+                                                         "to": "RO_SEAT_ENV_V_A"}]))
+        spec = importlib.util.spec_from_file_location("jobctl_under_test", NODE / "jobctl.py")
+        jc = importlib.util.module_from_spec(spec)
+        with mock.patch.object(sys, "argv", ["jobctl.py", str(d)]):
+            spec.loader.exec_module(jc)
+        env = d / "nt" / "eo-t" / "world.env"
+        real_stat = os.stat
+
+        def stat(p, *a, **k):
+            if str(p) == str(cred):
+                raise PermissionError(13, "Permission denied")
+            return real_stat(p, *a, **k)
+        with mock.patch.object(jc.os, "stat", stat):
+            jc.node_credentials()
+        evs = [json.loads(x) for x in (d / "status" / "events.jsonl").read_text().splitlines()]
+        self.assertEqual((evs[-1]["found"], "could not be read" in evs[-1].get("refused", "")), (False, True), evs)
+        self.assertNotIn("fake-for-test", env.read_text() if env.exists() else "")
+        jc.node_credentials()                                    # readable, owner-only: read
+        self.assertIn("RO_SEAT_ENV_V_A='fake-for-test'", env.read_text())
+        os.chmod(cred, 0o640)
+        env.unlink()
+        jc.node_credentials()
+        self.assertIn("mode 640", json.loads((d / "status" / "events.jsonl").read_text().splitlines()[-1])["refused"])
 
 
 FAKE_SRUN = r"""#!/bin/bash

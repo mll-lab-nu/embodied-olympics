@@ -62,6 +62,11 @@ from pathlib import Path
 
 from . import canon, secretset
 
+def _task_dirs(*a, **k):
+    from .listing import task_dirs  # noqa: PLC0415  (the one Tasks lister: no dot-entry)
+    return task_dirs(*a, **k)
+
+
 REPO = Path(__file__).resolve().parents[2]
 PUBLIC_ONLY = "public_only"
 PUBLIC_AND_PRACTICE_PLAYER = "public_and_practice_player"         # public content plus the sport's declared non-official black-box practice player
@@ -421,8 +426,8 @@ def main(argv) -> int:
     if cmd not in ("check", "list"):
         print(__doc__)
         return 2
-    tasks = [Path(x) for x in rest] or sorted(p.parent for p in (REPO / "tasks").glob("*/taskspec.json")
-                                                if not p.parent.name.startswith("."))
+    tasks = [Path(x) for x in rest] or _task_dirs(
+        REPO / "tasks", need="taskspec.json", variants=True)
     bad = 0
     failing = []
     for t in tasks:

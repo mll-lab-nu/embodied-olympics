@@ -158,10 +158,11 @@ def test_exploit_toolkit_is_the_manifest():
     if HERE.parent.name == "sports":
         assert toolkit.problems(HERE / "seat" / "toolkit.toml", "curling_g1", "low") == []
         rows = declare.check("curling_g1", _toml(), HERE)
-        _sl = HERE.parents[1] / "tools" / "sportlib.py"   # the release ships the public practice cases only:
-        if _sl.is_file():                                   # its declaration rows read as the release check reads them
+        _sl = next((_p for _p in (HERE.parents[1] / "tools" / "skilleval_release.py",   # the release ships the
+                                  HERE / "tests" / "skilleval_release.py") if _p.is_file()), None)   # public
+        if _sl is not None:     # cases only: its rows as the release reads them (checkout, or a check's assembled sim)
             import importlib.util as _iu
-            _sp = _iu.spec_from_file_location("_eo_sportlib", _sl)
+            _sp = _iu.spec_from_file_location("_eo_skilleval_release", _sl)
             _m = _iu.module_from_spec(_sp)
             _sp.loader.exec_module(_m)
             rows = _m.skilleval_rows(rows, _toml(), HERE)

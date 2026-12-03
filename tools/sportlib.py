@@ -164,58 +164,19 @@ def hidden_cases(d: dict) -> str | None:
     return (((d.get("modes") or {}).get("low") or {}).get("cases") or {}).get("hidden")
 
 
-HIDDEN_WITHDRAWN = ("the hidden requests of the optional skill diagnostic are not distributed with this release "
-                    "(the public practice requests are)")
+# the release's reading of the two-mode declaration (one copy, standard library only: it also runs in a check's
+# assembled simulator, where assemble_sim with_tests puts it beside the sport's tests)
+def _load_release():
+    import importlib.util  # noqa: PLC0415
+    spec = importlib.util.spec_from_file_location("eo_skilleval_release", Path(__file__).with_name("skilleval_release.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
 
 
-def hidden_withdrawn(d: dict, sport_dir: Path) -> bool:
-    """True when sport.toml declares [modes.low.cases] hidden but the file is not in the tree while the public practice
-    file is: the release ships the skill diagnostic's public requests only (the key goes with the next lock revision)."""
-    cs = (((d.get("modes") or {}).get("low") or {}).get("cases") or {})
-    return bool(cs.get("hidden")) and not (Path(sport_dir) / cs["hidden"]).exists() \
-        and bool(cs.get("public")) and (Path(sport_dir) / cs["public"]).is_file()
-
-
-def public_cases_problems(path: Path) -> list[str]:
-    """The public practice file alone, as declare.check reads it beside the hidden one: it loads (one JSON object per
-    line), holds at least one case, each case a non-empty string id and a non-empty request object (state and
-    reference objects when present), unique ids, and only the practice view (cases.PRACTICE_KEYS)."""
-    import importlib.util  # noqa: PLC0415  (framework/skilleval/cases.py, read only: it is part of every simulator)
-    spec = importlib.util.spec_from_file_location("_eo_skilleval_cases", REPO / "framework" / "skilleval" / "cases.py")
-    cases = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cases)
-    try:
-        pub = cases.load(path)
-    except (OSError, ValueError, EOFError) as e:
-        return [f"{Path(path).name}: not readable as JSON lines ({type(e).__name__}: {str(e)[:120]})"]
-    if not pub:
-        return [f"{Path(path).name}: no case"]
-    if not all(isinstance(c, dict) for c in pub):
-        return [f"{Path(path).name}: a line is not a JSON object"]
-    for i, c in enumerate(pub, 1):                 # the case schema: what a practice case is made of
-        if not (isinstance(c.get("id"), str) and c["id"].strip()):
-            return [f"{Path(path).name}: case {i} has no id (a non-empty string)"]
-        if not (isinstance(c.get("request"), dict) and c["request"]):
-            return [f"{Path(path).name}: case {c['id']} has no request (a non-empty JSON object)"]
-        for k in ("state", "reference"):
-            if k in c and not isinstance(c[k], dict):
-                return [f"{Path(path).name}: case {c['id']}: {k} is not a JSON object"]
-    return [b for b in cases.problems([], pub) if b != "no hidden case"]
-
-
-def skilleval_rows(rows, d: dict, sport_dir: Path):
-    """framework/skilleval/declare.check's rows with its "hidden and public files exist" row read for a tree without
-    the hidden requests (hidden_withdrawn): that row is replaced by a check of the public practice file's content
-    (public_cases_problems), which passes with HIDDEN_WITHDRAWN as its detail only when the file is valid."""
-    out = []
-    for name, ok, det in rows:
-        if name.startswith("[modes.low.cases] hidden and public files exist") and hidden_withdrawn(d, sport_dir):
-            cs = ((d.get("modes") or {}).get("low") or {}).get("cases") or {}
-            bad = public_cases_problems(Path(sport_dir) / cs["public"])
-            name, ok, det = ("[modes.low.cases] the public practice file is valid", not bad,
-                             "; ".join(bad) or HIDDEN_WITHDRAWN)
-        out.append((name, ok, det))
-    return out
+_release = _load_release()
+HIDDEN_WITHDRAWN, hidden_withdrawn = _release.HIDDEN_WITHDRAWN, _release.hidden_withdrawn
+public_cases_problems, skilleval_rows = _release.public_cases_problems, _release.skilleval_rows
 
 
 def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool | None = None) -> Path:
@@ -261,6 +222,8 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
         shutil.copytree(REPO / "sports" / "_kit", out / "kit", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
+        if (out / "skilleval").is_dir():           # the release's declaration rows for the tests (never in a task)
+            shutil.copy2(REPO / "tools" / "skilleval_release.py", dst / "tests" / "skilleval_release.py")
     nd = practice_player_dir(d)
     if (with_tests or retest_levels(d)) and nd is not None and (src / nd).is_dir() and not (dst / nd).exists():
         shutil.copytree(src / nd, dst / nd, ignore=IGNORE)

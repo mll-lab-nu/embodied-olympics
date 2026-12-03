@@ -165,12 +165,27 @@ def hidden_problems(s: dict, task) -> list[str]:
     index the Runner resolves: duel/1, duel/01 and duel/l1/1 are one seed on a duel without levels)."""
     from framework.run import tasks  # noqa: PLC0415
     bad, seen = [], {}
+    lv = s.get("level")
+    declared = [str(c) for c in (getattr(task, "hidden_cells", None) or
+                                 ([task.seed_cell] if getattr(task, "seed_cell", None) else []))]
+    fixed = sorted({f for f in (tasks._fmt_level(c)[1] for c in declared) if f is not None})
+    if _int(lv) and fixed and lv not in fixed:
+        bad.append(f"level {lv}: the Task plays its hidden cell at level {', '.join(map(str, fixed))} only (the series' "
+                   "level is the run's RCB_LEVEL; it must be the seeds' level)")
     for x in ((s.get("seeds") or {}).get("hidden") or [])[:s["matches"]]:
         key, why = tasks.resolve_hidden_cell(x, task)
         if why:
             bad.append(why)
-        else:
-            seen.setdefault(key, []).append(x)
+            continue
+        try:
+            ref_level = tasks.parse_hidden_ref(x)[2]
+        except ValueError:
+            ref_level = None
+        if _int(lv) and ref_level is not None and ref_level != lv:
+            bad.append(f"{x!r}: a level-{ref_level} seed, but the series plays level {lv} (its RCB_LEVEL): the "
+                       "seed reference's level must be the series' level")
+            continue
+        seen.setdefault(key, []).append(x)
     rep = [v for v in seen.values() if len(v) > 1]
     if rep:
         bad.append("repeated seed: " + ", ".join(" = ".join(v) for v in rep) + " resolve to the same seed on this Task "
@@ -438,8 +453,11 @@ def sealed_runs(runs_dir: Path, fixture_id: str) -> list[dict]:
     d = Path(runs_dir) / fixture_id
     out = []
     for r in sorted(d.glob("run-*"), key=lambda x: int(x.name[4:]) if x.name[4:].isdigit() else 0):
-        if (canon.read_json(r / "run.json") or {}).get("state") == "sealed":
-            runner.finish_judging(r, carry.SnapshotStore(Path(runs_dir) / "_snapshots"))
+        try:                           # a record or verdict that cannot be read stops here: never a silent replay
+            if (runner.read_record_file(r / "run.json") or {}).get("state") == "sealed":
+                runner.finish_judging(r, carry.SnapshotStore(Path(runs_dir) / "_snapshots"))
+        except runner.RunnerError as e:
+            raise SeriesError(f"{e} (series stopped: the operator decides)") from None
         rec = canon.read_json(r / "run.json")
         if rec and rec.get("state") == "judged" and rec.get("outcome") is not None:
             out.append(dict(rec, _dir=str(r)))
@@ -669,6 +687,11 @@ class Series:
             return EXIT_STOP_FILE
         st.setdefault("inputs", inputs)
         rd = str(self.runs_dir.resolve())
+        if "runs_dir" not in st and any((r.get("history") or r.get("pending") or r.get("status"))
+                                        for r in (st.get("matches") or {}).values()):
+            raise SeriesError(f"{self.state_p}: this series has started but its state does not record its Runs "
+                              "directory, so another directory could play its matches again: refused. Check where "
+                              "its Runs are, add \"runs_dir\": \"<that directory>\" to state.json, and start again")
         if st.setdefault("runs_dir", rd) != rd:
             raise SeriesError(f"{self.state_p}: this series' Runs are in {st['runs_dir']}, not {rd}: resume with "
                               f"--runs-dir {st['runs_dir']} (another runs directory would play its matches again)")

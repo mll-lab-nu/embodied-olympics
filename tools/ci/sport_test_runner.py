@@ -6,7 +6,8 @@ tools/ci/runner/sport_tests.sh runs it in the sport's simulator image.
     python3 tools/ci/sport_test_runner.py tests/test_x.py [--skip name,name]
 
 --skip: tests left out (a function name or Class.method), each printed as skipped (sport_tests.sh names them with
-the reason). Exit 1 if a test fails, a skipped name is not in the file (a stale skip list), or the file has no test
+the reason). setUpModule / tearDownModule run once around the file's tests (a failing setUpModule fails them
+all). Exit 1 if a test fails, a skipped name is not in the file (a stale skip list), or the file has no test
 to run (a mapped file that collects 0 tests checks nothing: two baseball files ran 0 tests in CI until 12-03)."""
 from __future__ import annotations
 
@@ -47,6 +48,17 @@ def main() -> int:
     for s in failed:
         print(f"FAIL {s}: in the skip list but not in {a.file}", flush=True)
     t_all = time.time()
+    setup = getattr(mod, "setUpModule", None)            # the module's fixtures, once around all of its tests (the
+    if callable(setup):                                  # module is not in sys.modules: unittest would skip them)
+        try:
+            setup()
+        except Exception:                                # a failed setUpModule fails every test of the file
+            traceback.print_exc()
+            gone = [n for n, _ in tests if n not in skip]
+            for n in gone:
+                print(f"FAIL {n} (setUpModule failed)", flush=True)
+            print(f"{a.file}: setUpModule failed: {len(gone)} test(s) not run, all counted as failed", flush=True)
+            return 1
     for n, f in tests:
         if n in skip:
             print(f"skip {n}", flush=True)
@@ -60,6 +72,14 @@ def main() -> int:
             failed.append(n)
             continue
         print(f"ok   {n} ({time.time() - t:.1f} s)", flush=True)
+    teardown = getattr(mod, "tearDownModule", None)
+    if callable(teardown):
+        try:
+            teardown()
+        except Exception:
+            traceback.print_exc()
+            print("FAIL tearDownModule", flush=True)
+            failed.append("tearDownModule")
     run = len(tests) - len(skip & {n for n, _ in tests})
     print(f"{a.file}: {run} run, {len(skip)} skipped, {len(failed)} failed ({time.time() - t_all:.0f} s)", flush=True)
     if not tests:

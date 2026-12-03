@@ -41,7 +41,7 @@ How to give a sport a skill contract: [CONTRIBUTING.md](../../CONTRIBUTING.md); 
 
 | File | What it does | Who uses it |
 |---|---|---|
-| `declare.py` | the format of `[modes.high]` / `[modes.low]` in `sport.toml` and their cross-checks (standard library only, imports no sport) | `tools/check` step 1, `tools/ci/check-skilleval.py` |
+| `declare.py` | the format of `[modes.high]` / `[modes.low]` in `sport.toml` and their cross-checks (standard library only, imports no sport) | `tools/check` step 1, `tools/ci/check-skilleval.py`; on this release run `python3 tools/skilleval_release.py SPORT_DIR` instead of `declare.py` directly (the hidden requests are withheld; declare.py's own row names their declared file until the next lock revision) |
 | `toolkit.py` | the format and sha256 check of the toolkit manifest `seat/toolkit.toml`: `python3 -m skilleval.toolkit check <manifest> [--fix]` | as above; sport authors |
 | `contract.py` | `SkillContract`: request fields and ranges (the high-level action's schema in the core's format: number, vector, enum), how to measure, tolerances, the success of one request, summary metrics | the sports' contract modules, the simulator (`skill_contract` of `/spec`), the evaluator |
 | `cases.py` | API-test requests: split by a hash of the id into a hidden set and a public practice set; the practice set gives the requests only | the sports generate cases; `declare.py` checks them |

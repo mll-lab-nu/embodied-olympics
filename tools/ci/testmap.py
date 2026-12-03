@@ -80,6 +80,14 @@ UNIT_FILES = (
     "tools/olympiad/test_model_lock.py",
 )
 PER_TASK = "tools/olympiad/test_program_play.py"
+
+
+def _task_dirs(root):
+    import importlib.util  # noqa: PLC0415  (framework/task/listing.py, standard library only)
+    spec = importlib.util.spec_from_file_location("_eo_task_listing", ROOT / "framework" / "task" / "listing.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m.task_dirs(root)
 SKIP_DIRS = ("tasks/", "build/")               # generated: never a module a test imports
 TASK_SPORT = re.compile(r"tasks/([a-z0-9_]+)-")
 
@@ -91,9 +99,8 @@ def unit_tests(root: Path = ROOT) -> list[str]:
             out.append(t.relative_to(root).as_posix())
     for f in UNIT_FILES:
         if f == "@tasks":
-            out += [f"{PER_TASK} {t.relative_to(root).as_posix()}/" for t in sorted(root.glob("tasks/*/"))
-                    if t.is_dir() and "__" not in t.name and not t.name.startswith(".")]   # a variant
-                    # (tasks/<id>__<v>/, gitignored) or a dot-directory (a writer's leftover): no Task
+            out += [f"{PER_TASK} {t.relative_to(root).as_posix()}/" for t in _task_dirs(root / "tasks")]
+            # (the one Tasks lister: no variant tasks/<id>__<v>/, gitignored; no dot-entry, a writer's leftover)
         elif f not in out:
             out.append(f)
     return out
@@ -520,8 +527,8 @@ def main(argv: list[str]) -> int:
     if a.cmd == "list":
         tests = tests_of(a.kind)
         if a.select:
-            try:
-                sel = json.loads(Path(a.select).read_text() or '"all"')
+            try:                           # an empty file is no selection (never "all"): it fails like a broken one
+                sel = json.loads(Path(a.select).read_text())
             except (OSError, ValueError) as e:
                 print(f"testmap: --select {a.select}: {e}", file=sys.stderr)
                 return 1

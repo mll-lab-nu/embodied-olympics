@@ -385,6 +385,60 @@ class Credentials(unittest.TestCase):
         os.chmod(self.f, 0o600)
         self.assertTrue(apptainer._credential_row("A", router, "${OPENROUTER_API_KEY_A", rows, Tr())["ok"])
 
+    def test_a_remote_credentials_file_inside_the_checkout_or_workdir_is_refused(self):
+        """`remote:PATH` inside the repository (a submit side that is this machine) gets the same one line as a local
+        file there; inside the site's work directory (shared with the nodes) it is refused too; a path that cannot be
+        resolved is refused. A file outside both passes."""
+        import shutil  # noqa: PLC0415
+        from framework.backends import apptainer
+        from framework.run import credperm
+
+        class Tr:
+            remote = False
+
+            def __init__(self, workdir=""):
+                self.site = types.SimpleNamespace(workdir=workdir)
+
+            def exists(self, p):
+                return Path(p).exists()
+
+            def run(self, cmd, **kw):
+                return subprocess.run(["bash", "-c", cmd], capture_output=True, timeout=30)
+        router = route_entry("router")
+        inside = Path(tempfile.mkdtemp(prefix=".eo-test-creds-", dir=REPO / "build" if (REPO / "build").is_dir()
+                                       else REPO))
+        try:
+            f = inside / "creds.env"
+            f.write_text(self.f.read_text())
+            os.chmod(f, 0o600)
+            os.chmod(self.f, 0o600)
+
+            def row(path, tr):
+                rows = ms.credential_sources("A", router, None, [{"seat": "A", "var": "OPENROUTER_API_KEY",
+                                                                 "file": "remote:" + str(path), "from": "OTHER_TOKEN"}])
+                return apptainer._credential_row("A", router, "${OPENROUTER_API_KEY_A", rows, tr)
+            r = row(f, Tr())
+            self.assertFalse(r["ok"], r)
+            self.assertEqual(r["offer"], credperm.inside_message(f"remote:{f}"))
+            self.assertIsNotNone(credperm.check_secret_file(f))                  # the local rule, the same line
+            r = row(self.f, Tr(workdir=str(self.f.parent)))
+            self.assertFalse(r["ok"], r)
+            self.assertIn("inside the site's work directory", r["offer"])
+            self.assertTrue(row(self.f, Tr())["ok"])
+            remote = Tr()
+            remote.remote = True                                                # another machine: no checkout here
+            self.assertTrue(row(f, remote)["ok"])
+
+            class NoResolve(Tr):
+                def run(self, cmd, **kw):
+                    if cmd.startswith("readlink"):
+                        return subprocess.CompletedProcess(cmd, 1, b"", b"")
+                    return super().run(cmd, **kw)
+            self.assertIn("could not be resolved", row(self.f, NoResolve())["offer"])
+            self.assertNotIn(SECRET, json.dumps(r))
+        finally:
+            shutil.rmtree(inside, ignore_errors=True)
+
     def test_record_has_names_only(self):
         rows = {"A": ms.credential_sources("A", route_entry("router"), str(self.f), [])}
         rec = ms.credentials_record(rows, {"OPENROUTER_API_KEY_A": True})

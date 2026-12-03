@@ -180,9 +180,8 @@ def locate(ref: str | Path) -> Path:
         if (root / key).is_dir():
             return (root / key).resolve()
     for root in task_dirs():                      # a gen-2 Task by its task_key (its directory keeps the old id)
-        for f in sorted(root.glob("*/taskspec.json")):
-            if f.parent.name.startswith("."):     # a writer's dot-directory is no Task
-                continue
+        from framework.task import listing  # noqa: PLC0415  (the one Tasks lister: no dot-entry)
+        for f in (d / "taskspec.json" for d in listing.task_dirs(root, need="taskspec.json", variants=True)):
             if (canon.read_json(f, {}) or {}).get("task_key") == key:
                 return f.parent.resolve()
     if _generated.get(key) is None and re.fullmatch(r"[a-z0-9][a-z0-9_-]{2,120}", key):
@@ -542,7 +541,7 @@ def resolve_hidden_cell(ref: str, task) -> tuple[tuple | None, str | None]:
     resolve TASK INDEX [--level L]: the Task's format, the reference's level and index; core/seeds.cell_of picks
     "<format>/L<level>" when registered, else "<format>"); or (None, why). The reference's format must be the Task's
     own (its declared seed cell without the level), and a Task whose cell names a level (e.g. racing/L2) plays
-    that level only. Two references with the same (cell, index) are one seed: duel/1, duel/01 and duel/l1/1 on a
+    that level only. A Task whose format the sport's seed registration lacks runs on public dev seeds only: refused. Two references with the same (cell, index) are one seed: duel/1, duel/01 and duel/l1/1 on a
     duel without levels."""
     try:
         cell, idx, level = parse_hidden_ref(ref)
@@ -561,10 +560,14 @@ def resolve_hidden_cell(ref: str, task) -> tuple[tuple | None, str | None]:
     fmt, fixed = _fmt_level(ok[0])
     if fixed is not None and level != fixed:
         return None, f"{ref!r}: the Task plays its hidden cell {ok[0]} only (hidden-pool/{fmt}/l{fixed}/<index>)"
-    cells = [c for c in (registered_cells(getattr(task, "sport", "") or "") or []) if _fmt_level(c)[0] == fmt]
-    if not cells:      # the Task's own cell, but no registered seeds of that format on this tree: the reference is
-        # well formed for the Task (its declaration); resolving it is the operator's seed set's job
-        return ((f"{fmt}/L{level}" if level is not None else fmt), idx), None
+    sport = getattr(task, "sport", "") or ""
+    reg = registered_cells(sport) or []
+    cells = [c for c in reg if _fmt_level(c)[0] == fmt]
+    if not cells:      # the Task's own cell, but the sport registers no hidden seeds of that format: refused here,
+        # before any run (tools/seeds.py task_cell would fail late); cell names only, never a seed
+        return None, (f"{ref!r}: {getattr(task, 'key', '') or 'this Task'} runs on public dev seeds only (the "
+                      f"{sport or 'sport'} seed registration has no hidden cell {fmt}"
+                      + (f"; its hidden cells: {', '.join(reg)})" if reg else ")"))
     lvl = f"{fmt}/L{int(level)}" if level is not None else None
     got = lvl if lvl in cells else (fmt if fmt in cells else None)
     if got is None:

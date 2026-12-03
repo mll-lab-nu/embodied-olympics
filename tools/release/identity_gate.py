@@ -52,9 +52,8 @@ def tree_releases(root: Path) -> dict:
     "recorded" is release.json's own release (None when absent)."""
     from framework.task import release  # noqa: PLC0415
     out = {}
-    for d in sorted(p.parent for p in (Path(root) / "tasks").glob("*/manifest.lock.json")):
-        if "__" in d.name or d.name.startswith("."):   # a dot-directory, or a variant a tool writes beside the
-            continue      # Tasks (e.g. the champion Task of tools/continual/champion_task.py): gitignored, no release
+    from framework.task.listing import task_dirs  # noqa: PLC0415  (no dot-entry, no variant: the champion Task)
+    for d in task_dirs(Path(root) / "tasks", need="manifest.lock.json"):
         if not ((d / "taskspec.json").is_file() and (d / "instruction.md").is_file()):
             continue
         r = release.task_release(d)
@@ -129,18 +128,41 @@ def _count(x) -> bool:
     return isinstance(x, int) and not isinstance(x, bool) and x > 0
 
 
-def proof_problem(task: str, old: str, new: str, cert, level: str) -> str | None:
+def _hexsum(x, n: int, prefix: str = "") -> bool:
+    """A hash of N hex digits after PREFIX, not all zeros (a zeroed or truncated hash proves nothing)."""
+    if not (isinstance(x, str) and x.startswith(prefix)):
+        return False
+    h = x[len(prefix):]
+    return len(h) == n and all(c in "0123456789abcdef" for c in h) and h.strip("0") != ""
+
+
+def golden_names(root: Path, sport) -> list[str] | None:
+    """The sport's golden cases in the tree (sports/<sport>/golden/<case>/expected.json), None without that dir."""
+    d = Path(root) / "sports" / str(sport) / "golden"
+    if not (isinstance(sport, str) and sport and d.is_dir()):
+        return None
+    return sorted(p.name for p in d.iterdir() if (p / "expected.json").is_file())
+
+
+def proof_problem(task: str, old: str, new: str, cert, level: str, root: Path | None = None) -> str | None:
     """None when an equivalence record (tools/task_equivalence.py's output) proves TASK old -> new at LEVEL, else one
     line. Every field a verdict relies on is checked, none trusted from a summary: the schema; old and new; the Task
     (task_key); the record's verdict ("equivalent"; a golden-equivalent's record may say "incomplete", conformance
     not run); each golden case named once, identical true, an empty diff, a state hash; the golden summary equal to
-    the cases (count and identical count); and, for "equivalent", the conformance result "pass"."""
+    the cases (count and identical count); and, for "equivalent", the conformance result "pass". Hashes are checked
+    for their form (old / new / images: sha256 of 64 hex digits; a case's state hash: 16 hex digits; never all zeros),
+    and with ROOT the cases must be exactly the sport's golden cases in the tree (none left out)."""
     if not isinstance(cert, dict):
         return "not a JSON object"
     if cert.get("schema") != CERT_SCHEMA:
         return f"schema {cert.get('schema')!r}, not {CERT_SCHEMA}"
     if (cert.get("old"), cert.get("new")) != (old, new):
         return f"is not an equivalence of {old[:19]}... -> {new[:19]}..."
+    if not (_hexsum(old, 64, "sha256:") and _hexsum(new, 64, "sha256:")):
+        return "old / new are not sha256 digests"
+    im = cert.get("images")
+    if not (isinstance(im, dict) and _hexsum(im.get("old"), 64, "sha256:") and _hexsum(im.get("new"), 64, "sha256:")):
+        return f"images: the old and new image digests are not both recorded ({im!r})"[:200]
     key = cert.get("task_key")
     if not (isinstance(key, str) and key and task.replace("_", "-") in (key, f"{key}-standard")):
         return f"task_key {key!r} is not {task}"
@@ -158,11 +180,18 @@ def proof_problem(task: str, old: str, new: str, cert, level: str) -> str | None
             return f"golden case {name}: identical {c.get('identical')!r}"
         if c.get("diff") != {}:
             return f"golden case {name}: a diff {c.get('diff')!r}"[:200]
-        if not (isinstance(c.get("state_sha"), str) and c["state_sha"]):
-            return f"golden case {name}: no state hash"
+        if not _hexsum(c.get("state_sha"), 16):
+            return f"golden case {name}: no state hash of 16 hex digits ({c.get('state_sha')!r})"
         names.append(name)
     if len(set(names)) != len(names):
         return "golden cases: a case recorded twice"
+    if root is not None:
+        want = golden_names(root, cert.get("sport"))
+        if want is None:
+            return f"sport {cert.get('sport')!r}: no golden cases in the tree to compare with"
+        if sorted(names) != want:
+            return (f"golden cases {sorted(set(want) - set(names))} of {cert.get('sport')} not recorded"
+                    + (f", {sorted(set(names) - set(want))} not the sport's" if set(names) - set(want) else ""))
     g = cert.get("golden")
     if not (isinstance(g, dict) and _count(g.get("cases")) and g["cases"] == len(cases)
             and g.get("identical") == g["cases"] and not isinstance(g.get("identical"), bool)):
@@ -202,7 +231,7 @@ def certified(task: str, old: str, new: str, succ: list[dict], root: Path = REPO
             cert, why = _record(root, s.get("certificate"))
             if why:
                 return None, f"successor declared equivalent, certificate {why}"
-            bad = proof_problem(task, old, new, cert, level)
+            bad = proof_problem(task, old, new, cert, level, root)
             return (None, f"certificate {s['certificate']} {bad}" if bad.startswith("is not") else
                     f"certificate {s['certificate']}: {bad}") if bad else (level, None)
         if level == "golden-equivalent":
@@ -218,9 +247,18 @@ def certified(task: str, old: str, new: str, succ: list[dict], root: Path = REPO
             ev, why = _record(root, s.get("evidence"))
             if why:
                 return None, f"golden-equivalent needs its golden replay record (evidence {why})"
-            bad = proof_problem(task, old, new, ev, level)
+            bad = proof_problem(task, old, new, ev, level, root)
             if bad:
                 return None, f"evidence {s['evidence']}: {bad}"
+            conf = ev.get("conformance")
+            said = s["conformance"].strip().lower()
+            if conf is None and not said.startswith("not run"):
+                return None, (f"conformance {s['conformance']!r} declared, but its evidence records no conformance run "
+                              "(declare \"not run\")")
+            if conf is not None and not (isinstance(conf, dict) and isinstance(conf.get("result"), str)
+                                         and said.startswith(conf["result"].lower())):
+                return None, (f"conformance {s['conformance']!r} declared, but its evidence says "
+                              f"{(conf or {}).get('result') if isinstance(conf, dict) else conf!r}")
             if ev["golden"]["cases"] != n:
                 return None, f"golden.episodes {n} is not the evidence's {ev['golden']['cases']} cases"
             return level, None

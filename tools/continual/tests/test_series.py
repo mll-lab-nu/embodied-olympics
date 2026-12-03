@@ -19,6 +19,7 @@ import io
 import json
 import shutil
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -105,9 +106,10 @@ class Check(unittest.TestCase):
     def test_every_committed_tasks_own_reference_forms_are_accepted(self):
         """For every committed Task: each reference form its declared hidden cell allows (a fixed-level cell such as
         drone racing's racing/L2: hidden-pool/racing/l2/<i>; a format with registered levels: every level; else the
-        bare format) is accepted, and resolves to a registered cell."""
+        bare format) is accepted and resolves to a registered cell; a Task whose format the sport's seed registration
+        lacks is refused early with one sentence: it runs on public dev seeds only."""
         from framework.run import tasks  # noqa: PLC0415
-        n = 0
+        n, dev_only = 0, []
         for d in sorted((REPO / "tasks").iterdir()):
             if "__" in d.name or not (d / "taskspec.json").is_file():
                 continue
@@ -115,17 +117,47 @@ class Check(unittest.TestCase):
             for decl in tv.hidden_cells or ([tv.seed_cell] if tv.seed_cell else []):
                 fmt, fixed = tasks._fmt_level(decl)
                 cells = [c for c in tasks.registered_cells(tv.sport) or [] if tasks._fmt_level(c)[0] == fmt]
+                if not cells:
+                    why = tasks.hidden_ref_problem(f"hidden-pool/{fmt}/1", tv)
+                    self.assertIn("runs on public dev seeds only", why or "", d.name)
+                    self.assertEqual(why.count(". "), 0, why)                               # one sentence
+                    dev_only.append(d.name)
+                    continue
                 forms = ([f"{fmt}/l{fixed}"] if fixed is not None else
-                         [f"{f}/l{lv}" for f, lv in (tasks._fmt_level(c) for c in cells if tasks._fmt_level(c)[0] == fmt)
-                          if lv is not None] + ([fmt] if fmt in cells or not cells else []))
+                         [f"{f}/l{lv}" for f, lv in (tasks._fmt_level(c) for c in cells) if lv is not None]
+                         + ([fmt] if fmt in cells else []))
                 self.assertTrue(forms, (d.name, decl))
                 for f in forms:
                     key, why = tasks.resolve_hidden_cell(f"hidden-pool/{f}/1", tv)
                     self.assertIsNone(why, (d.name, f))
-                    if cells:
-                        self.assertIn(key[0], cells, (d.name, f))
+                    self.assertIn(key[0], cells, (d.name, f))
                     n += 1
         self.assertGreater(n, 60)
+        self.assertEqual(sorted(dev_only), ["athletics-100m-duel-engineer-standard", "athletics-110mh-duel-engineer-standard",
+                                            "soccer_hsl-match_b-engineer-standard", "soccer_hsl-team_match-engineer-standard",
+                                            "soccer_hsl-team_match_b-engineer-standard"])
+
+    def test_a_dev_seed_only_task_is_refused_by_series_check_and_run_validation(self):
+        """`./eo series check` (exit 2, one line) and a fixture's validation (`./eo run`) refuse a hidden reference on
+        a Task whose format has no registered hidden seeds, before anything runs; no seed value is read."""
+        import contextlib, io  # noqa: E401, PLC0415
+        from framework.run import fixture as fx, tasks  # noqa: PLC0415
+        tv = tasks.view(REPO / "tasks" / "soccer_hsl-team_match-engineer-standard")
+        why = tasks.hidden_ref_problem("hidden-pool/team_match/1", tv)
+        self.assertIn("runs on public dev seeds only", why)
+        bad = fx.validate({"seed": {"kind": "hidden", "ref": "hidden-pool/team_match/1"}}, tv)
+        self.assertTrue(any("public dev seeds only" in b for b in bad), bad)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "s.json"
+            f.write_text(json.dumps(series_file(tv.key, seeds={"hidden": ["hidden-pool/team_match/1",
+                                                                          "hidden-pool/team_match/2",
+                                                                          "hidden-pool/team_match/3"],
+                                                               "competition": "c"})))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                rc = S.main(["check", str(f)])
+            self.assertEqual(rc, 2)
+            self.assertIn("runs on public dev seeds only", err.getvalue())
 
     def test_drone_racing_and_level_variants(self):
         """Drone racing's own racing/l2 references pass, another level does not; on a duel without levels duel/1,
@@ -142,6 +174,23 @@ class Check(unittest.TestCase):
         keys = {tasks.resolve_hidden_cell(f"hidden-pool/match/l{lv}/1", mt)[0] for lv in (1, 2)}
         self.assertEqual(len(keys), 2)
         self.assertIn("no registered hidden seeds", tasks.hidden_ref_problem("hidden-pool/match/1", mt))
+
+    def test_the_series_level_must_be_the_seeds_level(self):
+        """Drone racing plays racing/L2: a series with level 1 and racing/l2 seeds is refused (the fixture would draw
+        a level-2 seed while the run plays level 1); level 2 passes; a soccer match series at level 2 with a
+        match/l1 seed is refused."""
+        from framework.run import tasks  # noqa: PLC0415
+        dr = tasks.view(REPO / "tasks" / "drone-racing-engineer-persistent-standard")
+        refs = ["hidden-pool/racing/l2/1", "hidden-pool/racing/l2/2"]
+        bad = S.hidden_problems({"matches": 2, "level": 1, "seeds": {"hidden": refs}}, dr)
+        self.assertTrue(any("level" in b for b in bad), bad)
+        self.assertEqual(S.hidden_problems({"matches": 2, "level": 2, "seeds": {"hidden": refs}}, dr), [])
+        self.assertEqual(S.hidden_problems({"matches": 2, "seeds": {"hidden": refs}}, dr), [])
+        mt = tasks.view(REPO / "tasks" / "soccer_ssl-match-engineer-persistent-standard")
+        bad = S.hidden_problems({"matches": 2, "level": 2, "seeds": {"hidden": ["hidden-pool/match/l2/1",
+                                                                                "hidden-pool/match/l1/2"]}}, mt)
+        self.assertEqual(len(bad), 1, bad)
+        self.assertIn("level-1 seed", bad[0])
 
     def test_hidden_reference_of_another_pool_refused_on_the_task(self):
         ex = S.load(REPO / "tools" / "continual" / "examples" / "duel_series.json")
@@ -431,6 +480,72 @@ class Drive(Base):
         runs = runner.Runner(FakeBackend(), runs_dir=self.tmp / "runs", log=lambda *a: None).run(fixture)
         self.assertEqual([(r["state"], r["outcome"]["valid"]) for r in runs], [("judged", True)])
         self.assertFalse((self.tmp / "runs" / fixture["fixture_id"] / "run-2").exists())
+
+    def test_an_unreadable_record_or_verdict_stops_the_series_never_replays(self):
+        """The driver died between the verdict and the judged state, and on resume the verdict (or the record) cannot
+        be read: a truncated file, a read error, or another Run's verdict. The series stops with one clear line and
+        plays nothing (a replay would give the match a second valid verdict); once the file is restored the valid
+        Run is adopted."""
+        import os  # noqa: PLC0415
+        tv = self.view(TT)
+        for breakage in ("truncated verdict", "unreadable verdict", "truncated record", "another run's verdict"):
+            with self.subTest(breakage=breakage):
+                self.tmp = Path(tempfile.mkdtemp(prefix="eo-series-unread-"))
+                self.addCleanup(shutil.rmtree, self.tmp, True)
+                s = series_file(tv.key, matches=1, max_tries=2)
+                saved = {}
+
+                def sealed_with_verdict(rd):
+                    r = json.loads((rd / "run.json").read_text())
+                    r.update(state="sealed", verdict=None, outcome={"valid": False, "rerun": "none", "next_run": None})
+                    (rd / "run.json").write_text(json.dumps(r))
+                    saved.update(rd=rd, verdict=(rd / "verdict.json").read_text(), run=(rd / "run.json").read_text())
+                with self._die_after(sealed_with_verdict):
+                    with self.assertRaises(SystemExit):
+                        self.drive(s).run()
+                rd = saved["rd"]
+                if breakage == "truncated verdict":
+                    (rd / "verdict.json").write_text(saved["verdict"][:40])
+                elif breakage == "unreadable verdict":
+                    os.chmod(rd / "verdict.json", 0)
+                elif breakage == "truncated record":
+                    (rd / "run.json").write_text(saved["run"][:40])
+                else:
+                    v = json.loads(saved["verdict"])
+                    v["run_id"] = v["run_id"] + "-other"
+                    (rd / "verdict.json").write_text(json.dumps(v))
+                if breakage == "unreadable verdict" and os.access(rd / "verdict.json", os.R_OK):
+                    os.chmod(rd / "verdict.json", 0o600)
+                    continue                                   # running as root: no read error to make
+                with self.assertRaises(S.SeriesError) as e:
+                    self.drive(s).run()
+                self.assertIn("nothing is", str(e.exception))
+                self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+                self.assertEqual(len(list((self.tmp / "runs").glob("*/run-*/verdict.json"))), 1)   # no replay
+                os.chmod(rd / "verdict.json", 0o600)
+                (rd / "verdict.json").write_text(saved["verdict"])
+                (rd / "run.json").write_text(saved["run"])
+                self.assertEqual(self.drive(s).run(), 0)
+                st = json.loads((self.tmp / "st" / "state.json").read_text())
+                self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+                self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+
+    def test_a_started_state_without_its_runs_directory_is_refused(self):
+        """A state written without "runs_dir" (an earlier layout) that has started is never resumed against whatever
+        directory this start names: refused with one line; a fresh state records its directory."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2)
+        self.assertEqual(self.drive(s, scripts=[{1: "platform_fault"}, {1: "platform_fault"}]).run(), 0)
+        sp = self.tmp / "st" / "state.json"
+        st = json.loads(sp.read_text())
+        self.assertEqual(st["runs_dir"], str((self.tmp / "runs").resolve()))
+        st.pop("runs_dir")
+        sp.write_text(json.dumps(st))
+        other = S.Series(s, self.tmp / "st", self.tmp / "other-runs", lambda rows: FakeBackend(),
+                         runner_kw={"log": lambda *a: None, "refused_wait_s": 0})
+        with self.assertRaisesRegex(S.SeriesError, "does not record its Runs directory"):
+            other.run()
+        self.assertFalse((self.tmp / "other-runs").exists() and any((self.tmp / "other-runs").glob("*/run-*")))
 
     def test_an_interrupt_right_after_a_valid_verdict_never_replays(self):
         """SIGINT lands after the Run was judged valid (the post-match step, or a pause after it): exit 130, and the
