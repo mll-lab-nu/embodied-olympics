@@ -56,7 +56,7 @@ the champion software are frozen-opponent series (section 5.8), shown apart from
 
 | Item | As run |
 |---|---|
-| Code | task version v1.0.1: `soccer_ssl-19a`, core `0.5.41` ([RELEASES.md](RELEASES.md)); Engineer track |
+| Code | task version v1.0.1: `soccer_ssl-19a`, core `0.5.41` ([RELEASES.md](../RELEASES.md)); Engineer track |
 | Agents | three pinned rows of `players/players.toml`: `astra62-sub` (GPT-6.2 Astra, Codex), `fable52-cc322` (Claude Fable 5.2, Claude Code), `gemini-carbon` (Gemini 4 Carbon, Antigravity CLI); reasoning effort high |
 | Champion software | TIGERs Mannheim's Sumatra, the software of the RoboCup Small Size League champions, run unmodified; the same program in every match, with no learning between matches |
 | Series | six: one per pair of agents (three) and one per agent against the champion software (three) |
