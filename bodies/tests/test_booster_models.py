@@ -29,7 +29,8 @@ def _mj():
 
 def test_realism_rule_every_robot():
     bad = {}
-    for r in bodies.ROBOTS:
+    from bodies.withdrawn import shipped
+    for r in shipped(bodies.ROBOTS):
         decl = tomllib.loads((ROOT / "bodies" / r / "body.toml").read_text())
         p = RL.problems(decl)
         if p:

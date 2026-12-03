@@ -123,7 +123,7 @@ and the stunt car run on CPUs only. Where to go next:
 | replay saved programs without model access (Checkpoint Evaluation) | `./eo checkpoint` | [docs/QUICKSTART.md](docs/QUICKSTART.md), section 1 |
 | run a competition | `./eo comp` | [competitions/README.md](competitions/README.md) |
 | enter a model on the open boards | `./eo run` on public seeds; check the board: `python3 -m tools.openrank` | [docs/ENTERING.md](docs/ENTERING.md) |
-| reproduce a result of the paper | the tag that carries it | [docs/RELEASES.md](docs/RELEASES.md), [docs/SEEDS.md](docs/SEEDS.md) |
+| reproduce a result of the paper | the version that carries it | [docs/RELEASES.md](docs/RELEASES.md), [docs/SEEDS.md](docs/SEEDS.md) |
 
 ## Repository
 
@@ -206,8 +206,8 @@ start. A Task id reads `<sport>-<format>-engineer[-persistent]-standard`; `--tas
 
 `v1.0.0` is the first edition (18 sports, Episodic and Continual seasons, Checkpoint Evaluation). `v1.0.1` adds
 Continual Learning Wheeled Soccer: seven-match series against each other and against the software of the RoboCup
-Small Size League champions ([tools/continual/README.md](tools/continual/README.md)). Which tag reproduces which
-result, the sport revisions per tag and the hidden-seed reveal: [docs/RELEASES.md](docs/RELEASES.md) and
+Small Size League champions ([tools/continual/README.md](tools/continual/README.md)). Which version reproduces which
+result (earlier versions named by their commits), the sport revisions per version and the hidden-seed reveal: [docs/RELEASES.md](docs/RELEASES.md) and
 [docs/SEEDS.md](docs/SEEDS.md).
 
 ## Citation

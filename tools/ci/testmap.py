@@ -63,6 +63,7 @@ UNIT_FILES = (
     "players/metering/test_vendor_routes.py", "players/metering/test_context_guard.py",
     "bodies/tests/test_limits.py", "bodies/tests/test_servo_batch.py", "bodies/gpu/tests/test_chain.py",
     "bodies/tests/test_opencontrol.py", "bodies/tests/test_booster_models.py", "bodies/tests/test_sensing.py",
+    "bodies/tests/test_withdrawn.py",
     "bodies/tests/test_gain_bounds.py", "framework/skilleval/tests/test_skilleval.py", "tools/tests/test_generate.py",
     "tools/tests/test_conformance.py", "tools/tests/test_pool.py", "tools/olympiad/test_matchrun.py",
     "tools/tests/test_collect.py",

@@ -56,6 +56,7 @@ if [ $repo_only = 1 ]; then :; elif [ $# -eq 0 ]; then python3 "$root/tools/ci/c
 # tools/ci/placeholders_allowed.txt, where the owner's open items are listed until they are filled
 python3 "$root/tools/ci/check-placeholders.py" || rc=1
 python3 "$root/tools/ci/check-credentials-doc.py" || rc=1    # credential names: players/README.md table and .env.example = the compose contract
+python3 "$root/tools/ci/check-doc-tags.py" || rc=1             # docs send readers to the published tag only (v1.0.1)
 # release identity (tools/release): every Task release and every Entry digest equals the as-run value of v1.0.1
 # (releases/as_run_v1.0.1.json), or is a successor declared with an equivalence certificate
 # (releases/successors_v1.0.1.json); reads only committed files, so it runs in every scope
