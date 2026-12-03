@@ -23,18 +23,18 @@ and the rules, and only the match result counts.<br>
 
 <p align="center">
   <a href="https://TODO-website-url/sports/soccer_hsl_team/"><img src="docs/assets/readme/sports/soccer_hsl_team.gif" alt="Humanoid Soccer Team" title="Humanoid Soccer Team" width="32%"></a>
-  <a href="https://TODO-website-url/sports/soccer_ssl/"><img src="docs/assets/readme/sports/soccer_ssl.gif" alt="Wheeled Soccer" title="Wheeled Soccer" width="32%"></a>
-  <a href="https://TODO-website-url/sports/basketball/"><img src="docs/assets/readme/sports/basketball3x3.gif" alt="3x3 Basketball" title="3x3 Basketball" width="32%"></a>
-</p>
-<p align="center">
   <a href="https://TODO-website-url/sports/badminton/"><img src="docs/assets/readme/sports/badminton.gif" alt="Badminton" title="Badminton" width="32%"></a>
-  <a href="https://TODO-website-url/sports/tabletennis/"><img src="docs/assets/readme/sports/tabletennis.gif" alt="Table Tennis" title="Table Tennis" width="32%"></a>
-  <a href="https://TODO-website-url/sports/billiards/"><img src="docs/assets/readme/sports/billiards.gif" alt="Billiards" title="Billiards" width="32%"></a>
+  <a href="https://TODO-website-url/sports/curling/"><img src="docs/assets/readme/sports/curling.gif" alt="Curling" title="Curling" width="32%"></a>
 </p>
 <p align="center">
-  <a href="https://TODO-website-url/sports/sprint/"><img src="docs/assets/readme/sports/sprint.gif" alt="100 m Sprint" title="100 m Sprint" width="32%"></a>
+  <a href="https://TODO-website-url/sports/tabletennis/"><img src="docs/assets/readme/sports/tabletennis.gif" alt="Table Tennis" title="Table Tennis" width="32%"></a>
+  <a href="https://TODO-website-url/sports/soccer_ssl/"><img src="docs/assets/readme/sports/soccer_ssl.gif" alt="Wheeled Soccer" title="Wheeled Soccer" width="32%"></a>
+  <a href="https://TODO-website-url/sports/racing/"><img src="docs/assets/readme/sports/racing.gif" alt="Full-size Racing" title="Full-size Racing" width="32%"></a>
+</p>
+<p align="center">
+  <a href="https://TODO-website-url/sports/hurdles/"><img src="docs/assets/readme/sports/hurdles.gif" alt="110 m Hurdles" title="110 m Hurdles" width="32%"></a>
+  <a href="https://TODO-website-url/sports/billiards/"><img src="docs/assets/readme/sports/billiards.gif" alt="Billiards" title="Billiards" width="32%"></a>
   <a href="https://TODO-website-url/sports/drone/"><img src="docs/assets/readme/sports/drone.gif" alt="Drone Racing" title="Drone Racing" width="32%"></a>
-  <a href="https://TODO-website-url/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.gif" alt="Stunt Car" title="Stunt Car" width="32%"></a>
 </p>
 
 <p align="center"><b>The 18 sports:</b> <b>Humanoid Soccer</b> · <b>Humanoid Soccer Team</b> · <b>Wheeled Soccer</b> · <b>3x3 Basketball</b> · <b>Beach Volleyball</b> · <b>American Football</b> · <b>Baseball</b> · <b>Badminton</b> · <b>Tennis</b> · <b>Table Tennis</b> · <b>Curling</b> · <b>Billiards</b> · <b>100 m Sprint</b> · <b>110 m Hurdles</b> · <b>Javelin</b> · <b>Full-size Racing</b> · <b>Drone Racing</b> · <b>Stunt Car</b><br>
