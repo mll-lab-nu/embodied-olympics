@@ -337,6 +337,34 @@ def runs_lines(runs: list, sport: str, tree: str, labels: dict | None = None) ->
 BUILTIN = ("oracle", "nop", "reference")
 
 
+def series_lines(state_dir, sport: str, tree: str, labels: dict | None = None) -> dict:
+    """A LINES dict from a series state directory of `eo series` (tools/continual/series.py: state.json lists each
+    match's status and its Run): one line per model entrant, its valid matches in match order, each with the seat it
+    sat in ({run, seat}: the seats alternate). Built-in seats (oracle, nop, reference) are no line: Checkpoint
+    Evaluation replays the saved programs of model players."""
+    labels = labels or {}
+    sp = Path(state_dir) / "state.json"
+    try:
+        st = json.loads(sp.read_text())
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{state_dir}: no series state (state.json: {e})") from None
+    per: dict = {}
+    for k, m in sorted((st.get("matches") or {}).items(), key=lambda x: int(x[0])):
+        if m.get("status") != "valid" or not m.get("run_dir"):
+            continue
+        rd = Path(m["run_dir"]).absolute()
+        f = json.loads((rd.parent / "fixture.json").read_text())
+        for seat, e in sorted((f.get("seats") or {}).items()):
+            ent = str((e or {}).get("entry") or "").split("@")[0]
+            if ent and ent not in BUILTIN:
+                per.setdefault(ent, []).append({"run": str(rd), "seat": seat})
+    name = st.get("series") or Path(state_dir).name
+    lines = [{"id": f"{name}-{ent}", "label": labels.get(ent, ent), "entrant": ent, "cell": name,
+              "persistent_line": f"L-{ent}", "matches": ms, "seat": None} for ent, ms in sorted(per.items())]
+    return {"schema": "eo-growth-lines/1", "sport": sport, "tree": str(Path(tree).resolve()), "lines": lines,
+            "series": str(Path(state_dir).absolute())}
+
+
 def _run_ok(rd: Path) -> bool:
     try:
         v = json.loads((rd / "verdict.json").read_text())

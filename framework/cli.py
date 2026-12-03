@@ -444,10 +444,42 @@ def cmd_show(a) -> int:
     p = Path(a.run) if (Path(a.run) / "run.json").is_file() else \
         runner.runs_root() / d["fixture"]["id"] / f"run-{d['attempt']}"
     v = canon.read_json(p / "verdict.json") or {}
-    print(json.dumps({"run": d, "verdict": {k: v.get(k) for k in ("valid", "termination", "winner", "ranking",
-                                                                   "faults", "official", "checks")},
-                      "record_problems": record.validate(d), "evidence_problems": evidence.verify(p)}, indent=1))
+    rp, ep = record.validate(d), evidence.verify(p)
+    if getattr(a, "json", False):
+        print(json.dumps({"run": d, "verdict": {k: v.get(k) for k in ("valid", "termination", "winner", "ranking",
+                                                                       "faults", "official", "checks")},
+                          "record_problems": rp, "evidence_problems": ep}, indent=1))
+        return 0
+    print("\n".join(show_summary(d, v, p, rp, ep, canon.read_json(p.parent / "fixture.json") or {})))
     return 0
+
+
+def show_summary(d: dict, v: dict, p: Path, record_problems: list, evidence_problems: list,
+                 fx: dict | None = None) -> list[str]:
+    """`eo show`'s first screen: the result, its validity and faults, the seats, where the files are."""
+    sides = v.get("sides") or {}
+    score = "  ".join(f"{s} {(x or {}).get('score')}" for s, x in sides.items()) or "none"
+    faults = ", ".join(f"{f.get('class')}:{f.get('code')}" for f in v.get("faults") or []) or "none"
+    fx = fx or {}
+    seats = ", ".join(f"{s}={((c or {}).get('entry') if isinstance(c, dict) else c)}"
+                      for s, c in sorted((fx.get("seats") or {}).items())) or \
+        ", ".join(f"{s}={e}" for x in sides.values() for s, e in sorted(((x or {}).get("entries") or {}).items()))
+    if not v:
+        result = f"no verdict (state {d.get('state')})"
+    else:
+        result = (f"{'valid' if v.get('valid') else 'VOID'}, {v.get('termination')}, winner {v.get('winner')}, "
+                  f"score {score}")
+    task = fx.get("task") or {}
+    return [f"run      {d.get('run_id')}  (state {d.get('state')}, attempt {d.get('attempt')})",
+            f"result   {result}",
+            f"faults   {faults}",
+            f"seats    {seats}",
+            f"task     {task.get('key', '?')}  release {str(task.get('release') or d.get('task_release') or '?')[:19]}..."
+            f"  seed {fx.get('seed')}",
+            f"checks   record {'ok' if not record_problems else '; '.join(map(str, record_problems))[:200]}, "
+            f"evidence {'ok' if not evidence_problems else '; '.join(map(str, evidence_problems))[:200]}",
+            f"files    {p}/  (run.json, verdict.json, evidence.json, world/, seats/; `eo show --json` prints the "
+            "record and the verdict)"]
 
 
 def cmd_fixture(a) -> int:
@@ -508,8 +540,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.add_argument("--no-analysis", action="store_true", help="skip the post-match analysis (eo analyze) of each Run")
     p.set_defaults(f=cmd_run)
-    p = sub.add_parser("show", help="a Run's record, verdict and evidence check")
+    p = sub.add_parser("show", help="a Run's result, validity, seats and files (--json: the record and the verdict)")
     p.add_argument("run")
+    p.add_argument("--json", action="store_true", help="the record, the verdict and the checks as JSON")
     p.set_defaults(f=cmd_show)
     p = sub.add_parser("fixture", help="validate a fixture file")
     p.add_argument("fixture")

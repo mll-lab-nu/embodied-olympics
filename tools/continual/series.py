@@ -457,6 +457,20 @@ def lock_dir(d: Path):
     return f
 
 
+def driver_alive(d: Path) -> bool:
+    """Whether a driver holds the state directory's lock now (a state "running" without one is stale)."""
+    lk = Path(d) / ".lock"
+    if not lk.is_file():
+        return False
+    with open(lk, "a+", encoding="utf-8") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+        fcntl.flock(f, fcntl.LOCK_UN)
+        return False
+
+
 def retry(state_dir: Path, k: int, note: str | None = None) -> str:
     """Clear match k's tries so the next run plays it again (a no_result, void or stopped match whose voids came from
     the operator's side: a broken backend, a missing image). A valid match is never cleared. Returns one line."""
@@ -684,7 +698,8 @@ class Series:
                     r = runner.Runner(self.backend_factory(creds), runs_dir=self.runs_dir, options=options,
                                       **self.runner_kw)
                     runs = r.run(fixture)
-                except getattr(runner, "RunnerInterrupted", KeyboardInterrupt) as e:   # SIGTERM / SIGINT: the Run is void
+                except KeyboardInterrupt as e:  # SIGTERM / SIGINT (RunnerInterrupted, or a stop during the
+                    # Runner's wait after a refusal: a plain KeyboardInterrupt): the Run is void or never started
                     rec.pop("pending", None)                    # the operator's interrupt is not a try
                     rec["status"] = "void"
                     st["status"] = "interrupted"
@@ -806,10 +821,14 @@ def _main(a) -> int:
             st = json.loads(sp.read_text())
         except ValueError as e:
             raise SeriesError(f"{sp}: not readable ({e})") from e
+        status = st.get("status")
+        if status == "running" and not driver_alive(Path(a.state)):
+            status = "stopped (no driver holds the state directory: the last one ended without recording how; start "
+            status += "the same run command again)"
         if a.json:
-            print(json.dumps(st, indent=1, sort_keys=True))
+            print(json.dumps(dict(st, driver_alive=driver_alive(Path(a.state))), indent=1, sort_keys=True))
         else:
-            print(f"series {st.get('series')}: {st.get('status')}" + (f" ({st['error']})" if st.get("error") else "")
+            print(f"series {st.get('series')}: {status}" + (f" ({st['error']})" if st.get("error") else "")
                   + (f" ({st['valid_matches']} valid)" if "valid_matches" in st else "")
                   + ("  [STOP file present]" if (Path(a.state) / "STOP").exists() else ""))
             for k, r in sorted((st.get("matches") or {}).items(), key=lambda x: int(x[0])):

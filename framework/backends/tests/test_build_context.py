@@ -32,6 +32,8 @@ class Context(unittest.TestCase):
             (root / "seat" / "lib" / "ro_practice.py").write_text("x = 1\n")
             os.chmod(root / "seat" / "Dockerfile", 0o644)
             os.chmod(root / "seat" / "lib" / "ro_practice.py", 0o644)
+            for x in (root, root / "seat", root / "seat" / "lib"):   # whatever the host's umask (077: 0700 dirs)
+                os.chmod(x, 0o755)
             self.assertEqual(base.unreadable_build_files(root), [])
             os.chmod(root / "seat" / "lib" / "ro_practice.py", 0o640)          # umask 027
             os.chmod(root / "seat" / "lib", 0o750)
@@ -82,6 +84,29 @@ class DriverCopy(unittest.TestCase):
             self.assertEqual(os.stat(root / "__init__.py").st_mode & 0o004, 0o004)
             self.assertEqual(os.stat(root).st_mode & 0o005, 0o005)
             self.assertEqual(base.unreadable_build_files(Path(d)), [])
+
+
+class SeatUpload(unittest.TestCase):
+    def test_uploads_are_readable_by_the_seat_user_under_umask_077(self):
+        """framework/backends/seat_env.py: a file or directory uploaded into a seat is owned by root and readable
+        by everyone in it, executable where its owner may execute it, whatever the clone's umask."""
+        import io  # noqa: PLC0415
+        import tarfile  # noqa: PLC0415
+        from framework.backends import seat_env  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            old = os.umask(0o077)
+            try:
+                src = Path(d) / "src"
+                (src / "sub").mkdir(parents=True)
+                (src / "sub" / "a.py").write_text("x = 1\n")
+                (src / "run.sh").write_text("#!/bin/sh\n")
+                os.chmod(src / "run.sh", 0o700)
+            finally:
+                os.umask(old)
+            modes = {m.name: m.mode & 0o777 for m in tarfile.open(fileobj=io.BytesIO(seat_env.tar_dir_contents(src)))}
+            self.assertEqual(modes, {"run.sh": 0o755, "sub": 0o755, "sub/a.py": 0o644})
+            m = tarfile.open(fileobj=io.BytesIO(seat_env.tar_file(src / "sub" / "a.py", "a.py"))).getmembers()[0]
+            self.assertEqual((m.mode & 0o777, m.uid), (0o644, 0))
 
 
 class Build(unittest.TestCase):

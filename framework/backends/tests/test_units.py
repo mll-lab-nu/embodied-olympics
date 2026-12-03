@@ -78,6 +78,29 @@ class CpuUnits(unittest.TestCase):
         self.assertEqual(alloc.logical(3, "thread"), 3)         # gen-1 compose cpus: logical CPUs
 
 
+class HostCapacity(unittest.TestCase):
+    """A Task that cannot fit this host at all is refused once, with the cores it needs and the host has, never
+    retried (framework/run/runner.py REFUSED_FOR_GOOD)."""
+
+    def test_too_small_host_one_sentence(self):
+        why = base.host_capacity_problem(2, 16, 12, 0, 2, 16)      # a duel: 2 x 16 + 12 = 44 vCPUs, 22 cores
+        self.assertIn("needs 22 whole cores (44 vCPUs", why)
+        self.assertIn("this host has 16 (32 vCPUs)", why)
+        self.assertNotIn("\n", why)
+        self.assertIsNone(base.host_capacity_problem(2, 16, 12, 0, 2, 24))
+        self.assertIn("platform seat 8", base.host_capacity_problem(1, 16, 12, 8, 2, 16))
+
+    def test_never_retried_never_waived(self):
+        from framework.run import runner  # noqa: PLC0415
+        self.assertTrue("host_capacity".startswith(runner.REFUSED_FOR_GOOD))
+        self.assertEqual(base.category_of("host_capacity"), "topology")
+        with tempfile.TemporaryDirectory() as d:
+            import json  # noqa: PLC0415
+            (Path(d) / "preflight.json").write_text(json.dumps({"checks": [{"name": "host_capacity", "ok": False}]}))
+            self.assertTrue(runner.Runner._refused_for_good(Path(d)))
+        self.assertFalse(base.waivable({"name": "host_capacity", "ok": False, "category": "topology"}, "dev"))
+
+
 class NetworkPool(unittest.TestCase):
     def test_pool_size_from_the_daemon_config(self):
         import json  # noqa: PLC0415
