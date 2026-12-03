@@ -108,7 +108,7 @@ class ApptainerBackend(Backend):
         self.log = log or (lambda *a: print("[apptainer]", *a, flush=True))
         self.tr = Transport(self.site, self.log)
         self.sched = Scheduler(self.site, self.tr)
-        self.store = SifStore(self.tr, self.log)
+        self.store = SifStore(self.tr, self.log, self.sched)
         self.video, self.keep = video, keep
         self.env_file = env_file
         self.credentials = list(credentials or [])
@@ -325,6 +325,9 @@ class ApptainerBackend(Backend):
                          video=self.video, adapters=adapters)
             b.job["slug"] = slug
             b.job["keep_node_tmp"] = bool(self.keep)
+            if self.site.verify == "job":                # [site] verify = job: the node checks every SIF first
+                b.job["sif_verify"] = [{"sif": p, "sha256": self.store.expected.get(p)}
+                                       for p in sorted(set(sifs.values()))]
             h.bundle = b
             from framework.ckpt import replay  # noqa: PLC0415
             for s, ev in plan.entries.items():           # a frozen controller: its own /solution
