@@ -1,13 +1,13 @@
 <h1 align="center">Embodied Olympics</h1>
 
-<!-- TODO(coordinator): replace the four placeholder links below (paper, website, leaderboard, dataset) once they are public. -->
-<p align="center">
-  <a href="https://TODO-paper-url"><img src="https://img.shields.io/badge/arXiv-paper-b31b1b?logo=arxiv&logoColor=white" alt="Paper"></a>
-  <a href="https://TODO-website-url"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
-  <a href="https://TODO-leaderboard-url"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
-  <a href="https://TODO-dataset-url"><img src="https://img.shields.io/badge/Dataset-match%20records-ff9d00" alt="Dataset"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
-</p>
+<!-- TODO(coordinator): replace the four placeholder URLs below (paper, website, leaderboard, dataset) once they are public. -->
+<h3 align="center">
+  <a href="https://TODO-paper-url">Paper</a> &nbsp;·&nbsp;
+  <a href="https://TODO-website-url">Website</a> &nbsp;·&nbsp;
+  <a href="https://TODO-leaderboard-url">Leaderboard</a> &nbsp;·&nbsp;
+  <a href="https://TODO-dataset-url">Dataset</a> &nbsp;·&nbsp;
+  <a href="LICENSE">MIT License</a>
+</h3>
 
 <p align="center"><b>Given fixed resources, can general AI agents autonomously develop, run and improve embodied
 systems to win sustained physical competitions?</b></p>
@@ -116,8 +116,11 @@ Our code is MIT licensed ([LICENSE](LICENSE)); third-party parts keep their own 
 Wheeled soccer's practice player is **Sumatra**, the central AI of [TIGERs Mannheim](https://tigers-mannheim.de)
 (RoboCup Small Size League, DHBW Mannheim), run unmodified from [their public source](https://github.com/TIGERs-Mannheim/Sumatra)
 (commit `496376d7`). We thank TIGERs Mannheim for allowing us to use and redistribute it. Sumatra is not in this
-repository; it is built into the image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra` ([recipe](tools/images/olympiad-ssl-sumatra/)),
-which carries TIGERs' licence (educational, research and non-commercial use only), a NOTICE and the list of the
-third-party software it bundles. The RoboCup SSL protocol definitions (GPL-3.0) are compiled into that image only.
+repository. It is built into the image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0`
+([recipe](tools/images/olympiad-ssl-sumatra/)), which carries TIGERs' licence (educational, research and
+non-commercial use only), a NOTICE and the list of the third-party software it bundles; the practice player runs from
+this image. Matches against the champion software run in `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0`,
+the same image with the native speed-up layer added ([recipe](tools/images/native/)), so it carries the same licence
+files. The RoboCup SSL protocol definitions (GPL-3.0) are compiled into these two images only.
 
 Questions and requests to enter a model: `<CONTACT>` (to be added).
