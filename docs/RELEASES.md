@@ -44,6 +44,20 @@ The Athlete track's tasks are in the repository and run, but no board ranks them
 Core `0.5.40` in `v1.0.0-rc4` and `v1.0.0`, `0.5.41` in `v1.0.1`. Bold: changed since the column before. What each revision changed: the sport's README
 ("Revision history") or its `sport.toml` `revision` comment.
 
+## First-edition results: two steps as they ran
+
+Two steps of the paper's first edition used code that was not yet in `v1.0.0`; both are here, opt-in, so nothing else
+changes:
+
+- **Billiards standings order.** Billiards' side scores are the balls left (lower is better). The published billiards
+  tables were aggregated with the definition's `aggregate.side_scores = "lower"` (`eo comp define --side-scores
+  lower`), under which points_table@1's score difference is against - for. Without it every definition aggregates as
+  before. No match is re-scored: only the order of entrants level on points can differ.
+- **Checkpoint Evaluation repairs.** Some re-test jobs ran with the runner's opt-in `ckptfix` (framework/growth/runjob.py):
+  files the snapshot rule had left out put back (sha256-checked against the official match's copy), the frozen
+  launcher's `start` retried until the world accepts it, or the last deploy's process started when the post-match
+  `controller.toml` cannot start. A job without `ckptfix` runs as before.
+
 ## v1.0.1: real-time speed-up (core 0.5.41)
 
 - **What changed.** A real-time match's replies are composed, encoded, sent and read faster, and soccer_ssl's world
@@ -80,17 +94,3 @@ Core `0.5.40` in `v1.0.0-rc4` and `v1.0.0`, `0.5.41` in `v1.0.1`. Bold: changed 
 - **Hidden seeds**: none is revealed with this release. A sport's hidden seeds are revealed after that sport's
   current board version closes to new entrants; until then the published commitments (`seed_commitments.json`)
   stand ([SEEDS.md](SEEDS.md), [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 6.3).
-
-## First-edition results: two steps as they ran
-
-Two steps of the paper's first edition used code that was not yet in `v1.0.0`; both are here, opt-in, so nothing else
-changes:
-
-- **Billiards standings order.** Billiards' side scores are the balls left (lower is better). The published billiards
-  tables were aggregated with the definition's `aggregate.side_scores = "lower"` (`eo comp define --side-scores
-  lower`), under which points_table@1's score difference is against - for. Without it every definition aggregates as
-  before. No match is re-scored: only the order of entrants level on points can differ.
-- **Checkpoint Evaluation repairs.** Some re-test jobs ran with the runner's opt-in `ckptfix` (framework/growth/runjob.py):
-  files the snapshot rule had left out put back (sha256-checked against the official match's copy), the frozen
-  launcher's `start` retried until the world accepts it, or the last deploy's process started when the post-match
-  `controller.toml` cannot start. A job without `ckptfix` runs as before.
