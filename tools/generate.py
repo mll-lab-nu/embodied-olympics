@@ -21,7 +21,8 @@ set scan); this file decides what goes where.
                                                    listed in tasks/STALE (one id per line, # comments) only reports
     python3 tools/generate.py ensure TID [TID ...] the Runner's step before a match: write the task's package if it is
                                                    missing or does not match the task's lock, then check it (exit 1:
-                                                   do not start); --variant continuity=persistent: the Series release
+                                                   do not start); --variant continuity=persistent: the Series release.
+                                                   TID: a task directory id or its task key
     python3 tools/generate.py machine [SPORT ...]  every task's match machine (vCPU): player seats, the world cap and
                                                    its split, platform seat, system, practice players, the total and
                                                    the declared minimum stable world
@@ -46,8 +47,10 @@ read the same: [devworld] access / package (sport), a task entry's devworld_acce
 [timing] slowdown (sport). An option that does not apply to the task keeps its default: practice.* without a practice
 world, timing.slowdown (None) in a turn-based sport.
 
-Where: tasks/<id>/ for a sport with publish = true, build/tasks/<id>/ (gitignored) for publish = false (the
-example sport). Task id: <sport>-<format>-<play>[-lowlevel]-standard ("-lowlevel" only when the sport also
+Where: tasks/<id>/ for the Engineer track of a sport with publish = true (the ranked Tasks, committed);
+build/tasks/<id>/ (gitignored) for every other Task: the Athlete track (unranked, written on demand: `generate.py
+ensure <id or task key>`, or `eo run --task <key>`) and every task of a sport with publish = false (the example
+sport). Task id: <sport>-<format>-<play>[-lowlevel]-standard ("-lowlevel" only when the sport also
 has a high level). No sport name appears in this file; python >= 3.11, stdlib only.
 
 A task directory:
@@ -173,21 +176,59 @@ RUNTIME_TASKSPEC = "ro-taskspec/1"
 TASK_FILES = ("taskspec.json", "instruction.md", "manifest.json", "manifest.lock.json", "release.json")
 
 
+# The v1 compose contract: the credential variable NAMES every Task's compose file passes to the sim container's
+# metering proxies (COMPOSE_CREDENTIALS), and those passed per seat only (SEAT_ONLY_CREDENTIALS). Frozen at the union of
+# players/players.toml as the first edition and v1.0.1 ran (commit 8ee246ec: 33 rows): the compose file is part of every
+# Task's release, so a list read from the rows would change all releases whenever a row leaves or brings a new name.
+# A row may use only these names; a new name is a new compose contract, i.e. new Task releases (a later version).
+COMPOSE_CREDENTIALS = (
+    "AZURE_AI_API_KEY", "AZURE_AI_ENDPOINT", "AZURE_DEPLOYMENTS", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS",
+    "AZURE_SOL_ENDPOINT", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_2", "CODEX_ACCESS_TOKEN",
+    "CODEX_ACCOUNT_ID", "DEEPSEEK_API_KEY", "GEMINI_API_KEY", "META_API_KEY", "MOONSHOT_API_KEY",
+    "OPENROUTER_API_KEY", "SELFHOST_API_KEY", "XAI_API_KEY")
+SEAT_ONLY_CREDENTIALS = frozenset({
+    "CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID", "DEEPSEEK_API_KEY", "GEMINI_API_KEY", "META_API_KEY",
+    "MOONSHOT_API_KEY", "SELFHOST_API_KEY", "XAI_API_KEY"})
+
+
+def credential_problems(plist: list[dict] | None = None) -> list[str]:
+    """players/players.toml rows that leave the v1 compose contract: a credential name outside COMPOSE_CREDENTIALS,
+    or a name whose scope differs from the contract's (seat-only names only in account_scope = "seat" rows and the
+    other way round). One line per problem, saying what to do."""
+    if plist is None:
+        import tomllib
+        plist = tomllib.loads((REPO / "players" / "players.toml").read_text()).get("player", [])
+    out = []
+    for p in plist:
+        seat = p.get("account_scope") == "seat"
+        for v in p.get("account_env", []):
+            if v not in COMPOSE_CREDENTIALS:
+                out.append(f"players/players.toml {p.get('id')}: account_env {v} is not a credential name of the v1 "
+                           f"compose contract (tools/generate.py COMPOSE_CREDENTIALS): use one of its names, or add the "
+                           f"name in a new version: it changes every Task's compose file and so every Task release")
+            elif seat != (v in SEAT_ONLY_CREDENTIALS):
+                out.append(f"players/players.toml {p.get('id')}: {v} is "
+                           + ("passed per seat only (SEAT_ONLY_CREDENTIALS): set account_scope = \"seat\"" if not seat
+                              else "passed to every seat's proxy in the v1 compose contract: drop account_scope = "
+                                   "\"seat\" or use a seat-only name"))
+    return out
+
+
 def credentials() -> list[str]:
-    """The credential variable NAMES the sim container passes to its metering proxies: every player's account_env
-    (players/players.toml); the values stay in the runner's environment."""
-    import tomllib
-    plist = tomllib.loads((REPO / "players" / "players.toml").read_text()).get("player", [])
-    return sorted({v for p in plist for v in p.get("account_env", [])})
+    """The credential variable NAMES the sim container passes to its metering proxies (the v1 compose contract,
+    COMPOSE_CREDENTIALS); the values stay in the runner's environment. Refuses a players.toml row outside the
+    contract (credential_problems)."""
+    bad = credential_problems()
+    if bad:
+        raise ValueError("; ".join(bad))
+    return list(COMPOSE_CREDENTIALS)
 
 
 def seat_only_credentials() -> set[str]:
-    """The credential NAMES of players with account_scope = "seat" (e.g. a ChatGPT subscription): the sim container
-    passes them per seat only (RO_SEAT_ENV_<VAR>_<seat> from <VAR>_<seat>), never unsuffixed, so in a multi-seat task
-    no other seat's metering proxy has them."""
-    import tomllib
-    plist = tomllib.loads((REPO / "players" / "players.toml").read_text()).get("player", [])
-    return {v for p in plist if p.get("account_scope") == "seat" for v in p.get("account_env", [])}
+    """The credential NAMES passed per seat only (e.g. a ChatGPT subscription, account_scope = "seat"): the sim
+    container passes them as RO_SEAT_ENV_<VAR>_<seat> from <VAR>_<seat>, never unsuffixed, so in a multi-seat task no
+    other seat's metering proxy has them (the v1 compose contract, SEAT_ONLY_CREDENTIALS)."""
+    return set(SEAT_ONLY_CREDENTIALS)
 
 
 def agent_timeout(t) -> int:
@@ -436,8 +477,16 @@ def tasks_of(sport: str) -> list[tuple[str, dict]]:
     return [(task_id(d, t), t) for t in d.get("tasks", [])]
 
 
-def out_root(sport: str) -> Path:
-    return REPO / ("tasks" if sportlib.decl(sport)["sport"].get("publish") else "build/tasks")
+PUBLISHED_TRACKS = ("engineer",)      # the ranked track: its Tasks are committed under tasks/
+
+
+def out_root(sport: str, t: dict | None = None) -> Path:
+    """Where a Task is written: tasks/ for a published sport's Engineer Task (t = its [[tasks]] entry; without t,
+    where the sport's published Tasks go), build/tasks/ (gitignored, written on demand) for the Athlete track and for
+    every task of an unpublished sport."""
+    d = sportlib.decl(sport)
+    pub = d["sport"].get("publish") and (t is None or track(d, t) in PUBLISHED_TRACKS)
+    return REPO / ("tasks" if pub else "build/tasks")
 
 
 # ------------------------------------------------------------------------------------------------ text
@@ -2914,10 +2963,10 @@ def check(names: list[str], stale: set[str]) -> int:
     n = {"ok": 0, "diff": 0, "stale": 0}
     with tempfile.TemporaryDirectory() as tmp:
         for s in generated_sports(names):
-            root = out_root(s)
-            if root.name == "tasks" and root.parent.name == "build":
-                continue                           # unpublished (the example): nothing committed to compare
             for tid, t in tasks_of(s):
+                root = out_root(s, t)
+                if root.name == "tasks" and root.parent.name == "build":
+                    continue                       # not committed (an Athlete Task, the example sport): no comparison
                 new = write_task(s, tid, t, Path(tmp))
                 diff = task_diff(root / tid, new) if (root / tid).is_dir() else ["missing"]
                 shutil.rmtree(new)
@@ -2960,18 +3009,23 @@ def ensure(tids: list[str]) -> int:
     directory holds none or the package does not match the task's lock (framework/task/verify.py), then check it
     again; exit 1 when it still does not match (the Runner must not start)."""
     from framework.task import verify
-    by_id = {tid: (s, t) for s in generated_sports([]) for tid, t in tasks_of(s)}
+    by_id = {}
+    for s in generated_sports([]):
+        d = sportlib.decl(s)
+        for tid, t in tasks_of(s):
+            by_id[tid] = (s, tid, t)
+            by_id.setdefault(task_key_of(d, t), (s, tid, t))     # the public task key names the same Task
     bad = 0
-    for tid in tids:
-        if tid not in by_id:
-            print(f"{tid}: no such task")
+    for ref in tids:
+        if ref not in by_id:
+            print(f"{ref}: no such task (a task directory id or task key: tools/generate.py machine lists them)")
             bad = 1
             continue
-        s, t = by_id[tid]
-        task = out_root(s) / tid
+        s, tid, t = by_id[ref]
+        task = out_root(s, t) / tid
         if not (package_present(task) and (task / "manifest.lock.json").is_file() and verify.verify_package(task)["ok"]):
             committed = {f: (task / f).read_bytes() for f in TASK_FILES if (task / f).is_file()}
-            write_task(s, tid, t, out_root(s))
+            write_task(s, tid, t, out_root(s, t))
             changed = [f for f, b in committed.items() if (task / f).read_bytes() != b]
             if changed:                            # the sources moved on since the committed release
                 print(f"{tid}: the generator writes another release than the committed one ({', '.join(changed)})")
@@ -3062,7 +3116,7 @@ def main(argv):
                           **({"_continuity": cont} if cont else {}), **({"_seats": [str(seat)]} if seat else {})}
                     print("wrote", write_task(s, vid, vt, out))
                 else:
-                    print("wrote", write_task(s, tid, t, out or out_root(s)))
+                    print("wrote", write_task(s, tid, t, out or out_root(s, t)))
                     print(f"  machine: {machine_line(machine(sportlib.decl(s), t))}")   # the parts
             except ValueError as e:                # a declaration or a --variant the task cannot take
                 raise SystemExit(f"{tid}: {e}") from None

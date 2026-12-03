@@ -38,11 +38,29 @@ from test_harbor_guard import fake_harbor     # noqa: E402  the pinned fork's fa
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNERS = ("run_solo.sh", "run_duel.sh", "run_race.sh", "run_team.sh", "v02_run.sh")
-SUB_PLAYERS = ("astra-sub", "sol-sub", "luna-sub")                       # ChatGPT subscription (account_scope seat)
-MODEL_PLAYERS = ("opus", "fable", "astra", "sol", "luna") + SUB_PLAYERS
+SUB_PLAYERS = ("astra-sub", "astra62-sub", "pinned-sub")                # ChatGPT subscription (account_scope seat)
+MODEL_PLAYERS = ("opus", "fable52-cc322") + SUB_PLAYERS
 DUEL_PLAYERS = MODEL_PLAYERS + ("oracle",)
-SINGLE_PLAYERS = ("opus", "fable", "astra", "luna", "oracle", "nop") + SUB_PLAYERS     # run_solo.sh has no sol
-RACE_TEAM_PLAYERS = ("opus", "fable", "astra", "luna")                    # nor do run_race.sh / run_team.sh
+SINGLE_PLAYERS = ("opus", "fable52-cc322", "oracle", "nop") + SUB_PLAYERS
+RACE_TEAM_PLAYERS = ("opus", "fable52-cc322", "astra-sub", "astra62-sub")
+# A test row on top of players.toml (written into the scratch repo's copy only): a subscription seat whose backend
+# model is pinned by `deployment` (no released row uses one; the runners must still pass the pin to its seat only).
+FIXTURE_ROWS = """
+[[player]]
+id = "pinned-sub"
+model = "openai/gpt-test"
+deployment = "gpt-test-deploy"
+harness = "codex"
+harness_version = "0.166.0"
+agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
+play = ["program"]
+agent_kwargs = { version = "0.166.0", reasoning_effort = "high", web_search = "disabled" }
+disabled_tools = ["web_search"]
+account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
+account_scope = "seat"
+route = "chatgpt"
+config_version = "1"
+"""
 
 def load_module(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -61,6 +79,12 @@ def lock_admits(lock: str, model: str) -> bool:
     return bool(pats) and any(fnmatch.fnmatchcase(PLAYERS.bare_model(model), p) for p in pats)
 
 
+def packages() -> list[Path]:
+    """The written task packages (task.toml) the run scripts use: the committed Tasks' (tasks/) and the Athlete
+    Tasks' (build/tasks/: not committed, written by tools/generate.py on demand)."""
+    return list(ROOT.glob("tasks/*/task.toml")) + list(ROOT.glob("build/tasks/*-athlete-*/task.toml"))
+
+
 def scratch_repo(tmp: Path) -> Path:
     """The run scripts, players/ and the task directories with only their task.toml (run_race.sh reads the seats), so
     a runner finds everything and writes only here."""
@@ -71,13 +95,15 @@ def scratch_repo(tmp: Path) -> Path:
     (repo / "players").mkdir()
     for f in ("players.py", "players.toml", "adapters.toml"):
         shutil.copy2(ROOT / "players" / f, repo / "players" / f)
+    with open(repo / "players" / "players.toml", "a") as fh:      # the test rows (FIXTURE_ROWS)
+        fh.write(FIXTURE_ROWS)
     for f in ("matchrun.py", "plan.py"):           # the MatchRun record (legacy runner), the default seed
         shutil.copy2(ROOT / "tools" / "olympiad" / f, repo / "tools" / "olympiad" / f)
     shutil.copy2(ROOT / "tools" / "pool_alloc.py", repo / "tools" / "pool_alloc.py")
     # IMPL-RUN: the scripts are wrappers of the framework Runner, which reads the task's slots and seeds
     shutil.copytree(ROOT / "framework", repo / "framework", ignore=shutil.ignore_patterns("__pycache__", "tests"))
-    for t in ROOT.glob("tasks/*/task.toml"):
-        d = repo / "tasks" / t.parent.name
+    for t in packages():
+        d = repo / t.parent.relative_to(ROOT)
         d.mkdir(parents=True)
         for rel in ("task.toml", "instruction.md", "environment/sim/taskspec.json", "environment/docker-compose.yaml",
                     "tests/contract.json"):
@@ -102,7 +128,7 @@ def scratch_repo(tmp: Path) -> Path:
     rows = []
     sys.path.insert(0, str(ROOT))
     from framework.run import tasks as run_tasks  # noqa: PLC0415
-    for t in sorted(ROOT.glob("tasks/*/task.toml")):
+    for t in sorted(packages()):
         try:
             sg = run_tasks.view(t.parent).requirements(False)["service_guarantee"]
         except Exception:  # noqa: BLE001  (a task the Runner cannot read is not run here)
@@ -180,13 +206,13 @@ def check_call(call: dict, players_by_seat: dict[str, str], toml: dict[str, dict
         else:                                             # a built-in seat: no model, no lock
             assert spec in ("oracle", "nop", ORACLE_SEAT) and lock == "", (seat, spec, lock)
         # the ChatGPT subscription (account_scope = "seat") reaches the *-sub seats only, never unsuffixed, with the
-        # seat's pinned backend model (sol-sub: gpt-6.1-sol)
+        # seat's pinned backend model (pinned-sub: gpt-test-deploy)
         token = call["env"].get(f"CODEX_ACCESS_TOKEN_{seat}")
         pin = call["env"].get(f"THINK_CHATGPT_MODEL_{seat}")
         if who in SUB_PLAYERS:
             assert token == "placeholder-token" and call["env"].get(f"CODEX_ACCOUNT_ID_{seat}") == "placeholder-account"
             assert spec == "players.harnesses.codex_chatgpt_think:CodexChatGPTThink@" + toml[who]["model"], spec
-            assert pin == PLAYERS.chatgpt_model(toml[who]) and (pin == "gpt-6.1-sol") == (who == "sol-sub"), (who, pin)
+            assert pin == PLAYERS.chatgpt_model(toml[who]) and (pin == "gpt-test-deploy") == (who == "pinned-sub"), (who, pin)
             assert not pin or lock_admits(lock, pin), (who, lock, pin)          # the pinned model is the seat's own
             # the ChatGPT backend only (no OpenRouter fallback), at the API players' reasoning effort
             assert call["env"].get(f"THINK_OPENAI_ROUTE_{seat}") == "chatgpt", (seat, who, call["env"])
@@ -201,6 +227,7 @@ def main() -> int:
     bad = 0
     tmp = Path(tempfile.mkdtemp(prefix="model-lock-test-"))
     toml = {p["id"]: p for p in PLAYERS.load()}
+    toml.update((p["id"], p) for p in PLAYERS.tomllib.loads(FIXTURE_ROWS)["player"])
 
     def check(name, fn):
         nonlocal bad
@@ -225,7 +252,7 @@ def main() -> int:
             assert PLAYERS.think_model(toml[pid]), pid
 
     def think_model_cli_on_every_player():
-        for pid, p in toml.items():
+        for pid, p in ((x["id"], x) for x in PLAYERS.load()):       # players.toml's rows (not the test rows)
             r = subprocess.run([sys.executable, str(ROOT / "players" / "players.py"), "think-model", pid],
                                capture_output=True, text=True)
             if p["model"] == "*":
@@ -261,13 +288,13 @@ def main() -> int:
 
     def run_race_sets_the_lock():
         n = 0
-        for players in (["opus", "astra", "luna", "fable"], ["fable", "opus", "luna", "oracle"],
-                        ["luna", "luna", "astra", "oracle"]):        # the race task's seats: A-D
+        for players in (["opus", "astra-sub", "astra62-sub", "fable52-cc322"], ["fable52-cc322", "opus", "pinned-sub",
+                        "oracle"], ["astra62-sub", "astra62-sub", "astra-sub", "oracle"]):   # the race task's seats: A-D
             rc, calls = run(tmp, repo, "run_race.sh", "--players", ",".join(players))
             assert rc == 0 and len(calls) == 1, (players, rc, calls)
             check_call(calls[0], dict(zip("ABCD", players)), toml)
             n += 1
-        for players in (["opus", "astra", "luna"], ["opus", "astra", "luna", "fable", "oracle"]):
+        for players in (["opus", "astra-sub", "astra62-sub"], ["opus", "astra-sub", "astra62-sub", "fable52-cc322", "oracle"]):
             rc, calls = run(tmp, repo, "run_race.sh", "--players", ",".join(players))
             assert rc != 0 and not calls, (players, rc, calls)    # one player per seat, or no race
         return n
@@ -290,7 +317,7 @@ def main() -> int:
         for script, args in (("run_duel.sh", ["--a", "opus", "--b", "gpt-unknown"]),
                              ("run_solo.sh", ["--agent", "gpt-unknown", "--level", "1", "--seed", "1"]),
                              ("run_team.sh", ["--a", "gpt-unknown", "--b", "opus"]),
-                             ("run_race.sh", ["--players", "opus,astra,luna,gpt-unknown"])):
+                             ("run_race.sh", ["--players", "opus,astra-sub,astra62-sub,gpt-unknown"])):
             rc, calls = run(tmp, repo, script, *args)
             assert rc != 0 and not calls, (script, rc, calls)
 
@@ -302,8 +329,10 @@ def main() -> int:
         procs = []
         try:
             cases = {"opus": ("/v1/messages", "claude-opus-5-5", ["claude-fable-5-1", "claude-sonnet-5", "claude-haiku-5"]),
-                     "sol": ("/v1/responses", "openai/gpt-6-sol", ["openai/gpt-6-astra", "openai/gpt-6-luna", "gpt-7"]),
-                     "luna": ("/v1/responses", "openai/gpt-6-luna", ["openai/gpt-6-sol", "anthropic/claude-opus-5-5"])}
+                     "astra62-sub": ("/v1/responses", "openai/gpt-6.2-astra", ["openai/gpt-6-astra", "gpt-7"]),
+                     "astra-sub": ("/v1/responses", "openai/gpt-6-astra", ["openai/gpt-6.2-astra",
+                                                                           "anthropic/claude-opus-5-5"]),
+                     "pinned-sub": ("/v1/responses", "gpt-test-deploy", ["openai/gpt-6-astra", "gpt-7"])}
             for pid, (path, own, others) in cases.items():
                 p, port = tp.start_proxy(tmp, base, THINK_MODEL=PLAYERS.think_model(toml[pid]))
                 procs.append(p)

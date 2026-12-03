@@ -7,7 +7,8 @@
 # callers; the Runner derives the same values from players/players.toml).
 #   eo_python              a python >= 3.11 (tomllib) for the framework: $EO_PYTHON, python3.12, python3.11, uv's, python3
 #   eo_legacy ARGS...      exec the Runner's legacy entry (framework/run/legacy.py) with ARGS
-#   task_dir NAME|PATH     tasks/NAME, or a task directory given as a path (e.g. build/tasks/<id> of an unpublished sport)
+#   task_dir NAME|PATH     tasks/NAME, else build/tasks/NAME (an Athlete Task, an unpublished sport's), or a task
+#                          directory given as a path
 #   task_seats DIR         the task's seats (task.toml [[seats]] names, generated from the format's seats), space-separated
 #   seat_account SEAT N    the Claude subscription of a seat: CLAUDE_ACCOUNT_<seat>=N for the legacy launchers, and for
 #                          the v0.2 launcher RO_SEAT_SELECT_<seat> ("VAR=SOURCE": that seat's metering proxy takes
@@ -22,12 +23,12 @@
 #                          the private set (tools/seeds.py resolve; RO_SEEDS_DIR): VAR = the seed, RCB_SEED_SALT = its
 #                          salt and RCB_SEED_INDEX = I, which only the sim service gets; no record shows the seed.
 #                          Sets seed_tag, the job name's seed part: the seed, or hI (a hidden seed never names a job)
-#   seat_codex SEAT PLAYER the ChatGPT subscription of a seat (players.toml *-sub players: astra-sub, sol-sub, luna-sub;
+#   seat_codex SEAT PLAYER the ChatGPT subscription of a seat (players.toml *-sub players: astra-sub, astra62-sub;
 #                          account_scope = "seat"): CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID are read from $CODEX_ENV_FILE
 #                          (default .env) and exported as CODEX_ACCESS_TOKEN_<seat> / CODEX_ACCOUNT_ID_<seat> only (the
 #                          compose file passes them to that seat's metering proxy, never unsuffixed), with the seat's
-#                          pinned backend model THINK_CHATGPT_MODEL_<seat> (`players.py chatgpt-model`, sol-sub:
-#                          gpt-6.1-sol) and the route THINK_OPENAI_ROUTE_<seat>=chatgpt: the seat's proxy forwards the
+#                          pinned backend model THINK_CHATGPT_MODEL_<seat> (`players.py chatgpt-model`: a row's
+#                          `deployment`) and the route THINK_OPENAI_ROUTE_<seat>=chatgpt: the seat's proxy forwards the
 #                          ChatGPT backend only and core/launch.py gives it no task-wide credential (no OpenRouter key);
 #                          for any other player the three CODEX_* / THINK_CHATGPT_MODEL variables are cleared, so a duel's
 #                          other seat never gets them.
@@ -60,7 +61,13 @@
 #                          record of every trial of the job, jobs/JOB/<trial>/matchrun.json (tools/olympiad/
 #                          matchrun.py; its log jobs/JOB.matchrun.log; never on stdout, whose last line is the result).
 #                          RO_RERUN_OF / RO_RERUN_REASON (run_round.py) name the match this one replays
-task_dir() { case $1 in */*) echo "${1%/}";; *) echo "tasks/$1";; esac; }
+# task_dir: an Engineer Task is in tasks/, an Athlete Task (or the example sport's) in build/tasks/ (tools/generate.py)
+task_dir() {
+  case $1 in
+    */*) echo "${1%/}";;
+    *) if [ -d "tasks/$1" ] || [ ! -d "build/tasks/$1" ]; then echo "tasks/$1"; else echo "build/tasks/$1"; fi;;
+  esac
+}
 task_seats() { sed -n '/^\[\[seats\]\]/,/^name/s/^name = "\(.*\)"$/\1/p' "$1/task.toml" | tr '\n' ' '; }
 seat_account() {
   export "CLAUDE_ACCOUNT_$1=$2"

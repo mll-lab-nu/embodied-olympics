@@ -53,10 +53,7 @@ VENDORS = {
     "moonshot": {"harness": "kimi-code", "api_key": {"route": "moonshot", "env": ["MOONSHOT_API_KEY"]},
                  "subscription": {"route": "kimi_code", "at": "seat", "login": "kimi login   # device code",
                                   "files": [".kimi-code/credentials"], "required": [".kimi-code/credentials"]}},
-    "xai": {"harness": "grok-build", "api_key": {"route": "xai", "env": ["XAI_API_KEY"]}},
     "deepseek": {"harness": "deepseek-harness", "api_key": {"route": "deepseek", "env": ["DEEPSEEK_API_KEY"]}},
-    # a Muse Code subscription comes as a Muse-Code-only API key: the api_key mode carries it (at the proxy)
-    "meta": {"harness": "muse-code", "api_key": {"route": "meta", "env": ["META_API_KEY"]}},
 }
 MODES = ("api_key", "subscription")
 

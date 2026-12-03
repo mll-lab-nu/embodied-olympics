@@ -28,7 +28,10 @@ ARENA = {"competition_id": "c-arena", "title": "the Open Arena", "official": Tru
 
 
 def task(key: str) -> tuple[dict, str, str]:
-    d = REPO / "tasks" / key
+    """A Task's TaskSpec and instruction by directory id: a committed Engineer Task from tasks/, an Athlete Task
+    (not committed: unranked) written on demand into build/tasks/ (tools/generate.py ensure)."""
+    from framework.run import tasks as run_tasks  # noqa: PLC0415
+    d = run_tasks.locate(key)
     return json.loads((d / "taskspec.json").read_text()), (d / "instruction.md").read_text(), key
 
 

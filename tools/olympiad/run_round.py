@@ -2,8 +2,8 @@
 """One round of a sport's Olympiad experiments (one seed for everything), scheduled over model-account lanes.
 
     python3 tools/olympiad/run_round.py <round 1|2|3> [--sport tabletennis] [--results DIR] [--dry] [--missing]
-                                          [--lanes opus,fable,astra,luna] [--slowdown S] [--kind duel] [--level L]
-                                          [--players opus,fable,astra,luna] [--action-level high|low]
+                                          [--lanes opus,fable52-cc322,astra-sub] [--slowdown S] [--kind duel] [--level L]
+                                          [--players opus,fable52-cc322,astra-sub] [--action-level high|low]
                                           [--competition NAME]
 
 The plan comes from the sport's declarations (plan.py: sports/<sport>/sport.toml [[tasks]], [formats], [official],

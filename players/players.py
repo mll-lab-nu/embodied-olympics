@@ -30,9 +30,8 @@ except ModuleNotFoundError:          # python 3.10 (the run scripts' hosts): loa
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-HARNESSES = ("claude-code", "codex", "kimi-code", "grok-build", "deepseek-harness", "antigravity", "muse-code",
-             "zcode", "minish", "testseat", "builtin")   # minish: the minimal shell agent (a test
-# harness); testseat: the re-wake's platform test seat (players/harnesses/stub_wake.py, no model)
+HARNESSES = ("claude-code", "codex", "kimi-code", "deepseek-harness", "antigravity", "zcode", "testseat",
+             "builtin")   # testseat: the re-wake's platform test seat (players/harnesses/stub_wake.py, no model)
 ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (core 0.3.0; the core names no harness)
 # The tools a seat must never have (resources and metering: no web search, no web fetch, and nothing that wakes
 # a headless session later or from outside: a session that ends is a seat that ends), per harness, and how its adapter
@@ -43,12 +42,8 @@ REQUIRED_DISABLED = {"claude-code": ("WebSearch", "WebFetch", "ScheduleWakeup", 
                      # the native harnesses (HARNESS7): their adapters turn the web tools off by themselves; these
                      # are the tools that would wake the session later or call the vendor's own services
                      "kimi-code": ("WebSearch", "FetchURL", "CronCreate", "CronDelete", "CronList"),
-                     "grok-build": ("web_search", "web_fetch", "image_gen", "image_edit", "image_to_video",
-                                    "reference_to_video", "send_feedback", "scheduler_create", "scheduler_delete",
-                                    "scheduler_list"),
                      "deepseek-harness": ("web_search", "web_fetch"),
                      "antigravity": ("read_url", "execute_url", "search_web"),
-                     "muse-code": ("web_search", "web_fetch"),
                      "zcode": ("WebSearch", "WebFetch", "CronCreate", "CronDelete", "CronList", "CronUpdate",
                                "CronPauseSelf", "OffPeakCreate", "OffPeakList", "ReplyToChannel")}
 PLAYS = ("program",)                   # direct (no-code) play: branch archive/direct-play

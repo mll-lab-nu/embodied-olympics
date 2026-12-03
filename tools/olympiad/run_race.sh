@@ -27,7 +27,7 @@ harbor_guard     # the pinned multi-seat fork, or stop: upstream harbor would ru
 export FIRST_PLAYER=$first THINK_OPENAI_ROUTE=azure
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
-account() { case $1 in opus) echo ${OPUS_ACCOUNT:-1};; fable) echo ${FABLE_ACCOUNT:-1};; *) echo 1;; esac; }
+account() { case $1 in opus) echo ${OPUS_ACCOUNT:-1};; fable|fable52-cc322) echo ${FABLE_ACCOUNT:-1};; *) echo 1;; esac; }
 args=()
 i=0
 for s in "${SEATS[@]}"; do

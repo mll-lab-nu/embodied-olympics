@@ -77,8 +77,9 @@ def _resolve_task(tasks_mod, ref: str):
     try:
         return tasks_mod.resolve(ref)
     except FileNotFoundError:
-        raise SystemExit(f"eo run: no task {ref!r}: a directory name under tasks/ (ls tasks/) or its task key "
-                         "(taskspec.json task_key)") from None
+        raise SystemExit(f"eo run: no task {ref!r}: a directory name under tasks/ (ls tasks/), its task key "
+                         "(taskspec.json task_key), or an Athlete task key such as soccer-hsl-duel-athlete (written on "
+                         "demand into build/tasks/; every task: python3 tools/generate.py machine)") from None
     except ValueError as e:
         raise SystemExit(f"eo run: task {ref!r}: {str(e).splitlines()[0][:200]}") from None
 

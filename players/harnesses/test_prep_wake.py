@@ -511,10 +511,9 @@ def test_adapters_declare_their_streams():
         print("     (skipped: harbor does not import here; run with the pinned fork's interpreter)")
         return
     sys.path.insert(0, str(HERE.parent.parent))
-    from players.harnesses import (antigravity_think, claude_think, codex_azure_think, codex_chatgpt_think,  # noqa: PLC0415
-                                   codex_openrouter, dsh_think, stub_wake, zcode_think)
+    from players.harnesses import (antigravity_think, claude_think, codex_chatgpt_think, dsh_think,  # noqa: PLC0415
+                                   stub_wake, zcode_think)
     want = {claude_think.ClaudeThink: ("claude-code", False), codex_chatgpt_think.CodexChatGPTThink: ("codex", False),
-            codex_openrouter.CodexOpenRouter: ("codex", False), codex_azure_think.CodexAzureThink: ("codex", False),
             antigravity_think.AntigravityThink: ("antigravity", True), dsh_think.DshThink: ("dsh", True),
             stub_wake.StubWake: ("antigravity", True), zcode_think.ZCodeThink: ("zcode", True)}
     for cls, (kind, appended) in want.items():
@@ -526,8 +525,7 @@ def test_adapters_declare_their_streams():
     # every resumable harness goes through the shared lifecycle with a rerun (the preparation wake is not per vendor)
     from players.harnesses import kimi_think, native_think  # noqa: PLC0415
     assert issubclass(kimi_think.KimiThink, native_think.SeatThink)
-    for f in ("claude_think.py", "codex_chatgpt_think.py", "codex_openrouter.py", "codex_azure_think.py",
-              "native_think.py"):
+    for f in ("claude_think.py", "codex_chatgpt_think.py", "native_think.py"):
         assert "rerun=lambda prompt" in (HERE / f).read_text(), f
     # appended streams are appended by the adapters' own commands (`tee -a`): this run's part starts at the offset
     assert "tee -a /logs/agent/antigravity.jsonl" in (HERE / "antigravity_think.py").read_text()

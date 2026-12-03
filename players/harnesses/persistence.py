@@ -3,7 +3,7 @@ the record of what the adapter did.
 
 The backend passes the Entry's policy as the seat kwarg `resume` in a persistent match only (absent: a fresh match):
     none   a new session; the carried workspace, home and the harness's own memory are there for it to read
-    last   continue the previous session (Claude Code --continue, Codex exec resume --last, minish its session file);
+    last   continue the previous session (Claude Code --continue, Codex exec resume --last);
            a new session when the carried state holds none (the first match of a line)
 The harness keeps its memory on in a persistent match (it is part of what the line carries) and off in a fresh one.
 Each adapter writes what it did to /logs/agent/resume.json ({"policy", "resumed", "why", "session"}); the backend
@@ -26,9 +26,6 @@ CODEX_SESSION = "find /logs/agent/sessions -name 'rollout-*.jsonl' 2>/dev/null |
 # them in /tmp/codex-home/sessions (carried too): merge them where Harbor's Codex resumes from
 CODEX_MERGE = ("if [ -d /tmp/codex-home/sessions ]; then mkdir -p /logs/agent/sessions && "
                "cp -Rn /tmp/codex-home/sessions/. /logs/agent/sessions/ 2>/dev/null; fi; true")
-MINISH_STATE = "/logs/agent/minish-state"
-MINISH_SESSION_FILE = MINISH_STATE + "/session.json"
-MINISH_SESSION = f"test -s {MINISH_SESSION_FILE} && echo {MINISH_SESSION_FILE}; true"
 
 
 def pop_policy(kwargs: dict) -> str | None:

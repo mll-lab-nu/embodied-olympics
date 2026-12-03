@@ -29,6 +29,18 @@ def rel(r, recorded=None, pre=PRE):
     return {"task_key": "k", "release": r, "preimage": dict(pre), "recorded": recorded or r}
 
 
+class Variants(unittest.TestCase):
+    def test_a_gitignored_variant_is_no_task(self):
+        """tasks/<id>__<variant>/ (gitignored, e.g. the champion Task champion_task.py writes) is not read: a tree
+        with one is the same tree for the gate, whichever order the checks run in."""
+        with tempfile.TemporaryDirectory() as d:
+            v = Path(d) / "tasks" / "soccer_ssl-match-engineer-persistent-standard__opponent-sumatra"
+            v.mkdir(parents=True)
+            for f in ("taskspec.json", "instruction.md", "manifest.lock.json", "release.json"):
+                (v / f).write_text("not a Task the gate reads")
+            self.assertEqual(G.tree_releases(Path(d)), {})
+
+
 class Identity(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -60,7 +72,11 @@ class Identity(unittest.TestCase):
         p.write_text(json.dumps({"schema": G.RETIRED_SCHEMA, "tasks": [{"task": "t2", "release": B}]}))
         with self.assertRaises(SystemExit):                                       # a retirement needs its reason
             G.load_retired(p)
-        self.assertEqual(G.load_retired(), {"tasks": {}, "entries": {}})
+        committed, table = G.load_retired(), json.loads(G.TABLE.read_text())   # the repository's own list: as-run
+        for t, r in committed["tasks"].items():                                  # digests only (the gate's rule)
+            self.assertEqual(r, table["tasks"][t]["release"], t)
+        for e, d in committed["entries"].items():
+            self.assertEqual(d, table["entries"][e], e)
 
     def test_a_changed_release_needs_a_certified_successor(self):
         r = G.compare({"t1": rel(A)}, {"t1": rel(B)}, [], self.root)

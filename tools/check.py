@@ -327,8 +327,9 @@ def contract(sport: str, R: Report):
     R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
         t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),
         [generate.task_id(d, t) for t in tk])
-    for tid in [generate.task_id(d, t) for t in tk]:       # the idle seat's worst case against the Task's time limits
-        tdir = generate.out_root(sport) / tid              # (tools/wallcap.py; 2026-10-28: an athletics meeting run
+    for t in tk:                                           # the idle seat's worst case against the Task's time limits
+        tid = generate.task_id(d, t)
+        tdir = generate.out_root(sport, t) / tid           # (tools/wallcap.py; 2026-10-28: an athletics meeting run
         if not (tdir / "taskspec.json").exists():          # to its time limits was voided at the cap)
             R.add(S, f"wall cap {tid}", True, "not generated (WARN): run tools/generate.py", warn=True)
             continue

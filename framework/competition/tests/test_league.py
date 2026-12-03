@@ -21,6 +21,7 @@ sys.path.insert(0, str(REPO))
 from framework.competition import aggregate as agg, league  # noqa: E402
 from framework.competition.model import TaskInfo  # noqa: E402
 from framework.competition.tests import helpers as H  # noqa: E402
+from framework.run import tasks as run_tasks  # noqa: E402
 from framework.task import season  # noqa: E402
 
 RUN = iter(range(1, 10 ** 6))
@@ -301,8 +302,8 @@ class DriverAndTasks(unittest.TestCase):
         self.assertFalse(sides["B"]["gait"]["measured"])
 
     def test_which_tasks_take_the_gait_tiebreak(self):
-        def ts(key):
-            return json.loads((REPO / "tasks" / key / "taskspec.json").read_text())
+        def ts(key):          # tasks/ (Engineer) or, written on demand, build/tasks/ (Athlete: not committed)
+            return json.loads((run_tasks.locate(key) / "taskspec.json").read_text())
         eng = ts("soccer_hsl-duel-engineer-standard")
         ath = ts("soccer_hsl-duel-athlete-standard")
         ssl = ts("soccer_ssl-duel-engineer-standard")
@@ -323,11 +324,14 @@ class DriverAndTasks(unittest.TestCase):
         from framework.competition import brief
         comp = {"competition_id": "c", "title": "the Championship", "continuity": {"mode": "fresh"},
                 "schedule": {"strategy": "round_robin@1"}, "aggregate": {"rule": "league_table@1"}}
-        for key in sorted(p.name for p in (REPO / "tasks").iterdir() if (p / "instruction.md").is_file()):
-            text = (REPO / "tasks" / key / "instruction.md").read_text()
+        dirs = [p for p in (REPO / "tasks").iterdir() if (p / "instruction.md").is_file()]
+        dirs += [p for p in (REPO / "build" / "tasks").glob("*-athlete-*") if (p / "instruction.md").is_file()]
+        for d in sorted(dirs, key=lambda p: p.name):  # the committed Tasks and the Athlete ones written on demand
+            key = d.name
+            text = (d / "instruction.md").read_text()
             self.assertNotRegex(text.lower(), r"\bgait\b|natural|human-like|look like a human", key)
             self.assertNotIn(season.POINTER, text, key)
-            tsx = json.loads((REPO / "tasks" / key / "taskspec.json").read_text())
+            tsx = json.loads((d / "taskspec.json").read_text())
             if season.league_task(tsx):
                 b = " ".join(brief.brief(comp, tsx)["rules"])
                 self.assertEqual("gait score" in b, season.gait_tiebreak(tsx), key)
@@ -339,7 +343,7 @@ class DriverAndTasks(unittest.TestCase):
         self.assertIn("7. lots", lines)
         self.assertIn("fouls: every penalty the referee calls", lines)
         lines = brief.part_b(comp, json.loads(
-            (REPO / "tasks" / "soccer_hsl-duel-athlete-standard" / "taskspec.json").read_text()))
+            (run_tasks.locate("soccer_hsl-duel-athlete-standard") / "taskspec.json").read_text()))
         self.assertNotIn("gait", lines)
         self.assertIn("6. lots", lines)
 

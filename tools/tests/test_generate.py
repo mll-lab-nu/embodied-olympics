@@ -9,14 +9,17 @@ solve.sh's session, the legacy marking and `generate.py check` with tasks/STALE.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
+import io
 import json
 import re
 import sys
 import tempfile
 import tomllib
 import unittest
+from unittest import mock
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -331,6 +334,74 @@ class RacePrompt(unittest.TestCase):
         self.assertIn("Your opponent is another AI agent", duel)
 
 
+class ComposeCredentials(unittest.TestCase):
+    """The v1 compose contract: every Task's compose file passes the same 17 credential names (8 of them per seat
+    only), whatever rows players.toml has; a row outside the contract stops the generator with what to do."""
+
+    def test_the_contract_is_frozen(self):
+        self.assertEqual(len(g.COMPOSE_CREDENTIALS), 17)
+        self.assertEqual(g.credentials(), sorted(g.COMPOSE_CREDENTIALS))
+        self.assertEqual(len(g.seat_only_credentials()), 8)
+        self.assertLessEqual(g.seat_only_credentials(), set(g.COMPOSE_CREDENTIALS))
+        self.assertEqual(g.credential_problems(), [])                       # every row of players.toml is inside it
+
+    def test_a_row_outside_the_contract_is_refused(self):
+        rows = [{"id": "new", "account_env": ["ACME_API_KEY"]},
+                {"id": "seatless", "account_env": ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]},
+                {"id": "seat", "account_env": ["CLAUDE_CODE_OAUTH_TOKEN"], "account_scope": "seat"},
+                {"id": "fine", "account_env": ["GEMINI_API_KEY"], "account_scope": "seat"}]
+        bad = g.credential_problems(rows)
+        self.assertEqual(len(bad), 4, bad)
+        self.assertIn("new: account_env ACME_API_KEY is not a credential name of the v1 compose contract", bad[0])
+        self.assertIn("changes every Task's compose file", bad[0])
+        self.assertTrue(all("seatless" in b and 'account_scope = "seat"' in b for b in bad[1:3]), bad)
+        self.assertIn("seat: CLAUDE_CODE_OAUTH_TOKEN is passed to every seat's proxy", bad[3])
+        with mock.patch.object(g, "credential_problems", lambda plist=None: ["x: y"]):
+            with self.assertRaisesRegex(ValueError, "x: y"):
+                g.credentials()
+
+    def test_the_compose_file_passes_the_contract(self):
+        """The sim service of a duel carries every name per seat, the shared ones also unsuffixed, the seat-only ones
+        never unsuffixed (no other seat's proxy gets them)."""
+        d, t = bed("badminton_g1-duel-engineer-standard")
+        env = g.sim_env(d, t)
+        for k in g.COMPOSE_CREDENTIALS:
+            for s in ("A", "B"):
+                self.assertEqual(env[f"RO_SEAT_ENV_{k}_{s}"], f"${{{k}_{s}:-}}")
+            self.assertEqual(k in env, k not in g.SEAT_ONLY_CREDENTIALS, k)
+
+
+class PublishedTracks(unittest.TestCase):
+    """Only the ranked track is committed: tasks/ holds the Engineer Tasks of the published sports; the Athlete
+    Tasks (and the example sport) are written on demand into build/tasks/, also by their public task key."""
+
+    def test_tasks_dir_holds_the_engineer_tasks_only(self):
+        want, other = set(), set()
+        for s in g.generated_sports([]):
+            d = sportlib.decl(s)
+            for tid, t in g.tasks_of(s):
+                root = g.out_root(s, t)
+                self.assertEqual(root.name == "tasks" and root.parent == g.REPO,
+                                 bool(d["sport"].get("publish")) and g.track(d, t) in g.PUBLISHED_TRACKS, tid)
+                (want if root.parent == g.REPO else other).add(tid)
+        have = {p.name for p in (g.REPO / "tasks").iterdir() if (p / "release.json").is_file()}
+        self.assertEqual(have, want - g.stale_ids())
+        self.assertTrue(any("-athlete-" in t for t in other))
+        self.assertFalse([t for t in have if "-athlete-" in t])
+
+    def test_ensure_by_task_key_writes_an_athlete_task_into_build(self):
+        from framework.run import tasks as run_tasks
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(g.ensure(["soccer-hsl-duel-athlete"]), 0, out.getvalue())
+            self.assertEqual(g.ensure(["no-such-sport-duel-athlete"]), 1)
+        self.assertIn("soccer_hsl-duel-athlete-standard: sha256:", out.getvalue())
+        self.assertIn("no-such-sport-duel-athlete: no such task", out.getvalue())
+        d = run_tasks.locate("soccer-hsl-duel-athlete")
+        self.assertEqual(d, (g.REPO / "build" / "tasks" / "soccer_hsl-duel-athlete-standard").resolve())
+        self.assertEqual(json.loads((d / "taskspec.json").read_text())["task_key"], "soccer-hsl-duel-athlete")
+
+
 class Stale(unittest.TestCase):
     def test_stale_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -340,16 +411,17 @@ class Stale(unittest.TestCase):
             self.assertEqual(g.stale_ids(Path(tmp) / "none"), set())
 
     def test_check_does_not_fail_on_stale(self):
-        """`generate.py check` of one sport: every DIFF task listed in STALE -> exit 0; one not listed -> 1."""
+        """`generate.py check` of one sport: every DIFF task listed in STALE -> exit 0; one not listed -> 1. The
+        difference is made (task_diff reports one for the first committed task), so the test never depends on the
+        tree being out of date."""
+        from unittest import mock
         root = g.out_root(BED)
-        ids = [tid for tid, _ in g.tasks_of(BED)]
-        with tempfile.TemporaryDirectory() as tmp:
-            diff = [tid for tid in ids if not (root / tid).is_dir() or g.same_tree(
-                root / tid, g.write_task(BED, tid, dict(g.tasks_of(BED))[tid], Path(tmp)))]
-        if not diff:
-            self.skipTest("every test bed task is up to date")
-        self.assertEqual(g.check([BED], set(ids)), 0)
-        self.assertEqual(g.check([BED], set(ids) - {diff[0]}), 1)
+        ids = [tid for tid, t in g.tasks_of(BED) if g.out_root(BED, t) == root]     # the committed (Engineer) ones
+        self.assertTrue(ids)
+        with mock.patch.object(g, "task_diff", lambda old, new: ["made"] if old.name == ids[0] else []), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(g.check([BED], set(ids)), 0)
+            self.assertEqual(g.check([BED], set(ids) - {ids[0]}), 1)
 
 
 class SandboxSmoke(unittest.TestCase):
@@ -416,8 +488,8 @@ class BlasThreads(unittest.TestCase):
         n = 0
         for sport in sportlib.names():
             d = sportlib.decl(sport)
-            root = g.out_root(sport)
             for tid, t in g.tasks_of(sport):
+                root = g.out_root(sport, t)   # tasks/ or build/tasks/ (Athlete, the example sport)
                 if tid in g.stale_ids() or not (root / tid).is_dir():
                     continue
                 seats = d["formats"][t["format"]]["seats"]

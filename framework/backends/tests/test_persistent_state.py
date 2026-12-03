@@ -59,21 +59,21 @@ def tar_of(files: dict, root: str) -> bytes:
 
 class Declarations(unittest.TestCase):
     def test_each_harness_carries_its_state_dirs(self):
-        want = {"opus": "/logs/agent/sessions", "luna": "/logs/agent/sessions", "luna-minish": "/logs/agent/minish-state"}
+        want = {"opus": "/logs/agent/sessions", "astra-sub": "/logs/agent/sessions", "kimi": "/logs/agent/kimi-sessions"}
         for pid, state in want.items():
             ev = entries.resolve(pid)
             inc = ev.persistence["snapshot_include"]
             self.assertIn(state, inc, pid)
             self.assertIn("/app/output", inc)
             self.assertIn("$HOME", inc)
-        self.assertIn("/tmp/codex-home/sessions", entries.resolve("luna").persistence["snapshot_include"])
+        self.assertIn("/tmp/codex-home/sessions", entries.resolve("astra-sub").persistence["snapshot_include"])
 
     def test_credentials_inside_the_state_dirs_are_excluded(self):
         ex = entries.resolve("opus").persistence["snapshot_exclude"]
         for p in ("/logs/agent/sessions/.credentials.json", "/logs/agent/sessions/.claude.json",
                   "$HOME/.claude/.credentials.json"):
             self.assertIn(p, ex)
-        self.assertIn("$HOME/.codex/auth.json", entries.resolve("astra").persistence["snapshot_exclude"])
+        self.assertIn("$HOME/.codex/auth.json", entries.resolve("astra-sub").persistence["snapshot_exclude"])
 
     def test_reinstallable_programs_and_caches_are_skipped(self):
         """The harness installs measured on a seat (10-21): Claude Code 232 MB in ~/.local/share/claude, Codex
@@ -81,15 +81,15 @@ class Declarations(unittest.TestCase):
         sk = entries.resolve("opus").persistence["snapshot_skip"]
         for p in ("$HOME/.local/share/claude", "$HOME/.local/bin/claude", "$HOME/.npm"):
             self.assertIn(p, sk)
-        sk = entries.resolve("luna").persistence["snapshot_skip"]
+        sk = entries.resolve("astra-sub").persistence["snapshot_skip"]
         for p in ("$HOME/.nvm", "$HOME/.npm"):
             self.assertIn(p, sk)
         self.assertEqual(entries.resolve("oracle").persistence["snapshot_skip"], [])
 
     def test_the_resume_policy_is_the_entrys(self):
         self.assertEqual(entries.resume_policy(entries.resolve("opus")), "last")
-        self.assertEqual(entries.resume_policy(entries.resolve("luna")), "last")
-        self.assertEqual(entries.resume_policy(entries.resolve("luna-minish")), "none")
+        self.assertEqual(entries.resume_policy(entries.resolve("astra-sub")), "last")
+        self.assertEqual(entries.resume_policy(entries.resolve("stub-wake")), "none")
         row = dict(next(p for p in entries.roster() if p["id"] == "opus"), persistent_start="new_session_with_memory")
         ev = entries.from_record(entries.record_of(row), row)
         self.assertEqual(entries.resume_policy(ev), "none")
@@ -200,7 +200,7 @@ class HostView(unittest.TestCase):
 class Backends(unittest.TestCase):
     def plan(self, d: Path, persistent: bool):
         tv = view(shapes.duel())
-        ents = {"A": entries.resolve("opus"), "B": entries.resolve("luna")}
+        ents = {"A": entries.resolve("opus"), "B": entries.resolve("astra-sub")}
         paths = {s: {"include": list(ev.persistence["snapshot_include"]),
                      "exclude": list(ev.persistence["snapshot_exclude"]),
                      "skip": list(ev.persistence["snapshot_skip"])} for s, ev in ents.items()}
