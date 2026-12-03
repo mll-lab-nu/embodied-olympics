@@ -1,0 +1,81 @@
+{
+ "aggregate": {
+  "missing": "no_result",
+  "primary": "points_table",
+  "rule": "points_table@1",
+  "secondary": "bradley_terry"
+ },
+ "aliasing": {
+  "draw": "random_without_replacement",
+  "prefix": "Opponent",
+  "reveal": "after_competition",
+  "stable_within": "competition"
+ },
+ "backends": {
+  "allowed": [
+   "apptainer"
+  ],
+  "certified_only": true
+ },
+ "code": "SSLK",
+ "competition_id": "live-soccer-ssl-continual1125",
+ "continuity": {
+  "mode": "persistent",
+  "persistent": {
+   "advance_on": "valid_verdict",
+   "between_fixtures": "no_compute",
+   "carry": [
+    "workspace",
+    "home"
+   ],
+   "disk": {
+    "cap": "20GiB",
+    "mode": "soft",
+    "over_cap": "not_carried",
+    "usage_in_status": true,
+    "warn_at": 0.8
+   },
+   "lines": "per_entrant",
+   "no_result": "keep_last_commit_retire_seed",
+   "one_seat_per_side": true,
+   "seeds_unique_per_line": true,
+   "snapshot_at": "after_seat_stopped",
+   "start_empty": true
+  }
+ },
+ "entrants": [],
+ "entry_policy": {
+  "budget_cap_usd": null
+ },
+ "official": true,
+ "rerun": {
+  "max_runs": 2,
+  "on_faults": [
+   "plugin",
+   "platform",
+   "external",
+   "undetermined"
+  ]
+ },
+ "schedule": {
+  "concurrency": 1,
+  "params": {
+   "first": "A",
+   "pairs": [],
+   "seat_orders": "one"
+  },
+  "strategy": "round_robin@1"
+ },
+ "schema": "eo-competition/1",
+ "season": "embodied-olympics-release-1",
+ "tasks": [
+  {
+   "equivalence_class": "soccer-ssl-duel-engineer",
+   "ref": {
+    "key": "soccer-ssl-duel-engineer",
+    "release": "sha256:85a02685e0f6c5d09e1a5a444a7fda061a8297f0a0f7ff592f41e274436e1ff2"
+   }
+  }
+ ],
+ "title": "Embodied Olympics release 1 · Robot soccer (SSL) · Continual"
+}

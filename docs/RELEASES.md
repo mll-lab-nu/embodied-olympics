@@ -80,3 +80,10 @@ Core `0.5.40` in `v1.0.0-rc4` and `v1.0.0`, `0.5.41` in `v1.0.1`. Bold: changed 
 - **Hidden seeds**: none is revealed with this release. A sport's hidden seeds are revealed after that sport's
   current board version closes to new entrants; until then the published commitments (`seed_commitments.json`)
   stand ([SEEDS.md](SEEDS.md), [OPEN_RANKING_PROTOCOL.md](OPEN_RANKING_PROTOCOL.md) section 6.3).
+
+## Running a Continual Learning series (v1.0.1)
+
+The seven-match Wheeled Soccer series of v1.0.1 (two models, or one model against the champion software TIGERs
+Sumatra, each keeping its workspace from match to match) are played with `tools/continual/series.py` on the compose or
+apptainer backend; `tools/continual/champion_task.py` writes the Task against the champion and checks it is the
+release the series ran on. File formats, the series-feed switch and the series as run: [tools/continual/README.md](../tools/continual/README.md).

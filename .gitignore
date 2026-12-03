@@ -30,6 +30,8 @@ build/
 /tasks/*/environment/
 /tasks/*/tests/
 /tasks/*/solution/
+# a variant Task (tools/generate.py --variant, tools/continual/champion_task.py) is written before its run, never committed
+/tasks/*__*/
 
 # core 0.5.41: the native modules, built per platform (core/native/build.py), never committed
 core/_ro_fastenc*.so
