@@ -1134,6 +1134,48 @@ class SeatLoginModes(unittest.TestCase):
         self.assertFalse((d / "home" / ".kimi-code" / "credentials").exists())
 
 
+class NodeCredentials(unittest.TestCase):
+    """jobctl.node_credentials on the node: a `remote:` file whose mode cannot be read (stat fails) is refused and
+    never read; an owner-only one is read; an open one is refused."""
+
+    def test_a_failed_stat_refuses(self):
+        import importlib.util  # noqa: PLC0415
+        d = Path(tempfile.mkdtemp(prefix="eo-nodecred-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "ctl").mkdir()
+        shutil.copy(NODE / "relay.py", d / "ctl" / "relay.py")
+        (d / "status").mkdir()
+        (d / "job.json").write_text(json.dumps({"slug": "t", "node_tmp": str(d / "nt")}))
+        (d / "nt" / "eo-t").mkdir(parents=True)
+        cred = d / "c.env"
+        cred.write_text("TOKEN=fake-for-test\n")
+        os.chmod(cred, 0o600)
+        (d / "credentials.json").write_text(json.dumps([{"seat": "A", "var": "V", "file": str(cred), "from": "TOKEN",
+                                                         "to": "RO_SEAT_ENV_V_A"}]))
+        spec = importlib.util.spec_from_file_location("jobctl_under_test", NODE / "jobctl.py")
+        jc = importlib.util.module_from_spec(spec)
+        with mock.patch.object(sys, "argv", ["jobctl.py", str(d)]):
+            spec.loader.exec_module(jc)
+        env = d / "nt" / "eo-t" / "world.env"
+        real_stat = os.stat
+
+        def stat(p, *a, **k):
+            if str(p) == str(cred):
+                raise PermissionError(13, "Permission denied")
+            return real_stat(p, *a, **k)
+        with mock.patch.object(jc.os, "stat", stat):
+            jc.node_credentials()
+        evs = [json.loads(x) for x in (d / "status" / "events.jsonl").read_text().splitlines()]
+        self.assertEqual((evs[-1]["found"], "could not be read" in evs[-1].get("refused", "")), (False, True), evs)
+        self.assertNotIn("fake-for-test", env.read_text() if env.exists() else "")
+        jc.node_credentials()                                    # readable, owner-only: read
+        self.assertIn("RO_SEAT_ENV_V_A='fake-for-test'", env.read_text())
+        os.chmod(cred, 0o640)
+        env.unlink()
+        jc.node_credentials()
+        self.assertIn("mode 640", json.loads((d / "status" / "events.jsonl").read_text().splitlines()[-1])["refused"])
+
+
 FAKE_SRUN = r"""#!/bin/bash
 # a stand-in for srun: record the options, run the step's command (the words after the options)
 echo "$@" >> "$FAKE_LOG"

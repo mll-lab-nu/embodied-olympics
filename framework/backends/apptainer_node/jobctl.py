@@ -607,9 +607,11 @@ def node_credentials():
             path = os.path.expanduser(c["file"])
             try:                         # never read a secret others can read (framework/run/credperm.py's rule)
                 mode = os.stat(path).st_mode & 0o777
-            except OSError:
-                mode = None
-            if mode is not None and mode & 0o077 and os.environ.get("EO_ALLOW_OPEN_SECRETS") != "1":
+            except OSError as e:         # a mode that cannot be read is no proof of a private file: never read it
+                event("credential", seat=c.get("seat"), var=c.get("var"), file=c["file"], found=False,
+                      refused="its mode could not be read (%s)" % (e.strerror or type(e).__name__))
+                continue
+            if mode & 0o077 and os.environ.get("EO_ALLOW_OPEN_SECRETS") != "1":
                 event("credential", seat=c.get("seat"), var=c.get("var"), file=c["file"], found=False,
                       refused="mode %03o: readable by its group or other users (chmod 600 it)" % mode)
                 continue

@@ -1589,6 +1589,32 @@ def remote_secret_mode(tr, path: str) -> str | None:
     return f"mode {mode:03o}" if mode & 0o077 else None
 
 
+def remote_secret_place(tr, path: str) -> str | None:
+    """A `remote:` credentials file in a place where it may not be kept, as the one line a local file gets
+    (framework/run/credperm.py): inside the repository when the submit side is this machine, or inside the site's
+    work directory (shared with the nodes, copied back with the Runs). The path is resolved on the submit side
+    (readlink -f); a path that cannot be resolved is refused too. Names and paths only."""
+    from framework.run import credperm  # noqa: PLC0415
+    if os.environ.get("EO_ALLOW_OPEN_SECRETS") == "1":
+        return None
+    out = tr.run(f"readlink -f -- {shlex.quote(path)}").stdout.decode(errors="replace").strip()
+    real = out.splitlines()[-1].strip() if out else ""
+    if not real.startswith("/"):
+        return f"credentials file remote:{path}: its place on the submit side could not be resolved"
+    if not getattr(tr, "remote", False) and credperm.inside_repo(real):
+        return credperm.inside_message(f"remote:{path}")
+    site = getattr(tr, "site", None)
+    work = str(getattr(site, "workdir", "") or "").rstrip("/")
+    if work:
+        wr = tr.run(f"readlink -f -- {shlex.quote(work)}").stdout.decode(errors="replace").strip()
+        wr = (wr.splitlines()[-1].strip() if wr else "").rstrip("/") or work
+        if real == wr or real.startswith(wr + "/"):
+            return (f"credentials file remote:{path} is inside the site's work directory {work} (shared with the "
+                    "nodes and copied back with the Runs): keep it outside, e.g. ~/.config/eo/ on the submit side "
+                    "(mode 600)")
+    return None
+
+
 def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport) -> dict:
     """A model seat's credentials: declared, a source for each, the compose slot; files exist (a local file
     readable here, a `remote:` file on the submit side); every variable the seat's gateway reads has a non-empty value
@@ -1610,6 +1636,8 @@ def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport)
             path = f.split(":", 1)[1]
             if not tr.exists(path):
                 bad.append(f)
+            elif (where := remote_secret_place(tr, path)):    # inside the checkout / the work dir: as a local file
+                return {"name": name, "need": need, "offer": where, "ok": False}
             elif (why := remote_secret_mode(tr, path)):       # the policy of framework/run/credperm.py, where it is read
                 open_.append(f"{f} ({why})")
         elif not os.access(f, os.R_OK):
