@@ -647,6 +647,16 @@ def main():
             f.write(text)
         os.unlink(secret)
         del text
+    if PLAN.get("sif_verify"):                         # [site] verify = job: every SIF against its provenance
+        import sif_check                               # noqa: E402  (ctl/, next to this file)
+        res = sif_check.check(PLAN["sif_verify"])
+        write_json(os.path.join(R, "status", "sif_verify.json"), res)
+        event("sif_verify", ok=res["ok"], n=len(res["sifs"]), seconds=res["seconds"],
+              bad=[r["sif"] for r in res["sifs"] if not r["ok"]])
+        if not res["ok"]:
+            event("job_failed", why="sif_verify")
+            finish()
+            return 6
     node_credentials()
     for e in PLAN.get("egress") or []:                 # the gateway's only ways out: one allow-listed proxy a seat
         t = threading.Thread(target=relay.connect_proxy,

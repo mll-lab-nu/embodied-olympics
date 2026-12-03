@@ -136,6 +136,9 @@ class Site:
     build_tmp: str = ""                        # APPTAINER_TMPDIR / CACHEDIR for SIF builds (default workdir/tmp)
     images: str = ""                           # the SIF store (default workdir/images)
     build: str = "remote"                      # where SIFs are built: remote (the submit side's apptainer) | local
+    #                                            (this machine's) | job (a short scheduler job on a node)
+    verify: str = "submit"                     # where a SIF's sha256 is checked: submit (the submit side, once per
+    #                                            run) | job (the match's job on its node, before any container starts)
     ssh_multiplex: bool = False                # one shared ssh connection of our own (ControlMaster): for a host
     #                                            whose sshd refuses many quick connections; leave it off when your
     #                                            ssh config already multiplexes the host (an existing master is reused)
@@ -168,7 +171,8 @@ class Site:
                    apptainer=str(s.get("apptainer") or os.environ.get("EO_APPTAINER") or "apptainer"),
                    setup=[str(x) for x in s.get("setup") or []], keep_remote=bool(s.get("keep_remote")),
                    build_tmp=str(s.get("build_tmp") or ""), images=str(s.get("images") or ""),
-                   build=str(s.get("build") or "remote"), ssh_multiplex=bool(s.get("ssh_multiplex")),
+                   build=str(s.get("build") or "remote"), verify=str(s.get("verify") or "submit"),
+                   ssh_multiplex=bool(s.get("ssh_multiplex")),
                    local_apptainer=str(s.get("local_apptainer") or os.environ.get("EO_LOCAL_APPTAINER") or ""),
                    local_cache=str(s.get("local_cache") or ""),
                    slurm=dict(raw.get("slurm") or {}), local=dict(raw.get("local") or {}),
@@ -176,6 +180,10 @@ class Site:
                    path=str(path) if path else None)
         if site.scheduler not in ("slurm", "local"):
             raise SiteError(f"scheduler {site.scheduler!r}: slurm or local")
+        if site.build not in ("remote", "local", "job"):
+            raise SiteError(f"build {site.build!r}: remote, local or job")
+        if site.verify not in ("submit", "job"):
+            raise SiteError(f"verify {site.verify!r}: submit or job")
         if site.scheduler == "slurm" and not site.workdir:
             raise SiteError("a slurm site needs [site] workdir (a directory the submit host and the nodes share)")
         if not site.workdir:
@@ -555,6 +563,36 @@ class Scheduler:
         head += [f"#SBATCH {x}" for x in sl.get("sbatch_extra") or []]
         return "\n".join(head + ["set -u", self.site.prelude(),
                                  f"exec {self.site.python} {rdir}/ctl/jobctl.py {rdir}", ""])
+
+    def submit_script(self, script: str, out: str, name: str, cpus: int = 2, mem_mb: int = 8192,
+                      time_s: float = 3600) -> str:
+        """A short job of the platform's own (a SIF build): the shell script `script` (already on the submit side)
+        on one node, its output to `out`. Slurm: its job id; local: the pid of the detached script."""
+        if self.kind == "slurm":
+            sl = self.site.slurm
+            head = ["#!/bin/bash", f"#SBATCH -J {name}", "#SBATCH -N 1", "#SBATCH -n 1", f"#SBATCH -c {int(cpus)}",
+                    f"#SBATCH -t {fmt_time(time_s)}", f"#SBATCH -o {out}"]
+            if self.site.slurm_memory():
+                head.append(f"#SBATCH --mem={int(mem_mb)}M")
+            for k, flag in (("account", "-A"), ("partition", "-p"), ("qos", "-q")):
+                if sl.get(k):
+                    head.append(f"#SBATCH {flag} {sl[k]}")
+            head += [f"#SBATCH {x}" for x in sl.get("sbatch_extra") or []]
+            sb = f"{script}.sbatch"
+            self.tr.write(sb, "\n".join(head + [f"exec bash {shlex.quote(script)}", ""]), mode="700")
+            r = self.tr.run(f"sbatch --parsable {shlex.quote(sb)}", login=True, timeout=180)
+            got = (r.stdout or b"").decode(errors="replace").strip()
+            jid = got.splitlines()[-1].split(";")[0].strip() if got else ""
+            if not jid.isdigit():
+                raise SiteError(f"sbatch: no job id ({(got + ' ' + (r.stderr or b'').decode(errors='replace'))[-400:]})")
+            self._submitted[jid] = time.time()
+            return jid
+        got = self.tr.text(f"setsid nohup bash {shlex.quote(script)} > {shlex.quote(out)} 2>&1 < /dev/null &\necho $!",
+                           timeout=120).strip()
+        pid = got.splitlines()[-1] if got else ""
+        if not pid.isdigit():
+            raise SiteError(f"local build script did not start ({got[-300:]})")
+        return pid
 
     def submit(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float, gpus: int = 0) -> str:
         if self.kind == "slurm":
