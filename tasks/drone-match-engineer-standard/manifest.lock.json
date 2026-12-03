@@ -127,7 +127,7 @@
   },
   "legacy_task_id": "drone-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:398df3ee31da7255e5e7f065f8261009224467bbdd7f208aef975aae37e32349",
+   "source": "sha256:93a362da1f932681a83e8222bf8427578022b94175c1a0a6eb77748f6b5b047f",
    "stale": null
   },
   "resolver": "framework.task.lock",

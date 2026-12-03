@@ -7,6 +7,7 @@ docs/ENV.md <KIND>
 docs/ENV.md <ROLE>
 CONTRIBUTING.md <SEAT>
 docs/APPTAINER.md <VARIABLE>
+players/README.md <NAME>
 #
 # The owner's open items before the public release. Remove each line when its placeholder is filled; a release
 # with any of them left is a release with a forgotten placeholder.

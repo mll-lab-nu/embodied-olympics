@@ -265,25 +265,27 @@ at a chosen control step.
 Each world's MJCF was compiled with MuJoCo 3.11 and put on MuJoCo Warp (`put_model`, `put_data`, 4 worlds). It was
 then stepped 100–200 times from its placed state and compared roughly with MuJoCo C (no NaN, similar contact
 counts). The MJCF had no blocker in any sport. What remains is the Python physics each world applies between steps.
+The audit was made while the first edition's sports were built; a sport's own GPU twin may have closed a gap since
+(the badminton, humanoid soccer, wheeled soccer and tennis twins: CONTRIBUTING.md, standard C4-twin).
 
-| Sport (branch checked) | MJCF under MuJoCo Warp | Verdict | What needs work |
+| Sport | MJCF under MuJoCo Warp | Verdict | What needs work |
 |---|---|---|---|
-| Table tennis G1 (#421) | runs; the ball's fluid drag and Magnus match C (bounce 0.2466 m both) | needs work | the G1 chain (kit), referee contact scans, serve writes |
-| Badminton G1 (#415) | runs | **works** (with the kit's G1 chain and `seat/shuttle_gpu.py`) | the shuttle's flight, net, floor, body touch and the racket impact (`J qvel`, `solve_m`) are batched; no referee or opponent robot |
-| Tennis (no G1 world yet; H1-2 audited) | runs | needs work | build the G1 world; the ball is all Python (drag, Magnus, bounce, racket test) |
-| RoboCup HSL 3v3 T1/T2 (#408) | runs from the reset state | needs work (adopted for the robot) | ball rolling resistance (`xfrc_applied`), referee writes |
-| Beach volleyball G1 (#386) | runs | needs work (largest) | the ball is a mocap body with Python flight; ball–robot impulses in Python; FALCON |
-| Basketball 3x3 G1 (#410) | runs, qpos within 7e-6 of C | needs work | ball aero via `xfrc_applied`; `eq_data` must be batched; runtime contype/conaffinity changes are not honoured by MuJoCo Warp |
-| Baseball G1 (old branch) | runs; NaN-risk warning on condim-6 pairs with zero rolling friction | needs work | ball aero; Python bat–ball impulse; batched `eq_data`; MJCF fix (rolling friction ≥ 1e-5) |
-| Wheeled soccer SSL 11v11 (main) | runs with nconmax ≥ 128 (at 64 the CUDA context crashed) | needs work | 1 kHz base PD, dribbler, kicker state machine, grip via `qfrc_applied` |
-| Drone 5-inch (main) | runs (a free body, RK4) | needs work | the whole vehicle is Python (`xfrc_applied`: rotors, drag, battery); the match observes an FPV image |
-| Full-size racing car (#406) | runs | needs work | the whole car is Python (`mj_ray` suspension, tyres, drivetrain, aero); camera images |
-| Stunt car (branch sport/stuntcar-flat; rules pending) | runs | needs work | jet thrusters and gas model via `xfrc_applied`; mass and inertia change at run time (batched model fields) |
-| Curling G1 (#353) | runs (the delivery only) | needs work | ice friction computed in Python from contact forces; the stone's travel is an analytic model |
-| Billiards G1 (branch) | runs (the stroke stage); from an unsettled state MuJoCo Warp went NaN where C auto-resets | needs work, table not supported | the table is pooltool (event-based, CPU): stop the twin at cue–ball contact; batched `eq_data` |
-| Sprint 100 m G1 (athletics branch) | runs, qpos within 8e-7 of C | **works** (with the kit's G1 chain) | optional running policy; disqualification contact changes at run time |
-| Hurdles 110 m G1 (athletics branch) | runs | **works** (with the kit's G1 chain) | hurdle resets are qpos writes |
-| Javelin G1 (#382) | runs | needs work (small) | javelin aero via `xfrc_applied` while it flies |
+| Table tennis G1 | runs; the ball's fluid drag and Magnus match C (bounce 0.2466 m both) | needs work | the G1 chain (kit), referee contact scans, serve writes |
+| Badminton G1 | runs | **works** (with the kit's G1 chain and `seat/shuttle_gpu.py`) | the shuttle's flight, net, floor, body touch and the racket impact (`J qvel`, `solve_m`) are batched; no referee or opponent robot |
+| Tennis (audited on an earlier H1-2 world; `sports/tennis_g1` has its own twin) | runs | needs work | build the G1 world; the ball is all Python (drag, Magnus, bounce, racket test) |
+| RoboCup HSL 3v3 T1/T2 | runs from the reset state | needs work (adopted for the robot) | ball rolling resistance (`xfrc_applied`), referee writes |
+| Beach volleyball G1 | runs | needs work (largest) | the ball is a mocap body with Python flight; ball–robot impulses in Python; FALCON |
+| Basketball 3x3 G1 | runs, qpos within 7e-6 of C | needs work | ball aero via `xfrc_applied`; `eq_data` must be batched; runtime contype/conaffinity changes are not honoured by MuJoCo Warp |
+| Baseball G1 | runs; NaN-risk warning on condim-6 pairs with zero rolling friction | needs work | ball aero; Python bat–ball impulse; batched `eq_data`; MJCF fix (rolling friction ≥ 1e-5) |
+| Wheeled soccer SSL 11v11 | runs with nconmax ≥ 128 (at 64 the CUDA context crashed) | needs work | 1 kHz base PD, dribbler, kicker state machine, grip via `qfrc_applied` |
+| Drone 5-inch | runs (a free body, RK4) | needs work | the whole vehicle is Python (`xfrc_applied`: rotors, drag, battery); the match observes an FPV image |
+| Full-size racing car | runs | needs work | the whole car is Python (`mj_ray` suspension, tyres, drivetrain, aero); camera images |
+| Stunt car | runs | needs work | jet thrusters and gas model via `xfrc_applied`; mass and inertia change at run time (batched model fields) |
+| Curling G1 | runs (the delivery only) | needs work | ice friction computed in Python from contact forces; the stone's travel is an analytic model |
+| Billiards G1 | runs (the stroke stage); from an unsettled state MuJoCo Warp went NaN where C auto-resets | needs work, table not supported | the table is pooltool (event-based, CPU): stop the twin at cue–ball contact; batched `eq_data` |
+| Sprint 100 m G1 | runs, qpos within 8e-7 of C | **works** (with the kit's G1 chain) | optional running policy; disqualification contact changes at run time |
+| Hurdles 110 m G1 | runs | **works** (with the kit's G1 chain) | hurdle resets are qpos writes |
+| Javelin G1 | runs | needs work (small) | javelin aero via `xfrc_applied` while it flies |
 
 Cross-cutting:
 

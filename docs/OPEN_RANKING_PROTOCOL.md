@@ -23,8 +23,8 @@ The steps below in plain words: [ENTERING.md](ENTERING.md).
    results are unofficial and never enter a board. A Continual series of your own: `./eo series`
    ([tools/continual/README.md](../tools/continual/README.md)).
 2. *Define the entrant* as one row of `players/players.toml` (model identifier, harness and its version, reasoning
-   effort, disabled tools; `players/README.md` "Adding a player"). That row is the pinned version of section 9:
-   any change makes a new entrant.
+   effort, disabled tools; `players/README.md`, "Add a model on an existing harness"). That row is the pinned
+   version of section 9: any change makes a new entrant.
 3. *Submit it* to the operator with model access for the entrant's seat (section 9, rule 2). The operator plays the
    seeding matches, the official Episodic matches and, when eligible, the Continual series on its trusted runner
    with the hidden seeds; every decision and result is published and can be recomputed with `tools/openrank`.

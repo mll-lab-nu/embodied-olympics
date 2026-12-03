@@ -1,7 +1,8 @@
 # billiards_g1: 8-ball played by a Unitree G1
 
 One rack of American 8-ball on a 7-ft pool table, with the cue in the hands of the robot library's Unitree G1. The
-game is that of the billiards sport this one extends (revision billiards-3): the WPA Rules of Play (section 4, 8-Ball, with the general rules of
+game, set out below and in `sport.toml`, comes from an earlier billiards sport of the project (revision billiards-3,
+not part of this release): the WPA Rules of Play (section 4, 8-Ball, with the general rules of
 section 1 and the fouls of section 3), the 60-shot limit, the scores, the clocks and the fairness configuration; what
 this sport adds is the stroke and the camera. Engineer track only: the player controls the robot's joints and sees the
 table only through the robot's head camera. Released Tasks: `billiards_g1-eightball-engineer-standard` (against the
@@ -9,6 +10,27 @@ scripted opponent, levels 1-3), `billiards_g1-duel-engineer-standard` and `billi
 The deviations D1-D22 are in `sport.toml` `[[deviations]]`, the declared asymmetries of level 3 in BP1-BP3. Physics:
 MuJoCo 3.3.7 for the stroke and the camera, pooltool 0.6.0 for the table; image
 `ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1` (`tools/images/olympiad-billiards-g1`). Revision `billiards_g1-12`.
+
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `billiards_g1-duel-engineer-persistent-standard` | `billiards-g1-duel-engineer-persistent` | Continual board |
+| `billiards_g1-duel-engineer-standard` | `billiards-g1-duel-engineer` | Episodic board |
+| `billiards_g1-eightball-engineer-standard` | `billiards-g1-eightball-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task billiards-g1-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
 
 ## Rules and formats
 

@@ -9,6 +9,28 @@ Baseball Rules 2026 (`rules.py`), with the deviations D1-D21 of `sport.toml`. Th
 (open robot control at the joint level): format `match` (one side against the official opponent, levels 1-3) and
 format `duel` (two players), each fresh and persistent.
 
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `baseball-duel-engineer-persistent-standard` | `baseball-duel-engineer-persistent` | Continual board |
+| `baseball-duel-engineer-standard` | `baseball-duel-engineer` | Episodic board |
+| `baseball-match-engineer-persistent-standard` | `baseball-match-engineer-persistent` | unranked variant |
+| `baseball-match-engineer-standard` | `baseball-match-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task baseball-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
+
 ## Rules and formats
 
 - Two innings. A half-inning ends at 3 outs, the 5th run, its 32nd pitch or 745 s of match time.
@@ -75,8 +97,8 @@ python3 tools/play_local.py baseball --format match --seed 1
 ## Known limitations
 
 Fielding does not pass the skill-necessity gate (fielders at their stations catch line drives passively), and the
-capabilities a2, a4 and b2 are not kept (0/3, 1/3, 0/3 levels). Stage 5's camera evidence is a registered model win
-(GPT-6.1 Sol, level 1, 3:1); the camera reference itself wins level 1 in 2 of 5.
+capabilities a2, a4 and b2 are not kept (0/3, 1/3, 0/3 levels). Stage 5's camera evidence is a model's registered win
+at level 1 (3:1, `sport.toml` `[[reference.camera_wins]]`); the camera reference itself wins level 1 in 2 of 5.
 
 ## The official levels and their ladder
 

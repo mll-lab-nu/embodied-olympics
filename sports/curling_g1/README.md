@@ -3,12 +3,34 @@
 Curling in which a Unitree G1 delivers every stone of a team: two teams slide granite stones down a sheet of ice
 towards the house, 4 ends of 5 stones per team, and the player skips one team while its G1 slides from the hack and
 lets go of each stone before the near hog line. The game (rules, formats, ends, stones, scoring, timing, cameras,
-hidden ice, fairness) is that of the curling sport this one extends (revision curling-4); what this sport adds is the
-delivery. Released Tasks
+hidden ice, fairness) is set out below and in `sport.toml`; it comes from an earlier curling sport of the project
+(revision curling-4, not part of this release). What this sport adds is the delivery. Released Tasks
 (Engineer track, the low action level): `curling_g1-match-engineer-standard`, `curling_g1-match-engineer-persistent-standard`,
 `curling_g1-duel-engineer-standard` and `curling_g1-duel-engineer-persistent-standard`. Rules: World Curling, The
 Rules of Curling and Rules of Competition, with the deviations D1-D15 and the declared asymmetries CP1-CP3 of
 `sport.toml`. Revision `curling_g1-18`.
+
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `curling_g1-duel-engineer-persistent-standard` | `curling-g1-duel-engineer-persistent` | Continual board |
+| `curling_g1-duel-engineer-standard` | `curling-g1-duel-engineer` | Episodic board |
+| `curling_g1-match-engineer-persistent-standard` | `curling-g1-match-engineer-persistent` | unranked variant |
+| `curling_g1-match-engineer-standard` | `curling-g1-match-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task curling-g1-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
 
 ## The delivery
 

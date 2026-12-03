@@ -1,7 +1,7 @@
 {
  "image": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:814af9b6019c12a91b6892c3d91584e730ae6289a0d90925b5e38492ef57559f",
+ "source": "sha256:a06966d20f5d3c923c1b1407d47676783a0c8232c22a0b9f4b324f76018c57cd",
  "sport": "billiards_g1",
  "tasks": {
   "billiards_g1-duel-engineer-persistent-standard": {

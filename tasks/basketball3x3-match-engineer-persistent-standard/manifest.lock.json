@@ -122,7 +122,7 @@
   },
   "legacy_task_id": "basketball3x3-match-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:5ab30f6ff88e5fe47b6068c22f534704eb38edb5835ad7f6d5578fa52246948b",
+   "source": "sha256:7f7d42de5db554abcba8a28a958325ad306e876e8580bbedefa346c99f4d3f82",
    "stale": null
   },
   "resolver": "framework.task.lock",

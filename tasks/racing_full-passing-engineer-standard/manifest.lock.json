@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "racing_full-passing-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:9d55aa335fa275b9fb2c081e92457b33fa7f4981d40853d8c3eea750e4baf07f",
+   "source": "sha256:5cf5cb52c3fac98bfd9b02f4df0a4698d0201313740e11fcab14b17ea83421aa",
    "stale": null
   },
   "resolver": "framework.task.lock",

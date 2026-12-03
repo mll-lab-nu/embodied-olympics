@@ -54,6 +54,7 @@ every option):
 ./eo series plan   tools/continual/examples/duel_series.json   # seats and seed of every match
 ./eo series run    tools/continual/examples/duel_series.json --state state/P1 --runs-dir runs \
     --credential astra62:CODEX_ACCESS_TOKEN=$HOME/.config/eo/astra62.env \
+    --credential astra62:CODEX_ACCOUNT_ID=$HOME/.config/eo/astra62.env \
     --credential fable52:CLAUDE_CODE_OAUTH_TOKEN=$HOME/.config/eo/fable52.env
 ./eo series status --state state/P1
 ```
@@ -166,7 +167,8 @@ native layer), which the champion Task pins. Write its Task first, then run the 
 docker pull ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0
 python3 tools/continual/champion_task.py     # writes tasks/soccer_ssl-match-engineer-persistent-standard__opponent-sumatra
 ./eo series run tools/continual/examples/champion_series.json --state state/C1 --runs-dir runs \
-    --credential astra62:CODEX_ACCESS_TOKEN=$HOME/.config/eo/astra62.env
+    --credential astra62:CODEX_ACCESS_TOKEN=$HOME/.config/eo/astra62.env \
+    --credential astra62:CODEX_ACCOUNT_ID=$HOME/.config/eo/astra62.env
 ```
 
 `champion_task.py` builds the Task with the generator itself. It changes only the world image (the Sumatra image,

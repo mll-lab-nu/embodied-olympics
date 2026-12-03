@@ -81,8 +81,9 @@ model = "NVIDIA A100-SXM4-40GB"         # the name nvidia-smi gives (the pre-sta
                                         # site names the instance a seat gets: the official class is
                                         # "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb+gfx"
 gres = "gpu:{n}"                        # the scheduler's request for n GPUs, e.g. "gpu:a100:{n}"
-min_driver = 525                        # the lowest NVIDIA driver the seat images' CUDA stacks need (CUDA 12: 525);
-                                        # checked inside every GPU seat at provisioning
+min_driver = 580                        # the lowest NVIDIA driver the seat images' CUDA stacks need: the training
+                                        # kit's PyTorch is a CUDA 13 build (580; docs/gpu_training_kit.md); checked
+                                        # inside every GPU seat at provisioning
 driver = ""                             # the nodes' driver if you know it (else only the in-seat check)
 # isolation = "nv"                      # how a seat container gets only its own GPU / MIG instance: "nvccli"
                                         # (apptainer --nvccli, NVIDIA_VISIBLE_DEVICES = the seat's device; needs

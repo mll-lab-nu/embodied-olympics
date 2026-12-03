@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "baseball-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:e827623fbc7be54440f57819f9e1faa59064b9995486c384a3814ca2cbaa8e8f",
+   "source": "sha256:38edf6e3176209c8efee80d0a9fd813f2d0dd642e83c6e661afc544a936eed87",
    "stale": null
   },
   "resolver": "framework.task.lock",

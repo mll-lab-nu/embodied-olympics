@@ -7,6 +7,29 @@ are A2RL's published race format, the Indy Autonomous Challenge passing-competit
 (`sport.toml [rulebook]`, `RULES_race.md`), with the deviations D1–D21 of `sport.toml`. All tasks are Engineer tasks in
 real time with 1 h of preparation: `time_trial`, `passing`, `race` (fresh and persistent) and `race7`.
 
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `racing_full-passing-engineer-standard` | `racing-full-passing-engineer` | unranked variant |
+| `racing_full-race-engineer-persistent-standard` | `racing-full-race-engineer-persistent` | Continual board |
+| `racing_full-race-engineer-standard` | `racing-full-race-engineer` | unranked variant |
+| `racing_full-race7-engineer-standard` | `racing-full-race7-engineer` | Episodic board |
+| `racing_full-time_trial-engineer-standard` | `racing-full-time-trial-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task racing-full-time-trial-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
+
 ## Formats
 
 | Format | What it is |

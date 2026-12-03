@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "tennis_g1-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:05eb38a30baef2915ade9ed68e88ca9b0f48a0b854ae62e311308c892d1f292e",
+   "source": "sha256:dcd6edbc79e951d2c6dca785b8e391a7bb0161773653e3ba08441331cc39ee7e",
    "stale": null
   },
   "resolver": "framework.task.lock",

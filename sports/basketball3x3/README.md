@@ -8,6 +8,28 @@ included, and nothing else: no walking, balance, hold or get-up controller and n
 *FIBA 3x3 Basketball Rules of the Game 2024* (with the FIBA Official Basketball Rules 2024 where the 3x3 rules refer to
 them); the deviations are declared in `sport.toml` `[[deviations]]` D1-D25.
 
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `basketball3x3-duel-engineer-persistent-standard` | `basketball3x3-duel-engineer-persistent` | Continual board |
+| `basketball3x3-duel-engineer-standard` | `basketball3x3-duel-engineer` | Episodic board |
+| `basketball3x3-match-engineer-persistent-standard` | `basketball3x3-match-engineer-persistent` | unranked variant |
+| `basketball3x3-match-engineer-standard` | `basketball3x3-match-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task basketball3x3-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
+
 ## Rules and formats
 
 **Court and equipment (D1).** FIBA's 15 x 11 m half court, the 2-point arc at 6.75 m, every line, the ring at 3.05 m

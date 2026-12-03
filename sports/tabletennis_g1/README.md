@@ -7,13 +7,35 @@ Laws of Table Tennis (ITTF Statutes 2025, chapter 2) with the deviations D1-D15 
 skill layer): `match` against the platform's G1 opponent (levels 1-3) and `duel`, each fresh and persistent. Current
 revision: `g1tt-13`.
 
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `tabletennis_g1-duel-engineer-persistent-standard` | `tabletennis-g1-duel-engineer-persistent` | Continual board |
+| `tabletennis_g1-duel-engineer-standard` | `tabletennis-g1-duel-engineer` | Episodic board |
+| `tabletennis_g1-match-engineer-persistent-standard` | `tabletennis-g1-match-engineer-persistent` | unranked variant |
+| `tabletennis_g1-match-engineer-standard` | `tabletennis-g1-match-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task tabletennis-g1-duel-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
+
 ## Rules and formats
 
 | | |
 |---|---|
 | Game | one game to 11 points (a lead of 2 from 10:10; at 14:14 the next point wins), 2 serves each, lets, the expedite system (13 returns, 30 s a point, D15), a guard of 32 points with lets (D8); each point starts with both robots standing at home (G3) |
 | Service | by the players' robots with a toss device (`sim/serve.py`: ITTF 2.6, G4); the ball must bounce at least 0.3 m from the net (D13) and at most 0.6 m from the centre line (D14, the service zone) |
-| Robot rules | the speed and table reflexes, falls and self-collision of the table-tennis family's real-limit rules on the G1 (G2, `[self_collision]`) |
+| Robot rules | the G1's real limits: speed and table reflexes, falls and self-collision (G2, `[self_collision]`) |
 | Score | `point_share` |
 | Timing | real time (slowdown 1); 1 ms physics, 10 ms control steps; 2 h of preparation; review windows of 300 s |
 

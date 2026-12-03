@@ -6,6 +6,26 @@ A Unitree G1 humanoid (the robot library's `bodies/unitree_g1`, 29 motor joints)
 the constants and the declarations; the world, the actions, the referee and the observation are the kit's. The
 released tasks are Engineer tasks (open robot control, a seat in GPU mode) in format `solo`, fresh and persistent.
 
+## Tasks
+
+The committed Tasks of this sport, all on the Engineer track, and the board each one is ranked on (README,
+"The 18 sports"). An unranked variant plays the same way, but no board ranks it.
+
+| Task (directory under `tasks/`) | Task key | Board |
+|---|---|---|
+| `javelin-solo-engineer-persistent-standard` | `javelin-solo-engineer-persistent` | both boards (Episodic: its first round; Continual: all rounds) |
+| `javelin-solo-engineer-standard` | `javelin-solo-engineer` | unranked variant |
+
+One match with the built-in reference player in every seat (Docker; machine and images: docs/QUICKSTART.md):
+
+```bash
+./eo run --task javelin-solo-engineer --entry oracle
+```
+
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
+(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
+`build/tasks/` on demand.
+
 ## Rules
 
 - The javelin is held at its grip in the right hand. Its centre of pressure sits behind the centre of mass, so the nose

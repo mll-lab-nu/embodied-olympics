@@ -72,6 +72,51 @@ against the reference player: `./eo run --task <task> --entry A=claude-next --en
 `COMPOSE_CREDENTIALS`; `SEAT_ONLY_CREDENTIALS` need `account_scope = "seat"`). They are part of every Task's release,
 so a row cannot bring a new name: the generator stops with what to do.
 
+## Credential names
+
+These are the 17 names of the v1 compose contract. A row's `account_env` and your credential files use them, and
+[`.env.example`](../.env.example) lists the same names (both are written from the sources by
+`tools/ci/check-credentials-doc.py --write`; CI checks that they agree). The compose and apptainer backends give each
+model seat's proxy only the names its own row declares, each as `<NAME>_<seat>`. The last column says how the Task's
+compose file declares a name: a per-seat name never appears unsuffixed, so in a match with several model seats no other
+seat's proxy can hold it.
+
+<!-- credential-names:begin (tools/ci/check-credentials-doc.py --write) -->
+| Name | Holds | Rows of `players.toml` that use it | Vendor access (`credentials.py`) | In the Task's compose file |
+|---|---|---|---|---|
+| `AZURE_AI_API_KEY` | Azure AI Foundry key (route azure) | none in this release | - | shared |
+| `AZURE_AI_ENDPOINT` | Azure AI Foundry endpoint (route azure) | none in this release | - | shared |
+| `AZURE_DEPLOYMENTS` | comma-separated Azure deployments to fail over between (route azure) | none in this release | - | shared |
+| `AZURE_SOL_API_KEY` | the second Azure resource's key (route azure_sol) | none in this release | - | shared |
+| `AZURE_SOL_DEPLOYMENTS` | the second Azure resource's pinned deployments (route azure_sol) | none in this release | - | shared |
+| `AZURE_SOL_ENDPOINT` | a second Azure resource's endpoint (route azure_sol) | none in this release | - | shared |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Claude subscription token (`claude setup-token`) | `opus`, `fable52-cc322` | anthropic api_key, anthropic subscription | shared |
+| `CLAUDE_CODE_OAUTH_TOKEN_2` | a second Claude subscription token, used when the first is at its limit | `opus` | - | shared |
+| `CODEX_ACCESS_TOKEN` | ChatGPT subscription access token for Codex (`codex login`) | `astra-sub`, `astra62-sub` | openai subscription | per seat (`<NAME>_<seat>`) |
+| `CODEX_ACCOUNT_ID` | the ChatGPT account id that goes with CODEX_ACCESS_TOKEN | `astra-sub`, `astra62-sub` | openai subscription | per seat (`<NAME>_<seat>`) |
+| `DEEPSEEK_API_KEY` | DeepSeek API key (DeepSeek Harness's api_key mode) | none in this release | deepseek api_key | per seat (`<NAME>_<seat>`) |
+| `GEMINI_API_KEY` | Gemini API key (Google's api_key mode; the subscription mode uses a login directory instead) | `gemini`, `gemini-carbon`, `gemini-neon` | google api_key | per seat (`<NAME>_<seat>`) |
+| `META_API_KEY` | Meta API key | none in this release | - | per seat (`<NAME>_<seat>`) |
+| `MOONSHOT_API_KEY` | Moonshot (Kimi) API key | `kimi` | moonshot api_key | per seat (`<NAME>_<seat>`) |
+| `OPENROUTER_API_KEY` | OpenRouter API key (Codex's api_key mode) | none in this release | openai api_key | shared |
+| `SELFHOST_API_KEY` | API key of your own OpenAI-compatible model server (the self-hosted DeepSeek and GLM rows) | `deepseek-flash-sh`, `glm-flash-sh` | - | per seat (`<NAME>_<seat>`) |
+| `XAI_API_KEY` | xAI API key | none in this release | - | per seat (`<NAME>_<seat>`) |
+<!-- credential-names:end -->
+
+When the credentials file `~/.config/eo/credentials.toml` exists, `credentials.py` reads it each time a model seat is
+set up, to choose each vendor's mode: subscription, or API key. Without it, every vendor uses its API key from the
+default variable in the "Vendor access" column.
+
+An API-key entrant on a self-hosted server (the DeepSeek and GLM rows) needs `SELFHOST_API_KEY` and the server's base
+URL. The base URL goes in `EO_SELFHOST_ROUTES` (`ROUTE=URL`, the row's `route`; docs/ENV.md), which is also the
+seat's egress allow-list. For example:
+
+```bash
+export EO_SELFHOST_ROUTES=selfhost_glm=http://203.0.113.10:8080
+./eo run --task soccer-ssl-duel-engineer --entry A=glm-flash-sh --entry B=oracle \
+         --credential A:SELFHOST_API_KEY=$HOME/.config/eo/selfhost.env
+```
+
 ## Add a harness
 
 1. An adapter `harnesses/<name>_think.py`: a Harbor agent class that installs the vendor's coding agent at a pinned
