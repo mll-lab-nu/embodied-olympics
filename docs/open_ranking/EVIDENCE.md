@@ -111,8 +111,8 @@ the paper's results come from the run described above.
 **Running a line yourself.** `eo run --persistent --series-of N` starts an ad-hoc line on public development seeds,
 and `eo run --persistent --carry-from RUN_ID` plays its next match from that valid Run's snapshots; an ad-hoc line keeps
 each seat's snapshot in its seat. Persistent lines run on the Compose and apptainer backends (docs/QUICKSTART.md).
-The seven-match schedule with seat swaps and the champion-software opponent are made by `tools/continual/series.py`
-(tools/continual/README.md); the offline cross-play and analysis of the study belong to the paper's materials
+The seven-match schedule with seat swaps and the champion-software opponent are made by the series driver,
+`./eo series` (tools/continual/README.md); the offline cross-play and analysis of the study belong to the paper's materials
 (docs/RELEASES.md, "Paper tools outside this repository").
 
 ## E6. The founding round robin: why a round robin and a weak prior (section 8.3)

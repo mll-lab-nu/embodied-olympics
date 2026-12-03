@@ -1,18 +1,16 @@
-# framework/skilleval/ — the shared skill-evaluation library of the two modes
+# framework/skilleval/ — the shared skill-evaluation library
 
 In the repository it lives at `framework/skilleval/`; in a generated simulator directory it is `skilleval/` (copied
 there by `tools/sportlib.py`), so sport code keeps writing `from skilleval.contract import ...`.
 
-The two modes:
-
-- **High level, Agent as Athlete**: the platform provides the sport's skill API (e.g. the drone's `fly`, hello's
-  `aim`), and the player makes the competitive decisions.
-- **Low level, Agent as Robotics Engineer = open robot control**: the player gets the robot model, a joint / actuator
-  interface with real limits, proprioception, physics and generic engineering tools (IK / FK / Jacobians, optimizers,
-  planners), **no task motor skill** (no hit, kick, throw or fly), and **no prescribed set of skills to implement**. A
-  pretrained walking policy is a resource the task declares: the player may use it or not, and its use is recorded. The
-  CPU and GPU tiers of a task have the same toolkit and differ only in compute; tiers restrict resources, never
-  methods. **The official score is the match result only.**
+The Engineer track (action level `low`) is **open robot control**: the player gets the robot model, a joint / actuator
+interface with real limits, proprioception, physics and generic engineering tools (IK / FK / Jacobians, optimizers,
+planners), **no task motor skill** (no hit, kick, throw or fly), and **no prescribed set of skills to implement**. A
+pretrained walking policy is a resource the task declares: the player may use it or not, and its use is recorded. The
+CPU and GPU tiers of a task have the same toolkit and differ only in compute; tiers restrict resources, never
+methods. **The official score is the match result only.** A sport's skill contract (e.g. the drone's `fly`, hello's
+`aim`) also defines the platform's own skill layer (action level `high`), which the platform's reference
+implementation and the evaluator below use.
 
 **Where this library stands: a skill contract is an optional diagnostic entry point, not the definition of the
 engineer.** If the player leaves a skill under `/app/output/skill/` (e.g. the drone's `fly.py`), the evaluator here can
@@ -32,11 +30,11 @@ received the hidden requests, so matches are played and scored exactly as before
 
 The name: this is the **mechanism of skill evaluation** (the contract base class, the toolkit manifest, hidden requests,
 the sandbox, the evaluator); the skill APIs themselves (contracts, platform implementations, hooks) stay in each sport.
-The sections in `sport.toml` are still called `[modes.high]` / `[modes.low]`; they describe the two modes.
+The sections in `sport.toml` are `[modes.high]` (the skill layer) and `[modes.low]` (the Engineer track).
 
 Like `bodies/`, `framework/skilleval/` is a library that the framework defines and all sports share, **not a fifth part
 of the framework**: the core does not know it; sports and tools use it. It names no sport (`tools/ci/check-skilleval.py`).
-How to add the two modes to a sport: see [CONTRIBUTING.md](../../CONTRIBUTING.md); the smallest complete example is
+How to give a sport a skill contract: [CONTRIBUTING.md](../../CONTRIBUTING.md); the smallest complete example is
 [`sports/hello`](../../sports/hello/README.md).
 
 ## What is in it

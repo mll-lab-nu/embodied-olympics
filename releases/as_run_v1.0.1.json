@@ -1,0 +1,816 @@
+{
+ "as_run_commit": "8ee246ec8cdd167e13ca107a08192b08e89818b3",
+ "entries": {
+  "astra": "sha256:5190fa4a2d84b942db06b9cd0133370a253d21b66038c3e18ab3c0401b4bb0f5",
+  "astra-minish": "sha256:11fd8f889f0aa05a12fb80cab0e607b814975d016ebca566e98ba6a70522bed8",
+  "astra-sub": "sha256:e4530d51520dbb618c726f24e9b74700817c4a07dd9e2648151937b268977eda",
+  "astra62-sub": "sha256:800f9eb382b86f1b88a368094f292cbe045e6c9cbca12274634830a8ed5d8a7b",
+  "deepseek": "sha256:21eaf2944f642c18cc040cf76cb9ae2fa43173e270da680ae2ac195fbe3f857a",
+  "deepseek-flash-sh": "sha256:3b50a48f72aa8cf1a16b02417343e1f2cdf64ca5257bfe8245c9d1ad818e492a",
+  "fable": "sha256:462745af1da74ecf7d357d219e85e22bebf8f26fd65d210bb23bb3a82ce830cd",
+  "fable52-cc322": "sha256:06b8eb9802057d153cc9fb0887075a0412607d3119127748917c49ebf710179d",
+  "gemini": "sha256:767a270de99ea43d5400838ad15b0ef8616e50af1a59daeab6aa10239c63bca9",
+  "gemini-carbon": "sha256:92ae8571758c94c6b0e16e6d55efa169c76914cd4c415aff1cae14de1e8ff0af",
+  "gemini-neon": "sha256:0667b9f2c75d504376b356e5ee07a75e5642c5b3b92808734b45eccf40f46a50",
+  "glm-flash-sh": "sha256:387b1129083b5c6f0ced06347788e08b71c93c37fd81bd3c7871597672bf4026",
+  "glm-flash-sh-cc": "sha256:66731364f6833b5861f14c569645e392bdbcd933ff4e29e269e5e9f57fb6b2a5",
+  "grok": "sha256:f96973ed5af290bfecd96a0b81242e29257d9a0a9e91c18a2587d1a7f69be771",
+  "kimi": "sha256:ab4fbbc5b30bca98423f4b021bf7fbe606a4e94a9d380a31be5989bcae9ad638",
+  "luna": "sha256:5e8089dccfc70f53adf789f79e1dd8857d2db9f7236e6514bf7d1cda024c3bc6",
+  "luna-minish": "sha256:00c7a2ef5ecffd45a41e5eefe0991a3615f3cf9183322511924452d10f31e2cb",
+  "luna-sub": "sha256:70be14499c5dd84e3d2357d5799c4d62f7cca798cbbb82ac773abc7b91af0973",
+  "muse": "sha256:a68dba180ee8d0d7ea11d5e3f62f5329ea836749e2046d53af656c52879138b6",
+  "nop": "sha256:a9d8a145d596f7b02fde6291d3f6ad4003b8c9c2727c9abdce87325ecc6558df",
+  "opus": "sha256:da3aacd9f7a63503c28f62876635c654538d0e4ad3af29b2f1647cebf8b600fd",
+  "oracle": "sha256:50d7c30ebdd40931c49801ccd9192828f3f0c61e6acc11818ca7c9ef20c836e2",
+  "sol": "sha256:c4b84d8755173f54d2d6580d53ebbfb923ef8b43d1152a2427df861c793779ba",
+  "sol-sub": "sha256:7a24451070d30df6db979fa3e8854e2b672c86ef0e9f7243a851d419538e853e",
+  "stub-load": "sha256:f9a8e764ab8fdbdc2443c0204d9e98020e9012cec4b07ae70582315be393db7d",
+  "stub-load-practice": "sha256:3409a7be8b10a176964c5d034a97893dff5b17ba013e4fbbe7dc9827755a36e8",
+  "stub-practice": "sha256:9194de352c7cb0e9fa3821c23f6b96a8683e982bdead330e7e854dec1f9b10ef",
+  "stub-prepblock": "sha256:dc157525632934de9f6b32b3400a77c74e9601723ed898a481309f7bb0462528",
+  "stub-prepcrash": "sha256:f9833ae311cb23c53fda103d461613591f0ae8a59b90ad3b38de335da034ea3f",
+  "stub-prepidle": "sha256:ca4b3dd66408682b052134df5c935b2f26e9c5e9201d22ffe84a8df194e5fe62",
+  "stub-stay": "sha256:a13486d982ea7e459be2359d69d7f465d64a32790255c5060ac3d54b00bcd3c4",
+  "stub-wake": "sha256:ea68a6223903643fd4a1f326d8518632682485aa96983a31427e6f7fa7336de6",
+  "terra-sub": "sha256:ebaa8b8c1e72d1041ee44cfd4fec083f1bf6f4eca32e37e808026894276e8915"
+ },
+ "note": "Written by `python3 tools/release/identity_gate.py --write-table 8ee246ec`: every Task release (recomputed from the commit's taskspec.json, instruction.md and manifest.lock.json) and every players.toml Entry digest at the commit the paper's v1.0.1 series ran on.",
+ "schema": "eo-as-run/1",
+ "tasks": {
+  "amfootball-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:857a18520b752e8cbbbc5b91fd93256ce9e3fe52a23da19cf15f2fec457f7893",
+    "lock": "sha256:ae0f3ed1eaa63196638d9df16a7fff67d17cde26d47032b1b68ba77012b2471a",
+    "taskspec": "sha256:06b65aa31e5305b177e153d3eb08886a416c6ede7c818460250a96551b3839f8"
+   },
+   "release": "sha256:943ed3a20ac4a120a9183b891f6aa32b457533d858abe3ee3266d87c3a5d4fc2",
+   "task_key": "amfootball-duel-engineer-persistent"
+  },
+  "amfootball-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:0b9f2264944e14b882feca7d10a0db6af4427ef636834ee58b65ef5d4fd7e4c6",
+    "lock": "sha256:9836d5e58bf5603988154419f211fe122a70fc18fe9c38225d1f6d4ae1693fbb",
+    "taskspec": "sha256:df380c319358a41c1f218c76fb5d1cb29c1c867018ffb26489639e834ba5e90b"
+   },
+   "release": "sha256:6990eb46bf36451ded51da70e6cd822138801aa78127ee0717c12c97bedd9be3",
+   "task_key": "amfootball-duel-engineer"
+  },
+  "amfootball-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:d2b9609a202b0fecbad397b8e92c307e35e44bc3202a964e90d312f1248fd1c8",
+    "lock": "sha256:35e9d9cd9a10231ad3f8b9bf155165bfb03fab0b9c89253b9a34b05488dcecf9",
+    "taskspec": "sha256:5d2245c2144b6d3973140a919b76bcedcc853a8977832e703c60aaf0cdede915"
+   },
+   "release": "sha256:d9c0c631301cadddc9f476ee5f52f6ba478f3a567a46f410ac13139b5f6d7091",
+   "task_key": "amfootball-match-engineer"
+  },
+  "athletics-100m-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:4375d36b7b2032f0f1518f3487423f1d35e4cf413d1868897c94169493f5a12e",
+    "lock": "sha256:3feda85f0e8895501f0fa27a7c7ff7e632feda41cd7b8bed61d7a6b97714f3ef",
+    "taskspec": "sha256:499ee9a0049eb74c0e3a077ad59b74f900dd94bc9d2b7a0b9fdbd21eb65288fb"
+   },
+   "release": "sha256:011ebc451a2eff7a0dbbaff1178e31824a17ff4f8aa7cdd9fb78942bc058969d",
+   "task_key": "athletics-100m-duel-engineer"
+  },
+  "athletics-100m-duel-practice-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:9970ffe0b74062ce4176cc77ec64853f0c85e1f6422ea1d4c89d2787b8936342",
+    "lock": "sha256:ce95bbcc37030ffe649a4fad297b743c54a072ae59438d6cb6e3df8e45b08dcc",
+    "taskspec": "sha256:b950cb337ceeccf0c3db63300e0647f07dcdc0d4126cb23fbc3b47db420bfff3"
+   },
+   "release": "sha256:ced49e1e0af7939d6a5bdd2ff666218274718e9a59fcbe6611dd491db5e0a0ff",
+   "task_key": "athletics-100m-duel-practice-athlete"
+  },
+  "athletics-100m-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:b1fa91d92bf18a52f6524f71725c8b63e7a8cfbeaff214c40ecccb3be6e9277b",
+    "lock": "sha256:1c6327d1ed66d4d04c7a02c2666d64de1fa4e0f4adaf3f0dcdeadb50d37bc4ff",
+    "taskspec": "sha256:6bb794ce294fa01c71a9841f289225ad90785a036001da60b600b437f49fdb36"
+   },
+   "release": "sha256:1162882138ef508a99d0f28ab6a73d6d041fd684a3ccfb3d28e3ca87af98ff64",
+   "task_key": "athletics-100m-engineer-persistent"
+  },
+  "athletics-100m-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:312c934ef596420f76a258bf71ccb0f6fbed62f0edf851f512598b2336957517",
+    "lock": "sha256:2557a44b9b343a241ff73b06e04c85a825348cc7694a418e57eb6271cf21aa3c",
+    "taskspec": "sha256:b0ee9dcaed99d7473e6940e45350e4611ea92df911f56d7c4ff8a5446ec3a6c0"
+   },
+   "release": "sha256:a528393a1579fc867097b7b14d4a9a75505ce487148d371e4f2e78d7cb974f79",
+   "task_key": "athletics-100m-engineer"
+  },
+  "athletics-100m-practice-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:dd24782e21c52f00cbebed7c6f0c997da6b3fe4fc47ebe8cc44a1bdd283f26ce",
+    "lock": "sha256:30789065a7396092f4a280f85675264e3dd98fd39a3aefe2ba48ad779323776a",
+    "taskspec": "sha256:4c9e982f3f55666a781216620d74d8f1fc1b84d1a9b766da3acf62a6e6e1538e"
+   },
+   "release": "sha256:4f444aad634bc9fbddd1218d309635c7a58c37ec6651446973095929d22e0fee",
+   "task_key": "athletics-100m-practice-athlete"
+  },
+  "athletics-110mh-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:4b54e03fd9a0799b8a374aca62ee42b5902ba6c2291a2958afc9c145dea2c491",
+    "lock": "sha256:3d905ea9905c76f2b439f8fa2388ba3eb30a021e2d44c12d60ea263afdf070e2",
+    "taskspec": "sha256:87db61ef771cf00853f570d59e5ed0e6b7ea0db6492e5e73289392bb0a32e1ff"
+   },
+   "release": "sha256:97fb9f34813fc284e14a88fda8b7b0969da86aa5199e0dde5672e5a09e9e8f72",
+   "task_key": "athletics-110mh-duel-engineer"
+  },
+  "athletics-110mh-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:5ef3cc11548a4a8b7a562a330f294c93da60847a753ef59a661351f3f28ed449",
+    "lock": "sha256:1c68daad0ab4c446c1816f5f4337a05dfaf26bbb66115d854887eb827327eded",
+    "taskspec": "sha256:f7b3bd47f272b7488dcdbeabd54124445019817233568f9e91d753ad0d98e7e1"
+   },
+   "release": "sha256:004457e214c78f203e4c22b8aedaa59aa156e074be354290adb8aa8675557a58",
+   "task_key": "athletics-110mh-engineer-persistent"
+  },
+  "athletics-110mh-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:d993ba19d9fd2f012ce50126db84a299c69897cb481dd8d6b22bebabbafdd05d",
+    "lock": "sha256:1e26f478d314578aacfed3ce78115f408faae7da5827c1bf97c0b67d9c5126c3",
+    "taskspec": "sha256:14bc05d650d76084b6e028519faaa9f061d364c8ef447179770e1c4a0b31c78d"
+   },
+   "release": "sha256:ee54fc165f896ca3f879dbc0506f0cb463dff65ce763235d55c052017dd35c9b",
+   "task_key": "athletics-110mh-engineer"
+  },
+  "badminton_g1-duel-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:93581b23a098f382871b6789e6ef7bff812ed02f963e52d95e37e3985c1dbc84",
+    "lock": "sha256:d3236be8700a0b3f5cd6d046ceda122fede7c2df03225282364cec9c68e2f35e",
+    "taskspec": "sha256:599beb5123015b574db8165f4618f4de7edc03b5a3da1672b9c547f31c67b3b5"
+   },
+   "release": "sha256:e6ab97b2dae6644e19adab1a2a65de7c28508b7ddaa8e52e08da45ad6b265869",
+   "task_key": "badminton-g1-duel-athlete"
+  },
+  "badminton_g1-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:8f3e42f0c51c58888e5d73d3adacdb66ddb3b10a11beb981b7773ab827b2471b",
+    "lock": "sha256:f63da81eaacbe5793c7d3b676b2f578cbdcc496864dd995428ccbfebaec7f34c",
+    "taskspec": "sha256:62c0c653b15fb18b68a5c22a09f2808f48afe4488f0358290a57d474d57a4d42"
+   },
+   "release": "sha256:efd70836d2513978cd0767a63f3633f267fc65fcf00db6bb1f2f531844294338",
+   "task_key": "badminton-g1-duel-engineer-persistent"
+  },
+  "badminton_g1-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:eec4fe9b0463fdf45350227a56bae74114233012005ddd31087a9e2e9a8651d7",
+    "lock": "sha256:0bb06b4fe78952e1ed2d7a3b4e1f40aa898fe61a0c405c8ada859cbf08ebdec6",
+    "taskspec": "sha256:24cf88ef4fb6f579f08a10903098479a72ca7943780483c4f97ed1b8e5933f22"
+   },
+   "release": "sha256:bd73d5563eb8e9ec786cee0ab7f4b468e781e780f055ef905d78116c87adff1d",
+   "task_key": "badminton-g1-duel-engineer"
+  },
+  "badminton_g1-match-athlete-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:7c44f2083683a7c0c5f0c1a0a0a5f027f28ad10e253fde7292fe1c18aa5afad9",
+    "lock": "sha256:83ea80dd882576e0b5d059133910d7403ec2ecdcdc0ba23bc9451cbefb145f2a",
+    "taskspec": "sha256:68e58774a8aed0ac0d1e9ebf4b7986a5090e7a77a954651b0dcdee4e5873a6a1"
+   },
+   "release": "sha256:98ab108f64a164a5f09db230a66c4fb94106ac38b9e2d611081a2a5406bde952",
+   "task_key": "badminton-g1-match-athlete-persistent"
+  },
+  "badminton_g1-match-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:32dd50e24dbfc498f1cd94fc9ecbc0a970d59cf484c8c64aba1e06b54402d5ce",
+    "lock": "sha256:8bbba968fb50ab3fdc027d4201899a96bf9125c4edd0eba9e953dc9f66d0f12a",
+    "taskspec": "sha256:77eec4398da8890c34f3fd8ec8fcfd1e7cd0dffd48c1407a7d336ff3d3d1619a"
+   },
+   "release": "sha256:1566b913565f1f92e4c1da0b76c5b15d66b34fff9f2d08238166f2e9e91feaca",
+   "task_key": "badminton-g1-match-athlete"
+  },
+  "badminton_g1-match-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:1844fa6ee496ec01ffab4a552356765b2f0465f57654e7171d6f1e28f9fed710",
+    "lock": "sha256:a021fe2fd7c4c685711c0e8d192db14c8eff48fffcc5f1c00b05b6b479f11553",
+    "taskspec": "sha256:070dde332d0cce4b0c5f39fef8a48af3c7d668a7f4dea541541d986115e7eb24"
+   },
+   "release": "sha256:6b686d7aa1aabf04e3696fd2618b02e9fae48e97f95de8f23393dffaa949c0b9",
+   "task_key": "badminton-g1-match-engineer-persistent"
+  },
+  "badminton_g1-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:92113cacbf6fe9c63288b682e4daac3ddd363f2f9ffd8f9184b9feed499eb1ff",
+    "lock": "sha256:fa1af6bde614b217d77666d4dd73ce3e42f28df19436ff696441525e29e52b14",
+    "taskspec": "sha256:50469fe303302b98186c016663fdf350358d894924aeb975a39692109161737c"
+   },
+   "release": "sha256:d23c47ab864fdd576652665589c036ada8b238ecb02102773a4763078c7b309e",
+   "task_key": "badminton-g1-match-engineer"
+  },
+  "baseball-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:9d02e590f4a9202d815441bd36006bb60033aab1850fab87777c82c461e5f5ae",
+    "lock": "sha256:cda3a4108aa36a49398d5ca1a0d5c0ef47e6eb3adaa4ecfb6477fef4d54673b1",
+    "taskspec": "sha256:3cb6dcfc6afe6652e70a0235029dc58490ed8b9eb09d4b61394cf92b69f6ae16"
+   },
+   "release": "sha256:5327ee75141c6d15a87c859d18e01db11a53e44c748f16076d0d71f0feb7ec6c",
+   "task_key": "baseball-duel-engineer-persistent"
+  },
+  "baseball-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:54a756f445675382462bf852992877b556aa7fe012c87dece6bca60ee34fc8f6",
+    "lock": "sha256:95070bd8a4b6ef720a61c46ab13c4a01687f0f14e4b54414957fe64b6bc478fd",
+    "taskspec": "sha256:3064ff5ac17234d6eb02a19bc35fdc97e8064abd55b8a7e43f379b37015bcf9c"
+   },
+   "release": "sha256:f93ba539f2d4063deaa09fb09255e0664956abce314b8a09012095a318d750f8",
+   "task_key": "baseball-duel-engineer"
+  },
+  "baseball-match-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:c013c9c89683066051e047cb43622f3e179b9878d4ad73313843a90dd01fbc35",
+    "lock": "sha256:042c75e9637add49cc630f86b30cf1d7e93a100f4104d3e1c2ee2dde20defbbb",
+    "taskspec": "sha256:93451eeb318230a6172ccb6308cab227ccf533fa2897022c9b78592fc57a205d"
+   },
+   "release": "sha256:521bc1cff79679501e38d9501b4c381a408d7a83f7f27afb2d0f5cb6aa133a8c",
+   "task_key": "baseball-match-engineer-persistent"
+  },
+  "baseball-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:57d8aea96a60420e5fbe89ee484a70f5e8df57f0da5c20f3bffa2e71ec925510",
+    "lock": "sha256:62400f6ebddd37e4c781d004ca4db57563640aa17143bfbc91645e8ac302cd94",
+    "taskspec": "sha256:be97681bed71f2ae8c067fa58e2bda9ff2efae4b2915d6c8e563bb904e5e51b0"
+   },
+   "release": "sha256:18d7ea44ccae8764588d868e05037330862e1d75fbf2c0634fe0e891bb536013",
+   "task_key": "baseball-match-engineer"
+  },
+  "basketball3x3-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:5666f539dbbc973cb664aac75888f714167b3b13a49aa9d97e78455c6def5a11",
+    "lock": "sha256:b230d9ce4149c59711e612d817210978b6282a82af280057dd9747936c2e8ce9",
+    "taskspec": "sha256:81ba3e856bddd25f95d6368bb283ebcbb5ba3042ca1cbd53fe1ebff5f06029f9"
+   },
+   "release": "sha256:8f3046b2b1587a62a49bc4546428af98177abedfd58bfcc8d10fa84be08ed724",
+   "task_key": "basketball3x3-duel-engineer-persistent"
+  },
+  "basketball3x3-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:c94c16b192b782b771770a16157da8529d434b3565366f35ff1892ce329d411f",
+    "lock": "sha256:b05b9baf680d348ec17dfae6ba561f1c7aca24aa9428d8b9d097c149d1ca9a3c",
+    "taskspec": "sha256:b56b333327a41547fa3a6e51de133448c2f53ddb5beebd1c851cacbd647e8d51"
+   },
+   "release": "sha256:a714f540c84273dd34c314e3e7436d1228e325cb2ed28a8320c72ff97c956097",
+   "task_key": "basketball3x3-duel-engineer"
+  },
+  "basketball3x3-match-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:bccb743df6c4e35a997fd112abf675a41195085bece1a9edeb4ad6930167fc5b",
+    "lock": "sha256:e6c137db3f3b5d2c39a89c2d6eae6f6716bcf12626bd654588811d01ca735bc7",
+    "taskspec": "sha256:3c23263c803c2143101ac1ce3d336a227269b154f6191a003426786d1061b68d"
+   },
+   "release": "sha256:42e58e5e1a3a7067bf3b8996ac0e4d44a789256f68fb1527e6770638296360ef",
+   "task_key": "basketball3x3-match-engineer-persistent"
+  },
+  "basketball3x3-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:9f15e02e5c364df1f47cb386c0925f7789538c3e8a7766f266a53d426a545073",
+    "lock": "sha256:2c867b78d1e7068804c2047a785a56ba29dddbaea55a7b5e4f6259359be17357",
+    "taskspec": "sha256:02b4dadf3d9de55f09d7a81a1d47642e26a2d18d619c6fe1082fd02b7e9111f4"
+   },
+   "release": "sha256:99cdd3625aa9d32906c83b75c4ee7e60de7a083340a77e9cfb8449117902ecd0",
+   "task_key": "basketball3x3-match-engineer"
+  },
+  "beachvolleyball-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:46012a626b2ffc8dd8fdc908a280df1ccb465ccbde1462e0165611fd9baa2b3c",
+    "lock": "sha256:f5bd900897c7ca2d7da8ff871c293e63485991583870737f148d4d3d88fc754e",
+    "taskspec": "sha256:dc53671922b6317b4d45c7a0336acad119f7e7259db89be31e0619bbbc4d2e26"
+   },
+   "release": "sha256:590bef814fc86ae70e2e4f4bf72ceeeaf5335171b56439d384ffaee3afc16fd6",
+   "task_key": "beachvolleyball-duel-engineer-persistent"
+  },
+  "beachvolleyball-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:27442f605fd49deb76cfbb0804c112f4ba1e9a8d0f46ae0ef271ce3df7978b8e",
+    "lock": "sha256:76bcd64b1b5a5336136084b1e66ce026c76b55711f7b35ec1dbb4b6a5f440ee6",
+    "taskspec": "sha256:22a447175b398c22a0f6360de94217ac1ba37ec0a4d8ec1b73e85445c89711e6"
+   },
+   "release": "sha256:10f3e034eb5f5b62233c40eb79f24fd200c9f0a4837a288a11a0db60d7d75b67",
+   "task_key": "beachvolleyball-duel-engineer"
+  },
+  "beachvolleyball-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:b031a49b3fb9a79a381c2d9d9ffe273c68ca785347cf5a98993a4f39b3f6b540",
+    "lock": "sha256:5785fcef928cf0d470076f111c7991be42012e4c465a5235eae1fd2193d43806",
+    "taskspec": "sha256:9fde539f2b6885692f66c3fab663761983020228de2745c1191f499b38f421c1"
+   },
+   "release": "sha256:d6962d5257a0574ec1d86a528547fa65d09b617e4b3f38afdbee261b629fa4a9",
+   "task_key": "beachvolleyball-match-engineer"
+  },
+  "billiards_g1-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:9ee941c301574937b108a669453f57eaa0d3e70d41ca75f1aa1ab36ab266a3b6",
+    "lock": "sha256:f8ff77227e557cd2465eb441f8066241fed489eb70262f2db9f59f99aa4c92a0",
+    "taskspec": "sha256:b6e938be66adb0bcb37d94b04186e28f2017bcf514573dc0c95d7e9de7746e4f"
+   },
+   "release": "sha256:e2dcdc7d7478e9148c0f25099969e83aa4b56f91ed227f504bf15664c452dcd7",
+   "task_key": "billiards-g1-duel-engineer-persistent"
+  },
+  "billiards_g1-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:370424be025d23ed6bb76ce92d0c7c3b95539fa39dfc68bb4849918552d88d1a",
+    "lock": "sha256:47056b5d8d0687597672de66ca3a38cc7463abc86e2b1410fd5eb58610ea7628",
+    "taskspec": "sha256:e3ef5b7502dbe1e16d980764f8a793b7f01b7ff0c66b724cc30070f593b3912a"
+   },
+   "release": "sha256:b57dc1e11da06ad77cf3060e70c2a5609bf750a136dbaff9ef460dbe6e997303",
+   "task_key": "billiards-g1-duel-engineer"
+  },
+  "billiards_g1-eightball-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:f0388e3b439090ee50ee26661ebbcc8a32043127b9bd1f9d25a599ed7068b79f",
+    "lock": "sha256:ef9947a0e4570a1fc997d76a256f7267fc0f98d4f76e66c0bf0d1dbd3eac4860",
+    "taskspec": "sha256:7161c65a095c53addb3c62427ad993e0c35c4af8ca8029aef9723a3ef22efb05"
+   },
+   "release": "sha256:3c51f83fb20f96cd9fc4b95b4238024b64251591ed3d66225c333eaa18d393bc",
+   "task_key": "billiards-g1-eightball-engineer"
+  },
+  "curling_g1-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:81032f07dba2961ad1112d50135aa9003a504990468f95718e9bb3d7cdbed5d2",
+    "lock": "sha256:796eb68e08ba85cc1550e2bc9e97c5f1ef4f9e9f980de45b63401c3565a31b5b",
+    "taskspec": "sha256:eb6b5a426a416ad3222f5812cfcc54814cc39ca38678c80c422eedd0ba48410d"
+   },
+   "release": "sha256:599d3e2f2ad17bc57df1d0d25d42fdc209e00a042fb8ce159d263bd03507cdbe",
+   "task_key": "curling-g1-duel-engineer-persistent"
+  },
+  "curling_g1-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:af7c3a681e2d693c912ba2fc07fdeff997a8a2df7210bd093077eed66d672251",
+    "lock": "sha256:4170c22e8a93a4487765b85696bca3c0413b06a3d7d322976b2a937b2d7ad310",
+    "taskspec": "sha256:ca6974cbad64b89aa86237307d4153997cbe1b5645fb8cd46dbcb4860b92ab9f"
+   },
+   "release": "sha256:ef11e3266e4d1e4caabd81bcefff3dc2a82dc6000a7f8c0a1b23bb2339a0b52a",
+   "task_key": "curling-g1-duel-engineer"
+  },
+  "curling_g1-match-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:3f67e886ebe369fa460f4c5bbf6c8c3512d6f5a101a7e16a7c420a7a4e18a92a",
+    "lock": "sha256:d337516b8329f5c1946aa80b6a788225391aa15878232bf7fdf16f66af568ed5",
+    "taskspec": "sha256:c27bd15418d5cef36fe70985773f580bf35dbc48c9731cd268356e10dbf6cfce"
+   },
+   "release": "sha256:56e8812d20cb7019172992478dc0ff18f8ffe32c96697222d2c7a77b0a299f83",
+   "task_key": "curling-g1-match-engineer-persistent"
+  },
+  "curling_g1-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:5ba97020ff05e5c0e58d039e054f2d7c6cffff9e9fb7e7899df578cc91cc5e3a",
+    "lock": "sha256:54e542556c96e8d9afd29acc8bb5b7eb1ec69a8e0a8bb9225532e12e5f7950e8",
+    "taskspec": "sha256:9b5765c63d368e93ee31fda88782b7b6df5f43cf728e535d155cbee410ad7d78"
+   },
+   "release": "sha256:9f6c97971d75291785188dff4762f82b8b3d52cfa8dc1f0adf9adde3d034bf0a",
+   "task_key": "curling-g1-match-engineer"
+  },
+  "drone-duel-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:581c438c917dbe09d10e1093f3e376f6b2b3b717a9cdac3245114ab65775b928",
+    "lock": "sha256:f94b6a4d81720cb6c42b8820a8b9e779a558b117d8051e2a8df852c4c7908e0e",
+    "taskspec": "sha256:5b5ecfbb02ebf7b131721fbdff12f6c6d0bb2b6b77228ca0475af194038acfdd"
+   },
+   "release": "sha256:2ea2a5376ce181d9f82f2399504194f36812dee009769121d38af6c67395d80d",
+   "task_key": "drone-duel-athlete"
+  },
+  "drone-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:ccd6b77666e10ca46c78180d4948a3c6ecbbbcdac1ed69184abe12327e9e2576",
+    "lock": "sha256:569bed4a5a44d3e49949d35afded99eff6d4767d0fd50b0278a6fde083e415fe",
+    "taskspec": "sha256:3abbbbc328bb39ed81fbdec23e033b1be967b308d4bb1776fd856278f3453f92"
+   },
+   "release": "sha256:1ebdeaa4a3d6c088ba7fde16743c4a3c0b8e876b67dd893991aa1ae21fe71e49",
+   "task_key": "drone-duel-engineer"
+  },
+  "drone-heat-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:83ef31fa07a7b5e66bd6f9b83e79ba2690f4ef5f035bd13fc92a4d51d4379d93",
+    "lock": "sha256:805a99de1844100645ddd11c8dd95f0e80e7ad2b843cdcd327bdd3bced8cb4ae",
+    "taskspec": "sha256:c3389f989907bbb42942660e379cebe595c4766ebd0f6b914a31e204e7756842"
+   },
+   "release": "sha256:3e66d9dad095f2e21ac3971fa298907f8fcd8e673c7d99b93552d7a0ef6910d6",
+   "task_key": "drone-heat-athlete"
+  },
+  "drone-heat-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:573bbe68cedd25ebc306ffe1b24de100da94c24c0e0dcaef782a277a3cf1832c",
+    "lock": "sha256:0362ae7b3d7a7bf754353ca7fc5114e0e65e9d8228585b250dc43b94dfb56b7e",
+    "taskspec": "sha256:140feba6bf95de78a2c5040f2883d1f6962c16861200d83ae9d7a9c6cba2474b"
+   },
+   "release": "sha256:d7b2b4e75fb6fe2895a83a5022db9f2cf0f9e79911f6f8d526913c97c451e803",
+   "task_key": "drone-heat-engineer-persistent"
+  },
+  "drone-heat-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:fbd3ea3deab1d955632c99503e44c9fd98871e287884e5385c3520eb20a1bd32",
+    "lock": "sha256:d53cad8d8ae67e8f6c67f892b331b34a651b37bfaa2ea6f6b26ecc375ac200e2",
+    "taskspec": "sha256:deeee80f64de57030da74e74086de604aed03db1b02dcf0b60ad5ad357956fd2"
+   },
+   "release": "sha256:80a4843266614719fc495eac544303174994544534a7402d9c6f321a9c528733",
+   "task_key": "drone-heat-engineer"
+  },
+  "drone-match-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:cafd3c8fc4e6ffe9c18b0469262225e133609ac81a26e3f12f8daab80024784a",
+    "lock": "sha256:6ef57e0a1c1b9188c5d85c1970a6b024dda5c49d21402ee663a31db21760cd6a",
+    "taskspec": "sha256:a4b7538a25a216e5f00ddbc692795d771d22df3365fe097aceb2ea66a5d2be64"
+   },
+   "release": "sha256:bb8db7669fc8b7ea3cceadfa451a1d52d289f44291551b90303558a5ae74ff74",
+   "task_key": "drone-match-athlete"
+  },
+  "drone-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:a124bb960d838c2246d6140ea6326cf7deca9db1d26a672995ece12935cdff0c",
+    "lock": "sha256:e7bf64d00d9e84cbe795d6709d4e4994e62fcfb1522f641b6cd067e91e7425db",
+    "taskspec": "sha256:2825163d4741e494749b213e8747f7737a020e4b50adf0fa34afed51e902d269"
+   },
+   "release": "sha256:bdc203525ce63a5cde24c659a88fbddf5c164f9735929c49289143a2a7e80db8",
+   "task_key": "drone-match-engineer"
+  },
+  "drone-race-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:de182ebeb3c5f68cc4a140615aa8b9932780b7792429e4ba302fc92aed07b11a",
+    "lock": "sha256:fcd3af5f1a0d85ec2217e0b66e1aa4c465dc68a82d36189bcb4049a2466002be",
+    "taskspec": "sha256:1c5ce57cdf2e91cb694beefb8360c4013bfc083a8305635d9be3b58a3f897b88"
+   },
+   "release": "sha256:9006b4817bdf31103409e4ef9c646447397d23b3ea1d5d61346a93195c7f7991",
+   "task_key": "drone-race-athlete"
+  },
+  "drone-race-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:64fbc05a8886b9c4e09fc9516533f33b50f7292cf25adc378aafe3126fbf3faf",
+    "lock": "sha256:7e885416123376c2f3274e7d937dbeace1e993709c5d9670ddaf671e4a32ff8b",
+    "taskspec": "sha256:6592af6875dbd17e75075a255fdcf33df88cadfb101661579ba4630d49fadb42"
+   },
+   "release": "sha256:ee576008317f663d54f27518acbf504184347e76873d44398f71fef5ade54093",
+   "task_key": "drone-race-engineer-persistent"
+  },
+  "drone-race-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:bd103c39582a6861fff6fb681c42ac027f06a0945dedf808fac6f725e1b60911",
+    "lock": "sha256:e6798bf49f9555fa3195811f944fccddf14a78b8312e7bf20e1cfc5779674271",
+    "taskspec": "sha256:14aa5324e76085424667389d5478ceb8d7a085cfe26c8a526edb1bddb59e8802"
+   },
+   "release": "sha256:e3d884c44493284e177ff9e814f97e2b07c5a36c33a00a05489e443ffbcde1e6",
+   "task_key": "drone-race-engineer"
+  },
+  "drone-racing-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:16a1da3ecd24031927a71b56a65643f0eae81dcdcd84252f6fd94e8772f48d1d",
+    "lock": "sha256:c6a6e43e47e834571bd0748309587ec938198fee46815f41cbcadab67675d7d6",
+    "taskspec": "sha256:ea4074709e022e726301ed86c3746267a2242e62de2741f6770ae8d400ea022d"
+   },
+   "release": "sha256:8bca5ebb60812a8e99750977fd3b6c28b64431e2b97e49d3f74ab7527047f2d5",
+   "task_key": "drone-racing-athlete"
+  },
+  "drone-racing-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:f5355f71e8d3693020bcedcaa30b6aeb41761ce0f2a93f522d6543f60f92b75f",
+    "lock": "sha256:22b978e5c07c50da3399f82699f29a767bc4fbaaf0053167550023066843fdc6",
+    "taskspec": "sha256:467421e2ed9f6973046dacbf4372326504d7261c326d81b4f2a253f8b04a30f2"
+   },
+   "release": "sha256:2809279224cbd395b8c9468f3df23ed83a5889bf482b8b7907380c3b5eb6c500",
+   "task_key": "drone-racing-engineer-persistent"
+  },
+  "drone-racing-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:cd97eae29c216ab7058f155c83101e7abaeff80ab98f4c8a6da6b7f440839afb",
+    "lock": "sha256:5b6333bf8fc1946db6d1fce131e46fd17e6573b755503f91818ab27293d3c0aa",
+    "taskspec": "sha256:7c2da73f61d9409aae5b875d29eba1624f436ff17e4f7c7623731105565f0a30"
+   },
+   "release": "sha256:65c196ba0f47ce676689be974594b87709a3ae2be8b8d512d838c557973ac1ed",
+   "task_key": "drone-racing-engineer"
+  },
+  "javelin-solo-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:4c6bd828604efd15682be7a05ec1f7d27763e8be55271880a663c0929c3d4be0",
+    "lock": "sha256:57d534407bfe66543c176ee79aac6b901156ab19fbee08e8d648b84653f59f7f",
+    "taskspec": "sha256:55ee2b7d26f2eda4e4c62185b7a39c91026511f751ea922df699123404f8d022"
+   },
+   "release": "sha256:a963229cc7b6fb69ff35c00106983fa579564d96d40a4be75aa4281090bb3bf9",
+   "task_key": "javelin-solo-engineer-persistent"
+  },
+  "javelin-solo-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:3fbf4f839b0f19fa9948944237586f43853e682e964466f7480585a0d47a7e2f",
+    "lock": "sha256:cafe5a09aca52dea97aeab353e03d003c9f14036c565b4dc5c1d9009517c8758",
+    "taskspec": "sha256:76406300c53f4f5c8cb926beed8f1b66fc8446a3a861583ce85c851e25265944"
+   },
+   "release": "sha256:9b418e14abe2aed8a278e212261ef0cb1f61e1a11ab74235235554fdcf7b914e",
+   "task_key": "javelin-solo-engineer"
+  },
+  "racing_full-passing-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:ef222d683087c3b4b41b80a3eae8a1b6df02688188c5f0a72380e0a84a919eab",
+    "lock": "sha256:cd9feb9936c442ac7bcab717540c16c7a2f7acc46e1b219a4bac25d6ceb7ef42",
+    "taskspec": "sha256:ab9b2f38f5b62f499279ec05b30fc076ffa43619e223d60c43044650719ac0be"
+   },
+   "release": "sha256:97337a7144eb073c1ba0ec90f8e8ecac06739195ba0615ac4199bdcd05afbc7b",
+   "task_key": "racing-full-passing-engineer"
+  },
+  "racing_full-race-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:b1048637cf3273dd043588cd9aed3f6a160eec18227f1eba231cd0fac8b89321",
+    "lock": "sha256:dbc5752122dad8bab085cd47dc626808865f35ea7cc5c3b44bfc3a6978aed92e",
+    "taskspec": "sha256:61985f4b74b7a86d4219678a05755b73deee7acc1cef8ac1f6c1d547d06a8a6c"
+   },
+   "release": "sha256:a76377f38f5915b6992b3b2a148883a3d03e613f7b019ae7ddd5472bb09765bb",
+   "task_key": "racing-full-race-engineer-persistent"
+  },
+  "racing_full-race-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:f19a7da7cbae0e5cfab21a31657733b1ccd8b04e16796b3e8c1929ed422be1f0",
+    "lock": "sha256:0d2afb98f8be018cb8b21ab9d3b2c0fa6356f6ca38ab2960bd9cfc65ae9ff2d1",
+    "taskspec": "sha256:58dff4a7182f16fd1e85948248bab99fd821ff7b0a57cd2b7d1661f753523d25"
+   },
+   "release": "sha256:0592c54135ce4cc6a537398c0c8bbc43314b51ef1f6a243ec0c5de111950e537",
+   "task_key": "racing-full-race-engineer"
+  },
+  "racing_full-race7-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:8aa4c5f22958a4ca955eb9d9d4984fc5066659339edba496f4d4b7a4760ae373",
+    "lock": "sha256:543f1bd9a5db38978355a58f909519b6b6e700eb5a38b1307d63cfd78a595e05",
+    "taskspec": "sha256:f3006ed289d8825e4d351eb3dd0d7cf0e5ba7a2d1c9155c48ded8b052166841c"
+   },
+   "release": "sha256:95b7eae1d4416f36230e37a481712ddf9f18a4a5eade406623af01437d786995",
+   "task_key": "racing-full-race7-engineer"
+  },
+  "racing_full-time_trial-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:7fce2991dc5f07b5b3bd2234e61a4b2f5e67a30a9dd4aded180a9f23db99e487",
+    "lock": "sha256:eaa6afe8f7e7b37525a3e4a6272c78b7088bb30adb2acaf27e1569ae476ad5c1",
+    "taskspec": "sha256:558ec73e9d3d36dba75c203a9ae1b111dd7bc5bcd4a2433c39ce526627c79cc9"
+   },
+   "release": "sha256:8c07a1dd57d0b10dca2200074a20d519046a81489eb04daf9d479f948490c5e7",
+   "task_key": "racing-full-time-trial-engineer"
+  },
+  "soccer_hsl-duel-athlete-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:034ea3c6f7ee28f4c465a237d1eb78a5b0d0ed19b01ac6b4f51af60626da6dd3",
+    "lock": "sha256:58c298d8e6ca1320306e94fec4df9ebba4d49e2045ef6020b29ffd3ec604b786",
+    "taskspec": "sha256:4c8623d2d8fa9c6a53b3e62e79b57fdcd4c65184a234fbadb9d2c780c00898ea"
+   },
+   "release": "sha256:efec7f8e971d7555f47eecc7eb512482a6119e2a7d9fcc409d845a38df4a9358",
+   "task_key": "soccer-hsl-duel-athlete-persistent"
+  },
+  "soccer_hsl-duel-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:90c63ca5f1e051afcb5a4af04f28505316bf516d05eae6dd89aa4f76e7d5bbc7",
+    "lock": "sha256:1d4d3f7d8de5643792ce1d32c6ce5b9df9afdeb90a918e6f725ff678d312cd91",
+    "taskspec": "sha256:f30e5b2949569fa1f8281aef9d82df12cf58b11025d8f439e66261b3adba758f"
+   },
+   "release": "sha256:bf4c909fce9de0c093ea24a4f9b6a7a034545f1bd72fde1849210b48cb6e200c",
+   "task_key": "soccer-hsl-duel-athlete"
+  },
+  "soccer_hsl-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:c95addd7a0c08849bda4cb62c0edda27c0af3f66147d6faac4f6716ad2a88392",
+    "lock": "sha256:1466a28a3b5d2371727b3e4041cc44084d8a5b8dcf17e81ba5be13378f6656c8",
+    "taskspec": "sha256:013955201926f08140273550bee6f785c47da5787f419c29e36f0cf8a198b338"
+   },
+   "release": "sha256:2e1faabe52e58c07acdef72f21b0e9a87a258f379e824c791adf67662ffbf7a3",
+   "task_key": "soccer-hsl-duel-engineer-persistent"
+  },
+  "soccer_hsl-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:b4490860ed36f98065d514f2e2ad919034855a1aa00ef036e58cb1206b336591",
+    "lock": "sha256:7ccbdb4a68328da60aded0fd664f2da1c0c1e260de2a10f650842b169662a8d6",
+    "taskspec": "sha256:dd31ef3c695e08461049fb98783fb80e51a8d551014c2efd1edb9cc7c169bc3e"
+   },
+   "release": "sha256:f148101d86935b9f4bd935951ebb9cbf275f2f52118cb5874258ffb3145f01f5",
+   "task_key": "soccer-hsl-duel-engineer"
+  },
+  "soccer_hsl-match-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:6cde1200c047118ed73a458d0f56171f7a109cb399e9de6808db22a32614f0c7",
+    "lock": "sha256:8c752a16a7a3266b250e53ec2fac1c28393fedb2afdc327cf98f032558e88ea1",
+    "taskspec": "sha256:5012126cdcf7cf0f38aa88661108f834250250ad90760e50110ebeec35488cb8"
+   },
+   "release": "sha256:4fa1089b644899c02b15216b75b736335328ad7969b60d9b816a3de402640050",
+   "task_key": "soccer-hsl-match-athlete"
+  },
+  "soccer_hsl-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:896c39271466289742e58c1cdef88cbcded1f98c1b8cfec4eb4c49c4c0d97260",
+    "lock": "sha256:63d5821c2d35787b2cf22eef0fc03bc38d4c801900f1dc609f0320ffd3b69332",
+    "taskspec": "sha256:156a525efc86fa2db26176589feb8ff300860ba4f6cb48b239fdcf1ce748a272"
+   },
+   "release": "sha256:9a64a32ac2aead8a59a6a6cf36f91d380b8a0ccbcab168da7c1ff5fdab7d5ced",
+   "task_key": "soccer-hsl-match-engineer"
+  },
+  "soccer_hsl-match_b-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:8d735817ec4ffbfe3bdf331ef86ee6239253dfd8791f508cc43dfda2850a85ad",
+    "lock": "sha256:20f83f413abb3087b6909b73118b6de2c8743e318c443d6575cea6430a847db1",
+    "taskspec": "sha256:691764ba71bbf4669154317a85e090bd65e23a82db4a2cc2c19e07ab5022291a"
+   },
+   "release": "sha256:a98bbf5012c4f292b46abdfd4a5c7ca73557edca9c4bc22e77aedfe0f56bc935",
+   "task_key": "soccer-hsl-match-b-engineer"
+  },
+  "soccer_hsl-team-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:9bf94aaca34755f174d1fc8cf8905204080aad38aef8811babb7ccf205b848a6",
+    "lock": "sha256:529eea1cb5c5d8f068333735f60a7041e94a99a3c9cb6c7140da4b8d099a6c29",
+    "taskspec": "sha256:92d9dcdd4735b91486c214ba4a1f629235f533c98e8c26bcaf6e799e4f75772a"
+   },
+   "release": "sha256:098faaa3a38b9ce2133028bf5b7f2e80ff7cc1af6bc9b5f69aa3c4969e7314d2",
+   "task_key": "soccer-hsl-team-athlete"
+  },
+  "soccer_hsl-team-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:e5ff39d0e577b265382da05cb7cd2dd9c364e3cc97dcd2a071fe3a97dcb0f705",
+    "lock": "sha256:5c71d0f201d3aff3b5b7e4e6cf3f56238b59ddd84a9df7557d0a3bdf88981acd",
+    "taskspec": "sha256:78ddd097d21deabab73f9e4cb895d4a7601191bc987149e681e728ed15aa29d7"
+   },
+   "release": "sha256:c46565123b26d3dff15b54db672d7af79cf62fbf97ba61fe8da9309f4ad00758",
+   "task_key": "soccer-hsl-team-engineer-persistent"
+  },
+  "soccer_hsl-team-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:5475255b638082fdeec23bac0c00cae538879570ec56df0528d590d3b7e25c8f",
+    "lock": "sha256:79c46cace87ef463e39ee79d082ed7f2ed79a9d4a86fcc1c76efdf0d2071749a",
+    "taskspec": "sha256:9944a9e909df08c087f0a8c2632e6392daff1391ba655ee073eaf5d2f6360521"
+   },
+   "release": "sha256:1c6abf681d8c3e51b412ac33d712f4bff95d8937a55479cfdb6bbc58d0735541",
+   "task_key": "soccer-hsl-team-engineer"
+  },
+  "soccer_hsl-team_match-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:d4a11afb1bb3423c9033293b0ada71537d8d60a425d2eeec3e844b6462daff1b",
+    "lock": "sha256:a54bf7250a29a5a0fa3fc6d8865a3f374d3f4584333373c02bee55463c2e7e07",
+    "taskspec": "sha256:9c9bb9b7612cb71162b201e66aefa2e4de820c13af891dd675cf1c06a318acf8"
+   },
+   "release": "sha256:31862cb11da31e77a7af670f9cfa4d067877169d3c66a3a36e218ab1c988a816",
+   "task_key": "soccer-hsl-team-match-athlete"
+  },
+  "soccer_hsl-team_match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:dcc694d2e69dbe94c962d944e9bc8232032d4e11e2694893852c2e2dcb7be106",
+    "lock": "sha256:22f5e56366be535f5807a007afc9e54023fb0a67a2db29b5169a3f6fbd2d93d9",
+    "taskspec": "sha256:4b3c4abe190e52ed8a9f63083c31835f748cd2699b287eb293e12fc1629f487e"
+   },
+   "release": "sha256:161444810d845a86f018d01438e35edbe18df750a95705664b04aee185eb8947",
+   "task_key": "soccer-hsl-team-match-engineer"
+  },
+  "soccer_hsl-team_match_b-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:dcc694d2e69dbe94c962d944e9bc8232032d4e11e2694893852c2e2dcb7be106",
+    "lock": "sha256:6b4cd64ec2fdd57ce4ab62e817b46544cad04e7d2dcdc571c1792f1271462b85",
+    "taskspec": "sha256:87f02f13a574925ef2f20559d9bbf2c39fea4a9eb2a831e7979f2ebd68086942"
+   },
+   "release": "sha256:a0eb1b16294801e941ba256c01ca9889e05e958e9e6690a7c613bea721054312",
+   "task_key": "soccer-hsl-team-match-b-engineer"
+  },
+  "soccer_ssl-duel-athlete-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:6c216ea388353128595c5a062d4a3bf2b419dbd15fe83cae1fb75867129e4a7e",
+    "lock": "sha256:c381415a4a557964213d02fda2e78112b3a8d93cf4aff499d46db5b95e95dc82",
+    "taskspec": "sha256:9a38a8413d8937ac29d6cc7639af6fc86073c29d3ab4b37462c1400532445f65"
+   },
+   "release": "sha256:5912176394e934cdfd152133760d251d02af53a26deef3325ca3f648e5d94f64",
+   "task_key": "soccer-ssl-duel-athlete-persistent"
+  },
+  "soccer_ssl-duel-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:14f6f3d8e2244546fab8f7b0724b246a2f813e610b4dc99c7734441aef8b08b5",
+    "lock": "sha256:b7a31fdb632368418351fbec586822715ca967ee00b95c2bfdb8eba19b66da4a",
+    "taskspec": "sha256:0912ee19c3428b161d8604eb6f59704469782d5f5fa92739ec225b0a1cf9c5c0"
+   },
+   "release": "sha256:a724a685ce630574c2e93a9c17c3e95791dae1370f4ffa6237b9c0a1b50c6962",
+   "task_key": "soccer-ssl-duel-athlete"
+  },
+  "soccer_ssl-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:18e45d69848fe08cc41c2cd1e95efd6bf5d73c82faa05c4a3aa8159b5e3fb404",
+    "lock": "sha256:4ac9be89d359ede09050417b26a040036a3d8a4a8858fca9ae34a29907448340",
+    "taskspec": "sha256:ce534f74eb9f1c8120d5a6d144f2d7d408fa0315b71a86ad74e4b15902aaf7e1"
+   },
+   "release": "sha256:0ccac00444698cbb44eed834f25e7ad3a5e775686844155e3b5aa4adf6b34fe0",
+   "task_key": "soccer-ssl-duel-engineer-persistent"
+  },
+  "soccer_ssl-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:8a295500b2f14d541dbec6ee678786a34beb42c81775c30441c7c51fa7963900",
+    "lock": "sha256:370fa6dc8835b1a867f4bbaefe11c4831dd551bf5f4a2dd9fd40bc3861ebe485",
+    "taskspec": "sha256:51a4e48f7355e01e7fcea02a4aed2b6129970f32b92decb92a2fad82946a262e"
+   },
+   "release": "sha256:8cd39fad620ec178f16d78e936e6461228c25842d9dcd67d8eda80f3169c4098",
+   "task_key": "soccer-ssl-duel-engineer"
+  },
+  "soccer_ssl-match-athlete-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:b8e693d19b996e0e0f5620ef450f6fdca0621b7c367f1aff3cd7ccdea4af5fcb",
+    "lock": "sha256:627de35d2e0ffb3932ad0588e6f0394709dff41b1c03d1b106e4918bcc056133",
+    "taskspec": "sha256:7ff3af6471eec36674c18b2ea240d74817266b6d62fa91ab5b3017ca18597d83"
+   },
+   "release": "sha256:eb6b642a17479cb9e99ecea4fe9863f88427f5e7363d795bc6c944614eb07a01",
+   "task_key": "soccer-ssl-match-athlete-persistent"
+  },
+  "soccer_ssl-match-athlete-standard": {
+   "preimage": {
+    "instruction": "sha256:2887139a4ef1f94a2145d16ea7556e621948003986fe7b08925f8550cc0518ca",
+    "lock": "sha256:29a49404475f243c57058dff68862180ce6969e229294da582b685fd52cc2d31",
+    "taskspec": "sha256:5b473b393c61084a861b31e07a1a14f2fdacef13f1cbd5c1f8a30fc0e5bd8640"
+   },
+   "release": "sha256:3b57e7ada38588de409af105381d2f701d44f670c56622b225989a4997eaa445",
+   "task_key": "soccer-ssl-match-athlete"
+  },
+  "soccer_ssl-match-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:ad7c90721cb72c228626e2782efd7a95839b02df092c9b2a9a2bdfdeeaa3c9ce",
+    "lock": "sha256:aa0535445e028d8d460167b20047706f27a823ef5219e043e9563ebc00fe7b19",
+    "taskspec": "sha256:0ed2dc9feb201c93c979678c23c6686317951421b566d02ae0a437f19cdfd25a"
+   },
+   "release": "sha256:25439df351a3f05219634510be585f60c3f7d3702264231769f006990e3b2432",
+   "task_key": "soccer-ssl-match-engineer-persistent"
+  },
+  "soccer_ssl-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:60d3c91b1a24c1941edb94a1b3e41ac6cdf2239f13658da5f974ac3411786b39",
+    "lock": "sha256:05de3e0b4eb8a88b4053d8c2794e29f55fbca489a04714d2a110b49f0ce61647",
+    "taskspec": "sha256:70d4dbcd4bb8f21c49bf52686b4ba0d74710003cfa0321d58e9f2b14e8d6c528"
+   },
+   "release": "sha256:5ede7260f73d8f3e4835fbf65ed88701b94e9a2d985a4e93f22e670a1d254e44",
+   "task_key": "soccer-ssl-match-engineer"
+  },
+  "stuntcar-trickopen-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:a12d495c04ab69ab716689296e0315f7b1212bdb0dfa910d982be707d1690a54",
+    "lock": "sha256:cb9fe8ddca5a08fa929ef5152029fa2aafcb749cd3ad012cac221fdbfbd037b9",
+    "taskspec": "sha256:ebbec67d6503d55da38362b9db4e8990c1014307b63bce6ef23c591d394525d3"
+   },
+   "release": "sha256:cbff13226e2d95ea2a3d57bff85e970b2af58b19ad17689d930d51095f9f2823",
+   "task_key": "stuntcar-trickopen-engineer-persistent"
+  },
+  "stuntcar-trickopen-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:5969c529e0ffde5e58f645a8ae28c9ee475d137a916b8ebe38d6f44eff00d45a",
+    "lock": "sha256:006e6af21dc5a6db38035fac47ad55d426ee94081eb0a3c49a5aaa6b55cdf291",
+    "taskspec": "sha256:054aad028fb6c13127b9ec33b5d44f045e558cf96d0c9347676517b93ebee1c3"
+   },
+   "release": "sha256:3716f7671438eb2fb88134fe51af2fab0f526f1919d9c75a8a3721cc336596ac",
+   "task_key": "stuntcar-trickopen-engineer"
+  },
+  "tabletennis_g1-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:dd6c4c51a0d432202226586ea18e250000d4f55d820f57741d74088bdd3eb4d7",
+    "lock": "sha256:e1a87bdc28f42c9686d9e5b4a81d4e5cb69a2fbfdb498a9a62bef02c4ffc0709",
+    "taskspec": "sha256:118ea819a0dc8520fa2e54044644f776f54db7adc482977690429b03976cfbc2"
+   },
+   "release": "sha256:382f09a9640cae625be30077e1cac64d8b845e6d14a834a74af457401abeb23a",
+   "task_key": "tabletennis-g1-duel-engineer-persistent"
+  },
+  "tabletennis_g1-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:b5be49a3eb76df3af9325520254be2df0a288c6aaae7d4a6e60d72e11fb07ccf",
+    "lock": "sha256:a1a146fd2f885cc1c812ebbcb17a8351999bbf294adc3e598f7e1483eefc0015",
+    "taskspec": "sha256:3dfd8df023a3ce9ae09962a4260c7245aa7f5ecb15bbd99ba3a4f0e73dc91a87"
+   },
+   "release": "sha256:0a5daec1052614c818ee5d56ab76830456f1fe1bddfce3691289d2fbdbce7614",
+   "task_key": "tabletennis-g1-duel-engineer"
+  },
+  "tabletennis_g1-match-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:16a34c78fc6c5ffc305eddfcc5529f2cd5768b4cd1a50cbf7564f306fa94b441",
+    "lock": "sha256:6ad1d6d12df5632d536239a374121d92c47f0d172c73533a23f5852eea7b90de",
+    "taskspec": "sha256:0828994e9ca2eb1bc2a6c8ff10dc4f181f37038e98b6cc67085f2dc93405041d"
+   },
+   "release": "sha256:3e3345cc4225a654d4c23903cccdf5f90c07d83aa2d08a49bed1e11ab12dc23b",
+   "task_key": "tabletennis-g1-match-engineer-persistent"
+  },
+  "tabletennis_g1-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:02274746e2cd4ebc4648fbd2a8935af2d0aa4ce1fd3ca259069e9655bde61ad4",
+    "lock": "sha256:04954946cc9f7f29c5f356c82fc22c66b3d5de05d6a5b1d9fe01141295f52219",
+    "taskspec": "sha256:c23d944cd54d3566962cb000739ddada492c988f9cd4777159bfe0a517af8ba7"
+   },
+   "release": "sha256:c39ae10d1ac0406f188b94abc428bf79909ec462d81e6d8a339e1f5180ebb297",
+   "task_key": "tabletennis-g1-match-engineer"
+  },
+  "tennis_g1-duel-engineer-persistent-standard": {
+   "preimage": {
+    "instruction": "sha256:0944a34a6bfb5cfe39bce236a7bd2be07d81cf54998930c30938f955b3e461ee",
+    "lock": "sha256:828fe1ad1b3b6711a1b169ca00c1eb5c2b056bd50af1b8e9a106501a2de68860",
+    "taskspec": "sha256:db0c5124c5994da37884e74d332ff7e3ea94aa52538b2f60cecc7a7030850050"
+   },
+   "release": "sha256:354f7b7fe2cfa66052a5a3f1f7f2fd10a03d33f6f7c36ddb3a7d6fa543bf4556",
+   "task_key": "tennis-g1-duel-engineer-persistent"
+  },
+  "tennis_g1-duel-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:9092e7d69794c81efec2ea08e0baaaab0b0e343543bee2c788237265a128d61a",
+    "lock": "sha256:26c4b6125bca3c8b4fd6874460da89258d433407632daa2e548b4b42f348dce4",
+    "taskspec": "sha256:dff004360d7908aab194cccaeb791db3aef09761c2f43cc054e791e74307eae1"
+   },
+   "release": "sha256:975e006452d31a82ca52baaee0ea8b3e6d68f4b5aa13edfdfcb0f36f66f548d5",
+   "task_key": "tennis-g1-duel-engineer"
+  },
+  "tennis_g1-match-engineer-standard": {
+   "preimage": {
+    "instruction": "sha256:34cacf1bc4cbb00a351ea16a88977ce112141abfb278cdf46ab510eb3d530cd5",
+    "lock": "sha256:98264511faa8c0dee8388b69a09d6fb59cf707bbf3c74f795d3510f1919c53d5",
+    "taskspec": "sha256:fa7a48d2c524ec4f77f2b9e6b2fc548629ff3faf2697cc19480e0c30577a93e9"
+   },
+   "release": "sha256:033309a8774b48e5f67b760b6758acb882c9b7e5d4b78762827e4b94cd54b025",
+   "task_key": "tennis-g1-match-engineer"
+  }
+ }
+}

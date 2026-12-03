@@ -28,19 +28,37 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
   Runner refuses a host whose image differs (`python3 -m framework.task.images check | verify LOCK`). The Sumatra
   images carry TIGERs Mannheim's licence (educational, research and non-commercial use only; `/opt/ssl/NOTICE`,
   `/opt/ssl/sumatra/LICENSE`, `/opt/ssl/THIRD_PARTY.md` in the image; recipe `tools/images/olympiad-ssl-sumatra/`).
-- Model players (Claude Code, Codex, minish) need the pinned Harbor fork with multi-seat support, on either backend.
-  The repository pins it in `tools/olympiad/v02_run.sh` (`RO_HARBOR_REPO`, `RO_HARBOR_PIN`, branch `rcb-multiseat`);
-  install that commit and point `HARBOR` at it:
+- Model players need the pinned Harbor fork with multi-seat support. Harbor is the library the harness adapters are
+  built on (each adapter in `players/harnesses/` is a Harbor agent class that installs and starts the vendor's coding
+  agent in its seat); the backends that run the match are Docker (compose) and apptainer, and model seats need the
+  fork on either. Built-in players (`oracle`, `nop`) need no Harbor. The repository pins it in
+  `tools/olympiad/v02_run.sh` (`RO_HARBOR_REPO`, `RO_HARBOR_PIN`, branch `rcb-multiseat`); install that commit and
+  point `HARBOR` at it:
 
   ```bash
   uv tool install git+https://github.com/CHIGUI0/harbor@3fc74678123a2eb1845938b099e9d7856f2c6f6d   # or: export HARBOR=<that harbor>
   ```
   <!-- TODO(coordinator): the Harbor fork's final public location (v02_run.sh says "org pending"); keep this line and RO_HARBOR_REPO in step. -->
 
-  Model credentials are only ever passed as files (`--env-file` / `--credential`), never read or printed by the
-  tools. `.env.example` lists the variables.
+- **Model credentials live outside the clone**, in files only you can read. The tools take them as files
+  (`--env-file FILE`, `--credential SEAT:VAR=FILE[:VARIABLE]`), never read or print them, and refuse to start when such
+  a file can be read by its group or by other users, or lies inside the repository (exit with one line; the escape
+  `EO_ALLOW_OPEN_SECRETS=1` is for test fixtures only). One way (`.env.example` lists the variable names):
 
-Clone the repository with a umask that lets other users read it (`umask 022`; on a restrictive cluster default run `chmod -R a+rX .` in the clone): the containers run as a non-root user that must read the Task files, and the pre-start check refuses a match otherwise.
+  ```bash
+  (umask 077 && mkdir -p ~/.config/eo && cp .env.example ~/.config/eo/eo.env)   # then fill it in
+  chmod 700 ~/.config/eo && chmod 600 ~/.config/eo/*.env
+  ```
+
+  Which account each vendor's seats use (a subscription or an API key) is set per user in
+  `~/.config/eo/credentials.toml` (mode 600; names of variables only; template
+  [players/credentials.example.toml](../players/credentials.example.toml)). Never keep a token file inside the
+  repository.
+- **File permissions.** The containers run as a non-root user that must read the Task's build context. The backend
+  makes its own generated context (`tasks/<task>/environment/`) readable before it builds, so a clone made with a
+  restrictive umask needs nothing more; should a file there belong to another user, the pre-start check names it and
+  `chmod -R a+rX tasks/ build/tasks/` is the most that is ever needed. Never change the permissions of the whole
+  clone, and never of a directory that holds credentials.
 
 ## 1. Run one match
 
@@ -80,16 +98,19 @@ Other forms:
 ```
 
 - TASK is a `taskspec.json` `task_key` (`racing-full-time-trial-engineer`) or the task directory name
-  (`racing_full-time_trial-engineer-standard`). Engineer tasks are the ranked track; the `-athlete` tasks run the same
-  way but no board ranks them (several run slower than real time and take hours).
+  (`racing_full-time_trial-engineer-standard`). Which Tasks the boards rank and which are unranked variants: README,
+  "The 18 sports".
 - Entries are `players/players.toml` ids. `oracle` is the sport's built-in reference player (no model). The built-in
   `nop` never opens a session, so a Run with it is judged void (`platform/no_session`).
 - Every Run reserves whole cores in the pool ledger (`python3 tools/pool_alloc.py show`) and releases them; float mode
   `portable` by default (`--float-mode`).
 - **A Continual series** (seven matches, workspace kept, seats alternating; machine, time and cost; a no-model trial
-  series; resume, stop, exit codes): `tools/continual/series.py`,
-  [tools/continual/README.md](../tools/continual/README.md). One persistent match at a time by hand:
-  `./eo run --persistent --series-of N` starts a line, `--carry-from RUN_ID` plays its next match.
+  series; resume, stop, exit codes): `./eo series check | plan | run | status | retry`
+  ([tools/continual/README.md](../tools/continual/README.md); `./eo series --help`). One persistent match at a time
+  by hand: `./eo run --persistent --series-of N` starts a line, `--carry-from RUN_ID` plays its next match.
+- **Checkpoint Evaluation** (saved programs replayed with model access cut, against fixed opponents):
+  `./eo checkpoint check | lines | plan | run | status | collect | figs` (`./eo checkpoint --help`; `./eo growth` is
+  the same command); `./eo replay-controller` replays one saved program.
 
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)
 

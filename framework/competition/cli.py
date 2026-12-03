@@ -96,6 +96,11 @@ def _runner(a, d: Driver):
     # the competition's definition rides to the backends: they compose its brief into each seat's instruction and
     # add its Part B to `game rules` (framework/competition/brief.py; the unified instruction of 10-30)
     creds = load_credentials(a.credentials) if getattr(a, "credentials", None) else None
+    from framework.run import credperm  # noqa: PLC0415
+    why = credperm.check(credperm.files_of(getattr(a, "env_file", None),
+                                           [c for sets in (creds or {}).values() for rows in sets for c in rows]))
+    if why:
+        raise SystemExit(f"eo comp run: {why}")
     recs = [i.record for i in d.entry_infos().values() if i is not None and i.record]
     return FrameworkRunner(a.backend, runs_dir=a.runs, disk=(d.comp.persistent or {}).get("disk"),
                            options={"competition": d.comp.rec}, backend_options=backend_options(a),

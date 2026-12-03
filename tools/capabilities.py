@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The capabilities a sport tests (docs/capabilities.md): sport.toml [capabilities], checked by tools/check stage 1,
-and the sport x capability matrix the site is generated from.
+"""The capabilities a sport tests (docs/ARCHITECTURE.md, section 1.3): sport.toml [capabilities], checked by tools/check
+stage 1, and the sport x capability matrix the site is generated from.
 
     python3 tools/capabilities.py [--out FILE]     the matrix of every sports/*/sport.toml as JSON
     python3 tools/capabilities.py check            exit 1 if a sport's [capabilities] is missing or invalid

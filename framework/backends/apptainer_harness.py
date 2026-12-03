@@ -119,6 +119,19 @@ def installed_image(task, entry, seat: str, base_tag: str, run_dir: Path, log=pr
         dk.sh(["docker", "rm", "-f", name], timeout=120)
 
 
+def normalize_modes(root: Path) -> None:
+    """Every file readable and every directory enterable by other users (a+rX): a copy keeps this host's modes, and a
+    venv made under a restrictive umask or a directory ACL (other::---) would leave the image's non-root user unable
+    to import its packages."""
+    import os  # noqa: PLC0415
+    for dirpath, dirnames, filenames in os.walk(root):
+        os.chmod(dirpath, os.stat(dirpath).st_mode | 0o555)
+        for n in filenames:
+            q = os.path.join(dirpath, n)
+            if not os.path.islink(q):
+                os.chmod(q, os.stat(q).st_mode | 0o444)
+
+
 def driver_image(log=print) -> str:
     """python:<the adapters' version>-slim with the adapters' interpreter's packages (the pinned Harbor fork and its
     dependencies; an editable Harbor is copied in as a package)."""
@@ -139,6 +152,7 @@ def driver_image(log=print) -> str:
         for pth in dst.glob("*.pth"):                    # paths of this host mean nothing in the image
             if "harbor" in pth.name:
                 pth.unlink()
+        normalize_modes(dst)                             # readable by the seat driver's non-root user
         (Path(tmp) / "Dockerfile").write_text(
             f"FROM {base}\nCOPY site-packages /usr/local/lib/python{env['version']}/site-packages\n"
             "RUN python3 -c 'import harbor'\n")

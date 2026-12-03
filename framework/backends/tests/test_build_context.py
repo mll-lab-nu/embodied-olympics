@@ -38,11 +38,50 @@ class Context(unittest.TestCase):
             bad = base.unreadable_build_files(root)
             self.assertIn("seat/lib/", bad)
             self.assertIn("seat/lib/ro_practice.py", bad)
-            msg = base.build_context_remedy(bad)
-            self.assertIn("chmod -R a+rX", msg)
+            msg = base.build_context_remedy(bad, root)
+            self.assertIn(f"chmod -R a+rX {root}", msg)                 # the build context only, never `.`
+            self.assertNotIn("a+rX .", msg)
             self.assertNotIn("\n", msg)
+            base.make_build_context_readable(root)                             # the backend fixes its own context
+            self.assertEqual(base.unreadable_build_files(root), [])
+            self.assertEqual(os.stat(root / "seat" / "lib" / "ro_practice.py").st_mode & 0o777, 0o644)
             self.assertEqual(base.category_of("build_context.readable"), "topology")   # never waived
+
+    def test_umask_077_context_needs_no_chmod_of_the_clone(self):
+        with tempfile.TemporaryDirectory() as d:
+            outside = Path(d) / "secret.env"
+            outside.write_text("x\n")
+            os.chmod(outside, 0o600)
+            root = Path(d) / "task" / "environment"
+            old = os.umask(0o077)
+            try:
+                (root / "seat").mkdir(parents=True)
+                (root / "seat" / "run.sh").write_text("#!/bin/sh\n")
+                os.chmod(root / "seat" / "run.sh", 0o700)
+                (root / "seat" / "a.py").write_text("x = 1\n")
+            finally:
+                os.umask(old)
+            self.assertTrue(base.unreadable_build_files(root))
+            base.make_build_context_readable(root)
+            self.assertEqual(base.unreadable_build_files(root), [])
+            self.assertEqual(os.stat(root / "seat" / "run.sh").st_mode & 0o777, 0o755)
+            self.assertEqual(os.stat(outside).st_mode & 0o777, 0o600)              # nothing outside the context
             self.assertTrue("build_context.readable".startswith(runner.REFUSED_FOR_GOOD))
+
+
+class DriverCopy(unittest.TestCase):
+    def test_copied_packages_become_readable(self):
+        from framework.backends import apptainer_harness as ah  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "site-packages" / "harbor" / "agents"
+            root.mkdir(parents=True)
+            (root / "__init__.py").write_text("")
+            os.chmod(root / "__init__.py", 0o640)                 # a venv under other::--- (umask 027 or an ACL)
+            os.chmod(root, 0o750)
+            ah.normalize_modes(Path(d) / "site-packages")
+            self.assertEqual(os.stat(root / "__init__.py").st_mode & 0o004, 0o004)
+            self.assertEqual(os.stat(root).st_mode & 0o005, 0o005)
+            self.assertEqual(base.unreadable_build_files(Path(d)), [])
 
 
 class Build(unittest.TestCase):
