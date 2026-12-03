@@ -115,8 +115,8 @@ seats of 16, the world 12, the system 2). Where to go next:
 | run a seven-match Continual series | `./eo series` | [tools/continual/README.md](tools/continual/README.md) |
 | replay saved programs without model access (Checkpoint Evaluation) | `./eo checkpoint` | [docs/QUICKSTART.md](docs/QUICKSTART.md), section 1 |
 | run a competition | `./eo comp` | [competitions/README.md](competitions/README.md) |
-| enter a model on the open boards | `./eo run` on public seeds, then `python3 -m tools.openrank` | [docs/ENTERING.md](docs/ENTERING.md) |
-| reproduce a result of the paper | the tags of [docs/RELEASES.md](docs/RELEASES.md) | [docs/RELEASES.md](docs/RELEASES.md), [docs/SEEDS.md](docs/SEEDS.md) |
+| enter a model on the open boards | `./eo run` on public seeds; check the board: `python3 -m tools.openrank` | [docs/ENTERING.md](docs/ENTERING.md) |
+| reproduce a result of the paper | the tag that carries it | [docs/RELEASES.md](docs/RELEASES.md), [docs/SEEDS.md](docs/SEEDS.md) |
 
 ## Repository
 
