@@ -151,14 +151,29 @@ def check_resolved(s: dict) -> list[str]:
         off = sorted({x for x in dev[:s["matches"]] if tv.dev_seeds and x not in tv.dev_seeds})
         if off:
             bad.append(f"seeds.dev: {off} are not the Task's public dev seeds {list(tv.dev_seeds)}")
-        for x in ((s.get("seeds") or {}).get("hidden") or [])[:s["matches"]]:
-            why = tasks.hidden_ref_problem(x, tv)
-            if why:
-                bad.append(f"seeds.hidden: {why}")
+        bad += [f"seeds.hidden: {w}" for w in hidden_problems(s, tv)]
     try:
         resolve_entries(s)
     except SeriesError as e:
         bad.append(str(e))
+    return bad
+
+
+def hidden_problems(s: dict, task) -> list[str]:
+    """The series' hidden references on its Task: each resolvable there, and no two binding the same seed (the cell and
+    index the Runner resolves: duel/1, duel/01 and duel/l1/1 are one seed on a duel without levels)."""
+    from framework.run import tasks  # noqa: PLC0415
+    bad, seen = [], {}
+    for x in ((s.get("seeds") or {}).get("hidden") or [])[:s["matches"]]:
+        key, why = tasks.resolve_hidden_cell(x, task)
+        if why:
+            bad.append(why)
+        else:
+            seen.setdefault(key, []).append(x)
+    rep = [v for v in seen.values() if len(v) > 1]
+    if rep:
+        bad.append("repeated seed: " + ", ".join(" = ".join(v) for v in rep) + " resolve to the same seed on this Task "
+                   "(an official series never uses a seed twice)")
     return bad
 
 
@@ -621,6 +636,9 @@ class Series:
         from framework.run import canon, entries, runner  # noqa: PLC0415
         s = self.s
         task = resolve_task(s["task"])
+        probs = hidden_problems(s, task)
+        if probs:
+            raise SeriesError("seeds.hidden: " + "; ".join(probs))
         if "persistent" not in (task.continuity if isinstance(task.continuity, (list, tuple)) else [task.continuity]):
             raise SeriesError(f"{task.key}: not a persistent Task (continuity {task.continuity})")
         ents = resolve_entries(s, self.runs_dir / "_entries")

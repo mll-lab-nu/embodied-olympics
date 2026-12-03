@@ -102,6 +102,47 @@ class Check(unittest.TestCase):
                                                  "hidden-pool/match/l4/3"], "competition": "c"})
         self.assertEqual(S.check(lvl), [])
 
+    def test_every_committed_tasks_own_reference_forms_are_accepted(self):
+        """For every committed Task: each reference form its declared hidden cell allows (a fixed-level cell such as
+        drone racing's racing/L2: hidden-pool/racing/l2/<i>; a format with registered levels: every level; else the
+        bare format) is accepted, and resolves to a registered cell."""
+        from framework.run import tasks  # noqa: PLC0415
+        n = 0
+        for d in sorted((REPO / "tasks").iterdir()):
+            if "__" in d.name or not (d / "taskspec.json").is_file():
+                continue
+            tv = tasks.view(d)
+            for decl in tv.hidden_cells or ([tv.seed_cell] if tv.seed_cell else []):
+                fmt, fixed = tasks._fmt_level(decl)
+                cells = [c for c in tasks.registered_cells(tv.sport) or [] if tasks._fmt_level(c)[0] == fmt]
+                forms = ([f"{fmt}/l{fixed}"] if fixed is not None else
+                         [f"{f}/l{lv}" for f, lv in (tasks._fmt_level(c) for c in cells if tasks._fmt_level(c)[0] == fmt)
+                          if lv is not None] + ([fmt] if fmt in cells or not cells else []))
+                self.assertTrue(forms, (d.name, decl))
+                for f in forms:
+                    key, why = tasks.resolve_hidden_cell(f"hidden-pool/{f}/1", tv)
+                    self.assertIsNone(why, (d.name, f))
+                    if cells:
+                        self.assertIn(key[0], cells, (d.name, f))
+                    n += 1
+        self.assertGreater(n, 60)
+
+    def test_drone_racing_and_level_variants(self):
+        """Drone racing's own racing/l2 references pass, another level does not; on a duel without levels duel/1,
+        duel/l1/1 and duel/l2/1 are one seed; on a match task match/l1/1 and match/l2/1 are two."""
+        from framework.run import tasks  # noqa: PLC0415
+        dr = tasks.view(REPO / "tasks" / "drone-racing-engineer-persistent-standard")
+        self.assertIsNone(tasks.hidden_ref_problem("hidden-pool/racing/l2/1", dr))
+        self.assertIn("plays its hidden cell", tasks.hidden_ref_problem("hidden-pool/racing/l1/1", dr))
+        ex = S.load(REPO / "tools" / "continual" / "examples" / "duel_series.json")
+        s = dict(ex, seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/duel/l1/1", "hidden-pool/duel/l2/1"],
+                            "competition": "c"})
+        self.assertTrue(any("resolve to the same seed" in p for p in S.check_resolved(s)), S.check_resolved(s))
+        mt = tasks.view(REPO / "tasks" / "soccer_ssl-match-engineer-persistent-standard")
+        keys = {tasks.resolve_hidden_cell(f"hidden-pool/match/l{lv}/1", mt)[0] for lv in (1, 2)}
+        self.assertEqual(len(keys), 2)
+        self.assertIn("no registered hidden seeds", tasks.hidden_ref_problem("hidden-pool/match/1", mt))
+
     def test_hidden_reference_of_another_pool_refused_on_the_task(self):
         ex = S.load(REPO / "tools" / "continual" / "examples" / "duel_series.json")
         s = dict(ex, seeds={"hidden": ["hidden-pool/duel/1", "hidden-pool/match/2", "hidden-pool/duel/3"],
