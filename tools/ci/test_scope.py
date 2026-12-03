@@ -231,7 +231,7 @@ class Git(unittest.TestCase):
                                      "smoke=badminton_g1", "smoke_any=true", "static=badminton_g1"])
         got = dict(x.split("=", 1) for x in lines)
         unit = json.loads(got["unit_tests"])                 # tools/ci/testmap.py: badminton_g1's tasks only
-        self.assertIn("tools/olympiad/test_program_play.py tasks/badminton_g1-duel-athlete-standard/", unit)
+        self.assertIn("tools/olympiad/test_program_play.py tasks/badminton_g1-duel-engineer-standard/", unit)
         self.assertFalse([t for t in unit if " tasks/" in t and " tasks/badminton_g1-" not in t])
         self.assertEqual((got["unit_any"], got["core_tests"], got["core_any"], got["tested"]),
                          ("true", '["core/tests/test_package.py"]', "true", "false"))

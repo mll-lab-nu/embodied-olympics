@@ -80,8 +80,9 @@ Other forms:
 ```
 
 - TASK is a `taskspec.json` `task_key` (`racing-full-time-trial-engineer`) or the task directory name
-  (`racing_full-time_trial-engineer-standard`). Engineer tasks are the ranked track; the `-athlete` tasks run the same
-  way but no board ranks them (several run slower than real time and take hours).
+  (`racing_full-time_trial-engineer-standard`). `tasks/` holds the Engineer Tasks, the ranked track. An Athlete task
+  key (`soccer-hsl-duel-athlete`) is written on demand into `build/tasks/` and runs the same way; no board ranks it
+  (several run slower than real time and take hours).
 - Entries are `players/players.toml` ids. `oracle` is the sport's built-in reference player (no model). The built-in
   `nop` never opens a session, so a Run with it is judged void (`platform/no_session`).
 - Every Run reserves whole cores in the pool ledger (`python3 tools/pool_alloc.py show`) and releases them; float mode

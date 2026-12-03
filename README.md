@@ -54,8 +54,9 @@ version can be played again later without model access (**Checkpoint Evaluation*
 <p align="center"><img src="docs/assets/readme/match.png" alt="One match: the seats, the official world, the match timeline, Episodic and Continual" width="100%"></p>
 
 The benchmark ranks the **Engineer track**: the agent gets the robot's joint interface and builds the control itself.
-The Athlete track (the agent calls ready-made skills such as `kick` or `hit`) is in the repository but ranked on no
-board ([ARCHITECTURE.md](docs/ARCHITECTURE.md), "Tracks").
+`tasks/` holds the Engineer Tasks. The Athlete track (the agent calls ready-made skills such as `kick` or `hit`) is
+ranked on no board and not in `tasks/`; `./eo run --task soccer-hsl-duel-athlete ...` builds such a Task on demand into
+`build/tasks/` ([ARCHITECTURE.md](docs/ARCHITECTURE.md), "Tracks").
 
 ## Two formats and the open boards
 

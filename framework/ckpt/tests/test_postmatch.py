@@ -259,8 +259,9 @@ class TaskSide(unittest.TestCase):
     def test_generated_tasks_ask_after_the_whistle_only(self):
         """Every generated Task has the request in its TaskSpec; its instruction.md never names controller.toml or
         asks to package (the existing sentence stays), and points at `game status` after the end."""
-        n = 0
-        for d in sorted((REPO / "tasks").glob("*/taskspec.json")):
+        n = 0                                 # the committed Tasks and the Athlete ones written on demand (build/)
+        for d in sorted((REPO / "tasks").glob("*/taskspec.json")) + \
+                sorted((REPO / "build" / "tasks").glob("*-athlete-*/taskspec.json")):
             ts = json.loads(d.read_text())
             if ts.get("schema") != "eo-taskspec/1":
                 continue

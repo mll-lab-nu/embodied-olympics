@@ -61,6 +61,12 @@ def lock_admits(lock: str, model: str) -> bool:
     return bool(pats) and any(fnmatch.fnmatchcase(PLAYERS.bare_model(model), p) for p in pats)
 
 
+def packages() -> list[Path]:
+    """The written task packages (task.toml) the run scripts use: the committed Tasks' (tasks/) and the Athlete
+    Tasks' (build/tasks/: not committed, written by tools/generate.py on demand)."""
+    return list(ROOT.glob("tasks/*/task.toml")) + list(ROOT.glob("build/tasks/*-athlete-*/task.toml"))
+
+
 def scratch_repo(tmp: Path) -> Path:
     """The run scripts, players/ and the task directories with only their task.toml (run_race.sh reads the seats), so
     a runner finds everything and writes only here."""
@@ -76,8 +82,8 @@ def scratch_repo(tmp: Path) -> Path:
     shutil.copy2(ROOT / "tools" / "pool_alloc.py", repo / "tools" / "pool_alloc.py")
     # IMPL-RUN: the scripts are wrappers of the framework Runner, which reads the task's slots and seeds
     shutil.copytree(ROOT / "framework", repo / "framework", ignore=shutil.ignore_patterns("__pycache__", "tests"))
-    for t in ROOT.glob("tasks/*/task.toml"):
-        d = repo / "tasks" / t.parent.name
+    for t in packages():
+        d = repo / t.parent.relative_to(ROOT)
         d.mkdir(parents=True)
         for rel in ("task.toml", "instruction.md", "environment/sim/taskspec.json", "environment/docker-compose.yaml",
                     "tests/contract.json"):
@@ -95,7 +101,7 @@ def scratch_repo(tmp: Path) -> Path:
     rows = []
     sys.path.insert(0, str(ROOT))
     from framework.run import tasks as run_tasks  # noqa: PLC0415
-    for t in sorted(ROOT.glob("tasks/*/task.toml")):
+    for t in sorted(packages()):
         try:
             sg = run_tasks.view(t.parent).requirements(False)["service_guarantee"]
         except Exception:  # noqa: BLE001  (a task the Runner cannot read is not run here)

@@ -9,8 +9,10 @@ solve.sh's session, the legacy marking and `generate.py check` with tasks/STALE.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import hashlib
+import io
 import json
 import re
 import sys
@@ -331,6 +333,37 @@ class RacePrompt(unittest.TestCase):
         self.assertIn("Your opponent is another AI agent", duel)
 
 
+class PublishedTracks(unittest.TestCase):
+    """Only the ranked track is committed: tasks/ holds the Engineer Tasks of the published sports; the Athlete
+    Tasks (and the example sport) are written on demand into build/tasks/, also by their public task key."""
+
+    def test_tasks_dir_holds_the_engineer_tasks_only(self):
+        want, other = set(), set()
+        for s in g.generated_sports([]):
+            d = sportlib.decl(s)
+            for tid, t in g.tasks_of(s):
+                root = g.out_root(s, t)
+                self.assertEqual(root.name == "tasks" and root.parent == g.REPO,
+                                 bool(d["sport"].get("publish")) and g.track(d, t) in g.PUBLISHED_TRACKS, tid)
+                (want if root.parent == g.REPO else other).add(tid)
+        have = {p.name for p in (g.REPO / "tasks").iterdir() if (p / "release.json").is_file()}
+        self.assertEqual(have, want - g.stale_ids())
+        self.assertTrue(any("-athlete-" in t for t in other))
+        self.assertFalse([t for t in have if "-athlete-" in t])
+
+    def test_ensure_by_task_key_writes_an_athlete_task_into_build(self):
+        from framework.run import tasks as run_tasks
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(g.ensure(["soccer-hsl-duel-athlete"]), 0, out.getvalue())
+            self.assertEqual(g.ensure(["no-such-sport-duel-athlete"]), 1)
+        self.assertIn("soccer_hsl-duel-athlete-standard: sha256:", out.getvalue())
+        self.assertIn("no-such-sport-duel-athlete: no such task", out.getvalue())
+        d = run_tasks.locate("soccer-hsl-duel-athlete")
+        self.assertEqual(d, (g.REPO / "build" / "tasks" / "soccer_hsl-duel-athlete-standard").resolve())
+        self.assertEqual(json.loads((d / "taskspec.json").read_text())["task_key"], "soccer-hsl-duel-athlete")
+
+
 class Stale(unittest.TestCase):
     def test_stale_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -340,16 +373,17 @@ class Stale(unittest.TestCase):
             self.assertEqual(g.stale_ids(Path(tmp) / "none"), set())
 
     def test_check_does_not_fail_on_stale(self):
-        """`generate.py check` of one sport: every DIFF task listed in STALE -> exit 0; one not listed -> 1."""
+        """`generate.py check` of one sport: every DIFF task listed in STALE -> exit 0; one not listed -> 1. The
+        difference is made (task_diff reports one for the first committed task), so the test never depends on the
+        tree being out of date."""
+        from unittest import mock
         root = g.out_root(BED)
-        ids = [tid for tid, _ in g.tasks_of(BED)]
-        with tempfile.TemporaryDirectory() as tmp:
-            diff = [tid for tid in ids if not (root / tid).is_dir() or g.same_tree(
-                root / tid, g.write_task(BED, tid, dict(g.tasks_of(BED))[tid], Path(tmp)))]
-        if not diff:
-            self.skipTest("every test bed task is up to date")
-        self.assertEqual(g.check([BED], set(ids)), 0)
-        self.assertEqual(g.check([BED], set(ids) - {diff[0]}), 1)
+        ids = [tid for tid, t in g.tasks_of(BED) if g.out_root(BED, t) == root]     # the committed (Engineer) ones
+        self.assertTrue(ids)
+        with mock.patch.object(g, "task_diff", lambda old, new: ["made"] if old.name == ids[0] else []), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(g.check([BED], set(ids)), 0)
+            self.assertEqual(g.check([BED], set(ids) - {ids[0]}), 1)
 
 
 class SandboxSmoke(unittest.TestCase):
@@ -416,8 +450,8 @@ class BlasThreads(unittest.TestCase):
         n = 0
         for sport in sportlib.names():
             d = sportlib.decl(sport)
-            root = g.out_root(sport)
             for tid, t in g.tasks_of(sport):
+                root = g.out_root(sport, t)   # tasks/ or build/tasks/ (Athlete, the example sport)
                 if tid in g.stale_ids() or not (root / tid).is_dir():
                     continue
                 seats = d["formats"][t["format"]]["seats"]
