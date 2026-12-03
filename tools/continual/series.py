@@ -68,7 +68,10 @@ class SeriesError(ValueError):
 
 # ----------------------------------------------------------------------------------------------- the series file
 def load(path: Path) -> dict:
-    s = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        s = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SeriesError(f"{path}: {e}") from e
     probs = check(s)
     if probs:
         raise SeriesError(f"{path}: " + "; ".join(probs))

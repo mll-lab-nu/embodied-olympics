@@ -19,9 +19,9 @@ rule of its own.
 ## Run a series
 
 ```
-python3 tools/continual/series.py check examples/duel_series.json
-python3 tools/continual/series.py plan  examples/duel_series.json        # seats and seed of every match
-python3 tools/continual/series.py run   examples/duel_series.json --state state/S1 --runs-dir runs \
+python3 tools/continual/series.py check tools/continual/examples/duel_series.json
+python3 tools/continual/series.py plan  tools/continual/examples/duel_series.json        # seats and seed of every match
+python3 tools/continual/series.py run   tools/continual/examples/duel_series.json --state state/S1 --runs-dir runs \
     --backend apptainer --scheduler slurm --site my_site.toml \
     --credential astra62:CODEX_ACCESS_TOKEN=secrets/astra62.env \
     --credential fable52:CLAUDE_CODE_OAUTH_TOKEN=secrets/fable52.env
@@ -88,7 +88,7 @@ platform seat (level 4). Write its Task first, then run the series:
 ```
 docker pull <SUMATRA_IMAGE>                      # the public image reference: to be confirmed at release
 python3 tools/continual/champion_task.py         # writes tasks/soccer_ssl-match-engineer-persistent-standard__opponent-sumatra
-python3 tools/continual/series.py run examples/champion_series.json --state state/C1 ...
+python3 tools/continual/series.py run tools/continual/examples/champion_series.json --state state/C1 ...
 ```
 
 `champion_task.py` builds the Task with the generator itself. It changes only the world image (the Sumatra image,
