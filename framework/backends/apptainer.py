@@ -746,7 +746,7 @@ class ApptainerBackend(Backend):
         t_end, last, seen = time.time() + wait_s, 0.0, 0.0
         while True:
             stop.check()
-            st = self.sched.state(h.jid)
+            st = self.sched.state(h.jid, fail_unknown=True)
             if st == "PENDING" and self.site.scheduler == "slurm" and time.time() - seen >= 60:
                 seen = time.time()                 # the scheduler cache is minutes old: the job's own output file
                 if self.tr.exists(f"{h.rdir}/status/job.out"):      # (Slurm creates it at start) says it runs
@@ -839,7 +839,7 @@ class ApptainerBackend(Backend):
             if dead:
                 raise BackendError(f"step(s) {', '.join(dead)} ended before the seats were ready: "
                                    + "; ".join(self._tail(h, f"status/step_{n}.log", 300) for n in dead))
-            if self.sched.state(h.jid) == "DONE" or self.tr.exists(f"{h.rdir}/status/done.json"):
+            if self.sched.state(h.jid, fail_unknown=True) == "DONE" or self.tr.exists(f"{h.rdir}/status/done.json"):
                 raise BackendError(f"job {h.jid} ended during provisioning: {self._tail(h, 'status/job.out')} "
                                    f"{self._tail(h, 'status/events.jsonl', 600)}")
             if time.time() > t_end:
