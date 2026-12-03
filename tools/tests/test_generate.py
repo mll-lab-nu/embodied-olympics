@@ -403,6 +403,40 @@ class PublishedTracks(unittest.TestCase):
         self.assertEqual(json.loads((d / "taskspec.json").read_text())["task_key"], "soccer-hsl-duel-athlete")
 
 
+class StagedWrite(unittest.TestCase):
+    """write_task builds in a staging directory and swaps the Task in only when complete, under a per-Task lock."""
+
+    def test_a_failed_build_leaves_the_task_as_it_was(self):
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            g.write_task(BED, BED_LOW, t, root)
+            before = {f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}
+            with mock.patch.object(g.sportlib, "assemble_sim", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    g.write_task(BED, BED_LOW, t, root)
+            self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
+            self.assertEqual(sorted(p.name for p in root.iterdir()), [BED_LOW])     # no staging left behind
+
+    def test_two_writers_of_one_task_both_succeed(self):
+        import threading  # noqa: PLC0415
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root, errs = Path(d), []
+
+            def go():
+                try:
+                    g.write_task(BED, BED_LOW, t, root)
+                except Exception as e:  # noqa: BLE001
+                    errs.append(repr(e))
+            ts = [threading.Thread(target=go) for _ in range(2)]
+            [x.start() for x in ts]
+            [x.join() for x in ts]
+            self.assertEqual(errs, [])
+            self.assertTrue(all((root / BED_LOW / f).is_file() for f in g.TASK_FILES))
+            self.assertEqual(sorted(p.name for p in root.iterdir()), [BED_LOW])
+
+
 class PublicCases(unittest.TestCase):
     """The release ships the skill diagnostic's public practice cases only (sportlib.hidden_withdrawn): the check
     that stands in for declare.check's "hidden and public files exist" row validates the public file's content."""
