@@ -13,6 +13,12 @@ directly on this machine); it adds no rule of its own to a match: every match is
     python3 tools/continual/series.py status --state DIR [--json]
     touch DIR/STOP                                                          stop before the next match
 
+Exit codes of `run`: 0 the series is done (at least K - 1 valid matches); 2 refused to start (a bad series file, a
+Task that is not there, a state directory of another series or other inputs, another driver on the same state
+directory); 3 stopped at a match without a result ("no_result": "stop"); 4 the series is void (fewer than K - 1
+valid matches); 5 the STOP file is present (remove it to go on); 130 stopped by the operator (SIGINT / SIGTERM; the
+interrupted try does not count). `check`, `plan`, `status`: 0, or 2 with one line on stderr.
+
 What one series does (state in --state DIR: state.json, series.log, fixtures/, manifests/):
   - match k's seats: with two entrants, entrant 1 takes seat A in matches 1, 3, 5, ... and seat B in 2, 4, ...
     (seats "alternate", the default; "fixed" keeps them); one entrant plays its Task's one seat (a match against the
@@ -23,13 +29,19 @@ What one series does (state in --state DIR: state.json, series.log, fixtures/, m
   - match k's seed: the k-th of the series file's public dev seeds (an ad-hoc, unofficial fixture) or of its hidden
     seed REFERENCES (hidden-pool/<cell>/<i>, an official fixture of the named competition; the Runner resolves a
     reference from the operator's private seed set, RO_SEEDS_DIR; this driver never reads a seed value);
-  - a void match (the Runner's reruns of the Fixture used up, or the run interrupted) is played again from the same
-    carry-in on the same seed, up to max_tries Fixtures; then, as the Open Ranking Protocol (v1.5 section 5.3 rule 7)
+  - a void match (the Runner's reruns of the Fixture used up) is played again from the same carry-in on the same
+    seed, up to max_tries Fixtures (an operator's interrupt is not a try); then, as the Open Ranking Protocol (v1.5
+    section 5.3 rule 7)
     says, the match is recorded as no_result and skipped (the lines stay at their last valid match; "no_result":
     "skip", the default), or the series stops there ("no_result": "stop", as the v1.0.1 series were operated); a
     finished series with fewer than K - 1 valid matches ends with status "void" (the protocol replays it once from
     the fresh state: a new state directory);
-  - after a valid match: a sha256 manifest of its fixture directory under manifests/ (the Run is never written to);
+  - after a valid match: the state records it first, then a sha256 manifest of its fixture directory goes under
+    manifests/ (the Run is never written to); a driver that died between the Run and the state finds the sealed Run
+    of its pending Fixture when started again and adopts it (a valid Run is never played twice);
+  - resuming: the state records the series file, the Task release and the entries it started with; a start with
+    other ones is refused (a new series needs a new state directory), and one driver at a time holds the state
+    directory (DIR/.lock);
   - the series feed between matches (framework/run/series_feed.py: the previous match's broadcast video, statistics
     and own records at /app/series) is the Runner's option: "series_feed": "on" (default, as `eo run`) or "off";
   - "save_everything" (default true): every match keeps the seats' file captures and raw model traffic
@@ -42,6 +54,7 @@ Standard library only (plus this repository).
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -60,6 +73,8 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,60}$")
 HIDDEN_REF_RE = re.compile(r"^hidden-pool/[a-z0-9_-]+/[0-9]+$")
 KEYS = {"schema", "id", "title", "task", "matches", "entrants", "seats", "first", "seeds", "level", "platform_cpus",
         "draws", "series_feed", "save_everything", "max_runs", "max_tries", "no_result", "competition_record", "notes"}
+TEXT_KEYS = ("title", "notes")          # free text: changing them does not change the series (resume compares the rest)
+EXIT_DONE, EXIT_REFUSED, EXIT_STOPPED, EXIT_VOID, EXIT_STOP_FILE, EXIT_INTERRUPTED = 0, 2, 3, 4, 5, 130
 
 
 class SeriesError(ValueError):
@@ -79,65 +94,122 @@ def load(path: Path) -> dict:
     return s
 
 
-def check(s: dict) -> list[str]:
-    """Problems with a series file (empty: valid). Never a seed value other than a public dev seed."""
+def resolve_task(ref: str):
+    """The Task of a series, or a one-line SeriesError naming the next command."""
+    from framework.run import tasks  # noqa: PLC0415
+    try:
+        return tasks.resolve(ref)
+    except (FileNotFoundError, ValueError) as e:
+        hint = ("write it first: python3 tools/continual/champion_task.py" if ref.endswith("__opponent-sumatra") else
+                "a variant Task (with '__') is written by its own script first" if "__" in ref else
+                "write its package with: python3 tools/generate.py ensure <task directory>")
+        raise SeriesError(f"task {ref}: not found or not usable ({str(e).splitlines()[0][:200]}); {hint}") from e
+
+
+def inputs_of(s: dict, task, ents: dict) -> dict:
+    """What a resumed series must have in common with the one recorded in its state: the series file (without
+    its free text), the Task release and the entries."""
+    body = {k: v for k, v in s.items() if k not in TEXT_KEYS and k != "_dir"}
+    return {"series_sha256": hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest(),
+            "task": {"key": task.key, "release": task.release},
+            "entries": {n: ev.ref for n, ev in sorted(ents.items())}}
+
+
+def _int(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def check(s) -> list[str]:
+    """Problems with a series file (empty: valid). Types are strict (JSON booleans, integers, strings), and a series
+    never repeats a hidden seed reference. Never a seed value other than a public dev seed. Only the file is checked:
+    `plan` also resolves the Task and the entries."""
+    if not isinstance(s, dict):
+        return [f"the series file must be a JSON object (an {SCHEMA} record), not a {type(s).__name__}"]
     bad = []
     if s.get("schema") != SCHEMA:
         bad.append(f"schema must be {SCHEMA}")
     extra = sorted(set(s) - KEYS - {"_dir"})
     if extra:
         bad.append(f"unknown keys {extra}")
-    if not ID_RE.match(str(s.get("id", ""))):
-        bad.append("id: letters, digits and '-' (at most 41)")
-    if not s.get("task"):
-        bad.append("task: a Task id (tasks/<id>) or key")
+    if not (isinstance(s.get("id"), str) and ID_RE.match(s["id"])):
+        bad.append("id: a string of letters, digits and '-' (at most 41)")
+    if not (isinstance(s.get("task"), str) and s["task"]):
+        bad.append("task: a Task id (tasks/<id>) or key, as a string")
+    for kk in ("title", "notes", "competition_record", "first"):
+        if s.get(kk) is not None and not isinstance(s[kk], str):
+            bad.append(f"{kk}: a string")
     k = s.get("matches")
-    if not isinstance(k, int) or k < 1:
-        bad.append("matches: the series' number of matches K (>= 1)")
+    if not _int(k) or k < 1:
+        bad.append("matches: the series' number of matches K, an integer >= 1")
         k = 0
     ents = s.get("entrants")
-    if not isinstance(ents, list) or len(ents) not in (1, 2):
-        bad.append("entrants: one (a match against the platform's opponent) or two (a duel)")
+    if not isinstance(ents, list) or len(ents) not in (1, 2) or not all(isinstance(e, dict) for e in ents):
+        bad.append("entrants: a list of one (a match against the platform's opponent) or two (a duel) objects "
+                   '{"name", "entry"}')
         ents = []
-    names = [str((e or {}).get("name", "")) for e in ents]
+    names = [e.get("name") for e in ents]
     for e, n in zip(ents, names):
-        if not NAME_RE.match(n):
-            bad.append(f"entrant name {n!r}")
-        if not (e or {}).get("entry"):
-            bad.append(f"entrant {n}: entry (a players.toml id or an eo-entry/1 file)")
-    if len(set(names)) != len(names):
+        if not (isinstance(n, str) and NAME_RE.match(n)):
+            bad.append(f"entrant name {n!r}: a string of letters, digits, '_', '.' and '-'")
+        if not (isinstance(e.get("entry"), str) and e["entry"]):
+            bad.append(f"entrant {n}: entry (a players.toml id or an eo-entry/1 file), as a string")
+        if set(e) - {"name", "entry"}:
+            bad.append(f"entrant {n}: unknown keys {sorted(set(e) - {'name', 'entry'})}")
+    if len({str(n) for n in names}) != len(names):
         bad.append("entrant names must differ")
     if s.get("seats", "alternate") not in ("alternate", "fixed"):
         bad.append("seats: alternate | fixed")
-    seeds = s.get("seeds") or {}
-    if set(seeds) - {"dev", "hidden", "competition"} or bool(seeds.get("dev")) == bool(seeds.get("hidden")):
+    seeds = s.get("seeds")
+    if not isinstance(seeds, dict) or set(seeds) - {"dev", "hidden", "competition"} \
+            or bool(seeds.get("dev")) == bool(seeds.get("hidden")):
         bad.append('seeds: {"dev": [public dev seeds]} or {"hidden": ["hidden-pool/<cell>/<i>", ...], '
                    '"competition": ID}')
     elif seeds.get("dev"):
-        if not all(isinstance(x, int) and 0 < x < 100000 for x in seeds["dev"]):
-            bad.append("seeds.dev: public dev seeds are small positive integers (never a hidden seed)")
-        if len(seeds["dev"]) < k:
-            bad.append(f"seeds.dev: {len(seeds['dev'])} seeds for {k} matches")
+        dev = seeds["dev"]
+        if not isinstance(dev, list) or not all(_int(x) and 0 < x < 100000 for x in dev):
+            bad.append("seeds.dev: a list of public dev seeds, small positive integers (never a hidden seed)")
+        elif len(dev) < k:
+            bad.append(f"seeds.dev: {len(dev)} seeds for {k} matches")
+        if "competition" in seeds:
+            bad.append("seeds.competition: only with hidden seed references (a dev-seed series is unofficial)")
     else:
         refs = seeds["hidden"]
-        if not all(isinstance(x, str) and HIDDEN_REF_RE.match(x) for x in refs):
-            bad.append("seeds.hidden: references hidden-pool/<cell>/<index> only")
-        if len(refs) < k:
-            bad.append(f"seeds.hidden: {len(refs)} references for {k} matches")
-        if not seeds.get("competition"):
-            bad.append("seeds.hidden: an official fixture names its competition (seeds.competition)")
-    if s.get("level") is not None and not isinstance(s["level"], int):
+        if not isinstance(refs, list) or not all(isinstance(x, str) and HIDDEN_REF_RE.match(x) for x in refs):
+            bad.append("seeds.hidden: a list of references hidden-pool/<cell>/<index> only")
+        else:
+            if len(refs) < k:
+                bad.append(f"seeds.hidden: {len(refs)} references for {k} matches")
+            rep = sorted({x for x in refs[:k] if refs[:k].count(x) > 1})
+            if rep:
+                bad.append(f"seeds.hidden: {rep} repeated (an official series never uses a seed twice)")
+        if not (isinstance(seeds.get("competition"), str) and seeds["competition"]):
+            bad.append("seeds.hidden: an official fixture names its competition (seeds.competition, a string)")
+    if s.get("level") is not None and not _int(s["level"]):
         bad.append("level: an integer (the run's RCB_LEVEL)")
-    if s.get("platform_cpus") is not None and not (isinstance(s["platform_cpus"], int) and s["platform_cpus"] > 0):
+    if s.get("platform_cpus") is not None and not (_int(s["platform_cpus"]) and s["platform_cpus"] > 0):
         bad.append("platform_cpus: a positive integer")
+    for kk in ("draws", "save_everything"):
+        if kk in s and not isinstance(s[kk], bool):
+            bad.append(f"{kk}: true or false (a JSON boolean, not {json.dumps(s[kk])})")
     if s.get("series_feed", "on") not in ("on", "off"):
         bad.append("series_feed: on | off")
     if s.get("no_result", "skip") not in ("skip", "stop"):
         bad.append("no_result: skip | stop")
     for kk in ("max_runs", "max_tries"):
-        if s.get(kk) is not None and not (isinstance(s[kk], int) and s[kk] >= 1):
+        if s.get(kk) is not None and not (_int(s[kk]) and s[kk] >= 1):
             bad.append(f"{kk}: a positive integer")
     return bad
+
+
+def warnings(s: dict) -> list[str]:
+    """What a valid series file does that a reader may not expect (printed by `check`, never an error)."""
+    out = []
+    dev = (s.get("seeds") or {}).get("dev") or []
+    rep = sorted({x for x in dev[:s["matches"]] if dev[:s["matches"]].count(x) > 1})
+    if rep:
+        out.append(f"dev seeds {rep} repeat within the {s['matches']} matches (a practice series only; an official "
+                   "series never repeats a seed)")
+    return out
 
 
 def seats_of(s: dict, k: int, task_seats: list[str]) -> dict:
@@ -239,7 +311,9 @@ def competition_for(s: dict, task, ents: dict) -> dict | None:
     sched = dict(rec.get("schedule") or {})
     sched["params"] = dict(sched.get("params") or {}, pairs=[[ents[n].entrant for n in sorted(ents)]])
     rec["schedule"] = sched
-    return rec                               # as given: its "official" decides the brief's "(official results)" line
+    if not (s.get("seeds") or {}).get("hidden"):     # a dev-seed series is ad hoc: its seats are never told otherwise
+        rec["official"] = False
+    return rec                               # its "official" decides the brief's "(official results)" line
 
 
 def manifest(fixture_dir: Path, out: Path) -> int:
@@ -251,8 +325,32 @@ def manifest(fixture_dir: Path, out: Path) -> int:
                 h.update(chunk)
         rows.append(f"{h.hexdigest()}  {p.relative_to(fixture_dir)}")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(rows) + "\n")
+    tmp = out.with_suffix(".tmp")
+    tmp.write_text("\n".join(rows) + "\n")
+    tmp.replace(out)
     return len(rows)
+
+
+def write_atomic(p: Path, text: str) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(p)
+
+
+def sealed_runs(runs_dir: Path, fixture_id: str) -> list[dict]:
+    """The sealed Runs of one Fixture (run-1, run-2, ...), oldest first."""
+    from framework.run import canon  # noqa: PLC0415
+    d = Path(runs_dir) / fixture_id
+    out = []
+    for r in sorted(d.glob("run-*"), key=lambda x: int(x.name[4:]) if x.name[4:].isdigit() else 0):
+        rec = canon.read_json(r / "run.json")
+        if rec and rec.get("outcome") is not None:
+            out.append(dict(rec, _dir=str(r)))
+    return out
 
 
 # --------------------------------------------------------------------------------------------------- the driver
@@ -267,6 +365,7 @@ class Series:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.state_p, self.log_p = self.dir / "state.json", self.dir / "series.log"
         self._log = log
+        self._lock = None
 
     def log(self, *a):
         line = time.strftime("%Y-%m-%dT%H:%M:%S ") + " ".join(map(str, a))
@@ -275,23 +374,99 @@ class Series:
         if self._log:
             self._log(line)
 
-    def load_state(self) -> dict:
+    def lock(self) -> None:
+        """One driver per state directory: an exclusive lock on DIR/.lock, held until the process ends."""
+        f = open(self.dir / ".lock", "a+", encoding="utf-8")
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.seek(0)
+            holder = f.read().strip() or "another process"
+            f.close()
+            raise SeriesError(f"{self.dir}: another driver holds this state directory ({holder}); wait for it or "
+                              "stop it first") from None
+        f.seek(0)
+        f.truncate()
+        f.write(f"pid {os.getpid()} on {os.uname().nodename}\n")
+        f.flush()
+        self._lock = f
+
+    def unlock(self) -> None:
+        if self._lock:
+            fcntl.flock(self._lock, fcntl.LOCK_UN)
+            self._lock.close()
+            self._lock = None
+
+    def load_state(self, inputs: dict | None = None) -> dict:
+        """The recorded state; with `inputs`, refused unless the series file, Task release and entries are the ones
+        it started with (a state written before inputs were recorded takes them now)."""
         if self.state_p.is_file():
-            st = json.loads(self.state_p.read_text())
+            try:
+                st = json.loads(self.state_p.read_text())
+            except ValueError as e:
+                raise SeriesError(f"{self.state_p}: not readable ({e})") from e
             if st.get("series") != self.s["id"]:
-                raise SeriesError(f"{self.state_p} belongs to series {st.get('series')}")
+                raise SeriesError(f"{self.state_p} belongs to series {st.get('series')}, not {self.s['id']}: use a "
+                                  "new state directory")
+            old = st.get("inputs")
+            if inputs is not None and old is not None and old != inputs:
+                what = [k for k in ("series_sha256", "task", "entries") if old.get(k) != inputs.get(k)]
+                names = {"series_sha256": "the series file", "task": "the Task release", "entries": "the entries"}
+                raise SeriesError(f"{self.state_p}: {', '.join(names[w] for w in what)} differ from the ones this "
+                                  "series started with; a changed series is a new series (a new state directory)")
             return st
         return {"schema": "eo-series-state/1", "series": self.s["id"], "matches": {}}
 
     def save(self, st: dict):
-        tmp = self.state_p.with_suffix(".tmp")
-        tmp.write_text(json.dumps(st, indent=1, sort_keys=True) + "\n")
-        tmp.replace(self.state_p)
+        write_atomic(self.state_p, json.dumps(st, indent=1, sort_keys=True) + "\n")
+
+    def reconcile(self, k: int, rec: dict) -> Path | None:
+        """A try recorded as started but never finished (the driver died between starting the Run and saving its
+        result): a valid sealed Run of that Fixture is adopted (never played twice), sealed void Runs count the try,
+        no sealed Run at all does not count it. Returns the run directory when adopted."""
+        fid = rec.pop("pending", None)
+        if not fid:
+            return None
+        runs = sealed_runs(self.runs_dir, fid)
+        last = runs[-1] if runs else None
+        if last and (last.get("outcome") or {}).get("valid"):
+            rec["tries"] = int(rec.get("tries", 0)) + 1
+            run_dir = Path(last["_dir"])
+            rec.setdefault("history", []).append({"fixture": fid, "valid": True, "runs": [r.get("run_id") for r in runs],
+                                                  "faults": [], "ended": time.time(), "recovered": True})
+            rec.update(status="valid", run_dir=str(run_dir), run_id=last.get("run_id"))
+            self.log(f"match {k}: the pending Fixture {fid} has a sealed valid Run {last.get('run_id')}: adopted")
+            return run_dir
+        if runs:
+            rec["tries"] = int(rec.get("tries", 0)) + 1
+            rec["status"] = "void"
+            rec.setdefault("history", []).append({"fixture": fid, "valid": False, "runs": [r.get("run_id") for r in runs],
+                                                  "ended": time.time(), "recovered": True})
+            self.log(f"match {k}: the pending Fixture {fid} ended void (sealed Runs only): that try counts")
+        else:
+            rec.setdefault("history", []).append({"fixture": fid, "valid": False, "unfinished": True,
+                                                  "ended": time.time()})
+            self.log(f"match {k}: the pending Fixture {fid} left no sealed Run: that try does not count")
+        return None
+
+    def commit_valid(self, k: int, rec: dict, st: dict, run_dir: Path) -> None:
+        """Record a valid match before anything else can fail, then its manifest."""
+        self.save(st)
+        if not (self.dir / "manifests" / f"m{k}.sha256").is_file() or rec.get("manifest_files") is None:
+            rec["manifest_files"] = manifest(run_dir.parent, self.dir / "manifests" / f"m{k}.sha256")
+            self.save(st)
 
     def run(self) -> int:
-        from framework.run import entries, runner, tasks  # noqa: PLC0415
+        self.lock()
+        try:
+            return self._run()
+        finally:
+            self.unlock()
+
+    def _run(self) -> int:
+        from framework.run import canon, entries, runner  # noqa: PLC0415
         s = self.s
-        task = tasks.resolve(s["task"])
+        task = resolve_task(s["task"])
         if "persistent" not in (task.continuity if isinstance(task.continuity, (list, tuple)) else [task.continuity]):
             raise SeriesError(f"{task.key}: not a persistent Task (continuity {task.continuity})")
         ents = {}
@@ -305,16 +480,32 @@ class Series:
         comp = competition_for(s, task, ents)
         if comp:
             options["competition"] = comp
-        st = self.load_state()
-        st.update(status="running", task={"key": task.key, "release": task.release}, started_by=os.uname().nodename)
+        inputs = inputs_of(s, task, ents)
+        st = self.load_state(inputs)
+        if (self.dir / "STOP").exists():
+            st["status"] = "stopped_by_operator"
+            self.save(st)
+            self.log(f"series {s['id']}: the STOP file {self.dir / 'STOP'} is present; remove it (rm "
+                     f"{self.dir / 'STOP'}) and start the same command again to go on")
+            return EXIT_STOP_FILE
+        st.setdefault("inputs", inputs)
+        st.update(status="running", task=dict(inputs["task"]), started_by=os.uname().nodename)
         self.save(st)
         self.log(f"series {s['id']}: {task.key}, {s['matches']} matches, feed {options['series_feed']}")
         prev_dir = None
         max_tries = int(s.get("max_tries") or 2)
         for k in range(1, s["matches"] + 1):
             rec = st["matches"].setdefault(str(k), {"tries": 0})
+            had_pending = "pending" in rec
+            adopted = self.reconcile(k, rec)
+            if adopted:
+                self.commit_valid(k, rec, st, adopted)
+            elif had_pending:
+                self.save(st)
             if rec.get("status") == "valid":
                 prev_dir = Path(rec["run_dir"])
+                if rec.get("manifest_files") is None:          # a valid match whose manifest was never written
+                    self.commit_valid(k, rec, st, prev_dir)
                 continue
             if rec.get("status") == "no_result":
                 continue
@@ -323,28 +514,28 @@ class Series:
                 if (self.dir / "STOP").exists():
                     st["status"] = "stopped_by_operator"
                     self.save(st)
-                    self.log(f"match {k}: STOP file, series stops before it")
-                    return 0
+                    self.log(f"match {k}: STOP file, the series stops before it (rm {self.dir / 'STOP'} and start the "
+                             "same command again to go on)")
+                    return EXIT_STOP_FILE
                 if rec["tries"] >= int(rec.get("max_tries") or max_tries):
                     if s.get("no_result", "skip") == "stop":
                         st["status"] = "stopped"
                         self.save(st)
                         self.log(f"match {k}: {rec['tries']} void tries, series stopped")
-                        return 3
+                        return EXIT_STOPPED
                     rec["status"] = "no_result"
                     self.save(st)
                     self.log(f"match {k}: {rec['tries']} void tries: no_result, skipped (the lines keep their last "
                              "valid match)")
                     break
-                rec["tries"] += 1
+                rec["attempts"] = int(rec.get("attempts", rec["tries"])) + 1
                 fixture = make_fixture(s, k, task, ents, seat_names, prev_dir)
-                fpath = self.dir / "fixtures" / f"{s['id']}-m{k}-t{rec['tries']}.json"
-                fpath.parent.mkdir(parents=True, exist_ok=True)
-                fpath.write_text(json.dumps(fixture, indent=1, sort_keys=True) + "\n")
-                rec.update(seats=seat_names, fixture=fixture["fixture_id"], started=time.time(),
-                           carry_from=str(prev_dir) if prev_dir else None)
+                write_atomic(self.dir / "fixtures" / f"{s['id']}-m{k}-t{rec['attempts']}.json",
+                             json.dumps(fixture, indent=1, sort_keys=True) + "\n")
+                rec.update(seats=seat_names, fixture=fixture["fixture_id"], pending=fixture["fixture_id"],
+                           started=time.time(), carry_from=str(prev_dir) if prev_dir else None)
                 self.save(st)
-                self.log(f"match {k} of {s['matches']} try {rec['tries']}: fixture {fixture['fixture_id']}, seats "
+                self.log(f"match {k} of {s['matches']} try {rec['tries'] + 1}: fixture {fixture['fixture_id']}, seats "
                          + ", ".join(f"{x}={n}" for x, n in sorted(seat_names.items())))
                 creds = [{"seat": next(x for x, n in seat_names.items() if n == c["entrant"]),
                           **{kk: c[kk] for kk in ("var", "file", "from")}}
@@ -354,21 +545,23 @@ class Series:
                 try:
                     runs = r.run(fixture)
                 except getattr(runner, "RunnerInterrupted", KeyboardInterrupt) as e:   # SIGTERM / SIGINT: the Run is void
+                    rec.pop("pending", None)                    # the operator's interrupt is not a try
                     rec["status"] = "void"
                     st["status"] = "interrupted"
                     rec.setdefault("history", []).append({"fixture": fixture["fixture_id"], "valid": False,
                                                           "interrupted": True, "ended": time.time()})
                     self.save(st)
-                    self.log(f"match {k} try {rec['tries']}: stopped by the operator ({e}); start the series again to "
-                             "play the match again from the same carry-in")
-                    return 130
+                    self.log(f"match {k}: stopped by the operator ({e}); the try does not count; start the same "
+                             "command again to play the match from the same carry-in")
+                    return EXIT_INTERRUPTED
                 except runner.RunnerError as e:
                     runs = []
                     self.log(f"match {k}: runner error {e}")
+                rec.pop("pending", None)
+                rec["tries"] += 1
                 last = runs[-1] if runs else None
                 valid = bool(last and last["outcome"]["valid"])
                 run_dir = (self.runs_dir / last["fixture"]["id"] / f"run-{last['attempt']}") if last else None
-                from framework.run import canon  # noqa: PLC0415
                 verdict = (canon.read_json(run_dir / "verdict.json") or {}) if run_dir else {}
                 faults = [f"{f.get('class')}:{f.get('code')}" for f in verdict.get("faults") or []]
                 rec.setdefault("history", []).append({"fixture": fixture["fixture_id"], "valid": valid,
@@ -377,9 +570,8 @@ class Series:
                 self.log(f"match {k} try {rec['tries']}: valid {valid}" + (f", {last['run_id']}" if last else "")
                          + (f", faults {', '.join(faults)}" if faults and not valid else ""))
                 if valid:
-                    n = manifest(run_dir.parent, self.dir / "manifests" / f"m{k}.sha256")
-                    rec.update(status="valid", run_dir=str(run_dir), run_id=last["run_id"], manifest_files=n)
-                    self.save(st)
+                    rec.update(status="valid", run_dir=str(run_dir), run_id=last["run_id"], manifest_files=None)
+                    self.commit_valid(k, rec, st, run_dir)
                     prev_dir = run_dir
                     break
                 rec["status"] = "void"
@@ -389,7 +581,7 @@ class Series:
         st.update(status="done" if valid >= need else "void", valid_matches=valid)
         self.save(st)
         self.log(f"series {s['id']}: {st['status']} ({valid} of {s['matches']} matches valid; at least {need} needed)")
-        return 0 if st["status"] == "done" else 4
+        return EXIT_DONE if st["status"] == "done" else EXIT_VOID
 
 
 # ------------------------------------------------------------------------------------------------------ the CLI
@@ -401,7 +593,7 @@ def entrant_credentials(specs, names) -> list[dict]:
         var, _, fv = rest.partition("=")
         m = re.fullmatch(r"(.+?)(?::([A-Za-z_][A-Za-z0-9_]*))?", fv)
         if name not in names or not var or not m:
-            raise SystemExit(f"series: --credential {spec!r}: NAME:VAR=FILE[:VARIABLE] with NAME one of {names}")
+            raise SeriesError(f"--credential {spec!r}: NAME:VAR=FILE[:VARIABLE] with NAME one of {names}")
         out.append({"entrant": name, "var": var, "file": m.group(1), "from": m.group(2) or var})
     return out
 
@@ -428,27 +620,41 @@ def main(argv=None) -> int:
     q.add_argument("--state", required=True)
     q.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    try:
+        return _main(a)
+    except SeriesError as e:
+        print(f"series: {e}", file=sys.stderr)
+        return EXIT_REFUSED
+
+
+def _main(a) -> int:
     if a.cmd == "status":
-        st = json.loads((Path(a.state) / "state.json").read_text())
+        sp = Path(a.state) / "state.json"
+        if not sp.is_file():
+            raise SeriesError(f"no series state in {a.state} (no state.json); start a series there with: "
+                              f"python3 tools/continual/series.py run SERIES.json --state {a.state}")
+        try:
+            st = json.loads(sp.read_text())
+        except ValueError as e:
+            raise SeriesError(f"{sp}: not readable ({e})") from e
         if a.json:
             print(json.dumps(st, indent=1, sort_keys=True))
         else:
-            print(f"series {st['series']}: {st.get('status')}")
-            for k, r in sorted(st["matches"].items(), key=lambda x: int(x[0])):
+            print(f"series {st.get('series')}: {st.get('status')}"
+                  + (f" ({st['valid_matches']} valid)" if "valid_matches" in st else "")
+                  + ("  [STOP file present]" if (Path(a.state) / "STOP").exists() else ""))
+            for k, r in sorted((st.get("matches") or {}).items(), key=lambda x: int(x[0])):
                 print(f"  match {k}: {r.get('status', 'pending')} tries {r.get('tries')} "
                       + ", ".join(f"{x}={n}" for x, n in sorted((r.get("seats") or {}).items()))
                       + (f"  {r['run_id']}" if r.get("run_id") else ""))
         return 0
-    try:
-        s = load(Path(a.series))
-    except SeriesError as e:
-        print(f"series: {e}", file=sys.stderr)
-        return 2
+    s = load(Path(a.series))
     if a.cmd == "check":
-        print(f"{a.series}: ok ({s['id']}, {s['matches']} matches)")
+        print(f"{a.series}: ok ({s['id']}, {s['matches']} matches; the file only: `plan` also resolves the Task)")
+        for w in warnings(s):
+            print(f"{a.series}: note: {w}")
         return 0
-    from framework.run import tasks  # noqa: PLC0415
-    task = tasks.resolve(s["task"])
+    task = resolve_task(s["task"])
     if a.cmd == "plan":
         print(json.dumps(plan(s, list(task.seats)), indent=1))
         return 0

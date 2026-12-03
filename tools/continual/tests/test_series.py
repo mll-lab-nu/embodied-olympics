@@ -3,21 +3,44 @@
 file check (never a hidden seed value), the seats alternating match by match, each entrant's workspace carried by
 entrant whichever seat it played, position k of K from match 1, a line keeping its opponent code, a void match played
 again from the same carry-in on the same seed, the stop file, the series-feed switch, and a resumed series that
-replays nothing.
+replays nothing; strict checks of the series file, a resume with other inputs refused, one driver per state
+directory, a valid Run never played twice after a crash, an operator's interrupt not counted as a try, the exit codes
+and one-line errors of the CLI, and the champion Task maker's hooks and as-run verdict.
 
-    python3 tools/continual/tests/test_series.py        (standard library only)
+    python3 tools/continual/tests/test_series.py        (standard library only; numpy for the champion maker tests)
+
+The framework's test tasks (framework/run/tests/shapes.py) and the example Tasks write their Harbor packages under
+tasks/ (about 0.8 GB); the packages this run wrote are removed at the end (those present before are kept).
 """
 from __future__ import annotations
 
+import io
 import json
+import shutil
 import sys
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "tools" / "continual"))
+
+TASK_FILES = ("taskspec.json", "instruction.md", "manifest.json", "manifest.lock.json", "release.json")  # = generate.py
+PACKAGED_BEFORE = {d.name for d in (REPO / "tasks").iterdir() if (d / "task.toml").is_file()} \
+    if (REPO / "tasks").is_dir() else set()
+
+
+def tearDownModule():
+    """Remove the Harbor packages this run wrote under tasks/ (build products; the Task's own files stay)."""
+    for d in sorted((REPO / "tasks").iterdir()) if (REPO / "tasks").is_dir() else []:
+        if d.name in PACKAGED_BEFORE or "__" in d.name or not (d / "task.toml").is_file() \
+                or not (d / "manifest.lock.json").is_file():
+            continue
+        for x in d.iterdir():
+            if x.name not in TASK_FILES:
+                shutil.rmtree(x) if x.is_dir() else x.unlink()
 
 from framework.backends.fake import FakeBackend  # noqa: E402
 from framework.run import canon  # noqa: E402
@@ -52,6 +75,28 @@ class Check(unittest.TestCase):
         self.assertTrue(S.check(series_file("k", matches=7)))
         self.assertTrue(S.check(series_file("k", seed_value=3)))
         self.assertTrue(S.check(series_file("k", series_feed="maybe")))
+
+    def test_strict_types(self):
+        """Strings for booleans, a boolean for a number, a top-level array: refused with one line each."""
+        self.assertTrue(any("draws: true or false" in p for p in S.check(series_file("k", draws="false"))))
+        self.assertTrue(any("save_everything" in p for p in S.check(series_file("k", save_everything="false"))))
+        self.assertTrue(S.check(series_file("k", matches=True)))
+        self.assertTrue(S.check(series_file("k", max_tries=True)))
+        self.assertTrue(S.check(series_file("k", seeds={"dev": [True, 2, 3]})))
+        self.assertTrue(S.check(series_file("k", entrants=["oracle", "nop"])))
+        self.assertTrue(S.check(series_file("k", id=7)))
+        self.assertEqual(S.check([1, 2]), ["the series file must be a JSON object (an eo-series/1 record), not a list"])
+        self.assertEqual(S.check(series_file("k", draws=False, save_everything=True)), [])
+
+    def test_hidden_references_never_repeat(self):
+        rep = series_file("k", seeds={"hidden": ["hidden-pool/duel/1"] * 3, "competition": "c"})
+        self.assertTrue(any("repeated" in p for p in S.check(rep)))
+        self.assertTrue(S.check(series_file("k", seeds={"dev": [1, 2, 3], "competition": "c"})))
+        # repeated dev seeds: valid (practice), with a note
+        dup = series_file("k", seeds={"dev": [1, 2, 1]})
+        self.assertEqual(S.check(dup), [])
+        self.assertTrue(S.warnings(dup))
+        self.assertEqual(S.warnings(series_file("k")), [])
 
     def test_seats_alternate(self):
         s = series_file("k", matches=4)
@@ -152,8 +197,8 @@ class Drive(Base):
         self.assertEqual(json.loads((self.tmp / "st" / "state.json").read_text())["status"], "stopped")
 
     def test_interrupted_driver_resumes(self):
-        """A driver killed during match 2 (the Runner raises): the next start counts that try and plays match 2 again
-        from the same carry-in."""
+        """An operator stops the driver during match 2 (the Runner raises RunnerInterrupted): exit 130, the try does not
+        count, and the next start plays match 2 again from the same carry-in."""
         tv = self.view(TT)
         s = series_file(tv.key, matches=2)
         from framework.run import runner  # noqa: PLC0415
@@ -171,16 +216,131 @@ class Drive(Base):
         self.assertEqual((st["status"], st["matches"]["2"]["status"]), ("interrupted", "void"))
         self.assertEqual(self.drive(s).run(), 0)
         st = json.loads((self.tmp / "st" / "state.json").read_text())
-        self.assertEqual((st["matches"]["2"]["status"], st["matches"]["2"]["tries"]), ("valid", 2))
+        self.assertEqual((st["matches"]["2"]["status"], st["matches"]["2"]["tries"]), ("valid", 1))
         t1, t2 = self.fixture(self.tmp / "st", 2, 1), self.fixture(self.tmp / "st", 2, 2)
         self.assertEqual(t1["carry_in"], t2["carry_in"])
+
+    def test_two_interrupts_never_use_up_the_tries(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=2)
+        from framework.run import runner  # noqa: PLC0415
+
+        def die(self_, fixture, *a, **k):
+            raise runner.RunnerInterrupted("stopped by the operator")
+        with mock.patch.object(runner.Runner, "run", die):
+            self.assertEqual(self.drive(s).run(), 130)
+            self.assertEqual(self.drive(s).run(), 130)
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+
+    def test_crash_after_a_valid_run_never_plays_it_again(self):
+        """The driver dies after the Runner sealed a valid Run of match 1 but before the state recorded it: the next
+        start adopts that Run (no second Fixture, one try)."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2)
+        from framework.run import runner  # noqa: PLC0415
+        real = runner.Runner.run
+
+        def run_then_die(self_, fixture, *a, **k):
+            real(self_, fixture, *a, **k)
+            raise SystemExit("the driver host went down")
+        with mock.patch.object(runner.Runner, "run", run_then_die):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertTrue(st["matches"]["1"].get("pending"))
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+        self.assertTrue(st["matches"]["1"]["history"][-1]["recovered"])
+        self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+        self.assertTrue((self.tmp / "st" / "manifests" / "m1.sha256").is_file())
+
+    def test_crash_while_hashing_keeps_the_valid_result(self):
+        """The manifest fails after a valid Run: the state already says valid; the next start writes the manifest and
+        plays nothing again."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1)
+        with mock.patch.object(S, "manifest", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                self.drive(s).run()
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual(st["matches"]["1"]["status"], "valid")
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual(st["matches"]["1"]["tries"], 1)
+        self.assertTrue(st["matches"]["1"]["manifest_files"] > 0)
+        self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+
+    def test_a_started_try_without_a_sealed_run_does_not_count(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+        from framework.run import runner  # noqa: PLC0415
+
+        def die(self_, fixture, *a, **k):
+            raise SystemExit("killed before the Run started")
+        with mock.patch.object(runner.Runner, "run", die):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        self.assertEqual(self.drive(s).run(), 0)          # max_tries 1, yet the match is played
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+        self.assertTrue(st["matches"]["1"]["history"][0]["unfinished"])
+
+    def test_resume_with_other_inputs_refused(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1)
+        self.assertEqual(self.drive(s).run(), 0)
+        with self.assertRaisesRegex(S.SeriesError, "the series file"):
+            self.drive(dict(s, draws=True)).run()
+        with self.assertRaisesRegex(S.SeriesError, "the entries"):
+            self.drive(dict(s, entrants=[{"name": "x", "entry": "nop"}, {"name": "y", "entry": "nop"}])).run()
+        with self.assertRaisesRegex(S.SeriesError, "belongs to series"):
+            self.drive(dict(s, id="T2")).run()
+        self.assertEqual(self.drive(dict(s, title="renamed", notes="free text")).run(), 0)   # free text only
+        sp = self.tmp / "st" / "state.json"
+        st = json.loads(sp.read_text())
+        st["inputs"]["task"]["release"] = "sha256:" + "0" * 64
+        sp.write_text(json.dumps(st))
+        with self.assertRaisesRegex(S.SeriesError, "the Task release"):
+            self.drive(s).run()
+
+    def test_one_driver_per_state_directory(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1)
+        first = self.drive(s)
+        first.lock()
+        try:
+            with self.assertRaisesRegex(S.SeriesError, "another driver"):
+                self.drive(s).run()
+        finally:
+            first.unlock()
+        self.assertEqual(self.drive(s).run(), 0)
 
     def test_stop_file(self):
         tv = self.view(TT)
         (self.tmp / "st").mkdir()
         (self.tmp / "st" / "STOP").write_text("")
-        self.assertEqual(self.drive(series_file(tv.key)).run(), 0)
+        lines = []
+        d = S.Series(series_file(tv.key), self.tmp / "st", self.tmp / "runs", lambda rows: FakeBackend(),
+                     log=lines.append, runner_kw={"log": lambda *a: None, "refused_wait_s": 0})
+        self.assertEqual(d.run(), S.EXIT_STOP_FILE)
         self.assertEqual(json.loads((self.tmp / "st" / "state.json").read_text())["status"], "stopped_by_operator")
+        self.assertTrue(any("rm " in x and "STOP" in x for x in lines))
+        (self.tmp / "st" / "STOP").unlink()
+        self.assertEqual(self.drive(series_file(tv.key)).run(), 0)
+
+    def test_dev_seed_series_is_never_official(self):
+        tv = self.view(TT)
+        from framework.run import entries  # noqa: PLC0415
+        ents = {"x": entries.resolve("oracle"), "y": entries.resolve("nop")}
+        rec = self.tmp / "rec.json"
+        rec.write_text(json.dumps({"schema": "eo-competition/1", "official": True, "competition_id": "c"}))
+        s = dict(series_file(tv.key, competition_record=str(rec)), _dir=str(self.tmp))
+        self.assertIs(S.competition_for(s, tv, ents)["official"], False)
+        s["seeds"] = {"hidden": ["hidden-pool/duel/1", "hidden-pool/duel/2", "hidden-pool/duel/3"], "competition": "c"}
+        self.assertIs(S.competition_for(s, tv, ents)["official"], True)
 
     def test_series_feed_switch(self):
         tv = self.view(TT)
@@ -190,6 +350,77 @@ class Drive(Base):
             st = json.loads((self.tmp / f"st-{feed}" / "state.json").read_text())
             self.assertEqual((Path(st["matches"]["2"]["run_dir"]) / "series").is_dir(), want, feed)
             self.assertFalse((Path(st["matches"]["1"]["run_dir"]) / "series").is_dir())
+
+
+class Cli(unittest.TestCase):
+    def call(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = S.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_status_without_a_state(self):
+        import tempfile  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            code, _, err = self.call("status", "--state", d)
+        self.assertEqual(code, 2)
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        self.assertIn("no series state", err)
+        self.assertIn("series.py run", err)
+
+    def test_check_errors_are_one_line(self):
+        import tempfile  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "s.json"
+            f.write_text("[1, 2]")
+            code, _, err = self.call("check", str(f))
+            self.assertEqual((code, len(err.strip().splitlines())), (2, 1))
+            f.write_text(json.dumps(series_file("k", draws="false")))
+            code, _, err = self.call("check", str(f))
+            self.assertEqual(code, 2)
+            self.assertIn("draws", err)
+
+    def test_plan_before_the_champion_task_exists(self):
+        s = S.load(REPO / "tools" / "continual" / "examples" / "champion_series.json")
+        from framework.run import tasks  # noqa: PLC0415
+        with mock.patch.object(tasks, "resolve", side_effect=FileNotFoundError("no task")):
+            code, _, err = self.call("plan", str(REPO / "tools" / "continual" / "examples" / "champion_series.json"))
+        self.assertEqual(code, 2)
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        self.assertIn("champion_task.py", err)
+        self.assertTrue(s["task"].endswith("__opponent-sumatra"))
+
+
+class ChampionMaker(unittest.TestCase):
+    """tools/continual/champion_task.py: its hooks are undone after writing, never stacked, and a release other than
+    the as-run one is an error unless asked for."""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import champion_task  # noqa: PLC0415
+        except ImportError as e:                 # numpy (as tools/generate.py)
+            raise unittest.SkipTest(f"champion_task: {e}")
+        cls.C = champion_task
+
+    def test_hooks_restored(self):
+        G = self.C.G
+        before = (G.task_images.resolve, G.task_v1, G.task_instruction.render, G.task_rules.rules_md,
+                  G.practice_readme, G.sportlib.assemble_sim)
+        with self.C.hooked():
+            self.assertIsNot(G.task_v1, before[1])
+            with self.assertRaises(RuntimeError):
+                with self.C.hooked():
+                    pass
+        self.assertEqual((G.task_images.resolve, G.task_v1, G.task_instruction.render, G.task_rules.rules_md,
+                          G.practice_readme, G.sportlib.assemble_sim), before)
+
+    def test_as_run_verdict(self):
+        self.assertEqual(self.C.verdict(self.C.AS_RUN_RELEASE, allow_other=False), 0)
+        with redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(self.C.verdict("sha256:" + "0" * 64, allow_other=False), 1)
+            self.assertEqual(self.C.verdict("sha256:" + "0" * 64, allow_other=True), 0)
+        self.assertIn("--allow-other-release", err.getvalue())
 
 
 class Examples(unittest.TestCase):
@@ -213,8 +444,27 @@ class Examples(unittest.TestCase):
     def test_duel(self):
         s, f = self.first_fixture("duel_series.json")
         self.assertEqual(set(f["seats"]), {"A", "B"})
-        self.assertEqual({c["of"] for c in f["carry_in"].values()}, {7})
+        self.assertEqual({c["of"] for c in f["carry_in"].values()}, {s["matches"]})
         self.assertNotIn("draws", f)
+
+    def test_examples_are_honest_practice(self):
+        """The runnable examples are unofficial practice: unique dev seeds, records with official false and the right
+        Task; the as-run records are kept apart."""
+        ex = REPO / "tools" / "continual" / "examples"
+        for name in ("duel_series.json", "champion_series.json"):
+            s = S.load(ex / name)
+            self.assertEqual(S.warnings(s), [], name)
+            rec = json.loads((ex / s["competition_record"]).read_text())
+            self.assertIs(rec["official"], False, name)
+            ref = rec["tasks"][0]["ref"]
+            if (REPO / "tasks" / s["task"] / "release.json").is_file():          # a committed Task: its own key
+                self.assertEqual(ref, {"key": json.loads((REPO / "tasks" / s["task"] / "taskspec.json").read_text())
+                                       ["task_key"], "release": json.loads((REPO / "tasks" / s["task"] / "release.json")
+                                                                           .read_text())["release"]}, name)
+            else:                                                                 # the champion Task (a variant)
+                self.assertEqual(ref["release"], "sha256:3d4e7aac87a15b39484b6d795a49872453df4f5d723c6c5ce3ab68c462791a1d")
+        for name in ("competition_continual_v1.0.1.json", "competition_champion_v1.0.1.json"):
+            self.assertTrue((REPO / "tools" / "continual" / "as_run" / name).is_file())
 
     def test_champion(self):
         s, f = self.first_fixture("champion_series.json")
