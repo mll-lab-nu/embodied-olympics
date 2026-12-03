@@ -4,7 +4,10 @@ choices, so that sixteen sports x two boards are not written by hand.
     eo comp define --board arena|persistent --task KEY|DIR --entrant ENTRY [--entrant ENTRY ...] --id ID
                    [--seeds SPEC] [--matches N] [--seat-orders both|one] [--draws allowed|decided] [--reruns 1]
                    [--concurrency K] [--rule RULE] [--season S] [--title T] [--code CODE] [--unofficial]
-                   [--out FILE] [--records FILE ...]
+                   [--side-scores higher|lower] [--out FILE] [--records FILE ...]
+
+--side-scores lower: the Task's side scores are lower-is-better (billiards: the balls left), written as
+aggregate.side_scores; points_table@1's score difference is then against - for (framework/competition/aggregate.py).
 
 Boards (the release formats, decided 10-28 / 11-02; taxonomy context, framework/competition/taxonomy.py: arena =
 open_arena, persistent = olympics_championship, also accepted as --board values, and championship):
@@ -102,11 +105,14 @@ def rounds(entrants: list, n: int) -> list:
 def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, seeds: str | None,
            matches: int | None = None, seat_orders: str = "both", draws: str | None = None, reruns: int = 1,
            concurrency: int | None = None, rule: str | None = None, season: str | None = None,
-           title: str | None = None, code: str | None = None, official: bool = True, fmt: str = "rr") -> dict:
+           title: str | None = None, code: str | None = None, official: bool = True, fmt: str = "rr",
+           side_scores: str = "higher") -> dict:
     """The eo-competition/1 record. `entrants`: [model.EntryInfo] in order. fmt (persistent duels): rr or rr+ko."""
     board = BOARD_ALIASES.get(board, board)
     if fmt not in ("rr", "rr+ko"):
         raise DefineError("--format: rr or rr+ko")
+    if side_scores not in agg.SIDE_SCORES:
+        raise DefineError(f"--side-scores: {' or '.join(agg.SIDE_SCORES)}")
     if fmt == "rr+ko" and board != "persistent":
         raise DefineError("--format rr+ko is the Persistent duel board's format (--board persistent)")
     if task is None:
@@ -207,7 +213,8 @@ def define(*, board: str, task: model.TaskInfo, entrants: list, comp_id: str, se
            "continuity": cont,
            "schedule": {"strategy": strategy, "concurrency": int(concurrency or per_round), "params": params},
            "rerun": {"max_runs": 1 + int(reruns), "on_faults": ["plugin", "platform", "external", "undetermined"]},
-           "aggregate": {"rule": rule, "primary": pri, "secondary": sec, "missing": "no_result"},
+           "aggregate": {"rule": rule, "primary": pri, "secondary": sec, "missing": "no_result",
+                         **({"side_scores": side_scores} if side_scores != "higher" else {})},
            "entry_policy": {"budget_cap_usd": None},
            "backends": {"certified_only": bool(official), "allowed": ["apptainer"]}}
     if code:

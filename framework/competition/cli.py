@@ -406,7 +406,8 @@ def cmd_define(a) -> int:
     rec = define_mod.define(board=a.board, task=task, entrants=ents, comp_id=a.id, seeds=a.seeds, matches=a.matches,
                             seat_orders=a.seat_orders, draws=a.draws, reruns=a.reruns, concurrency=a.concurrency,
                             fmt=a.format,
-                            rule=a.rule, season=a.season, title=a.title, code=a.code, official=not a.unofficial)
+                            rule=a.rule, season=a.season, title=a.title, code=a.code, official=not a.unofficial,
+                            side_scores=a.side_scores)
     comp = model.Competition(rec)
     rep = validate.check(comp, {ref["key"]: task}, {e.entrant: e for e in ents})
     if a.out:
@@ -534,6 +535,8 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.add_argument("--title", default=None)
     q.add_argument("--code", default=None)
     q.add_argument("--unofficial", action="store_true", help="official: false (public dev seeds)")
+    q.add_argument("--side-scores", default="higher", choices=("higher", "lower"),
+                   help="direction of the side scores (lower: billiards' balls left); points_table@1's score difference")
     q.add_argument("--out", default=None)
     common(q, state=False)
     q.set_defaults(comp_f=cmd_define)

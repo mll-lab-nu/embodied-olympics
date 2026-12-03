@@ -19,6 +19,13 @@ an older tree. It adapts the tree's machinery for a CPU-only cluster re-test wit
     live matches), a failed node-shape query is retried;
   * state = fresh keeps the directories of the program's dropped runtime files (a program then still opens its log
     file in a directory that held only logs);
+  * repairs as the Checkpoint Evaluation ran them (opt-in per job `ckptfix`; the program's stored files are never
+    edited): add_files [{path, sha256, size, src}] puts files the snapshot rule left out (media, over-quota weights)
+    back at their seat path, each sha-checked against the official match's own copy; start_retry (start_tries,
+    start_gap_s): the frozen launcher re-sends `start` until the world accepts it or the match is over (a first
+    `start` sent before the world's session opened was refused and never sent again: a no-show); declare false: the
+    replay starts the last deploy's process (the platform's stated fallback when the post-match controller.toml
+    cannot start). The solution of such a job is built in its own directory (its launcher text is tagged).
   * --keep-root: the seats' output stays on the cluster (KEEP_ROOT/<fixture>/<run>/seats/<seat>/, only a manifest of
     path / size / sha256 comes back) and the world's large *.jsonl are zstd'ed there before the copy back.
 
@@ -43,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import io
 import json
 import threading
 import os
@@ -231,6 +239,58 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
     replay.controller_entry = lock(entry_checked)
 
     _sd = replay.solution_dir
+    cfx = (job or {}).get("ckptfix") or {}
+    if cfx:                                         # ckptfix: own launcher text (own solution dir), see the module text
+        import hashlib as _hl                        # noqa: PLC0415
+        tag = _hl.sha256(json.dumps(cfx, sort_keys=True).encode()).hexdigest()[:12]
+        lp = replay.LAUNCH_PY
+        if cfx.get("start_retry"):
+            OLD = 'rc, out = game("start"); log("start", rc=rc, out=out[-300:])'
+            NEW = ('rc, out = game("start"); log("start", rc=rc, out=out[-300:])\n'
+                   'for _i in range(%d):\n'
+                   '    if rc == 0: break\n'
+                   '    time.sleep(%s)\n'
+                   '    _rc, _o = game("status")\n'
+                   '    try:\n'
+                   '        _st = json.loads(_o)\n'
+                   '    except ValueError:\n'
+                   '        _st = {}\n'
+                   '    _in = [x for x in (_st, _st.get("now"), _st.get("state")) if isinstance(x, dict)]\n'
+                   '    if any(x.get("done") or x.get("phase") == "over" for x in _in): log("start_retry_stop", phase="over"); break\n'
+                   '    rc, out = game("start"); log("start", rc=rc, out=out[-300:], retry=_i + 1)\n'
+                   % (int(cfx.get("start_tries") or 240), float(cfx.get("start_gap_s") or 2.0)))
+            if OLD not in lp:
+                raise RuntimeError("ckptfix start_retry: launcher text not found in this tree")
+            lp = lp.replace(OLD, NEW, 1)
+        replay.LAUNCH_PY = lp + "# ckptfix %s\n" % tag
+        rec["ckptfix"] = dict(cfx, tag=tag)
+
+    def add_ckpt_files(sol):
+        files = cfx.get("add_files") or []
+        if not files or not (sol / "files.tar").is_file():
+            return
+        with tarfile.open(sol / "files.tar", "r") as tf:
+            have = {m.name for m in tf.getmembers()}
+        done = []
+        with tarfile.open(sol / "files.tar", "a", format=tarfile.PAX_FORMAT) as tf:
+            for f in files:
+                name = f["path"].lstrip("/")
+                if name in have:
+                    done.append({"path": f["path"], "skipped": "in snapshot"})
+                    continue
+                import hashlib as _hl                # noqa: PLC0415
+                data = Path(f["src"]).read_bytes()
+                sha = _hl.sha256(data).hexdigest()
+                if sha != f["sha256"] or (f.get("size") is not None and len(data) != int(f["size"])):
+                    raise RuntimeError(f"ckptfix add_files {f['path']}: sha {sha[:12]} != {f['sha256'][:12]}")
+                ti = tarfile.TarInfo(name)
+                ti.size, ti.mode, ti.mtime = len(data), int(f.get("mode") or 0o644), 0
+                tf.addfile(ti, io.BytesIO(data))
+                done.append({"path": f["path"], "sha256": sha, "size": len(data)})
+        lj = canon.read_json(sol / "launch.json") or {}
+        lj["ckptfix_added"] = done
+        canon.write_json(sol / "launch.json", lj)
+        rec.setdefault("ckptfix", dict(cfx))["added"] = done
     SEAT_ALIAS = """# the growth re-test's seat alias: a frozen program that names the seat it had in its match (B) plays in the
 # re-test task's one seat (A): ro_client.Seat gets the re-test's seat name. Nothing else changes; the program's files are as stored.
 import builtins, os
@@ -258,6 +318,8 @@ builtins.__import__ = __import__
 
     def solution_with_dirs(entry, task):
         sol = _sd(entry, task)
+        if cfx.get("add_files"):
+            add_ckpt_files(sol)
         launch = canon.read_json(sol / "launch.json") or {}
         me = (job or {}).get("plays_as") or "A"
         was = (((entry.record.get("harness") or {}).get("args") or {}).get("controller") or {}).get("seat")
@@ -407,13 +469,14 @@ builtins.__import__ = __import__
         abk.ApptainerBackend._copy = copy_lean
 
 
-def _replayed(replay, spec: dict, entries_dir: str, state: str):
-    """One frozen program: the controller entry of a match seat's snapshot (spec {run, seat, which}) and its record."""
+def _replayed(replay, spec: dict, entries_dir: str, state: str, declare=None):
+    """One frozen program: the controller entry of a match seat's snapshot (spec {run, seat, which}) and its record.
+    declare False (ckptfix): the post-match controller.toml is ignored, the last deploy's process starts."""
     w = str(spec.get("which") or "final")
     snap_n = int(w.split(":")[1]) if w.startswith("snapshot:") else None
     dep = int(w.split(":")[1]) if w.startswith("deploy:") else None
     ev = replay.controller_entry(Path(spec["run"]), spec["seat"], snap_n, dep, store_dir=Path(entries_dir),
-                                 state=state or "fresh", gateway="cut")
+                                 state=state or "fresh", gateway="cut", declare=declare)
     c = ev.record["harness"]["args"]["controller"]
     return ev, {"from": f"{spec['run']}:{spec['seat']}", "which": w, "snapshot": c["snapshot"],
                 "deploy": c.get("deploy"), "files": c.get("files"), "argv": c.get("argv"), "launch": c.get("launch"),
@@ -484,8 +547,9 @@ def seat_entries(job: dict, tv, entries_dir: str, rec: dict) -> dict:
             raise ValueError(f"team re-test: seats {missing} of {job['task']} have no program")
         return ents
     if job["kind"] in ("replay", "drill"):
+        dcl = False if (job.get("ckptfix") or {}).get("declare") is False else None
         ents[me], rec["seats"][me] = _replayed(replay, {"run": job["run"], "seat": job["seat"],
-                                                        "which": job.get("which")}, entries_dir, job.get("state"))
+                                                        "which": job.get("which")}, entries_dir, job.get("state"), dcl)
     else:
         ents[me] = entries.resolve(job.get("reference") or "oracle")
         rec["seats"][me] = {"builtin": job.get("reference") or "oracle"}
