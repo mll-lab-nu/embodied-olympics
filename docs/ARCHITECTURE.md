@@ -315,7 +315,7 @@ section 5.
 ## 8. Running it locally
 
 Requirements: Python >= 3.11 (the tools use `tomllib`), Docker with compose v2, and the simulator images
-(`ghcr.io/mll-lab-nu/eai-olympiad*`, recipes in `tools/images/`). Model entries also need the pinned Harbor fork and
+(the pull list in [QUICKSTART.md](QUICKSTART.md), section 0; recipes in `tools/images/`). Model entries also need the pinned Harbor fork and
 your own model credentials, passed as files only.
 
 ```bash

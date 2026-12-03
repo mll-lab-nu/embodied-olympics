@@ -5,7 +5,7 @@ released as an Engineer task: the player controls the robot's joints. The WPA 8-
 formats (`eightball` against the scripted opponent of levels 1-3, `duel`), the 60-shot limit, the scores, the clocks
 and the fairness configuration are billiards'; the players see the table only through the robot's head camera.
 Revision `billiards_g1-12` (the Revision history below). Physics: MuJoCo 3.3.7 for the stroke and the camera, pooltool 0.6.0 for the table; image
-`ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1` (`tools/images/olympiad-billiards-g1`: both).
+`ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0` (`tools/images/olympiad-billiards-g1`: both).
 
 **The stroke (two physics).** Each shot the robot is teleported to a legal stance on the floor outside the table (no
 walking, D12), bends and strokes in MuJoCo (`stage.py`). Where the cue tip meets the cue ball, the cue's state is

@@ -60,8 +60,9 @@ changes:
 - **What changed.** A real-time match's replies are composed, encoded, sent and read faster, and soccer_ssl's world
   step runs mostly in native code; the G1 sports' joint PD step runs in one native call (CHANGELOG.md, 0.5.41). The
   world image of soccer_ssl and of the G1 sports (table tennis, tennis, beach volleyball, sprint, hurdles, javelin,
-  badminton, baseball, basketball) is `eai-olympiad-native`: `eai-olympiad:0.1.0` plus one layer with the native
-  modules; the other sports keep their images and run the same code on its Python path.
+  badminton, baseball, basketball) is `ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0`: `ghcr.io/mll-lab-nu/eai-olympiad:0.1.0`
+  plus one layer with the native modules (soccer_ssl's matches against the champion software:
+  `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0`, the practice player's image plus the same layer); the other sports keep their images and run the same code on its Python path.
 - **Results are bit-identical** to the previous revision under the same float mode: for every real-time sport the
   replies are byte-identical and delivered faster; soccer_ssl's world state and every seat's observation are equal at
   every step of its golden matches (portable float mode; `tools/realtime/release_gate.sh`), and so are every G1
