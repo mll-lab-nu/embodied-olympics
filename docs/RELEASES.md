@@ -135,7 +135,7 @@ equivalence class; the other successors stay candidate releases (a golden-equiva
 match Tasks' per-match level, cannot be frozen).
 
 The retired `drone-match-athlete-standard` (written on demand into `build/tasks/`) has the successor release
-`sha256:ebaf73fd30d010bdcda1fb510c0f6323127f67abff00aaca532fe6c1a3471af0` (as-run `sha256:bb8db7669fc8b7ea3cceadfa451a1d52d289f44291551b90303558a5ae74ff74`; unused hidden skill cases removed; golden 9/9 bit-exact, conformance not run; `releases/equivalence/drone-match-athlete-standard.json`)..
+`sha256:ebaf73fd30d010bdcda1fb510c0f6323127f67abff00aaca532fe6c1a3471af0` (as-run `sha256:bb8db7669fc8b7ea3cceadfa451a1d52d289f44291551b90303558a5ae74ff74`; unused hidden skill cases removed; golden 9/9 bit-exact, conformance not run; `releases/equivalence/drone-match-athlete-standard.json`).
 
 ## The result sets
 
