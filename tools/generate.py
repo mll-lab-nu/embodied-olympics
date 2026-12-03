@@ -21,7 +21,8 @@ set scan); this file decides what goes where.
                                                    listed in tasks/STALE (one id per line, # comments) only reports
     python3 tools/generate.py ensure TID [TID ...] the Runner's step before a match: write the task's package if it is
                                                    missing or does not match the task's lock, then check it (exit 1:
-                                                   do not start); --variant continuity=persistent: the Series release
+                                                   do not start); --variant continuity=persistent: the Series release.
+                                                   TID: a task directory id or its task key
     python3 tools/generate.py machine [SPORT ...]  every task's match machine (vCPU): player seats, the world cap and
                                                    its split, platform seat, system, practice players, the total and
                                                    the declared minimum stable world
@@ -46,8 +47,10 @@ read the same: [devworld] access / package (sport), a task entry's devworld_acce
 [timing] slowdown (sport). An option that does not apply to the task keeps its default: practice.* without a practice
 world, timing.slowdown (None) in a turn-based sport.
 
-Where: tasks/<id>/ for a sport with publish = true, build/tasks/<id>/ (gitignored) for publish = false (the
-example sport). Task id: <sport>-<format>-<play>[-lowlevel]-standard ("-lowlevel" only when the sport also
+Where: tasks/<id>/ for the Engineer track of a sport with publish = true (the ranked Tasks, committed);
+build/tasks/<id>/ (gitignored) for every other Task: the Athlete track (unranked, written on demand: `generate.py
+ensure <id or task key>`, or `eo run --task <key>`) and every task of a sport with publish = false (the example
+sport). Task id: <sport>-<format>-<play>[-lowlevel]-standard ("-lowlevel" only when the sport also
 has a high level). No sport name appears in this file; python >= 3.11, stdlib only.
 
 A task directory:
@@ -436,8 +439,16 @@ def tasks_of(sport: str) -> list[tuple[str, dict]]:
     return [(task_id(d, t), t) for t in d.get("tasks", [])]
 
 
-def out_root(sport: str) -> Path:
-    return REPO / ("tasks" if sportlib.decl(sport)["sport"].get("publish") else "build/tasks")
+PUBLISHED_TRACKS = ("engineer",)      # the ranked track: its Tasks are committed under tasks/
+
+
+def out_root(sport: str, t: dict | None = None) -> Path:
+    """Where a Task is written: tasks/ for a published sport's Engineer Task (t = its [[tasks]] entry; without t,
+    where the sport's published Tasks go), build/tasks/ (gitignored, written on demand) for the Athlete track and for
+    every task of an unpublished sport."""
+    d = sportlib.decl(sport)
+    pub = d["sport"].get("publish") and (t is None or track(d, t) in PUBLISHED_TRACKS)
+    return REPO / ("tasks" if pub else "build/tasks")
 
 
 # ------------------------------------------------------------------------------------------------ text
@@ -2914,10 +2925,10 @@ def check(names: list[str], stale: set[str]) -> int:
     n = {"ok": 0, "diff": 0, "stale": 0}
     with tempfile.TemporaryDirectory() as tmp:
         for s in generated_sports(names):
-            root = out_root(s)
-            if root.name == "tasks" and root.parent.name == "build":
-                continue                           # unpublished (the example): nothing committed to compare
             for tid, t in tasks_of(s):
+                root = out_root(s, t)
+                if root.name == "tasks" and root.parent.name == "build":
+                    continue                       # not committed (an Athlete Task, the example sport): no comparison
                 new = write_task(s, tid, t, Path(tmp))
                 diff = task_diff(root / tid, new) if (root / tid).is_dir() else ["missing"]
                 shutil.rmtree(new)
@@ -2960,18 +2971,23 @@ def ensure(tids: list[str]) -> int:
     directory holds none or the package does not match the task's lock (framework/task/verify.py), then check it
     again; exit 1 when it still does not match (the Runner must not start)."""
     from framework.task import verify
-    by_id = {tid: (s, t) for s in generated_sports([]) for tid, t in tasks_of(s)}
+    by_id = {}
+    for s in generated_sports([]):
+        d = sportlib.decl(s)
+        for tid, t in tasks_of(s):
+            by_id[tid] = (s, tid, t)
+            by_id.setdefault(task_key_of(d, t), (s, tid, t))     # the public task key names the same Task
     bad = 0
-    for tid in tids:
-        if tid not in by_id:
-            print(f"{tid}: no such task")
+    for ref in tids:
+        if ref not in by_id:
+            print(f"{ref}: no such task (a task directory id or task key: tools/generate.py machine lists them)")
             bad = 1
             continue
-        s, t = by_id[tid]
-        task = out_root(s) / tid
+        s, tid, t = by_id[ref]
+        task = out_root(s, t) / tid
         if not (package_present(task) and (task / "manifest.lock.json").is_file() and verify.verify_package(task)["ok"]):
             committed = {f: (task / f).read_bytes() for f in TASK_FILES if (task / f).is_file()}
-            write_task(s, tid, t, out_root(s))
+            write_task(s, tid, t, out_root(s, t))
             changed = [f for f, b in committed.items() if (task / f).read_bytes() != b]
             if changed:                            # the sources moved on since the committed release
                 print(f"{tid}: the generator writes another release than the committed one ({', '.join(changed)})")
@@ -3062,7 +3078,7 @@ def main(argv):
                           **({"_continuity": cont} if cont else {}), **({"_seats": [str(seat)]} if seat else {})}
                     print("wrote", write_task(s, vid, vt, out))
                 else:
-                    print("wrote", write_task(s, tid, t, out or out_root(s)))
+                    print("wrote", write_task(s, tid, t, out or out_root(s, t)))
                     print(f"  machine: {machine_line(machine(sportlib.decl(s), t))}")   # the parts
             except ValueError as e:                # a declaration or a --variant the task cannot take
                 raise SystemExit(f"{tid}: {e}") from None
