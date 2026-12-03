@@ -2749,29 +2749,88 @@ def _conventions():
     return mod
 
 
+def _staging_base(root: Path) -> Path:
+    """Where write_task builds: outside the Tasks' directory, so no lister of it ever sees a half-built Task or a
+    leftover. build/.staging for a directory in this repository (tasks/, build/tasks/), else a sibling dot-directory
+    of ROOT (.<name>.staging); on ROOT's file system (a rename into place needs it), else the sibling."""
+    root = Path(root).resolve()
+    sib = root.parent / f".{root.name}.staging"
+    try:
+        root.relative_to(REPO.resolve())
+    except ValueError:
+        return sib
+    base = REPO / "build" / ".staging"
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        if base.stat().st_dev == root.stat().st_dev:
+            return base
+    except OSError:
+        pass
+    return sib
+
+
+def _exchange(a: Path, b: Path) -> bool:
+    """Swap two paths atomically (Linux renameat2 RENAME_EXCHANGE). False where the platform or file system has no
+    exchange (the caller falls back); any other failure raises."""
+    import ctypes  # noqa: PLC0415
+    import errno  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    try:
+        fn = ctypes.CDLL(None, use_errno=True).renameat2
+    except (OSError, AttributeError):
+        return False
+    at_fdcwd, rename_exchange = -100, 2
+    if fn(at_fdcwd, os.fsencode(str(a)), at_fdcwd, os.fsencode(str(b)), rename_exchange) == 0:
+        return True
+    e = ctypes.get_errno()
+    if e in (errno.ENOSYS, errno.EINVAL, getattr(errno, "ENOTSUP", -1), getattr(errno, "EOPNOTSUPP", -1)):
+        return False
+    raise OSError(e, os.strerror(e), str(b))
+
+
 def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
-    """Write Task `tid` into root/tid. It is built in a staging directory beside it (root/.staging-*/tid, the same
-    file system) and swapped in only when complete, under a per-Task lock: a failure leaves the Task as it was (its
-    committed files included), and two writers of one Task never interleave (tools/generate.py ensure from two
-    processes, a reader such as the identity gate meanwhile sees the old or the new Task, never none)."""
+    """Write Task `tid` into root/tid. It is built in a staging directory outside ROOT (_staging_base: build/.staging
+    in this repository) and put in place only when complete, under a per-Task lock next to the target
+    (ROOT/.<tid>.lock, shared by every writer whatever its TMPDIR). An existing Task is replaced atomically (renameat2
+    exchange: a reader sees the old or the new Task, never none); where the platform has no exchange the old Task is
+    first moved aside into the staging directory and moved back if the new one cannot be put in place. A failure
+    leaves the Task as it was (its committed files included); listers of ROOT ignore dot-entries."""
     import fcntl  # noqa: PLC0415
     import os  # noqa: PLC0415
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     out = root / tid
-    key = hashlib.sha256(str(out.resolve()).encode()).hexdigest()[:16]
-    with open(Path(tempfile.gettempdir()) / f"eo-generate-{key}.lock", "a+") as lk:
+    with open(root / f".{tid}.lock", "a+") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
-        stage_root = Path(tempfile.mkdtemp(prefix=".staging-", dir=root))
+        base = _staging_base(root)
+        for _ in range(5):            # a sibling base another writer removed in between: make it again
+            base.mkdir(parents=True, exist_ok=True)
+            try:
+                stage_root = Path(tempfile.mkdtemp(prefix=f"{tid}-", dir=base))
+                break
+            except FileNotFoundError:
+                continue
+        else:
+            raise OSError(f"{base}: cannot make a staging directory")
         try:
             built = _write_task_into(sport, tid, t, stage_root / tid)
-            old = None
-            if out.exists():
-                old = stage_root / ".old"
-                os.rename(out, old)
-            os.rename(built, out)
+            if not out.exists():
+                os.rename(built, out)
+            elif not _exchange(built, out):
+                aside = stage_root / ".old"
+                os.rename(out, aside)
+                try:
+                    os.rename(built, out)
+                except BaseException:
+                    os.rename(aside, out)            # the old Task back in place
+                    raise
         finally:
             shutil.rmtree(stage_root, ignore_errors=True)
+            if base.name.endswith(".staging") and base.name.startswith("."):
+                try:
+                    base.rmdir()                     # a sibling base: gone when no writer uses it
+                except OSError:
+                    pass
     return out
 
 

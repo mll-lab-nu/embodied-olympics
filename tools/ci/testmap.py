@@ -92,7 +92,8 @@ def unit_tests(root: Path = ROOT) -> list[str]:
     for f in UNIT_FILES:
         if f == "@tasks":
             out += [f"{PER_TASK} {t.relative_to(root).as_posix()}/" for t in sorted(root.glob("tasks/*/"))
-                    if t.is_dir() and "__" not in t.name]     # a variant (tasks/<id>__<v>/, gitignored): no Task
+                    if t.is_dir() and "__" not in t.name and not t.name.startswith(".")]   # a variant
+                    # (tasks/<id>__<v>/, gitignored) or a dot-directory (a writer's leftover): no Task
         elif f not in out:
             out.append(f)
     return out

@@ -421,7 +421,8 @@ def main(argv) -> int:
     if cmd not in ("check", "list"):
         print(__doc__)
         return 2
-    tasks = [Path(x) for x in rest] or sorted(p.parent for p in (REPO / "tasks").glob("*/taskspec.json"))
+    tasks = [Path(x) for x in rest] or sorted(p.parent for p in (REPO / "tasks").glob("*/taskspec.json")
+                                                if not p.parent.name.startswith("."))
     bad = 0
     failing = []
     for t in tasks:

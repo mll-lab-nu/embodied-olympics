@@ -242,7 +242,8 @@ def main(argv) -> int:
             print(f"{cat:17s} {f}")
         return 0
     if argv[:1] == ["scan"]:
-        tasks = [Path(x) for x in argv[1:]] or sorted(p.parent for p in (REPO / "tasks").glob("*/task.toml"))
+        tasks = [Path(x) for x in argv[1:]] or sorted(p.parent for p in (REPO / "tasks").glob("*/task.toml")
+                                                            if not p.parent.name.startswith("."))
         bad = 0
         for t in tasks:
             hits = scan(t)

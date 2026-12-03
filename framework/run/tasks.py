@@ -181,6 +181,8 @@ def locate(ref: str | Path) -> Path:
             return (root / key).resolve()
     for root in task_dirs():                      # a gen-2 Task by its task_key (its directory keeps the old id)
         for f in sorted(root.glob("*/taskspec.json")):
+            if f.parent.name.startswith("."):     # a writer's dot-directory is no Task
+                continue
             if (canon.read_json(f, {}) or {}).get("task_key") == key:
                 return f.parent.resolve()
     if _generated.get(key) is None and re.fullmatch(r"[a-z0-9][a-z0-9_-]{2,120}", key):

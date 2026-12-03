@@ -136,7 +136,8 @@ def certify(old: Path, new: Path, conformance: dict | None = None, jobs: int = 4
 def golden_all(old_root: Path, new_root: Path, sports=None, jobs: int = 4, out: Path | None = None) -> list[dict]:
     """certify for one task of every sport (paired by directory name)."""
     rows = []
-    for new in sorted(p for p in Path(new_root).glob("*/") if (p / "taskspec.json").is_file()):
+    for new in sorted(p for p in Path(new_root).glob("*/") if (p / "taskspec.json").is_file()
+                      and not p.name.startswith(".")):
         sport = json.loads((new / "taskspec.json").read_text())["sport"]
         old = Path(old_root) / new.name
         if any(r["sport"] == sport for r in rows) or (sports and sport not in sports) or not old.is_dir():
