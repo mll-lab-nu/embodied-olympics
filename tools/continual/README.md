@@ -39,7 +39,8 @@ touch state/S1/STOP                                                         # st
 ## What the driver does
 
 - **Seats.** With two entrants, the first takes seat A in matches 1, 3, 5, 7 and seat B in 2, 4, 6 (`"seats":
-  "alternate"`). One entrant plays its Task's one seat against the platform's opponent.
+  "alternate"`), as the Open Ranking Protocol v1.5 (K = 7) has it: list a newcomer first in its 1st, 3rd, ... series
+  and second in its 2nd, 4th, ... series. One entrant plays its Task's one seat against the platform's opponent.
 - **Workspace.** Each entrant has its own line `L-<name>`. Match k carries in the snapshot of that entrant's seat in
   the previous valid match, whichever seat it played there (match 1: empty). The seats are told "match k of K" from
   match 1, and a line keeps its opponent code.
@@ -47,7 +48,11 @@ touch state/S1/STOP                                                         # st
   hidden seed reference (`hidden-pool/<cell>/<i>`, with `"competition"`) makes an official one; the Runner resolves it
   from the operator's private seed set (`RO_SEEDS_DIR`, docs/SEEDS.md). The driver never reads a seed value.
 - **Voids.** The Runner reruns a void Run up to `max_runs` times. If no valid Run comes out, the driver plays the match
-  again from the same carry-in on the same seed, up to `max_tries` Fixtures. After that the series stops.
+  again from the same carry-in on the same seed, up to `max_tries` Fixtures (an interrupted driver counts that try
+  and goes on when started again). After that, as the Open Ranking Protocol says (section 5.3 rule 7), the match is
+  `no_result` and skipped: the lines keep their last valid match, the next match takes its own seed and seats. A
+  series with fewer than K - 1 valid matches ends `void` (the protocol replays it once from the fresh state, in a new
+  state directory). `"no_result": "stop"` stops the series at such a match instead, as the v1.0.1 series were run.
 - **Series feed.** `"series_feed": "on"` (the default, as `eo run`) gives each seat, before match k + 1, the broadcast
   video, statistics and own records of match k at `/app/series` (framework/run/series_feed.py). `"off"` gives none.
 - **Records.** `"save_everything": true` (the default) keeps the seats' file captures and raw model traffic of every
@@ -60,7 +65,7 @@ touch state/S1/STOP                                                         # st
 |---|---|
 | `schema`, `id` | `"eo-series/1"`; letters, digits and `-` |
 | `task` | a Task id (`tasks/<id>`) or key; it must allow persistent matches |
-| `matches` | K, the number of matches |
+| `matches` | K, the number of matches (7 under the Open Ranking Protocol v1.5) |
 | `entrants` | `[{"name", "entry"}]`, one or two; `entry` = a `players/players.toml` id or an eo-entry/1 file |
 | `seats` | `alternate` (default) or `fixed` |
 | `seeds` | `{"dev": [...]}` (public dev seeds of the Task) or `{"hidden": ["hidden-pool/<cell>/<i>", ...], "competition": ID}` |
@@ -68,9 +73,11 @@ touch state/S1/STOP                                                         # st
 | `draws` | a level match at full time is a draw (no shoot-out) |
 | `series_feed`, `save_everything` | see above |
 | `max_runs`, `max_tries` | Runs per Fixture (default 2), Fixtures per match (default 2) |
+| `no_result` | `skip` (default: the protocol's rule) or `stop` |
 | `competition_record` | an eo-competition/1 record (path relative to the series file); the driver fills in its Task, entrants and pair |
 
-State directory: `state.json` (`eo-series-state/1`: per match its status, tries, seats, fixture, Run), `series.log`,
+State directory: `state.json` (`eo-series-state/1`: the series' status `running`, `done`, `void`, `stopped` or
+`stopped_by_operator`; per match its status `valid`, `void` or `no_result`, tries, seats, fixture, Run), `series.log`,
 `fixtures/<id>-m<k>-t<try>.json` (every Fixture as sealed), `manifests/m<k>.sha256`, `STOP`.
 
 ## Against the champion software

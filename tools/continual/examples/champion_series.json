@@ -28,6 +28,7 @@
  "save_everything": true,
  "max_runs": 2,
  "max_tries": 2,
+ "no_result": "skip",
  "competition_record": "competition_champion_v1.0.1.json",
  "notes": "As the v1.0.1 series against the champion ran with the series feed: write the Task first (python3 tools/continual/champion_task.py); level 4 = TIGERs Sumatra in the platform seat on 8 CPUs of its own; a level match at full time is a draw (no shoot-out); public dev seeds 1-7."
 }

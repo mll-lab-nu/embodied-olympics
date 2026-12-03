@@ -31,6 +31,7 @@
  "save_everything": true,
  "max_runs": 2,
  "max_tries": 2,
+ "no_result": "skip",
  "competition_record": "competition_continual_v1.0.1.json",
  "notes": "A practice copy of a v1.0.1 duel series on the Task's three public dev seeds (an unofficial result). The official series bound one hidden seed reference of the duel cell per match instead: \"seeds\": {\"hidden\": [\"hidden-pool/duel/<i>\", ...], \"competition\": \"live-soccer-ssl-continual1125\"}; those references are published when the seeds are revealed (docs/SEEDS.md)."
 }

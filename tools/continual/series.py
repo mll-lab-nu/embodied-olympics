@@ -24,7 +24,11 @@ What one series does (state in --state DIR: state.json, series.log, fixtures/, m
     seed REFERENCES (hidden-pool/<cell>/<i>, an official fixture of the named competition; the Runner resolves a
     reference from the operator's private seed set, RO_SEEDS_DIR; this driver never reads a seed value);
   - a void match (the Runner's reruns of the Fixture used up, or the run interrupted) is played again from the same
-    carry-in on the same seed, up to max_tries Fixtures; then the series stops (status "stopped");
+    carry-in on the same seed, up to max_tries Fixtures; then, as the Open Ranking Protocol (v1.5 section 5.3 rule 7)
+    says, the match is recorded as no_result and skipped (the lines stay at their last valid match; "no_result":
+    "skip", the default), or the series stops there ("no_result": "stop", as the v1.0.1 series were operated); a
+    finished series with fewer than K - 1 valid matches ends with status "void" (the protocol replays it once from
+    the fresh state: a new state directory);
   - after a valid match: a sha256 manifest of its fixture directory under manifests/ (the Run is never written to);
   - the series feed between matches (framework/run/series_feed.py: the previous match's broadcast video, statistics
     and own records at /app/series) is the Runner's option: "series_feed": "on" (default, as `eo run`) or "off";
@@ -55,7 +59,7 @@ ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,40}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,60}$")
 HIDDEN_REF_RE = re.compile(r"^hidden-pool/[a-z0-9_-]+/[0-9]+$")
 KEYS = {"schema", "id", "title", "task", "matches", "entrants", "seats", "first", "seeds", "level", "platform_cpus",
-        "draws", "series_feed", "save_everything", "max_runs", "max_tries", "competition_record", "notes"}
+        "draws", "series_feed", "save_everything", "max_runs", "max_tries", "no_result", "competition_record", "notes"}
 
 
 class SeriesError(ValueError):
@@ -125,6 +129,8 @@ def check(s: dict) -> list[str]:
         bad.append("platform_cpus: a positive integer")
     if s.get("series_feed", "on") not in ("on", "off"):
         bad.append("series_feed: on | off")
+    if s.get("no_result", "skip") not in ("skip", "stop"):
+        bad.append("no_result: skip | stop")
     for kk in ("max_runs", "max_tries"):
         if s.get(kk) is not None and not (isinstance(s[kk], int) and s[kk] >= 1):
             bad.append(f"{kk}: a positive integer")
@@ -307,6 +313,8 @@ class Series:
             if rec.get("status") == "valid":
                 prev_dir = Path(rec["run_dir"])
                 continue
+            if rec.get("status") == "no_result":
+                continue
             seat_names = seats_of(s, k, list(task.seats))
             while True:
                 if (self.dir / "STOP").exists():
@@ -315,10 +323,16 @@ class Series:
                     self.log(f"match {k}: STOP file, series stops before it")
                     return 0
                 if rec["tries"] >= int(rec.get("max_tries") or max_tries):
-                    st["status"] = "stopped"
+                    if s.get("no_result", "skip") == "stop":
+                        st["status"] = "stopped"
+                        self.save(st)
+                        self.log(f"match {k}: {rec['tries']} void tries, series stopped")
+                        return 3
+                    rec["status"] = "no_result"
                     self.save(st)
-                    self.log(f"match {k}: {rec['tries']} void tries, series stopped")
-                    return 3
+                    self.log(f"match {k}: {rec['tries']} void tries: no_result, skipped (the lines keep their last "
+                             "valid match)")
+                    break
                 rec["tries"] += 1
                 fixture = make_fixture(s, k, task, ents, seat_names, prev_dir)
                 fpath = self.dir / "fixtures" / f"{s['id']}-m{k}-t{rec['tries']}.json"
@@ -353,10 +367,12 @@ class Series:
                     break
                 rec["status"] = "void"
                 self.save(st)
-        st["status"] = "done"
+        valid = sum(1 for r in st["matches"].values() if r.get("status") == "valid")
+        need = max(1, int(s["matches"]) - 1)
+        st.update(status="done" if valid >= need else "void", valid_matches=valid)
         self.save(st)
-        self.log(f"series {s['id']}: done")
-        return 0
+        self.log(f"series {s['id']}: {st['status']} ({valid} of {s['matches']} matches valid; at least {need} needed)")
+        return 0 if st["status"] == "done" else 4
 
 
 # ------------------------------------------------------------------------------------------------------ the CLI

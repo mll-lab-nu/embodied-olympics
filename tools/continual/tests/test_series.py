@@ -13,6 +13,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
@@ -119,12 +120,59 @@ class Drive(Base):
         self.assertEqual(t1["carry_in"], t2["carry_in"])
         self.assertNotEqual(t1["fixture_id"], t2["fixture_id"])
 
-    def test_two_voids_stop_the_series(self):
+    def test_no_result_skipped_as_the_protocol_says(self):
+        """Two void Fixtures of match 2: no_result, skipped; match 3 carries the lines' last valid match (match 1)."""
         tv = self.view(TT)
-        s = series_file(tv.key, matches=2)
+        s = series_file(tv.key)
+        d = self.drive(s, scripts=[{}, {1: "platform_fault"}, {1: "platform_fault"}, {}])
+        self.assertEqual(d.run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([st["matches"][k]["status"] for k in "123"], ["valid", "no_result", "valid"])
+        self.assertEqual((st["status"], st["valid_matches"]), ("done", 2))              # K - 1 = 2 valid: it counts
+        r1 = canon.read_json(Path(st["matches"]["1"]["run_dir"]) / "run.json")
+        f3 = self.fixture(self.tmp / "st", 3, 1)
+        self.assertEqual({c["from_run"] for c in f3["carry_in"].values()}, {r1["run_id"]})
+        self.assertEqual({c["position"] for c in f3["carry_in"].values()}, {2})       # a no_result takes no position
+        self.assertEqual(f3["seed"], {"kind": "dev", "value": 3})                     # match 3's own seed
+        self.assertEqual(f3["carry_in"]["A"]["line"], "L-x")                          # seats by match number
+
+    def test_too_few_valid_matches_void_the_series(self):
+        tv = self.view(TT)
+        s = series_file(tv.key)
+        d = self.drive(s, scripts=[{1: "platform_fault"}] * 4 + [{}])
+        self.assertEqual(d.run(), 4)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["status"], st["valid_matches"]), ("void", 1))
+
+    def test_no_result_stop(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2, no_result="stop")
         d = self.drive(s, scripts=[{1: "platform_fault"}, {1: "platform_fault"}])
         self.assertEqual(d.run(), 3)
         self.assertEqual(json.loads((self.tmp / "st" / "state.json").read_text())["status"], "stopped")
+
+    def test_interrupted_driver_resumes(self):
+        """A driver killed during match 2 (the Runner raises): the next start counts that try and plays match 2 again
+        from the same carry-in."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2)
+        from framework.run import runner  # noqa: PLC0415
+        real = runner.Runner.run
+        calls = []
+
+        def run_once_then_die(self_, fixture, *a, **k):
+            calls.append(fixture["labels"]["match"])
+            if len(calls) == 2:
+                raise KeyboardInterrupt("killed")
+            return real(self_, fixture, *a, **k)
+        with mock.patch.object(runner.Runner, "run", run_once_then_die):
+            with self.assertRaises(KeyboardInterrupt):
+                self.drive(s).run()
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["2"]["status"], st["matches"]["2"]["tries"]), ("valid", 2))
+        t1, t2 = self.fixture(self.tmp / "st", 2, 1), self.fixture(self.tmp / "st", 2, 2)
+        self.assertEqual(t1["carry_in"], t2["carry_in"])
 
     def test_stop_file(self):
         tv = self.view(TT)
