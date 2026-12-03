@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "athletics-110mh-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:6f40417378487b54eec39002a504b57ada8520a0f01f88b40ca2727f59619199",
+   "source": "sha256:ffdf2289156b6f1fcf41b3f2ddd667a3e6bf8680f31c49087ceb5f0f9407ddc3",
    "stale": null
   },
   "resolver": "framework.task.lock",

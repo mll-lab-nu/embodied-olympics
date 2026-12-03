@@ -5,7 +5,7 @@ Technical Rules (TR 16-22), with the deviations D1-D10 of `sport.toml`. The athl
 G1** (`bodies/unitree_g1`: MuJoCo Menagerie's G1, 29 joints, the real joint and motor limits), driven through the
 library's joint-group arbiter (`bodies/control/arbiter.py`). The released tasks are the Engineer track's: 100 m and
 110 m hurdles alone, each as a fresh and a persistent task. The duels are unranked variants; the Athlete track's
-practice tasks are written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked. Current revision: `athletics-12`.
+practice tasks are written on demand into `build/tasks/` (section Tasks), unranked. Current revision: `athletics-12`.
 
 ## Tasks
 
@@ -27,9 +27,9 @@ One match with the built-in reference player in every seat (Docker; machine and 
 ./eo run --task athletics-100m-engineer --entry oracle
 ```
 
-A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
-(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
-`build/tasks/` on demand.
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). This sport also defines
+Athlete-track Tasks (the skill layer, unranked): `athletics-100m-practice-athlete-standard`, `athletics-100m-duel-practice-athlete-standard`. They are not committed;
+`python3 tools/generate.py ensure athletics-100m-practice-athlete-standard` writes one into `build/tasks/` on demand.
 
 ## Rules and formats
 
@@ -63,8 +63,8 @@ A Continual series on a persistent Task: `./eo series` (tools/continual/README.m
 | `athletics-110mh-engineer-persistent-standard` | `110mh` | Engineer, low, persistent | released |
 | `athletics-100m-duel-engineer-standard` | `100m-duel` | Engineer, low | preview |
 | `athletics-110mh-duel-engineer-standard` | `110mh-duel` | Engineer, low | preview |
-| `athletics-100m-practice-athlete-standard` | `100m-practice` | Athlete, high | written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
-| `athletics-100m-duel-practice-athlete-standard` | `100m-duel-practice` | Athlete, high | written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
+| `athletics-100m-practice-athlete-standard` | `100m-practice` | Athlete, high | written on demand into `build/tasks/` (section Tasks), unranked |
+| `athletics-100m-duel-practice-athlete-standard` | `100m-duel-practice` | Athlete, high | written on demand into `build/tasks/` (section Tasks), unranked |
 
 The event is the format name (no task parameter reaches the match). Format names use hyphens: `tools/live.py` finds
 the sport as `family.rsplit("_", 1)[0]`.

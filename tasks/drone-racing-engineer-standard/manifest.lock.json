@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "drone-racing-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:93a362da1f932681a83e8222bf8427578022b94175c1a0a6eb77748f6b5b047f",
+   "source": "sha256:ac824d5f122b7ac01c026b2f04c085149c2f77358b36f4c1ee698a45100bdb8b",
    "stale": null
   },
   "resolver": "framework.task.lock",

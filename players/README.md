@@ -22,6 +22,29 @@ variables only.
               one model per seat        model lock, only the model endpoints, usage metering
 ```
 
+## Harnesses and the board entrants
+
+The adapters in `harnesses/` (one table each in `adapters.toml`) support six vendor coding agents: Claude Code
+(`claude-code`), Codex (`codex`), Antigravity CLI (`antigravity`), Kimi Code CLI (`kimi-code`), DeepSeek Harness
+(`deepseek-harness`) and ZCode (`zcode`, Z.ai). `testseat` and `builtin` are the platform's own seats (test seats, `oracle`,
+`nop`) and run no model.
+
+The ten board entrants are the first group of `players.toml`. Each row pins its model, harness and version; the
+access follows from its fields (section "Today's fields and the two mechanisms"):
+
+| Row (`players.toml`) | Model | Harness | Version | Access |
+|---|---|---|---|---|
+| `opus` | `anthropic/claude-opus-5-5` | Claude Code (`claude-code`) | 2.1.318 | subscription (Claude plan) |
+| `astra-sub` | `openai/gpt-6-astra` | Codex (`codex`) | 0.166.0 | subscription (ChatGPT plan) |
+| `gemini` | `google/gemini-4-argon` | Antigravity CLI (`antigravity`) | 1.4.12 | vendor `google`: subscription or API key, as your credentials file says |
+| `kimi` | `moonshot/kimi-31-pro-nuvora` | Kimi Code CLI (`kimi-code`) | 2.4.1 | vendor `moonshot`: subscription or API key, as your credentials file says |
+| `deepseek-flash-sh` | `selfhost/deepseek-v4.1-flash` | DeepSeek Harness (`deepseek-harness`) | 0.2.1-rc.5 | API key, self-hosted server (`selfhost_deepseek`) |
+| `glm-flash-sh` | `selfhost/glm-5.3-flash` | ZCode (`zcode`) | 3.17.2 | API key, self-hosted server (`selfhost_glm`) |
+| `fable52-cc322` | `anthropic/claude-fable-5-2` | Claude Code (`claude-code`) | 2.1.322 | subscription (Claude plan) |
+| `astra62-sub` | `openai/gpt-6.2-astra` | Codex (`codex`) | 0.169.0 | subscription (ChatGPT plan) |
+| `gemini-carbon` | `google/gemini-4-carbon` | Antigravity CLI (`antigravity`) | 1.4.12 | vendor `google`: subscription or API key, as your credentials file says |
+| `gemini-neon` | `google/gemini-4-neon` | Antigravity CLI (`antigravity`) | 1.4.12 | vendor `google`: subscription or API key, as your credentials file says |
+
 ## The metering proxy
 
 Every model call of a seat goes through that seat's metering proxy ([`metering/think_proxy.py`](metering/think_proxy.py)):
@@ -90,7 +113,7 @@ seat's proxy can hold it.
 | `AZURE_SOL_API_KEY` | the second Azure resource's key (route azure_sol) | none in this release | - | shared |
 | `AZURE_SOL_DEPLOYMENTS` | the second Azure resource's pinned deployments (route azure_sol) | none in this release | - | shared |
 | `AZURE_SOL_ENDPOINT` | a second Azure resource's endpoint (route azure_sol) | none in this release | - | shared |
-| `CLAUDE_CODE_OAUTH_TOKEN` | Claude subscription token (`claude setup-token`) | `opus`, `fable52-cc322` | anthropic api_key, anthropic subscription | shared |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Claude subscription token (`claude setup-token`) | `opus`, `fable52-cc322` | anthropic subscription only (both modes of `credentials.py` read this name; the proxy sends it as an OAuth bearer token, so an Anthropic API key does not work here) | shared |
 | `CLAUDE_CODE_OAUTH_TOKEN_2` | a second Claude subscription token, used when the first is at its limit | `opus` | - | shared |
 | `CODEX_ACCESS_TOKEN` | ChatGPT subscription access token for Codex (`codex login`) | `astra-sub`, `astra62-sub` | openai subscription | per seat (`<NAME>_<seat>`) |
 | `CODEX_ACCOUNT_ID` | the ChatGPT account id that goes with CODEX_ACCESS_TOKEN | `astra-sub`, `astra62-sub` | openai subscription | per seat (`<NAME>_<seat>`) |

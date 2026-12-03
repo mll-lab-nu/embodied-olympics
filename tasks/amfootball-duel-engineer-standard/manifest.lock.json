@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "amfootball-duel-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:9b25e57035a4aa5fad04b6a242b7f2bad587ae0d9bfadf350555528683105ed4",
+   "source": "sha256:0e7aefff0dce6cfb77e7130a426befe3bb1c56f7f32c850b6bdfd73965501ff3",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -4,15 +4,13 @@ Twenty-two SSL robots after TIGERs Mannheim's v2020 design (`bodies/ssl_robot`) 
 Division A field. The game follows the Rules of the RoboCup Small Size League (Division A, rulebook of 2026-09-19,
 github.com/RoboCup-SSL/ssl-rules commit 2ff4be0c) with the deviations S1-S21 declared in `sport.toml [[deviations]]`.
 Two formats, `match` (one team against the scripted team) and `duel` (one program per team, as in real SSL), each on
-the Athlete and the Engineer track, fresh and persistent. Players see what a real SSL team receives: SSL-Vision's
+the Engineer track (and on the unranked Athlete track, section Tasks), fresh and persistent. Players see what a real SSL team receives: SSL-Vision's
 detection packets, the automatic referee's tracker frame and the game controller's message.
 
-| task | format | seats |
-|---|---|---|
-| `soccer_ssl-match-athlete-standard` | `match` | A (the blue team's coach) against the scripted yellow team (official levels 1-3, L1 < L2 < L3, default 2); Athlete track, written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
-| `soccer_ssl-duel-athlete-standard` | `duel` | A (blue) against B (yellow), one program per team; Athlete track, written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
-| `soccer_ssl-{match,duel}-athlete-persistent-standard` | `match`, `duel` | the persistent releases (the seat's workspace carries over from match to match); Athlete track, written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked |
-| `soccer_ssl-{match,duel}-engineer[-persistent]-standard` | `match`, `duel` | the Engineer track (action level `low`, `lowlevel_api.py`): the robots' radio in the SSL simulation protocol (`RobotControl`), no move skill; fresh and persistent |
+Formats: `match`, seat A (the blue team) against the scripted yellow team at the official levels 1-3 (L1 < L2 < L3,
+default 2), and `duel`, A (blue) against B (yellow), one program per team; each fresh and persistent. On the
+Engineer track (action level `low`, `lowlevel_api.py`) a program drives the robots' radio in the SSL simulation
+protocol (`RobotControl`), with no move skill. The Tasks, their keys and boards: section Tasks.
 
 ## Tasks
 
@@ -32,9 +30,9 @@ One match with the built-in reference player in every seat (Docker; machine and 
 ./eo run --task soccer-ssl-duel-engineer --entry oracle
 ```
 
-A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
-(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
-`build/tasks/` on demand.
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). This sport also defines
+Athlete-track Tasks (the skill layer, unranked): `soccer_ssl-match-athlete-standard`, `soccer_ssl-duel-athlete-standard`, `soccer_ssl-match-athlete-persistent-standard`, `soccer_ssl-duel-athlete-persistent-standard`. They are not committed;
+`python3 tools/generate.py ensure soccer_ssl-match-athlete-standard` writes one into `build/tasks/` on demand.
 
 ## Rules and formats
 

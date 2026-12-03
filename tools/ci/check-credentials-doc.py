@@ -46,6 +46,13 @@ MEANING = {
 }
 
 
+# The vendor-access cell where the computed one (every VENDORS mode listing the name) would mislead.
+VENDOR_NOTE = {
+    "CLAUDE_CODE_OAUTH_TOKEN": "anthropic subscription only (both modes of `credentials.py` read this name; the proxy "
+                               "sends it as an OAuth bearer token, so an Anthropic API key does not work here)",
+}
+
+
 def sources():
     import tomllib  # noqa: PLC0415
 
@@ -69,7 +76,7 @@ def table(names, seat_only, users, vendor) -> str:
            "|---|---|---|---|---|"]
     for n in names:
         rows = ", ".join(f"`{u}`" for u in users.get(n, [])) or "none in this release"
-        vend = ", ".join(vendor.get(n, [])) or "-"
+        vend = VENDOR_NOTE.get(n) or ", ".join(vendor.get(n, [])) or "-"
         to = "per seat (`<NAME>_<seat>`)" if n in seat_only else "shared"
         out.append(f"| `{n}` | {MEANING[n]} | {rows} | {vend} | {to} |")
     return "\n".join(out)

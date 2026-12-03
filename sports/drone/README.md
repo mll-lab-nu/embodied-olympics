@@ -29,9 +29,9 @@ One match with the built-in reference player in every seat (Docker; machine and 
 ./eo run --task drone-duel-engineer --entry oracle
 ```
 
-A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). Athlete-track Tasks
-(the skill layer, unranked) are not committed; `python3 tools/generate.py ensure <task key>` writes one into
-`build/tasks/` on demand.
+A Continual series on a persistent Task: `./eo series` (tools/continual/README.md). This sport also defines
+Athlete-track Tasks (the skill layer, unranked): `drone-racing-athlete-standard`, `drone-duel-athlete-standard`, `drone-race-athlete-standard`, `drone-heat-athlete-standard`, `drone-match-athlete-standard`. They are not committed;
+`python3 tools/generate.py ensure drone-racing-athlete-standard` writes one into `build/tasks/` on demand.
 
 ## Rules and formats
 
@@ -70,7 +70,7 @@ The multi-drone event (time trial -> two snake-seeded heats of three -> the four
 
 Tasks (`tasks/`): `drone-<format>-engineer-standard` for every format, and `drone-racing-engineer-persistent-standard`,
 `drone-heat-engineer-persistent-standard`, `drone-race-engineer-persistent-standard` (section Tasks). The Athlete
-Tasks `drone-<format>-athlete-standard` are written on demand into `build/tasks/` (`python3 tools/generate.py ensure <task key>`), unranked.
+Tasks `drone-<format>-athlete-standard` are written on demand into `build/tasks/` (section Tasks), unranked.
 
 ## Interface
 

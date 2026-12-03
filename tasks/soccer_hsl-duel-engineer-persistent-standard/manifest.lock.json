@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:bfa33c85bbe341ea570033ae8ecbcc60310979491a98c17c13b14788151a3b28",
+   "source": "sha256:fde6938cb4592e648ca3440605d1925fd41a373d2cd4ee164fc93bb420e9ae16",
    "stale": null
   },
   "resolver": "framework.task.lock",

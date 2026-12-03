@@ -134,7 +134,7 @@
   },
   "legacy_task_id": "curling_g1-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:f60f0a7767193f3c6b951d6f348a4edb23a54e54f8df37f5de4d83e92e19ea66",
+   "source": "sha256:89e05fbd1eb1e49f78ad38d58e3bc0b2bb8360bbdfc08275183e57b0fb4c842f",
    "stale": null
   },
   "resolver": "framework.task.lock",

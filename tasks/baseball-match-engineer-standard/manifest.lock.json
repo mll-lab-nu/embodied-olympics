@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "baseball-match-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:38edf6e3176209c8efee80d0a9fd813f2d0dd642e83c6e661afc544a936eed87",
+   "source": "sha256:dde0b068d6573a384cb2533dbe4295215a4726c588278bc397554e8053096305",
    "stale": null
   },
   "resolver": "framework.task.lock",

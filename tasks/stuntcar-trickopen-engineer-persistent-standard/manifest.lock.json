@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "stuntcar-trickopen-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:1fd74b7a8d7fec3e3f2158c76ed40181d292f63a98e89fccfa2cbca95b18ff39",
+   "source": "sha256:b7c901e8fac3908cb84a64e32c4aa014d0fe645ebb3a5a1df3aff50315681eb7",
    "stale": null
   },
   "resolver": "framework.task.lock",

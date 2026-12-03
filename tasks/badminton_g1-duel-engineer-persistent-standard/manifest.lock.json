@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "badminton_g1-duel-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:38f4aa327aee5a3751684254c30b0e7b758871013f8c8af1691d3f0956ac306a",
+   "source": "sha256:56fdb1a3e60aa9a352aeb9808b8919a8ce4e3bccfdb851a3854519633f25465c",
    "stale": null
   },
   "resolver": "framework.task.lock",
