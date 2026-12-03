@@ -20,7 +20,9 @@ python = "python3"                      # Python >= 3.6 on the nodes (the job co
 apptainer = "apptainer"                 # or "singularity", or a full path; needs `exec --net --network none` as a
                                         # normal user (setuid, or user namespaces with squashfuse)
 setup = []                              # shell lines before apptainer / sbatch, e.g. ["module load apptainer"]
-build = "remote"                        # where SIFs are built from `docker save`: remote (this site's apptainer) |
+build = "remote"                        # where SIFs are built from `docker save`: remote (this site's apptainer, run ON THE
+                                        # SUBMIT SIDE, e.g. a login node: many clusters forbid that; also every SIF's
+                                        # sha256 is checked there once per run) |
 local_apptainer = ""                    # local (this machine's apptainer at local_apptainer; the SIF is copied)
 local_cache = ""                        # build = local: SIFs kept here by docker image ID (default
                                         # ~/.cache/eo-apptainer/sif), reused for every site
@@ -43,6 +45,9 @@ cpu_bind = "cores"
 sbatch_extra = []                       # more "#SBATCH" options, e.g. ["--exclusive"]
 srun_extra = []                         # more options for every job step
 queue_wait_s = 21600                    # give up on a job that has not started after this long
+poll_s = 300                            # seconds between two scheduler queries (at least 60): ONE `squeue -u $USER`
+                                        # for all jobs of every match driver on this host, cached in
+                                        # ~/.cache/eo-slurm ($EO_SLURM_CACHE_DIR); $EO_SLURM_POLL_S overrides
 
 [local]
 limits = "systemd"                      # systemd: each step in a systemd user scope (memory, pids) + taskset to its

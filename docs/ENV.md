@@ -275,9 +275,12 @@ missing or built from another source, the Python path of the previous revision r
 | `EO_LOCAL_APPTAINER` | `apptainer` | The apptainer binary on this machine for local image builds (the site file wins). | framework/backends/apptainer_site.py |
 | `EO_APPTAINER_WORKDIR` | `~/.cache/eo-apptainer` | Working directory of the site (the site file wins). | framework/backends/apptainer_site.py |
 | `EO_APPTAINER_READY_S` | `1800` | Seconds to wait for a match's job to become ready. | framework/backends/apptainer.py |
+| `EO_APPTAINER_POLL_S` | `3` | Seconds between two reads of a running match's status files on the submit side (each read is one ssh command there; a larger value eases a shared login node). | framework/backends/apptainer.py |
 | `EO_LINK_WARN_S` | `300` | The submit side unreachable this long: said once. | framework/backends/apptainer.py |
 | `EO_LINK_PATIENCE_S` | `1800` | After the match: how long to wait for the submit side to come back. | framework/backends/apptainer.py |
 | `EO_SSH_CONTROL_TAG` | empty | Opt-in: this run opens its own multiplexed ssh connection to the site. | framework/backends/apptainer_site.py |
+| `EO_SLURM_POLL_S` | unset | Seconds between two scheduler queries of the apptainer backend's Slurm scheduler (one `squeue -u $USER` for all jobs); overrides the site file's `[slurm] poll_s` (default 300, at least 60). | framework/backends/apptainer_site.py |
+| `EO_SLURM_CACHE_DIR` | `~/.cache/eo-slurm` | Where that scheduler query is cached and locked, so every match driver on the host shares one query. | framework/backends/apptainer_site.py |
 | `EO_R` | set by the job controller | The run directory, for the step scripts on the node. | framework/backends/apptainer_node/jobctl.py |
 | `EO_NT` | set by the job controller | The node-local directory of the match. | framework/backends/apptainer_node/jobctl.py, framework/backends/apptainer_node/ckpt_node.py |
 | `EO_STEP` | set by the job controller | The name of the step a script runs as. | framework/backends/apptainer_node/jobctl.py |
