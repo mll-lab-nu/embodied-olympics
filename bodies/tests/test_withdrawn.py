@@ -12,13 +12,25 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import bodies  # noqa: E402
-from bodies.withdrawn import WITHDRAWN, shipped  # noqa: E402
+from bodies.withdrawn import WITHDRAWN, leftover_files, shipped  # noqa: E402
 
 
 def test_withdrawn_are_registry_names_without_files():
     for r in WITHDRAWN:
         assert r in bodies.ROBOTS, r
-        assert not (ROOT / "bodies" / r).exists(), f"bodies/{r} is withdrawn but still in the tree"
+        left = leftover_files(r, ROOT)            # a leftover __pycache__ of an upgraded checkout is no file of it
+        assert not left, f"bodies/{r} is withdrawn but still in the tree: {left[:3]}"
+
+
+def test_a_leftover_cache_is_not_the_robot():
+    import tempfile  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d:
+        c = Path(d) / "bodies" / "gone" / "__pycache__"
+        c.mkdir(parents=True)
+        (c / "body.cpython-312.pyc").write_bytes(b"x")
+        assert leftover_files("gone", d) == []
+        (c.parent / "body.toml").write_text("")
+        assert [p.name for p in leftover_files("gone", d)] == ["body.toml"]
 
 
 def test_every_shipped_name_has_its_files():

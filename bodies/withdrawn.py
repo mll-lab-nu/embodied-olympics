@@ -17,3 +17,13 @@ WITHDRAWN = {
 def shipped(names) -> list[str]:
     """names without the withdrawn robots, in their order."""
     return [n for n in names if n not in WITHDRAWN]
+
+
+def leftover_files(name: str, root) -> list:
+    """Files of a robot's directory under root/bodies/ other than Python's caches (__pycache__): an older checkout
+    upgraded in place keeps the caches of a removed robot, which are no part of it. [] when the robot is absent."""
+    from pathlib import Path  # noqa: PLC0415
+    d = Path(root) / "bodies" / name
+    if not d.is_dir():
+        return []
+    return sorted(p for p in d.rglob("*") if p.is_file() and "__pycache__" not in p.parts)

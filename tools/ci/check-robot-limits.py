@@ -106,10 +106,10 @@ def main() -> int:
     fails, warns = [], []
     F = lambda m: fails.append(m)
     W = lambda m: warns.append(m)
-    from withdrawn import WITHDRAWN, shipped       # bodies/withdrawn.py: registry names this release does not ship
+    from withdrawn import WITHDRAWN, leftover_files, shipped   # bodies/withdrawn.py: registry names not shipped
     for r in WITHDRAWN:
-        if (BODIES / r).exists():
-            F(f"L1 bodies/{r}: withdrawn (bodies/withdrawn.py) but its directory is in the tree")
+        if leftover_files(r, ROOT):            # a leftover __pycache__ of an upgraded checkout does not count
+            F(f"L1 bodies/{r}: withdrawn (bodies/withdrawn.py) but its files are in the tree")
     bodies, robots = shipped(registry("BODIES")), shipped(registry("ROBOTS"))
     # ------------------------------------------------------------------ the library
     for r in robots:

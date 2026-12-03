@@ -113,7 +113,10 @@ Other forms:
   the same command); `./eo replay-controller` replays one saved program. Two runnable examples:
   `./eo checkpoint check soccer_ssl` checks the sport's fixed-opponent configuration (`sports/<sport>/retest.toml`;
   no Docker), and `./eo replay-controller runs/<fixture>/run-1 --seat A --vs oracle --seeds 1` replays seat A's last
-  saved program of a model Run against the reference player on public seed 1, with its model access cut.
+  saved program of a model Run against the reference player on public seed 1, with its model access cut. After a
+  series of your own, `./eo checkpoint lines state/P1 --series --sport soccer_ssl --tree . --out L.json` turns its
+  state directory into lines (one per model entrant, its valid matches in order), the input of
+  `./eo checkpoint plan --lines L.json`.
 
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)
 

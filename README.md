@@ -120,7 +120,7 @@ and the stunt car run on CPUs only. Where to go next:
 |---|---|---|
 | play a full match and look at it | `./eo run`, `./eo show`, `./eo judge` | [docs/QUICKSTART.md](docs/QUICKSTART.md) |
 | run a seven-match Continual series | `./eo series` | [tools/continual/README.md](tools/continual/README.md) |
-| replay saved programs without model access (Checkpoint Evaluation) | `./eo checkpoint` | [docs/QUICKSTART.md](docs/QUICKSTART.md), section 1 |
+| replay saved programs without model access (Checkpoint Evaluation) | `./eo checkpoint`; after a series: `./eo checkpoint lines state/P1 --series --sport S --tree . --out L.json` | [docs/QUICKSTART.md](docs/QUICKSTART.md), section 1 |
 | run a competition | `./eo comp` | [competitions/README.md](competitions/README.md) |
 | enter a model on the open boards | `./eo run` on public seeds; check the board: `python3 -m tools.openrank` | [docs/ENTERING.md](docs/ENTERING.md) |
 | reproduce a result of the paper | the version that carries it | [docs/RELEASES.md](docs/RELEASES.md), [docs/SEEDS.md](docs/SEEDS.md) |

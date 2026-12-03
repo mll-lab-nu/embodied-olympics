@@ -87,6 +87,9 @@ credential files: the two entries above are the paper's (`players/players.toml`)
   goes into the match's history and the series log).
 - **A snapshot left on a cluster.** With apptainer, if a match's carry-out was not collected, the driver stops with
   `eo collect <run_id>`; run that (`./eo collect <run_id> --site my_site.toml`) and start the series again.
+- **Replay the saved versions afterwards** (Checkpoint Evaluation, model access cut):
+  `./eo checkpoint lines state/P1 --series --sport soccer_ssl --tree . --out L.json` makes one line per model entrant
+  from the state directory, then `./eo checkpoint plan --lines L.json ...` (docs/QUICKSTART.md, section 1).
 
 Exit codes of `run`:
 
