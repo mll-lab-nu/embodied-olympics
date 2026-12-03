@@ -344,6 +344,53 @@ class Drive(Base):
         st = json.loads((self.tmp / "st" / "state.json").read_text())
         self.assertEqual([st["matches"][k]["status"] for k in "12"], ["valid", "valid"])
 
+    def test_refused_then_interrupted_then_resumed_is_played(self):
+        """The Fable review's M1: the Runner refuses the Run (host load) and waits to try again; the operator presses
+        Ctrl-C during that wait (a plain KeyboardInterrupt from the pause); the same command is started again. The
+        never-played Fixture is no try, the state said "interrupted", and the match is played (max_tries 1)."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+        from framework.run import runner  # noqa: PLC0415
+
+        def refuse_then_stop(self_, fixture, *a, **k):
+            rd = Path(self_.runs_dir) / fixture["fixture_id"] / "run-1"
+            rd.mkdir(parents=True)
+            (rd / "run.json").write_text(json.dumps({"run_id": fixture["fixture_id"] + "/run-1", "state": "refused",
+                                                     "outcome": {"valid": False, "rerun": "none", "next_run": None}}))
+            raise KeyboardInterrupt("operator stop")                  # stop.pause during refused_wait_s
+        with mock.patch.object(runner.Runner, "run", refuse_then_stop):
+            self.assertEqual(self.drive(s).run(), S.EXIT_INTERRUPTED)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["status"], st["matches"]["1"]["tries"]), ("interrupted", 0))
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+
+    def test_status_says_when_no_driver_holds_a_running_state(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1)
+        from framework.run import runner  # noqa: PLC0415
+
+        def die(self_, fixture, *a, **k):
+            raise SystemExit("killed")
+        with mock.patch.object(runner.Runner, "run", die):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        import contextlib, io  # noqa: E401, PLC0415
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(S.main(["status", "--state", str(self.tmp / "st")]), 0)
+        self.assertIn("no driver holds the state directory", out.getvalue())
+        d = self.drive(s)
+        d.lock()
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                S.main(["status", "--state", str(self.tmp / "st")])
+            self.assertIn(": running", out.getvalue())
+        finally:
+            d.unlock()
+
     def test_a_refused_run_is_no_try(self):
         tv = self.view(TT)
         s = series_file(tv.key, matches=1, max_tries=1)
