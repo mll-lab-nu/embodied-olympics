@@ -559,6 +559,48 @@ class Drive(Base):
         st = json.loads((self.tmp2 / "st" / "state.json").read_text())
         self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("no_result", 1))
 
+    def test_a_seat_that_never_opens_its_session_still_costs_a_try(self):
+        """The PR review's F2: only faults of the platform scoped to the whole match make a not-started Run a stop
+        without a try. platform:no_session (a seat whose harness or login never comes up) and a no-show are the
+        entrant's and count, as before."""
+        drv = self.drive(series_file(self.view(TT).key, matches=1))
+        rd = self.tmp / "runs" / "F" / "run-1"
+        rd.mkdir(parents=True)
+        run = {"fixture": {"id": "F"}, "attempt": 1, "outcome": {"valid": False}, "timeline": {"created": "x"}}
+
+        def verdict(*faults):
+            (rd / "verdict.json").write_text(json.dumps({"valid": False, "faults": list(faults)}))
+        for faults, want in (
+                ([{"class": "platform", "code": "aborted_environment_start", "scope": "match"}], True),
+                ([{"class": "platform", "code": "aborted_backend"}], True),
+                ([{"class": "platform", "code": "no_session", "scope": "seat", "seat": "A"}], False),
+                ([{"class": "platform", "code": "aborted_environment_start", "scope": "match"},
+                  {"class": "platform", "code": "no_session", "scope": "seat", "seat": "B"}], False),
+                ([{"class": "agent", "code": "no_show", "scope": "side", "seat": "A"}], False),
+                ([], False)):
+            verdict(*faults)
+            self.assertEqual(drv.never_started(run), want, faults)
+        verdict({"class": "platform", "code": "aborted_backend", "scope": "match"})
+        self.assertFalse(drv.never_started(dict(run, timeline={"match_start": "x"})))
+
+    def test_repeated_stops_before_the_start_say_the_outage_goes_on(self):
+        """Every stop before the start is its own exit 6 (never a silent loop); from the third in a row for one match
+        the line says the infrastructure is still failing; a counted try resets the count."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+        lines = []
+        for i in range(1, 4):
+            d = self.drive(s, scripts=[{1: "provision_error"}])
+            d._log = lines.append
+            self.assertEqual(d.run(), S.EXIT_ERROR)
+            st = json.loads((self.tmp / "st" / "state.json").read_text())
+            self.assertEqual((st["matches"]["1"]["tries"], st["matches"]["1"]["not_started_stops"]), (0, i))
+        self.assertFalse(any("still failing" in x for x in lines[:-2]), lines)
+        self.assertIn("stopped 3 times in a row before its start", lines[-2] + lines[-1])
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertNotIn("not_started_stops", st["matches"]["1"])
+
     def test_retry_clears_k_and_the_later_matches_when_none_is_valid(self):
         """The review's S1 recovery: matches 3-5 used their tries (no_result); `retry --match 3` clears 3, 4 and 5
         together and the series is played on from match 3; with a valid match 4 the same retry is refused."""
@@ -624,8 +666,11 @@ class Drive(Base):
         try:
             runner.stop_on_signals()
             self.assertIs(signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM))
-            with self.assertRaises(KeyboardInterrupt):
-                signal.raise_signal(signal.SIGHUP)
+            with mock.patch.object(runner, "detach_terminal") as detach:   # (this test process keeps its terminal)
+                with self.assertRaises(KeyboardInterrupt):
+                    signal.raise_signal(signal.SIGHUP)
+            detach.assert_called_once()
+            self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)   # one stop: further hang-ups ignored
         finally:
             for sg, h in old.items():
                 signal.signal(sg, h)

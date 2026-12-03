@@ -80,10 +80,13 @@ credential files: the two entries above are the paper's (`players/players.toml`)
   release and the entries it started with; a start with other ones is refused (exit 2). A changed series, or the
   protocol's replay of a void series, takes a new state directory. One driver at a time holds a state directory.
 - **A match lost to your side.** A backend that cannot be made (a wrong site file), a Runner error (a missing image),
-  a Run that ended before its match started on a platform fault (a provisioning error, a world that would not
-  start: an infrastructure outage) or any other error stops the driver with exit 6 and one line naming the cause;
-  the try does not count, and the same command plays the match again from the same carry-in once the cause is fixed.
-  Only a Run whose match started and that the Runner judged void counts as a try. A match that did use up its tries
+  a Run that ended before its match started on a platform fault of the whole match (a provisioning error, a world
+  that would not start: an infrastructure outage) or any other error stops the driver with exit 6 and one line
+  naming the cause; the try does not count, and the same command plays the match again from the same carry-in once
+  the cause is fixed. Each such stop is its own exit 6; from the third in a row for one match the line says the
+  infrastructure is still failing. A fault of one seat or side before the start (a seat whose harness or login never
+  comes up, `platform:no_session`; a no-show) is that entrant's and counts as a try, as does a Run whose match
+  started and that the Runner judged void. A match that did use up its tries
   on voids you know came from your side (a broken host, say) can be cleared and played again:
   `./eo series retry --state state/P1 --match K --note "why"`. Every later match that has started is cleared with
   it, so the lines are played again from match K on; this is refused when match K or any later match holds a valid

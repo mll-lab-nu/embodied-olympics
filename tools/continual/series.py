@@ -80,6 +80,7 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,60}$")
 KEYS = {"schema", "id", "title", "task", "matches", "entrants", "seats", "first", "seeds", "level", "platform_cpus",
         "draws", "series_feed", "save_everything", "max_runs", "max_tries", "no_result", "competition_record", "notes"}
 TEXT_KEYS = ("title", "notes")          # free text: changing them does not change the series (resume compares the rest)
+NOT_STARTED_WARN = 3      # consecutive stops of one match before its start: the line then says the outage goes on
 EXIT_DONE, EXIT_REFUSED, EXIT_STOPPED, EXIT_VOID, EXIT_STOP_FILE, EXIT_ERROR, EXIT_INTERRUPTED = 0, 2, 3, 4, 5, 6, 130
 
 
@@ -709,14 +710,16 @@ class Series:
 
     def never_started(self, run: dict) -> bool:
         """A judged void Run whose match never started (no match_start in its timeline) and whose every fault is the
-        platform's (a provisioning error, a world that would not start): an infrastructure outage, never a seat's
-        doing (a no-show is a seat fault and counts)."""
+        platform's and the whole match's (a provisioning error, a world that would not start): an infrastructure
+        outage. A fault scoped to a seat or a side (platform:no_session, a seat whose harness or login never comes up;
+        a no-show) is that entrant's problem and counts as a try, as before."""
         from framework.run import canon  # noqa: PLC0415
         if (run.get("outcome") or {}).get("valid") or "match_start" in (run.get("timeline") or {}):
             return False
         v = canon.read_json(self.run_dir_of(run) / "verdict.json") or {}
         faults = v.get("faults") or []
-        return bool(faults) and all(f.get("class") == "platform" for f in faults)
+        return bool(faults) and all(f.get("class") == "platform" and f.get("scope", "match") == "match"
+                                    and not f.get("seat") for f in faults)
 
     def commit_valid(self, k: int, rec: dict, st: dict, run_dir: Path) -> None:
         """Record a valid match before anything else can fail, then its manifest."""
@@ -869,9 +872,14 @@ class Series:
                     # error, a container that would not start): an infrastructure outage, no try. The pending Fixture
                     # stays (pending_error), so the next start plays the match again from the same carry-in.
                     rec["pending_error"] = True
+                    rec["not_started_stops"] = int(rec.get("not_started_stops", 0)) + 1
                     faults = sorted({f for x in runs for f in self.faults_of(x)})
                     cause = (f"Run {runs[-1]['run_id']} ended before its match started ({', '.join(faults) or 'a platform '
                              'fault'}): an infrastructure fault, not a match result")
+                    if rec["not_started_stops"] >= NOT_STARTED_WARN:
+                        cause += (f"; this match has now stopped {rec['not_started_stops']} times in a row before its "
+                                  "start: the infrastructure is still failing (check the site, its images and its "
+                                  "nodes before starting again)")
                     st.update(status="error", error=f"match {k}: {cause}")
                     rec.setdefault("history", []).append({"fixture": fixture["fixture_id"], "valid": False,
                                                           "not_started": True, "faults": faults,
@@ -881,6 +889,7 @@ class Series:
                              "again")
                     return EXIT_ERROR
                 rec.pop("pending", None)
+                rec.pop("not_started_stops", None)          # a try counted: the outage run of this match is over
                 rec["tries"] += 1
                 last = runs[-1] if runs else None
                 valid = bool(last and last["outcome"]["valid"])
