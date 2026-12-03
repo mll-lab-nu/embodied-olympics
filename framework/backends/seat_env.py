@@ -48,8 +48,16 @@ def exec_result(stdout: str | None, stderr: str | None, rc: int):
 
 
 def _owner_root(info: tarfile.TarInfo) -> tarfile.TarInfo:
+    """Owner root, and readable by the seat's (non-root) user whatever the host's umask: a file gets read for all
+    (and execute for all when its owner may execute it), a directory read and search for all. A clone made with
+    umask 077 otherwise puts 0600 / 0700 files into the seat that its user cannot read. A file that must stay
+    private in the seat (a subscription login) is restricted after its upload (players/harnesses/native_think.py)."""
     info.uid = info.gid = 0
     info.uname = info.gname = ""
+    if info.isdir():
+        info.mode |= 0o555
+    elif info.isfile():
+        info.mode |= 0o444 | (0o111 if info.mode & 0o100 else 0)
     return info
 
 
