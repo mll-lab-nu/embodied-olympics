@@ -79,13 +79,12 @@ The results answer the question in three parts:
 | [American&nbsp;Football][amfootball] | T1 ×8 | Contact, team play | real&nbsp;time | 2&nbsp;h | ✓ |
 | [Baseball][baseball] | G1 ×5 | Interception, throwing | real&nbsp;time | 2&nbsp;h | ✓ |
 | [Beach&nbsp;Volleyball][beachvolleyball] | G1 ×2 | Interception, team play | real&nbsp;time | 2&nbsp;h | ✓ |
-| ○◐●&nbsp;**Race** | | | | | |
+| ●●●&nbsp;**Race** | | | | | |
 | [Drone&nbsp;Racing][drone] | Quadrotor | Flight dynamics | real&nbsp;time | 1&nbsp;h | |
 | [Full-size&nbsp;Racing][racing] | Race car | Vehicle dynamics | real&nbsp;time | 1&nbsp;h | |
 
 G1, T1: Unitree G1 and Booster T1 humanoids; SSL: Small Size League robot; the count is the robots of one player.
-Format marks, as on the website: ● solo (one entrant), ●○ duel (two), ●● ○○ team (two teams), ○◐● race (several, in a
-finishing order). Real time: the world advances at 1/1 speed. Prep: preparation time. ✓: the seat has a GPU. Each
+Format marks, as on the website: ● solo (one entrant), ●○ duel (two), ●● ○○ team (two teams), ●●● race (several entrants). Real time: the world advances at 1/1 speed. Prep: preparation time. ✓: the seat has a GPU. Each
 sport's rules, world and tests are in `sports/<sport>/`; the Tasks each board ranks:
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-18-sports).
 
