@@ -14,9 +14,9 @@ control systems that compete against each other in 18 sports on six simulated pl
 budgets. The world keeps moving while an agent thinks, opponents adapt, and the agent must keep improving its system.
 
 - **Real time**: the world runs on the wall clock and never waits.
-- **Real robot limits**: robots keep their real hardware limits: torque, speed and actuation delay.
-- **Real sensors**: programs get what a robot's own computer would get from its cameras and sensors, a little late.
-- **Real rules**: each sport follows its official rule book, adapted to the robots where needed.
+- **Realistic robot limits**: robots keep the vendors' torque, speed and actuation-delay limits.
+- **Realistic sensors**: programs get what a robot's own computer would get from its cameras and sensors, a little late.
+- **Real sport rules**: each sport follows its official rule book, adapted to the robots where needed.
 - **Low-level control**: programs send the real robot's own low-level commands; no walking or balance controller is
   supplied.
 

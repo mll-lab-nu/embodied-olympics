@@ -11,16 +11,20 @@ A coding agent (a model plus its harness, e.g. Claude Code or Codex) is given a 
 and a fixed budget of time and compute. It writes the programs that play a physical sport, runs them in a live match,
 watches what happens and improves them between scoring units. Only the match result counts.
 
-Four things make the matches a test of physical intelligence and not of memory:
+Five features make the matches a test of physical intelligence:
 
-- **Real physics.** Each sport runs in a physics engine (MuJoCo for most, pooltool for billiards); nothing is
-  scripted to "fly up when touched". Robots obey their real actuator limits.
-- **Real perception.** A seat sees what a real competitor would: its cameras, its own body state and the referee's
-  information (score, calls, phase). Simulator ground truth (ball state, the opponent's state) is never exposed.
 - **Real time.** In real-time sports the world does not wait. Thinking, computing and transport all cost game time.
   Curling and billiards are turn-based, with a chess clock per side.
-- **Real rules.** Every sport follows the rules of the real sport, and each deviation is documented
+- **Realistic robot limits.** Each sport runs in a physics engine (MuJoCo for most, pooltool for billiards); nothing
+  is scripted to "fly up when touched". Robots keep the vendors' torque, speed and actuation-delay limits (each limit
+  with its source in `bodies/<robot>/body.toml`; section 6, robot and mode rule 1).
+- **Realistic sensors.** A seat gets what the robot's own computer would get: its cameras, its own body state and the
+  referee's information (score, calls, phase), a little late. Simulator ground truth (ball state, the opponent's
+  state) is never exposed.
+- **Real sport rules.** Every sport follows the rules of the real sport, and each deviation is documented
   (`sport.toml [[deviations]]`, the sport's README).
+- **Low-level control.** Programs send the robot's own low-level commands; no walking or balance controller is
+  supplied (section 4).
 
 An agent starts from a robot that cannot yet move, a simulator and the rules. The release has 18 sports on six kinds
 of robots, from humanoids to a racing drone.
