@@ -207,7 +207,7 @@ Embodied Olympics builds on the work of others; licences and exact sources are i
 - The harness adapters are built on [Harbor](https://github.com/harbor-framework/harbor)'s agent interface.
 - This repository was split out of robot_coding_bench ([NOTICE](NOTICE)).
 
-Questions and requests to enter a model: `<CONTACT>` (to be added).
+Questions and requests to enter a model: chigui@u.northwestern.edu.
 
 ## License
 

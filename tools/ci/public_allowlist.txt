@@ -4,9 +4,12 @@
 # the text it covers.
 #
 # Licence copyright lines and the NOTICE attribution of the repository this one was split out of (legal attribution).
-LICENSE                             denylist   ^Copyright \(c\) 2026 Kangrui Wang and robot_coding_bench contributors$
+LICENSE                             denylist   ^Copyright \(c\) 2026 Chi Gui and Embodied Olympics contributors$
 NOTICE                              denylist   (?:github\.com/JamesKrW/robot_coding_bench|^\(Copyright \(c\) 2026 Kangrui Wang and robot_coding_bench contributors\))
-bodies/*/LICENSE                    denylist   ^Copyright \(c\) 2026 Kangrui Wang and robot_coding_bench contributors$
+bodies/*/LICENSE                    denylist   ^Copyright \(c\) 2026 Chi Gui and Embodied Olympics contributors$
+# The public contact address, given by the owner for the release.
+README.md                           denylist   ^Questions and requests to enter a model: chigui@u\.northwestern\.edu\.$
+docs/ENTERING.md                    denylist   ^chigui@u\.northwestern\.edu\. From here on the operator runs every$
 # The paper's author list in the README citation (verbatim, as in the submission).
 README.md                           denylist   ^  author  = \{Chi Gui and Pingyue Zhang and .* and Manling Li\},$
 # Third-party licence, verbatim (MIT notice of the upstream model's author).

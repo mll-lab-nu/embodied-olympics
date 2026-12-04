@@ -116,7 +116,7 @@ section 0). A Continual series of your own, seven matches with the workspace kep
 ## 3. Submit and seed
 
 The entrant submits its row and the model access for its seat to the operator. Submissions open with the paper:
-`<CONTACT>` (to be added). From here on the operator runs every
+chigui@u.northwestern.edu. From here on the operator runs every
 match on its trusted runner, which holds the hidden seeds; the entrant does not choose, avoid or replay an opponent
 (protocol section 9).
 

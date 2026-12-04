@@ -11,18 +11,11 @@ players/README.md <NAME>
 #
 # The owner's open items before the public release. Remove each line when its placeholder is filled; a release
 # with any of them left is a release with a forgotten placeholder.
-# Not matched by this check (no placeholder pattern), tracked here so it is not forgotten: the copyright holder line
-# of LICENSE ("Copyright (c) 2026 Kangrui Wang and robot_coding_bench contributors"), which the owner decides.
 README.md TODO(coordinator)
 README.md https://TODO-paper-url
-README.md https://TODO-dataset-url
 README.md https://TODO-film-url
-README.md <ARXIV_ID>
-README.md <CONTACT>
-README.md to be added
 docs/QUICKSTART.md TODO(coordinator)
 docs/ENTERING.md <BOARD_DATA_URL>
-docs/ENTERING.md <CONTACT>
 docs/ENTERING.md to be added
 docs/RELEASES.md tag pending
 docs/RELEASES.md <DATASET_URL>
