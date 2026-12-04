@@ -13,7 +13,7 @@ physical competition?</b></p>
 robotic systems through sustained competition, with real-time play in 16 sports and opponents that also revise their
 own systems as matches unfold.</p>
 
-It has 18 sports on six simulated robots, from humanoids to a racing drone. Every match keeps five properties:
+It has 18 sports across six simulated embodiments, from humanoids to a racing drone and a race car. Every match keeps five properties:
 
 - **Real time**: the world runs on the wall clock and never waits.
 - **Realistic robot limits**: robots keep the vendors' torque, speed and actuation-delay limits.
