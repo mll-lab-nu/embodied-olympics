@@ -1,18 +1,34 @@
 # Quickstart
 
 Every command for running Embodied Olympics: setup, one match, a series, looking at a match, competitions, judging
-again, the tests, and how to add a sport. The overview and the first local match (`hello`, no Docker):
-[README.md](../README.md), "Quick start". The two formats: **Episodic** (every match from a fresh workspace; Task ids
+again, the tests, and how to add a sport. The overview: [README.md](../README.md); the first match in this process
+(`hello`, no Docker): section 1. The two formats: **Episodic** (every match from a fresh workspace; Task ids
 without `persistent`) and **Continual** (the workspace kept from match to match; Task ids with `-persistent-`, run as
 a series). The Tasks are committed under `tasks/`: running a match needs no generation step.
 
 ## 0. Setup
 
+- Install: Python 3.11 or newer on Linux (macOS works for the in-process match of section 1 without the `MUJOCO_GL`
+  line).
+
+  ```bash
+  git clone https://github.com/CHIGUI0/embodied-olympics.git && cd embodied-olympics
+  python3 -m venv .venv && . .venv/bin/activate
+  pip install -r requirements.txt
+  ```
+  <!-- TODO(coordinator): confirm the public repository URL above (the same line is in README.md). -->
+
 - Python >= 3.11 for the generator and the checks (`tomllib`); `./eo` finds python3.12 / 3.11 itself (`EO_PYTHON`
-  overrides). Docker and docker compose v2. A full match of a release sport needs a large x86-64 Linux host: a duel
-  reserves 46 whole-core vCPUs of a 48-vCPU machine; the drone heats and final and full-size racing need 96 vCPUs,
-  HSL Team 192 (`python3 tools/generate.py machine SPORT`). In 12 sports each seat also gets a GPU (half an RTX PRO
-  6000, driver 580 or newer; the list: README, "Quick start", and [gpu_training_kit.md](gpu_training_kit.md)).
+  overrides). Docker and docker compose v2 (or apptainer, below). A full match of a release sport runs every seat and
+  the world in their own containers and needs a large x86-64 Linux host whose CPU has AVX2 and FMA (golden replays
+  reproduce bit for bit only on CPUs with AVX-512): a duel reserves 46 whole-core vCPUs of a 48-vCPU machine (two
+  seats of 16, the world 12, the system 2); the drone heats and final and full-size racing need one 96-vCPU machine,
+  HSL Team (six seats) one 192-vCPU machine (`python3 tools/generate.py machine SPORT` prints every Task's size).
+- GPUs: the world never uses one. In 12 sports each seat gets a GPU for training, half an NVIDIA RTX PRO 6000
+  Blackwell (one 48 GB MIG slice; driver 580 or newer; driver and CUDA: [gpu_training_kit.md](gpu_training_kit.md)):
+  humanoid soccer and HSL Team, 3x3 basketball, beach volleyball, American football, baseball, badminton, tennis,
+  table tennis, 100 m sprint, 110 m hurdles and javelin. Wheeled soccer, curling, billiards, drone racing, full-size
+  racing and the stunt car run on CPUs only.
 - The simulator images. They are public from the release day on; no `docker login` is needed. Pull the ones of the
   sports you run (recipes in `tools/images/`, `tools/build_images.sh`):
 
@@ -64,6 +80,27 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
 
 ## 1. Run one match
 
+### In this process (no Docker)
+
+Play one match of the small example sport `hello` (two built-in players, no model) in this process, then replay it
+in a fresh process and compare (a few seconds). The first line is for a machine without a display (a GPU driver or
+Mesa EGL); where EGL is missing, use `export MUJOCO_GL=osmesa` (Debian / Ubuntu: `sudo apt-get install libosmesa6
+libgl1`); on a desktop, leave it out.
+
+```bash
+export MUJOCO_GL=egl
+python3 tools/play_local.py hello --format duel --seed 1 --out runs/hello-duel
+python3 tools/play_local.py hello --replay runs/hello-duel
+```
+
+The first command prints the result (scores, winner, `digest`) and writes `runs/hello-duel/episode.jsonl` and
+`local_result.json`. The second prints `replay matches: state_sha … = local_result.json digest` when the replay is
+bit-identical (exit 0), or `replay differs` (exit 1). A real sport in the same way, wheeled soccer's Engineer
+reference against scripted level 1 (about 3 minutes, no output until the end):
+`python3 tools/play_local.py soccer_ssl --format match --level low --opponent-level 1 --out runs/ssl-match`.
+
+### Through the Runner (Docker)
+
 `eo run` makes an ad-hoc Fixture on a public dev seed and hands it to the Runner (Docker, `--backend compose`, the
 default). It prints little while the match runs; the result lands in `runs/<fixture>/run-<n>/` (`run.json`,
 `evidence.json`, `verdict.json`), and `./eo show` prints it. Ctrl-C (or SIGTERM) stops a match: the Run is sealed and
@@ -100,8 +137,8 @@ Other forms:
 ```
 
 - TASK is a `taskspec.json` `task_key` (`racing-full-time-trial-engineer`) or the task directory name
-  (`racing_full-time_trial-engineer-standard`). Which Tasks the boards rank and which are unranked variants: README,
-  "The 18 sports".
+  (`racing_full-time_trial-engineer-standard`). Which Tasks the boards rank and which are unranked variants:
+  [ARCHITECTURE.md](ARCHITECTURE.md), "The 18 sports".
 - Entries are `players/players.toml` ids. `oracle` is the sport's built-in reference player (no model). The built-in
   `nop` never opens a session, so a Run with it is judged void (`platform/no_session`).
 - Every Run reserves whole cores in the pool ledger (`python3 tools/pool_alloc.py show`) and releases them; float mode

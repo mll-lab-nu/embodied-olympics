@@ -85,11 +85,15 @@ builds it unmodified from that commit and carries, inside: /opt/ssl/sumatra/LICE
 /opt/ssl/NOTICE (credit, upstream, commit, "unmodified") and /opt/ssl/THIRD_PARTY.md (the libraries Sumatra's build
 bundles, the Temurin JDK, each with its licence). Our adapter (sports/soccer_ssl/practice_player/champion.py,
 sports/soccer_ssl/opponents/sumatra.py, tools/ssl_tigers/; MIT) runs Sumatra as a separate program over the RoboCup
-SSL network protocols and writes only a run-time configuration of Sumatra's own configuration system.
+SSL network protocols and writes only a run-time configuration of Sumatra's own configuration system. The practice
+player runs from this image. Matches against the champion software run in
+ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native, the same image with the native speed-up layer added (recipe
+tools/images/native/), so it carries the same licence files. We thank TIGERs Mannheim (RoboCup Small Size League,
+DHBW Mannheim) for allowing us to use and redistribute Sumatra.
 
 RoboCup SSL protocol definitions: the .proto files of RoboCup-SSL/ssl-game-controller (commit
 e267c58abfe351b4051cd28e9380e60de6c028bb) and RoboCup-SSL/ssl-simulation-protocol (commit
-65ad6148671a2b1ead58be0b625ca0f8d269ced8), GNU GPL v3. They are NOT in this repository: the image above compiles them
+65ad6148671a2b1ead58be0b625ca0f8d269ced8), GNU GPL v3. They are NOT in this repository: the Sumatra image above compiles them
 to Python (tools/images/olympiad-ssl-sumatra/build_protos.py) and keeps the generated modules with their .proto
-sources and both licence files in /opt/sslproto. Our MIT code that imports those modules at run time is
+sources and both licence files in /opt/sslproto; they are compiled into the two Sumatra images only. Our MIT code that imports those modules at run time is
 GPL-compatible; a combined distribution of both follows GPL-3.0 for the generated modules.
