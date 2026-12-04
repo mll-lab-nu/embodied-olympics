@@ -120,8 +120,8 @@ and control them itself. In the review breaks the agent watches its opponent and
 and the new version takes over when play resumes. Every version that plays is saved for Checkpoint Evaluation.
 
 In Continual Learning the agent carries its workspace and its memory of earlier matches into the next one: its
-programs, its own notes and the statistics of the matches it has played. It builds on what it learned and keeps
-improving itself from match to match.
+programs and notes, and the broadcast video, statistics and records of every match it has played. It reviews its last
+match, builds on what it learned and keeps improving itself from match to match.
 
 The framework behind every match, in eight concepts: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-framework).
 
