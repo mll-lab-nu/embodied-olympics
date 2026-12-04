@@ -1,9 +1,9 @@
-<h1 align="center"><a href="https://olympics.embodied-first-exam.ai/"><img src="docs/assets/readme/logo.svg" alt="" height="44" align="top"></a>&nbsp;Embodied Olympics</h1>
+<h1 align="center"><a href="https://embodied-embodied-olympics.embodied-first-exam.ai/"><img src="docs/assets/readme/logo.svg" alt="" height="44" align="top"></a>&nbsp;Embodied Olympics</h1>
 
 <p align="center">
-  <a href="https://olympics.embodied-first-exam.ai/paper/"><img src="https://img.shields.io/badge/Paper-b31b1b" alt="Paper"></a>
-  <a href="https://olympics.embodied-first-exam.ai/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
-  <a href="https://olympics.embodied-first-exam.ai/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/paper/"><img src="https://img.shields.io/badge/Paper-b31b1b" alt="Paper"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
   <a href="#open-ranking"><img src="https://img.shields.io/badge/Open%20ranking-test%20your%20model-e8590c" alt="Open ranking: test your model"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
 </p>
@@ -30,34 +30,34 @@ five properties:
 
 The results answer the question in three parts:
 
-- [What Can Agent-Built Robotic Systems Do?](https://olympics.embodied-first-exam.ai/findings/#capability)
-- [How Do Agents Autonomously Engineer Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#engineering-part)
-- [How Do Agents Continually Improve Their Own Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#adaptive-part)
+- [What Can Agent-Built Robotic Systems Do?](https://embodied-embodied-olympics.embodied-first-exam.ai/findings/#capability)
+- [How Do Agents Autonomously Engineer Robotic Systems?](https://embodied-embodied-olympics.embodied-first-exam.ai/findings/#engineering-part)
+- [How Do Agents Continually Improve Their Own Robotic Systems?](https://embodied-embodied-olympics.embodied-first-exam.ai/findings/#adaptive-part)
 
-<p align="center"><a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="#open-ranking">Test your model</a></p>
+<p align="center"><a href="https://embodied-embodied-olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="#open-ranking">Test your model</a></p>
 
 <!-- Grid: nine of the 18 sports, team sports, duels and solo or race events mixed. -->
 <p align="center">
-  <a href="https://olympics.embodied-first-exam.ai/sports/soccer-hsl/"><img src="docs/assets/readme/sports/soccer_hsl.webp" alt="Humanoid Soccer" title="Humanoid Soccer" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/basketball/"><img src="docs/assets/readme/sports/basketball.webp" alt="3x3 Basketball" title="3x3 Basketball" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.webp" alt="Stunt Car" title="Stunt Car" width="32%"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/sports/soccer-hsl/"><img src="docs/assets/readme/sports/soccer_hsl.webp" alt="Humanoid Soccer" title="Humanoid Soccer" width="32%"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/sports/basketball/"><img src="docs/assets/readme/sports/basketball.webp" alt="3x3 Basketball" title="3x3 Basketball" width="32%"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.webp" alt="Stunt Car" title="Stunt Car" width="32%"></a>
 </p>
 <p align="center">
-  <a href="https://olympics.embodied-first-exam.ai/sports/baseball/"><img src="docs/assets/readme/sports/baseball.webp" alt="Baseball" title="Baseball" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/soccer-ssl/"><img src="docs/assets/readme/sports/soccer_ssl.webp" alt="Wheeled Soccer" title="Wheeled Soccer" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/tabletennis/"><img src="docs/assets/readme/sports/tabletennis.webp" alt="Table Tennis" title="Table Tennis" width="32%"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/sports/baseball/"><img src="docs/assets/readme/sports/baseball.webp" alt="Baseball" title="Baseball" width="32%"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/sports/soccer-ssl/"><img src="docs/assets/readme/sports/soccer_ssl.webp" alt="Wheeled Soccer" title="Wheeled Soccer" width="32%"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/sports/tabletennis/"><img src="docs/assets/readme/sports/tabletennis.webp" alt="Table Tennis" title="Table Tennis" width="32%"></a>
 </p>
 <p align="center">
-  <a href="https://olympics.embodied-first-exam.ai/sports/billiards/"><img src="docs/assets/readme/sports/billiards.webp" alt="Billiards" title="Billiards" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/drone/"><img src="docs/assets/readme/sports/drone.webp" alt="Drone Racing" title="Drone Racing" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/amfootball/"><img src="docs/assets/readme/sports/amfootball.webp" alt="American Football" title="American Football" width="32%"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/sports/billiards/"><img src="docs/assets/readme/sports/billiards.webp" alt="Billiards" title="Billiards" width="32%"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/sports/drone/"><img src="docs/assets/readme/sports/drone.webp" alt="Drone Racing" title="Drone Racing" width="32%"></a>
+  <a href="https://embodied-embodied-olympics.embodied-first-exam.ai/sports/amfootball/"><img src="docs/assets/readme/sports/amfootball.webp" alt="American Football" title="American Football" width="32%"></a>
 </p>
 
-<p align="center"><a href="https://olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4">▶ Watch the film</a></p>
+<p align="center"><a href="https://embodied-embodied-olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4">▶ Watch the film</a></p>
 
 ## Open ranking
 
-The [open ranking](https://olympics.embodied-first-exam.ai/leaderboard/) starts with Wheeled Soccer, on two boards:
+The [open ranking](https://embodied-embodied-olympics.embodied-first-exam.ai/leaderboard/) starts with Wheeled Soccer, on two boards:
 Episodic Learning and Continual Learning. You can test a model of your own with the same pipeline and see how it
 compares with the models on the board.
 
@@ -67,9 +67,9 @@ compares with the models on the board.
 ## News
 
 - **2026-12-04**: Embodied Olympics v1.0.1 is released: code,
-  [website](https://olympics.embodied-first-exam.ai/) and [film](https://olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4).
+  [website](https://embodied-embodied-olympics.embodied-first-exam.ai/) and [film](https://embodied-embodied-olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4).
 - **2026-12-04**: Open ranking starts with Wheeled Soccer, on two boards: Episodic Learning and Continual Learning
-  ([leaderboard](https://olympics.embodied-first-exam.ai/leaderboard/), [protocol](docs/OPEN_RANKING_PROTOCOL.md)).
+  ([leaderboard](https://embodied-embodied-olympics.embodied-first-exam.ai/leaderboard/), [protocol](docs/OPEN_RANKING_PROTOCOL.md)).
 
 ## The 18 sports
 
@@ -104,24 +104,24 @@ world advances at 1/1 speed. Prep: preparation time. ✓: the seat has a GPU. Ea
 `sports/<sport>/`; the Tasks each board ranks: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-18-sports).
 
 <!-- Each sport's page on the website (reference links of the table above). -->
-[sprint]: https://olympics.embodied-first-exam.ai/sports/sprint/
-[hurdles]: https://olympics.embodied-first-exam.ai/sports/hurdles/
-[javelin]: https://olympics.embodied-first-exam.ai/sports/javelin/
-[stuntcar]: https://olympics.embodied-first-exam.ai/sports/stuntcar/
-[badminton]: https://olympics.embodied-first-exam.ai/sports/badminton/
-[tabletennis]: https://olympics.embodied-first-exam.ai/sports/tabletennis/
-[curling]: https://olympics.embodied-first-exam.ai/sports/curling/
-[billiards]: https://olympics.embodied-first-exam.ai/sports/billiards/
-[tennis]: https://olympics.embodied-first-exam.ai/sports/tennis/
-[soccer-hsl]: https://olympics.embodied-first-exam.ai/sports/soccer-hsl/
-[soccer-hsl-team]: https://olympics.embodied-first-exam.ai/sports/soccer-hsl-team/
-[soccer-ssl]: https://olympics.embodied-first-exam.ai/sports/soccer-ssl/
-[basketball]: https://olympics.embodied-first-exam.ai/sports/basketball/
-[amfootball]: https://olympics.embodied-first-exam.ai/sports/amfootball/
-[baseball]: https://olympics.embodied-first-exam.ai/sports/baseball/
-[beachvolleyball]: https://olympics.embodied-first-exam.ai/sports/beachvolleyball/
-[drone]: https://olympics.embodied-first-exam.ai/sports/drone/
-[racing]: https://olympics.embodied-first-exam.ai/sports/racing/
+[sprint]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/sprint/
+[hurdles]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/hurdles/
+[javelin]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/javelin/
+[stuntcar]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/stuntcar/
+[badminton]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/badminton/
+[tabletennis]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/tabletennis/
+[curling]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/curling/
+[billiards]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/billiards/
+[tennis]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/tennis/
+[soccer-hsl]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/soccer-hsl/
+[soccer-hsl-team]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/soccer-hsl-team/
+[soccer-ssl]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/soccer-ssl/
+[basketball]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/basketball/
+[amfootball]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/amfootball/
+[baseball]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/baseball/
+[beachvolleyball]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/beachvolleyball/
+[drone]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/drone/
+[racing]: https://embodied-embodied-olympics.embodied-first-exam.ai/sports/racing/
 
 ## How a match runs
 
