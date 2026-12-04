@@ -32,19 +32,19 @@ The results answer the question in three parts:
 
 <!-- Grid: every row and column holds one team sport on a green field, one indoor duel, one solo or race event. -->
 <p align="center">
-  <a href="https://olympics.embodied-first-exam.ai/sports/soccer-hsl/"><img src="docs/assets/readme/sports/soccer_hsl.gif" alt="Humanoid Soccer" title="Humanoid Soccer" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/badminton/"><img src="docs/assets/readme/sports/badminton.gif" alt="Badminton" title="Badminton" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.gif" alt="Stunt Car" title="Stunt Car" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/soccer-hsl/"><img src="docs/assets/readme/sports/soccer_hsl.webp" alt="Humanoid Soccer" title="Humanoid Soccer" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/badminton/"><img src="docs/assets/readme/sports/badminton.webp" alt="Badminton" title="Badminton" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.webp" alt="Stunt Car" title="Stunt Car" width="32%"></a>
 </p>
 <p align="center">
-  <a href="https://olympics.embodied-first-exam.ai/sports/javelin/"><img src="docs/assets/readme/sports/javelin.gif" alt="Javelin" title="Javelin" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/soccer-ssl/"><img src="docs/assets/readme/sports/soccer_ssl.gif" alt="Wheeled Soccer" title="Wheeled Soccer" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/tabletennis/"><img src="docs/assets/readme/sports/tabletennis.gif" alt="Table Tennis" title="Table Tennis" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/javelin/"><img src="docs/assets/readme/sports/javelin.webp" alt="Javelin" title="Javelin" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/soccer-ssl/"><img src="docs/assets/readme/sports/soccer_ssl.webp" alt="Wheeled Soccer" title="Wheeled Soccer" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/tabletennis/"><img src="docs/assets/readme/sports/tabletennis.webp" alt="Table Tennis" title="Table Tennis" width="32%"></a>
 </p>
 <p align="center">
-  <a href="https://olympics.embodied-first-exam.ai/sports/billiards/"><img src="docs/assets/readme/sports/billiards.gif" alt="Billiards" title="Billiards" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/drone/"><img src="docs/assets/readme/sports/drone.gif" alt="Drone Racing" title="Drone Racing" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/amfootball/"><img src="docs/assets/readme/sports/amfootball.gif" alt="American Football" title="American Football" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/billiards/"><img src="docs/assets/readme/sports/billiards.webp" alt="Billiards" title="Billiards" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/drone/"><img src="docs/assets/readme/sports/drone.webp" alt="Drone Racing" title="Drone Racing" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/amfootball/"><img src="docs/assets/readme/sports/amfootball.webp" alt="American Football" title="American Football" width="32%"></a>
 </p>
 
 <p align="center"><a href="https://olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4">▶ Watch the film</a></p>
