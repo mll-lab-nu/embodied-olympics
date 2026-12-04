@@ -30,14 +30,14 @@ The results answer the question in three parts:
 
 <p align="center"><a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
 
-<!-- Grid: every row and column holds one team sport on a green field, one indoor duel, one solo or race event. -->
+<!-- Grid: nine of the 18 sports, team sports, duels and solo or race events mixed. -->
 <p align="center">
   <a href="https://olympics.embodied-first-exam.ai/sports/soccer-hsl/"><img src="docs/assets/readme/sports/soccer_hsl.webp" alt="Humanoid Soccer" title="Humanoid Soccer" width="32%"></a>
   <a href="https://olympics.embodied-first-exam.ai/sports/badminton/"><img src="docs/assets/readme/sports/badminton.webp" alt="Badminton" title="Badminton" width="32%"></a>
   <a href="https://olympics.embodied-first-exam.ai/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.webp" alt="Stunt Car" title="Stunt Car" width="32%"></a>
 </p>
 <p align="center">
-  <a href="https://olympics.embodied-first-exam.ai/sports/javelin/"><img src="docs/assets/readme/sports/javelin.webp" alt="Javelin" title="Javelin" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/baseball/"><img src="docs/assets/readme/sports/baseball.webp" alt="Baseball" title="Baseball" width="32%"></a>
   <a href="https://olympics.embodied-first-exam.ai/sports/soccer-ssl/"><img src="docs/assets/readme/sports/soccer_ssl.webp" alt="Wheeled Soccer" title="Wheeled Soccer" width="32%"></a>
   <a href="https://olympics.embodied-first-exam.ai/sports/tabletennis/"><img src="docs/assets/readme/sports/tabletennis.webp" alt="Table Tennis" title="Table Tennis" width="32%"></a>
 </p>
