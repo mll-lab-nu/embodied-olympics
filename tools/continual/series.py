@@ -158,6 +158,9 @@ def check_resolved(s: dict) -> list[str]:
         resolve_entries(s)
     except SeriesError as e:
         bad.append(str(e))
+    why = competition_problem(s)
+    if why:
+        bad.append(why)
     return bad
 
 
@@ -201,13 +204,12 @@ def inputs_of(s: dict, task, ents: dict) -> dict:
     out = {"series_sha256": hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest(),
            "task": {"key": task.key, "release": task.release},
            "entries": {n: ev.ref for n, ev in sorted(ents.items())}}
-    cr = s.get("competition_record")
-    if cr:                       # its CONTENT (its brief reaches every seat), never just its path
-        p = Path(cr) if Path(cr).is_absolute() else Path(s.get("_dir", ".")) / cr
-        try:
-            out["competition_sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()
-        except OSError as e:
-            raise SeriesError(f"competition_record {cr}: not readable ({e.strerror or e})") from None
+    p = competition_path(s)
+    if p is not None:            # its CONTENT (its brief reaches every seat), never just its path
+        why = competition_problem(s)
+        if why:
+            raise SeriesError(why)
+        out["competition_sha256"] = hashlib.sha256(p.read_bytes()).hexdigest()
     return out
 
 
@@ -399,16 +401,103 @@ def make_fixture(s: dict, k: int, task, ents: dict, seat_names: dict, prev_dir: 
                    created_by="tools/continual/series.py", overrides=over or None, draws=bool(s.get("draws")), **kw)
 
 
+def competition_path(s: dict) -> Path | None:
+    """The competition record's file: an absolute path, or one relative to the series file's directory."""
+    cr = s.get("competition_record")
+    if not cr:
+        return None
+    return Path(cr) if Path(cr).is_absolute() else Path(s.get("_dir", ".")) / cr
+
+
+def competition_problem(s: dict) -> str | None:
+    """One sentence when the series' competition record cannot be read where the driver looks for it."""
+    p = competition_path(s)
+    if p is None:
+        return None
+    if not p.is_file():
+        return (f"competition_record {s['competition_record']}: no file at {p.resolve()} (a relative path is read "
+                "relative to the series file's directory; copy the record with the series file or give its full path)")
+    try:
+        rec = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return f"competition_record {p}: not readable ({e})"
+    if not isinstance(rec, dict) or rec.get("schema") != "eo-competition/1":
+        return f"competition_record {p}: not an eo-competition/1 record"
+    return None
+
+
+def state_problem(st) -> str | None:
+    """One sentence when a state.json that parses is not a series state: an object with an object of matches, each
+    match an object with an integer tries count."""
+    if not isinstance(st, dict):
+        return f"not a series state (a JSON object; it holds a {type(st).__name__})"
+    ms = st.get("matches", {})
+    if not isinstance(ms, dict):
+        return "its matches are not a JSON object of match numbers"
+    for k, r in ms.items():
+        if not str(k).isdigit():
+            return f"its match {k!r} is not a match number"
+        if not isinstance(r, dict):
+            return f"its match {k} is not a JSON object"
+        if "tries" in r and not _int(r["tries"]):
+            return f"its match {k} has no integer tries"
+    return None
+
+
+def read_state(sp: Path) -> dict:
+    """state.json read and checked (state_problem), or a one-line SeriesError."""
+    try:
+        st = json.loads(Path(sp).read_text())
+    except OSError as e:
+        raise SeriesError(f"{sp}: not readable ({e.strerror or e})") from None
+    except ValueError as e:
+        raise SeriesError(f"{sp}: not readable ({e})") from None
+    why = state_problem(st)
+    if why:
+        raise SeriesError(f"{sp}: {why}; restore it from a copy, or use a new state directory")
+    return st
+
+
+def records_without_state(d: Path) -> list[str]:
+    """What a state directory holds of a series although its state.json is missing (fixtures/, manifests/,
+    series.log)."""
+    d = Path(d)
+    out = [n for n in ("fixtures", "manifests") if (d / n).is_dir() and any((d / n).iterdir())]
+    if (d / "series.log").is_file() and (d / "series.log").stat().st_size:
+        out.append("series.log")
+    return out
+
+
+def valid_runs_of_match(runs_dir: Path, series_id: str, k: int) -> tuple[list[str], int]:
+    """(the run ids of judged valid Runs in RUNS_DIR whose Fixture is match K of series SERIES_ID (its labels), the
+    number of fixture.json files that could not be read)."""
+    from framework.run import canon  # noqa: PLC0415
+    out, unread = [], 0
+    for fx in sorted(Path(runs_dir).glob("*/fixture.json")):
+        f = canon.read_json(fx)
+        if not isinstance(f, dict):
+            unread += 1
+            continue
+        lab = f.get("labels") or {}
+        if lab.get("series") != series_id or str(lab.get("match")) != str(k):
+            continue
+        for r in sorted(fx.parent.glob("run-*/run.json")):
+            rec = canon.read_json(r) or {}
+            if rec.get("state") == "judged" and (rec.get("outcome") or {}).get("valid"):
+                out.append(rec.get("run_id") or str(r.parent))
+    return out, unread
+
+
 def competition_for(s: dict, task, ents: dict) -> dict | None:
     """The series' eo-competition/1 record (its brief goes into every seat's instruction), with this series' Task,
     entrants and pair filled in."""
-    p = s.get("competition_record")
-    if not p:
+    p = competition_path(s)
+    if p is None:
         return None
-    p = Path(p) if Path(p).is_absolute() else Path(s.get("_dir", ".")) / p
+    why = competition_problem(s)
+    if why:
+        raise SeriesError(why)
     rec = json.loads(p.read_text(encoding="utf-8"))
-    if rec.get("schema") != "eo-competition/1":
-        raise SeriesError(f"{p}: not an eo-competition/1 record")
     rec = dict(rec)
     rec["tasks"] = [{"equivalence_class": task.key, "ref": {"key": task.key, "release": task.release}}]
     rec["entrants"] = [{"entrant": ev.entrant, "entry": ev.ref} for _, ev in sorted(ents.items())]
@@ -544,12 +633,12 @@ def retry(state_dir: Path, k: int, note: str | None = None) -> str:
     sp = d / "state.json"
     if not sp.is_file():
         raise SeriesError(f"no series state in {d} (no state.json)")
-    f = lock_dir(d)
     try:
-        try:
-            st = json.loads(sp.read_text())
-        except ValueError as e:
-            raise SeriesError(f"{sp}: not readable ({e})") from e
+        f = lock_dir(d)
+    except OSError as e:
+        raise SeriesError(f"{d}: the state directory cannot be written ({e.strerror or e})") from None
+    try:
+        st = read_state(sp)
         rec = (st.get("matches") or {}).get(str(k))
         if rec is None:
             raise SeriesError(f"match {k}: not started in {d}; nothing to clear")
@@ -610,7 +699,6 @@ class Series:
         self.options = dict(options or {})
         self.credentials = list(credentials or [])    # [{"entrant", "var", "file", "from"}]
         self.runner_kw = dict(runner_kw or {})
-        self.dir.mkdir(parents=True, exist_ok=True)
         self.state_p, self.log_p = self.dir / "state.json", self.dir / "series.log"
         self._log = log
         self._lock = None
@@ -624,7 +712,12 @@ class Series:
 
     def lock(self) -> None:
         """One driver per state directory: an exclusive lock on DIR/.lock, held until the process ends."""
-        self._lock = lock_dir(self.dir)
+        try:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            self._lock = lock_dir(self.dir)
+        except OSError as e:
+            raise SeriesError(f"{self.dir}: the state directory cannot be written ({e.strerror or e}): give a "
+                              "--state directory you can write") from None
 
     def unlock(self) -> None:
         if self._lock:
@@ -636,10 +729,7 @@ class Series:
         """The recorded state; with `inputs`, refused unless the series file, Task release and entries are the ones
         it started with (a state written before inputs were recorded takes them now)."""
         if self.state_p.is_file():
-            try:
-                st = json.loads(self.state_p.read_text())
-            except ValueError as e:
-                raise SeriesError(f"{self.state_p}: not readable ({e})") from e
+            st = read_state(self.state_p)
             if st.get("series") != self.s["id"]:
                 raise SeriesError(f"{self.state_p} belongs to series {st.get('series')}, not {self.s['id']}: use a "
                                   "new state directory")
@@ -656,6 +746,11 @@ class Series:
                 raise SeriesError(f"{self.state_p}: {', '.join(names[w] for w in what)} {verb} from the ones this "
                                   "series started with; a changed series is a new series (a new state directory)")
             return st
+        held = records_without_state(self.dir)
+        if held:
+            raise SeriesError(f"{self.dir}: state.json is missing, but this directory holds a series' records "
+                              f"({', '.join(held)}): restore state.json, or use a new --state directory (a new state "
+                              "here would play every match again)")
         return {"schema": "eo-series-state/1", "series": self.s["id"], "matches": {}}
 
     def save(self, st: dict):
@@ -820,6 +915,17 @@ class Series:
                     self.log(f"match {k}: {rec['tries']} void tries: no_result, skipped (the lines keep their last "
                              "valid match)")
                     break
+                held, unread = valid_runs_of_match(self.runs_dir, s["id"], k)   # before EVERY new Fixture: never
+                if held:                                                       # a match beside a valid Run of it
+                    raise SeriesError(
+                        f"match {k}: {self.runs_dir} already holds a valid Run of match {k} of series {s['id']} "
+                        f"({held[0]}) that this state does not record (a lost or older state.json): it is never "
+                        "played beside it; restore the state.json this series last wrote, or use a new --runs-dir "
+                        "(a replayed series)" + (f"; {unread} fixture.json file(s) there could not be read"
+                                                 if unread else ""))
+                if unread:
+                    self.log(f"match {k}: {unread} fixture.json file(s) in {self.runs_dir} could not be read; "
+                             "they were not looked at for a valid Run of this match")
                 rec["attempts"] = int(rec.get("attempts", rec["tries"])) + 1
                 fixture = make_fixture(s, k, task, ents, seat_names, prev_dir)
                 write_atomic(self.dir / "fixtures" / f"{s['id']}-m{k}-t{rec['attempts']}.json",
@@ -991,10 +1097,7 @@ def _main(a) -> int:
         if not sp.is_file():
             raise SeriesError(f"no series state in {a.state} (no state.json); start a series there with: "
                               f"./eo series run SERIES.json --state {a.state}")
-        try:
-            st = json.loads(sp.read_text())
-        except ValueError as e:
-            raise SeriesError(f"{sp}: not readable ({e})") from e
+        st = read_state(sp)
         status = st.get("status")
         if status == "running" and not driver_alive(Path(a.state)):
             status = "stopped (no driver holds the state directory: the last one ended without recording how; start "

@@ -823,6 +823,101 @@ sys.exit(rc)
         st = json.loads((self.tmp / "st" / "state.json").read_text())
         self.assertEqual((st["status"], st["matches"]["1"]["tries"]), ("interrupted", 0))
 
+    def test_a_lost_state_json_never_replays_the_series(self):
+        """The robustness tester's R2 (cr/lost): a finished 2-match series loses its state.json. The same command is
+        refused (exit 2, one sentence) instead of playing every match again into the same runs directory; with the
+        records gone too (a fresh state directory on the same runs directory), the driver still refuses to play
+        match 1 beside its valid Run. Nothing is played: two valid verdicts in all."""
+        import contextlib  # noqa: PLC0415
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2)
+        self.assertEqual(self.drive(s).run(), 0)
+        (self.tmp / "st" / "state.json").unlink()
+        with self.assertRaises(S.SeriesError) as e:
+            self.drive(s).run()
+        self.assertIn("state.json is missing, but this directory holds a series' records", str(e.exception))
+        self.assertIn("use a new --state directory", str(e.exception))
+        with self.assertRaises(S.SeriesError) as e:                    # second guard: a new state, the same Runs
+            self.drive(s, state="st2").run()
+        self.assertIn("already holds a valid Run of match 1", str(e.exception))
+        self.assertEqual(len(self._valid_verdicts()), 2)
+        self.assertEqual(self.drive(s, state="st3").runs_dir, self.tmp / "runs")
+        d = S.Series(s, self.tmp / "st4", self.tmp / "runs-new", lambda rows: FakeBackend(),
+                     runner_kw={"log": lambda *a: None, "refused_wait_s": 0})
+        self.assertEqual(d.run(), 0)                                   # a new runs directory: a replayed series
+        f = self.tmp / "s.json"
+        f.write_text(json.dumps(s))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rc = S.main(["run", str(f), "--state", str(self.tmp / "st"), "--runs-dir", str(self.tmp / "runs")])
+        self.assertEqual(rc, 2)
+        self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
+
+    def test_an_older_restored_state_never_replays_a_valid_match(self):
+        """The PR review's F1: state.json is restored from a copy taken after match 1's void first try, but a later try
+        of match 1 was valid. The driver refuses before any new Fixture of match 1 (the guard runs before every new
+        Fixture, not only a match's first): still exactly one valid verdict for match 1. An unreadable fixture.json
+        in the runs directory is counted in the line."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=2, max_tries=2)
+        sp = self.tmp / "st" / "state.json"
+        copies = []
+        real_save = S.Series.save
+
+        def save_and_copy(self_, st):
+            real_save(self_, st)
+            m1 = (st.get("matches") or {}).get("1") or {}
+            if m1.get("status") == "void" and not copies:          # the copy an operator kept: after the void try
+                copies.append(sp.read_text())
+        with mock.patch.object(S.Series, "save", save_and_copy):
+            self.assertEqual(self.drive(s, scripts=[{1: "platform_fault"}, {1: "valid"}, {1: "valid"}]).run(), 0)
+        self.assertTrue(copies)
+        fixtures_before = sorted((self.tmp / "st" / "fixtures").iterdir())
+        sp.write_text(copies[0])                                    # the older state.json restored
+        (self.tmp / "runs" / "BROKEN").mkdir()
+        (self.tmp / "runs" / "BROKEN" / "fixture.json").write_text("{trunc")
+        with self.assertRaises(S.SeriesError) as e:
+            self.drive(s).run()
+        self.assertIn("already holds a valid Run of match 1", str(e.exception))
+        self.assertIn("1 fixture.json file(s) there could not be read", str(e.exception))
+        self.assertEqual(sorted((self.tmp / "st" / "fixtures").iterdir()), fixtures_before)   # no new Fixture
+        self.assertEqual(len(self._valid_verdicts()), 2)            # match 1 once, match 2 once
+
+    def test_a_state_json_of_the_wrong_shape_or_an_unwritable_state_is_one_sentence(self):
+        """MINOR 4: status, retry and run refuse a state.json that is valid JSON of the wrong shape with one sentence
+        and exit 2 (no traceback); so does run on a state directory it cannot write."""
+        import contextlib  # noqa: PLC0415
+        import os  # noqa: PLC0415
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1)
+        f = self.tmp / "s.json"
+        f.write_text(json.dumps(s))
+        st = self.tmp / "st"
+        st.mkdir()
+        for body in ("[]", '{"series": "T1", "matches": []}', '{"series": "T1", "matches": {"1": 3}}',
+                     '{"series": "T1", "matches": {"1": {"tries": "two"}}}'):
+            (st / "state.json").write_text(body)
+            for argv in (["status", "--state", str(st)], ["retry", "--state", str(st), "--match", "1"],
+                         ["run", str(f), "--state", str(st), "--runs-dir", str(self.tmp / "runs")]):
+                with self.subTest(body=body, cmd=argv[0]):
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                        rc = S.main(argv)
+                    self.assertEqual(rc, 2, err.getvalue())
+                    self.assertIn("state.json:", err.getvalue())
+                    self.assertEqual(len(err.getvalue().strip().splitlines()), 1, err.getvalue())
+        ro = self.tmp / "ro"
+        ro.mkdir()
+        os.chmod(ro, 0o555)
+        self.addCleanup(os.chmod, ro, 0o755)
+        if os.access(ro, os.W_OK):
+            self.skipTest("running as root: no read-only directory to make")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rc = S.main(["run", str(f), "--state", str(ro / "st"), "--runs-dir", str(self.tmp / "runs")])
+        self.assertEqual(rc, 2, err.getvalue())
+        self.assertIn("cannot be written", err.getvalue())
+
     def test_a_started_state_without_its_runs_directory_is_refused(self):
         """A state written without "runs_dir" (an earlier layout) that has started is never resumed against whatever
         directory this start names: refused with one line; a fresh state records its directory."""
@@ -1098,7 +1193,7 @@ sys.exit(rc)
     def test_series_feed_switch(self):
         tv = self.view(TT)
         for feed, want in (("on", True), ("off", False)):
-            s = series_file(tv.key, matches=2, series_feed=feed)
+            s = series_file(tv.key, matches=2, series_feed=feed, id=f"T1-{feed}")   # two series: two ids
             self.assertEqual(self.drive(s, state=f"st-{feed}").run(), 0)
             st = json.loads((self.tmp / f"st-{feed}" / "state.json").read_text())
             self.assertEqual((Path(st["matches"]["2"]["run_dir"]) / "series").is_dir(), want, feed)
@@ -1132,6 +1227,27 @@ class Cli(unittest.TestCase):
             code, _, err = self.call("check", str(f))
             self.assertEqual(code, 2)
             self.assertIn("draws", err)
+
+    def test_a_copied_series_file_names_where_its_record_was_looked_for(self):
+        """R4: an example series copied elsewhere without its competition record: `check` says in one sentence where
+        it looked (exit 2); `run` gives the same sentence (exit 2), no traceback."""
+        import shutil  # noqa: PLC0415
+        tmp = Path(tempfile.mkdtemp(prefix="eo-series-copy-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        f = tmp / "trial_series.json"
+        shutil.copy(REPO / "tools" / "continual" / "examples" / "trial_series.json", f)
+        outs = []
+        for argv in (["check", str(f)], ["run", str(f), "--state", str(tmp / "st"), "--runs-dir", str(tmp / "runs")]):
+            err = io.StringIO()
+            with redirect_stderr(err), redirect_stdout(io.StringIO()):
+                self.assertEqual(S.main(argv), 2, argv)
+            self.assertIn(f"no file at {(tmp / 'practice_competition_duel.json').resolve()}", err.getvalue())
+            self.assertIn("relative to the series file's directory", err.getvalue())
+            self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
+            outs.append(err.getvalue())
+        self.assertFalse((tmp / "runs").exists() and any((tmp / "runs").glob("*/run-*")))
+        shutil.copy(REPO / "tools" / "continual" / "examples" / "practice_competition_duel.json", tmp)
+        self.assertIsNone(S.competition_problem(S.load(f)))       # copied together: found
 
     def test_check_resolves_the_task_and_entries(self):
         ex = REPO / "tools" / "continual" / "examples" / "duel_series.json"

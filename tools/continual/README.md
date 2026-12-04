@@ -11,7 +11,7 @@ series in the paper ran this way with K = 7. This directory holds what is needed
 | `examples/trial_series.json` | a no-model trial: the built-in reference program in both seats, 2 matches (run this first) |
 | `examples/duel_series.json` | practice: two models, 3 matches on the duel Task's three public dev seeds, seats alternating, both workspaces kept |
 | `examples/champion_series.json` | practice: one model against the champion software, 7 matches on public dev seeds 1-7 |
-| `examples/practice_competition_*.json` | the practice competition records the two examples use (`"official": false`; their brief goes into every seat's instruction) |
+| `examples/practice_competition_*.json` | the practice competition records the examples use (`"official": false`; their brief goes into every seat's instruction); a series file names its record relative to its own directory: copy both together |
 | `as_run/competition_*_v1.0.1.json` | records of the paper's series, kept verbatim as run (`"official": true`); evidence, not something to run (see the end of this page) |
 | `tests/test_series.py` | unit tests on the fake backend |
 
@@ -36,7 +36,8 @@ and pass your own credential files.
 
 **A trial run without a model** first: `examples/trial_series.json` puts the built-in reference program (`oracle`) in
 both seats for two matches. It needs no credentials and no Harbor fork, and it checks the host, the images, the
-backend, the carry of each workspace from match 1 to match 2 and the series feed in about an hour:
+backend, the carry of each workspace from match 1 to match 2 and the series feed in about an hour (a second trial
+takes a new `--state` and a new `--runs-dir`: the driver never plays a match beside a valid Run of the same series):
 
 ```
 ./eo series check  tools/continual/examples/trial_series.json
@@ -78,7 +79,11 @@ credential files: the two entries above are the paper's (`players/players.toml`)
   sealed Run and adopts a valid one (never played twice).
 - **A resumed series is the same series.** The state records the series file (without `title` and `notes`), the Task
   release and the entries it started with; a start with other ones is refused (exit 2). A changed series, or the
-  protocol's replay of a void series, takes a new state directory. One driver at a time holds a state directory.
+  protocol's replay of a void series, takes a new state directory, and a replay also a new `--runs-dir` (the driver
+  never plays a match beside a valid Run of the same series and match it finds there). One driver at a time holds a
+  state directory. A state directory that holds a series' records (`fixtures/`, `manifests/`, `series.log`) but no
+  `state.json` is refused (exit 2): restore `state.json`, or use a new `--state` directory; a `state.json` that is
+  not a series state, or a state directory that cannot be written, is refused the same way.
 - **A match lost to your side.** A backend that cannot be made (a wrong site file), a Runner error (a missing image),
   a Run that ended before its match started on a platform fault of the whole match (a provisioning error, a world
   that would not start: an infrastructure outage) or any other error stops the driver with exit 6 and one line
@@ -139,7 +144,8 @@ Exit codes of `run`:
   says (section 5.3 rule 7), the match is `no_result` and skipped: the lines keep their last valid match. The next
   match takes its own seed and seats (by match number) but carries the next workspace position (the number of valid
   matches so far + 1), so after a skipped match 2, match 3 is "position 2". A series with fewer than K - 1 valid
-  matches ends `void` (the protocol replays it once from the fresh state, in a new state directory).
+  matches ends `void` (the protocol replays it once from the fresh state, in a new state directory and a new runs
+  directory).
   `"no_result": "stop"` stops the series at such a match instead (exit 3), as the paper's series were run and as the
   shipped example files do: the operator looks at the match and decides (`retry`, or go on with `"skip"` in a new
   state directory). `"skip"` is the default because it is the protocol's rule.
@@ -169,7 +175,7 @@ Types are strict: `check` refuses a string where a boolean or a number belongs.
 | `series_feed`, `save_everything` | see above (`"on"`/`"off"`; `true`/`false`) |
 | `max_runs`, `max_tries` | Runs per Fixture in all (default 2), Fixtures per match (default 2) |
 | `no_result` | `skip` (default: the protocol's rule) or `stop` |
-| `competition_record` | an eo-competition/1 record (path relative to the series file); the driver fills in its Task, entrants and pair |
+| `competition_record` | an eo-competition/1 record; a relative path is read relative to the series file's directory (copy the record with the series file, or give its full path: `check` says where it looked); the driver fills in its Task, entrants and pair |
 
 State directory: `state.json` (`eo-series-state/1`: the series' status `running`, `done`, `void`, `stopped`,
 `stopped_by_operator`, `interrupted`, `error` (with the cause) or `reset` (after `retry`); the inputs it started with; per match its status `valid`, `void` or
