@@ -9,7 +9,7 @@ table only through the robot's head camera. Released Tasks: `billiards_g1-eightb
 scripted opponent, levels 1-3), `billiards_g1-duel-engineer-standard` and `billiards_g1-duel-engineer-persistent-standard`.
 The deviations D1-D22 are in `sport.toml` `[[deviations]]`, the declared asymmetries of level 3 in BP1-BP3. Physics:
 MuJoCo 3.3.7 for the stroke and the camera, pooltool 0.6.0 for the table; image
-`ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1` (`tools/images/olympiad-billiards-g1`). Revision `billiards_g1-12`.
+`ghcr.io/mll-lab-nu/embodied-olympics:billiards-1.0.1` (`tools/images/olympiad-billiards-g1`). Revision `billiards_g1-12`.
 
 ## Tasks
 
