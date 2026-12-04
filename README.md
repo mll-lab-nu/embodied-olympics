@@ -121,16 +121,14 @@ The Embodied Olympics framework runs matches between robot-control programs writ
 16 of the 18 sports: each sport is a plugin, each agent harness plugs in as a player, and every result is judged
 again from its sealed record.
 
-| | Concept | What it is | In the repository |
-|---|---|---|---|
-| 1 | Task | What is played: sport, format, timing, seats, scoring and resources, generated from the sport's declaration. | `tasks/<task>/` |
-| 2 | Player | Who plays: a model with its harness and configuration, or a built-in program; it works in its own seat container. | a row of `players/players.toml` |
-| 3 | Competition | Fills a task's seats with players, plans the fixtures and ranks the verdicts. | `./eo comp`, `competitions/` |
-| 4 | Run | Plays one fixture once, seals the evidence, asks the Judge; a void run is played again. | `./eo run`, `runs/<fixture>/run-<n>/` |
-| 5 | Backend | Starts a run's containers, one per seat and one for the world: Docker Compose by default, Apptainer on clusters, or a multi-seat Harbor fork. | `--backend` |
-| 6 | Host | The common core for every sport: keeps the clock, the phases and the match record. | `core/` |
-| 7 | World | The sport's plugin: physics, actions, referee, observations and cameras. | `sports/<sport>/` |
-| 8 | Judge | Replays the sealed record in a new process and writes the verdict; judging again gives the same verdict. | `./eo judge` |
+1. **Task** (`tasks/<task>/`). What is played: sport, format, timing, seats, scoring and resources, generated from the sport's declaration.
+2. **Player** (a row of `players/players.toml`). Who plays: a model with its harness and configuration, or a built-in program; it works in its own seat container.
+3. **Competition** (`./eo comp`, `competitions/`). Fills a task's seats with players, plans the fixtures and ranks the verdicts.
+4. **Run** (`./eo run`, `runs/<fixture>/run-<n>/`). Plays one fixture once, seals the evidence, asks the Judge; a void run is played again.
+5. **Backend** (`--backend`). Starts a run's containers, one per seat and one for the world: Docker Compose by default, Apptainer on clusters, or a multi-seat Harbor fork.
+6. **Host** (`core/`). The common core for every sport: keeps the clock, the phases and the match record.
+7. **World** (`sports/<sport>/`). The sport's plugin: physics, actions, referee, observations and cameras.
+8. **Judge** (`./eo judge`). Replays the sealed record in a new process and writes the verdict; judging again gives the same verdict.
 
 **Every seat runs in its own container.** A player sees only what the seat protocol gives it: never the match world's
 true state, the other seat, the other player's programs or workspace, or the match record the Judge reads. Its only
