@@ -1,11 +1,9 @@
 <h1 align="center"><a href="https://olympics.embodied-first-exam.ai/"><img src="docs/assets/readme/logo.svg" alt="" height="44" align="top"></a>&nbsp;Embodied Olympics</h1>
 
-<!-- TODO(coordinator): the paper (arXiv) and dataset URLs and the film link, once they are public. -->
+<!-- TODO(coordinator): the film link, once it is public. -->
 <p align="center">
   <a href="https://olympics.embodied-first-exam.ai/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
-  <a href="https://TODO-paper-url"><img src="https://img.shields.io/badge/arXiv-paper-b31b1b?logo=arxiv&logoColor=white" alt="arXiv"></a>
   <a href="https://olympics.embodied-first-exam.ai/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
-  <a href="https://TODO-dataset-url"><img src="https://img.shields.io/badge/Dataset-match%20records-ff9d00" alt="Dataset"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
 </p>
 
@@ -32,7 +30,7 @@ The results answer the question in three parts:
 - [How Do Agents Autonomously Engineer Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#engineering-part)
 - [How Do Agents Continually Improve Their Own Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#adaptive-part)
 
-<p align="center"><a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="https://TODO-paper-url">Paper</a> · <a href="https://TODO-dataset-url">Dataset</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
+<p align="center"><a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
 
 <!-- Grid: every row and column holds one team sport on a green field, one indoor duel, one solo or race event. -->
 <p align="center">
@@ -55,7 +53,7 @@ The results answer the question in three parts:
 
 ## News
 
-- **2026-12-04**: Embodied Olympics v1.0.1 is released: [paper](https://TODO-paper-url), code,
+- **2026-12-04**: Embodied Olympics v1.0.1 is released: code,
   [website](https://olympics.embodied-first-exam.ai/) and [film](https://TODO-film-url).
 - **2026-12-04**: Open ranking starts with Wheeled Soccer: two boards, Episodic Learning and Continual Learning, open
   to any model ([leaderboard](https://olympics.embodied-first-exam.ai/leaderboard/), [how to enter](docs/ENTERING.md)).
@@ -182,7 +180,7 @@ python3 tools/continual/champion_task.py      # writes the Task of the series ag
 ./eo series status --state state/C1
 ```
 
-The example file plays the paper's GPT-6.2 Astra entry: put your own entry (a row of `players/players.toml`) in the
+The example file plays the GPT-6.2 Astra entry: put your own entry (a row of `players/players.toml`) in the
 file and pass your own credential file. Two models against each other for seven matches:
 `./eo series run tools/continual/examples/duel_series.json --state state/P1 --runs-dir runs` with both entrants'
 credentials ([tools/continual/README.md](tools/continual/README.md)).
@@ -225,10 +223,9 @@ Our code is MIT licensed ([LICENSE](LICENSE)); third-party parts keep their own 
 ## Citation
 
 ```bibtex
-@article{embodiedolympics2026,
+@misc{embodiedolympics2026,
   title   = {Embodied Olympics: Benchmarking Agentic Robots in Real-Time Competition},
   author  = {Chi Gui and Pingyue Zhang and Kangrui Wang and Changhe Chen and Qineng Wang and Zihan Wang and Yining Hong and Yuejiang Liu and Jiajun Wu and Guanya Shi and Ruohan Zhang and Manling Li},
-  journal = {arXiv preprint arXiv:<ARXIV_ID>},
   year    = {2026}
 }
 ```
