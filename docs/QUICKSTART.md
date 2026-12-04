@@ -48,8 +48,9 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
   `./eo images pull` pulls each image by its pinned digest, checks the image ID against the pin and also tags it
   under the name the Task manifests record: the images were built under their original names
   (`ghcr.io/mll-lab-nu/eai-olympiad*`, `eai-train-*`), and the Tasks, their compose files and the GPU seat images'
-  `FROM` line keep those names. By hand, for one sport: `docker pull ghcr.io/mll-lab-nu/embodied-olympics:soccer-ssl-1.0.1`
-  and `docker tag` it to the name `./eo images list` shows next to it (`--dry-run` prints the commands).
+  `FROM` line keep those names. By hand: `docker pull ghcr.io/mll-lab-nu/embodied-olympics:TAG` for each tag
+  `./eo images list` shows for the sport is enough; the Runner recognizes a pinned image by its content (image ID or
+  manifest digest) and gives it the name a seat build needs (`--dry-run` prints the commands of `./eo images pull`).
   Each Task pins its image by ID (`tools/images/digests.json`); the
   Runner refuses a host whose image differs (`python3 -m framework.task.images check | verify LOCK`). The Sumatra
   images carry TIGERs Mannheim's licence (educational, research and non-commercial use only; `/opt/ssl/NOTICE`,
@@ -118,6 +119,7 @@ same seed.
 **First real match: full-size racing's time trial**, the built-in reference driver alone on the track (no model):
 
 ```bash
+./eo images pull --task racing-full-time-trial-engineer   # once: the Task's images (section 0)
 ./eo run --task racing-full-time-trial-engineer --entry oracle
 ./eo show runs/<fixture>/run-1                # the record, the verdict, the evidence check
 ```
@@ -129,6 +131,7 @@ its last Run.
 **Next: an Engineer duel with built-in players**, wheeled soccer with the reference program in both seats:
 
 ```bash
+./eo images pull --task soccer-ssl-duel-engineer          # once: world, practice player, seat base
 ./eo run --task soccer-ssl-duel-engineer --entry A=oracle --entry B=oracle --seed 2
 ```
 
