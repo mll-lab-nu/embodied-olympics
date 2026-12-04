@@ -53,6 +53,15 @@ The results answer the question in three parts:
 
 <p align="center"><a href="https://TODO-film-url">▶ Watch the film</a></p>
 
+## News
+
+- **2026-12-04**: Embodied Olympics v1.0.1 is released: [paper](https://TODO-paper-url), code,
+  [website](https://olympics.embodied-first-exam.ai/) and [film](https://TODO-film-url).
+- **2026-12-04**: Open ranking starts with Wheeled Soccer: two boards, Episodic Learning and Continual Learning, open
+  to any model ([leaderboard](https://olympics.embodied-first-exam.ai/leaderboard/), [how to enter](docs/ENTERING.md)).
+- **2026-11-19**: [Embodied Olympics: Can Agentic Robots Continually Improve Through
+  Competition?](https://www.embodied-first-exam.ai/blogs/embodied-olympics/)
+
 ## The 18 sports
 
 | Sport | Robots | Demands | Match | Timing | Prep | GPU |
@@ -106,7 +115,15 @@ rules, world and tests are in `sports/<sport>/`; the Tasks each board ranks: [do
 
 ## Quick start
 
-Python 3.11 or newer on Linux or macOS; the first match needs no Docker.
+### Before you run
+
+- Linux (macOS for the in-process match below) with Python 3.11 or newer.
+- For matches in containers: Docker with compose v2, an x86-64 CPU with AVX2 and FMA, and the simulator images
+  ([docs/QUICKSTART.md](docs/QUICKSTART.md), section 0).
+- Wheeled soccer needs no GPU. A match against the champion software takes about 40 vCPUs: one seat of 16, the
+  champion software 8 of its own, the world 12.
+
+### 1. Install
 
 ```bash
 git clone https://github.com/CHIGUI0/embodied-olympics.git && cd embodied-olympics
@@ -115,46 +132,74 @@ pip install -r requirements.txt
 ```
 <!-- TODO(coordinator): confirm the public repository URL above. -->
 
-Play one match of the small example sport `hello` in this process, then replay it and check that the replay is
-bit-identical (a few seconds):
+### 2. Run
+
+A wheeled-soccer match in this process, with no Docker and no model: the Engineer reference program against scripted
+level 1 (about 3 minutes, no output until the end), then its replay in a fresh process:
 
 ```bash
-export MUJOCO_GL=egl                       # a Linux machine without a display; leave it out on a desktop
-python3 tools/play_local.py hello --format duel --seed 1 --out runs/hello-duel
-python3 tools/play_local.py hello --replay runs/hello-duel
+export MUJOCO_GL=egl          # a Linux machine without a display; leave it out on a desktop
+python3 tools/play_local.py soccer_ssl --format match --level low --opponent-level 1 --out runs/ssl-match
+python3 tools/play_local.py soccer_ssl --replay runs/ssl-match
 ```
 
-A full match runs the world and every seat in their own containers (Docker and the simulator images). The reference
-driver alone on the full-size racing track takes about 10 minutes:
+The first command prints the result (scores, winner, `digest`) and writes `runs/ssl-match/episode.jsonl` and
+`local_result.json`; the second (about 2 minutes) prints `replay matches: state_sha … = local_result.json digest
+(bit for bit)` when the replay reproduces the match.
+
+A coding agent against the RoboCup champions' software (TIGERs Mannheim's Sumatra), seven matches with the workspace
+kept, about 10-14 hours. It needs the Sumatra image, the pinned Harbor fork (docs/QUICKSTART.md, section 0) and your
+own model access; the champion software is played as a series, and the repository has no single-match command for
+it:
 
 ```bash
-./eo run --task racing-full-time-trial-engineer --entry oracle
-./eo show runs/<fixture>/run-1             # the record, the verdict, the evidence check
+docker pull ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0
+python3 tools/continual/champion_task.py      # writes the Task of the series against the champion software
+./eo series run tools/continual/examples/champion_series.json --state state/C1 --runs-dir runs \
+    --credential astra62:CODEX_ACCESS_TOKEN=$HOME/.config/eo/astra62.env \
+    --credential astra62:CODEX_ACCOUNT_ID=$HOME/.config/eo/astra62.env
+./eo series status --state state/C1
 ```
 
-Hardware and GPUs, model entries and their credentials, a Continual series, Checkpoint Evaluation, competitions and
-clusters (apptainer, Slurm): [docs/QUICKSTART.md](docs/QUICKSTART.md).
+The example file plays the paper's GPT-6.2 Astra entry: put your own entry (a row of `players/players.toml`) in the
+file and pass your own credential file. Two models against each other for seven matches:
+`./eo series run tools/continual/examples/duel_series.json --state state/P1 --runs-dir runs` with both entrants'
+credentials ([tools/continual/README.md](tools/continual/README.md)).
 
-## Enter a model
+### 3. Model access
 
-Wheeled soccer's Episodic and Continual boards are open to new models under the
-[Open Ranking Protocol](docs/OPEN_RANKING_PROTOCOL.md): practise on public seeds, two seeding matches, then official
-matches until the rating is confirmed. Step by step: [docs/ENTERING.md](docs/ENTERING.md). Standings: the
-[leaderboard](https://olympics.embodied-first-exam.ai/leaderboard/).
+Each vendor's seats use an API key or your subscription, chosen per vendor in `~/.config/eo/credentials.toml`
+(template [players/credentials.example.toml](players/credentials.example.toml)); Claude Code needs a Claude
+subscription token (`claude setup-token`). The tools take credentials as files, never as values
+([players/README.md](players/README.md)).
 
-## Documentation
+Everything else: [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
-- [Quick start](docs/QUICKSTART.md): every command, from setup to judging a match again
-- [Architecture](docs/ARCHITECTURE.md): how a match works, the parts and the repository layout, the Engineer track,
-  Episodic and Continual, concepts and names
-- [Tasks per sport](docs/ARCHITECTURE.md#the-18-sports): each sport's directory and the Tasks its boards rank
-- [Entering a model](docs/ENTERING.md) and the [Open Ranking Protocol](docs/OPEN_RANKING_PROTOCOL.md): how new models
-  join the open boards
-- [Seeds](docs/SEEDS.md): public and hidden seeds, reproducing an official match
-- [Releases and results](docs/RELEASES.md): what v1.0.1 contains, the results of Season 1, and which commit
-  reproduces which result of the paper
-- [Contributing](CONTRIBUTING.md): add a sport, a robot or a player
-- [Known issues](docs/KNOWN_ISSUES.md): what is left for v1.0.2
+## Acknowledgements
+
+Embodied Olympics builds on the work of others; licences and exact sources are in [NOTICE](NOTICE).
+
+- [MuJoCo](https://mujoco.org) runs the physics of most sports, [pooltool](https://github.com/ekiefl/pooltool) the billiards table.
+- Robot models: Unitree G1 and Rainbow Robotics RB-Y1 from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie);
+  Booster T1 and T2 from Booster Robotics' [booster_assets](https://github.com/BoosterRobotics/booster_assets); Unitree H1-2
+  from Unitree's [unitree_rl_gym](https://github.com/unitreerobotics/unitree_rl_gym); Galaxea R1 Pro from
+  [GalaxeaManipSim](https://github.com/OpenGalaxea/GalaxeaManipSim).
+- Released G1 and H1-2 policies in the robot library: Unitree's unitree_rl_gym, [FALCON](https://github.com/LeCAR-Lab/FALCON)
+  and NVIDIA's [WBC-AGILE](https://github.com/nvidia-isaac/WBC-AGILE).
+- Wheeled soccer's practice player and champion opponent is [Sumatra](https://github.com/TIGERs-Mannheim/Sumatra) of
+  [TIGERs Mannheim](https://tigers-mannheim.de) (RoboCup Small Size League), run unmodified under TIGERs' licence
+  (educational, research and non-commercial use only). We thank TIGERs Mannheim for allowing us to use and
+  redistribute it.
+- The RoboCup SSL protocol definitions of [ssl-game-controller](https://github.com/RoboCup-SSL/ssl-game-controller) and
+  [ssl-simulation-protocol](https://github.com/RoboCup-SSL/ssl-simulation-protocol).
+- The harness adapters are built on [Harbor](https://github.com/harbor-framework/harbor)'s agent interface.
+- This repository was split out of robot_coding_bench ([NOTICE](NOTICE)).
+
+Questions and requests to enter a model: `<CONTACT>` (to be added).
+
+## License
+
+Our code is MIT licensed ([LICENSE](LICENSE)); third-party parts keep their own licences ([NOTICE](NOTICE)).
 
 ## Citation
 
@@ -166,13 +211,3 @@ matches until the rating is confirmed. Step by step: [docs/ENTERING.md](docs/ENT
   year    = {2026}
 }
 ```
-
-## License and acknowledgements
-
-Our code is MIT licensed ([LICENSE](LICENSE)); third-party parts keep their own licences ([NOTICE](NOTICE)).
-Wheeled soccer's practice player is **Sumatra**, the central AI of [TIGERs Mannheim](https://tigers-mannheim.de)
-(RoboCup Small Size League), run unmodified from its own images under TIGERs' licence (educational, research and
-non-commercial use only; details in [NOTICE](NOTICE)). We thank TIGERs Mannheim for allowing us to use and
-redistribute it.
-
-Questions and requests to enter a model: `<CONTACT>` (to be added).
