@@ -10,11 +10,11 @@
 <b>Can coding agents develop, operate, and continually improve embodied systems through sustained physical
 competition?</b></p>
 
-<p align="center">Embodied Olympics is an agentic robotics benchmark that tests coding agents in 18 sports on six
-simulated platforms, where the agents' programs control the robots and play each other in real time, within fixed
-time and compute budgets.</p>
+<p align="center">Embodied Olympics is a benchmark that tests how coding agents autonomously engineer and improve
+robotic systems through sustained competition, with real-time play in 16 sports and opponents that also revise their
+own systems as matches unfold.</p>
 
-Every match keeps five properties:
+It has 18 sports on six simulated robots, from humanoids to a racing drone. Every match keeps five properties:
 
 - **Real time**: the world runs on the wall clock and never waits.
 - **Realistic robot limits**: robots keep the vendors' torque, speed and actuation-delay limits.
