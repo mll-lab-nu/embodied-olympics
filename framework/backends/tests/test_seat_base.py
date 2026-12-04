@@ -111,6 +111,19 @@ class EnsureBasesTest(unittest.TestCase):
         self.assertIsNone(dk.pinned_name_of_id(kit[0], pins))
 
 
+class HarborComposeTest(unittest.TestCase):
+    def test_service_images_and_builds(self):
+        from framework.backends import harbor as hb
+        d = Path(tempfile.mkdtemp())
+        (d / "environment" / "seat").mkdir(parents=True)
+        (d / "environment" / "docker-compose.yaml").write_text(
+            f"services:\n  sim:\n    image: {ID}\n  seat_a:\n    build:\n      context: seat\n"
+            "  side:\n    image: busybox\n")
+        self.assertEqual(hb.service_images(d), [ID])
+        self.assertEqual(hb.seat_builds(d), [((d / "environment" / "seat").resolve(), "Dockerfile")])
+        self.assertEqual(hb.service_images(d / "none"), [])
+
+
 class EnsurePinnedTest(unittest.TestCase):
     def test_pinned_id_fetched_by_its_name(self):
         from framework.task import images as P

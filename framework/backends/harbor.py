@@ -156,6 +156,16 @@ def competition_package(task, plan, brief: dict) -> tuple[Path, Path]:
 
 
 
+def service_images(task_path) -> list:
+    """The images the task's compose file names by image ID (sha256:...): the pinned official images."""
+    from .apptainer_plan import load_compose  # noqa: PLC0415
+    comp = Path(task_path) / "environment" / "docker-compose.yaml"
+    if not comp.is_file():
+        return []
+    return sorted({str(s["image"]) for s in (load_compose(comp).get("services") or {}).values()
+                   if isinstance(s, dict) and not s.get("build") and str(s.get("image") or "").startswith("sha256:")})
+
+
 def seat_builds(task_path) -> list:
     """[(build context, Dockerfile)] of the images the task's compose file builds (the seat images)."""
     from .apptainer_plan import load_compose  # noqa: PLC0415
@@ -327,6 +337,12 @@ class HarborBackend(Backend):
             events.add("competition_instruction", digests=dict(brief["digests"]["instruction"]))
         for ctx, df in seat_builds(task.path):          # Harbor builds the seat image: its pinned base first
             dk.ensure_bases(ctx, df, log=self.log)        # (FROM the kit's base, pulled under its new name)
+        for img in service_images(task.path):           # Harbor's compose names the pinned images by their IDs
+            dk.ensure_image(img, log=self.log)
+            if dk.store_ref(img) != img:
+                raise BackendError(f"the harbor backend needs Docker's classic image store: this host's store knows "
+                                   f"the pinned image {img[:19]} only by its manifest digest (--backend compose "
+                                   "works on both stores)")
         cmd = [self.harbor, "run", "-p", str(pkg), *args]
         if overlay is not None:
             cmd += ["--extra-docker-compose", str(overlay)]
