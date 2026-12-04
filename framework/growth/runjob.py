@@ -110,11 +110,30 @@ START_OLD = 'rc, out = game("start"); log("start", rc=rc, out=out[-300:])'
 def start_retry_launcher(lp: str, tries: int = 240, gap_s: float = 2.0) -> str:
     """The frozen launcher's text with ckptfix start_retry: `game start` sent again every gap_s seconds until the world
     takes it, at most `tries` times in all, or until the match is over. A start is taken only when its reply parses,
-    carries no http_status >= 400 (nor -1, a dropped connection) and no error other than "ready already submitted":
+    carries no http_status >= 400 (nor -1, a dropped connection) and no error other than "ready already submitted"
+    or "already started" (the turn-based world, core/turn.py: a start whose reply was lost was taken), or "not awaiting
+    ready" (the real-time world, core/realtime.py: play has begun) when `game status` shows this seat in: its ready
+    flag set, or play under way with no side retired (a side with a seat that never started loses or retires at the
+    start, core/phases.py close_start_window):
     `game start` exits 0 on a refused reply (the world's 409 before every seat's session has started), so its exit
     code says nothing. Each distinct refusal is logged once (start_refused), the success with its try count
     (start_taken), a start never taken as start_failed (read by start_failures: the job fails with one sentence)."""
     new = ('rc, out = game("start"); log("start", rc=rc, out=out[-300:])\n'
+           'def _joined():\n'
+           '    try:\n'
+           '        import ro_client as _rc\n'
+           '        _me = _rc.settings()["seat"]\n'
+           '    except Exception:\n'
+           '        _me = os.environ.get("SEAT") or ""\n'
+           '    try:\n'
+           '        _st = json.loads(game("status")[1])\n'
+           '    except ValueError:\n'
+           '        return False\n'
+           '    _in = [x for x in (_st, _st.get("now"), _st.get("state")) if isinstance(x, dict)]\n'
+           '    if any(isinstance(x.get("ready"), dict) and x["ready"].get(_me) for x in _in):\n'
+           '        return True\n'
+           '    _ph = next((x.get("phase") for x in _in if x.get("phase")), None)\n'
+           '    return _ph not in (None, "init", "prepare", "over") and not any(x.get("done") or x.get("retired") for x in _in)\n'
            'def _start_why(rc, out):\n'
            '    try:\n'
            '        _o = json.loads(out)\n'
@@ -122,7 +141,9 @@ def start_retry_launcher(lp: str, tries: int = 240, gap_s: float = 2.0) -> str:
            '        return "no JSON reply (rc %%s)" %% rc\n'
            '    if not isinstance(_o, dict):\n'
            '        return "no JSON object in the reply (rc %%s)" %% rc\n'
-           '    if _o.get("error") == "ready already submitted":\n'
+           '    if _o.get("error") in ("ready already submitted", "already started"):\n'
+           '        return None\n'
+           '    if _o.get("error") == "not awaiting ready" and _joined():\n'
            '        return None\n'
            '    _h = _o.get("http_status")\n'
            '    if _o.get("error") or (isinstance(_h, int) and (_h >= 400 or _h < 0)):\n'

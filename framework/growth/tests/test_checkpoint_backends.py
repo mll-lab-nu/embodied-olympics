@@ -220,9 +220,13 @@ FAKE_GAME = """#!/usr/bin/env python3
 import json, os, sys
 d = os.environ["FAKE_GAME_DIR"]
 n_f = os.path.join(d, "starts")
+s_f = os.path.join(d, "statuses")
 if sys.argv[1:] == ["start"]:
     n = (int(open(n_f).read()) if os.path.exists(n_f) else 0) + 1
     open(n_f, "w").write(str(n))
+    if n > int(os.environ["REFUSE"]) and os.environ.get("LOST"):     # the accepted start's reply was lost: the next
+        print(json.dumps({"error": os.environ["LOST"], "http_status": 409}))   # try meets the world under way
+        sys.exit(0)
     if n <= int(os.environ["REFUSE"]):
         print(json.dumps({"error": "the match opens when every seat's session has started", "phase": "init",
                           "waiting_for": ["B"], "http_status": 409}))
@@ -233,13 +237,19 @@ if sys.argv[1:] == ["start"]:
         open(os.path.join(d, "OVER"), "w").write("")
     sys.exit(0)
 if sys.argv[1:] == ["status"]:
-    print(json.dumps({"phase": "over" if os.path.exists(os.path.join(d, "OVER")) else "init"}))
+    k = (int(open(s_f).read()) if os.path.exists(s_f) else 0) + 1
+    open(s_f, "w").write(str(k))
+    if os.environ.get("PLAY_STATUS") and k <= 2:
+        print(os.environ["PLAY_STATUS"])
+    else:
+        print(json.dumps({"phase": "over" if os.path.exists(os.path.join(d, "OVER")) or os.environ.get("PLAY_STATUS")
+                          else "init"}))
     sys.exit(0)
 print("{}")
 """
 
 
-def _launch(d: Path, refuse: int, tries: int) -> list:
+def _launch(d: Path, refuse: int, tries: int, **env_extra) -> list:
     """The frozen launcher with ckptfix start_retry (tries, 0.01 s apart) against the fake `game`; its log rows."""
     import stat  # noqa: PLC0415
     from framework.ckpt import replay  # noqa: PLC0415
@@ -254,7 +264,7 @@ def _launch(d: Path, refuse: int, tries: int) -> list:
     (bin_ / "game").chmod(0o755 | stat.S_IXUSR)
     env = {**os.environ, "PATH": f"{bin_}:{os.environ.get('PATH', '/usr/bin:/bin')}", "FAKE_GAME_DIR": str(d),
            "REFUSE": str(refuse), "LIMIT": str(tries), "EO_REPLAY_LOGS": str(logs), "EO_REPLAY_POLL_S": "0.01",
-           "SEAT": "A"}
+           "SEAT": "A", **env_extra}
     r = subprocess.run([sys.executable, str(sol / "launch.py")], cwd=sol, env=env, capture_output=True, text=True,
                        timeout=120)
     assert r.returncode == 0, r.stderr[-2000:]
@@ -271,6 +281,21 @@ def test_start_retry_reads_the_reply_not_the_exit_code():
         refused = [r for r in rows if r["ev"] == "start_refused"]
         assert len(refused) == 1 and "every seat's session has started" in refused[0]["reason"], refused
         assert not [r for r in rows if r["ev"] == "start_failed"]
+
+
+def test_a_start_whose_reply_was_lost():
+    """The accepted start's reply is lost; the next try meets the world under way. Turn-based "already started": taken.
+    Real-time "not awaiting ready": taken when status shows this seat in (play under way, no side retired), a
+    refusal when it does not (a side retired: this seat may be the one that never started)."""
+    running = json.dumps({"phase": "running", "ready": {"A": False, "B": False}})
+    retired = json.dumps({"phase": "running", "ready": {"A": False}, "retired": ["A"]})
+    for lost, status, taken in (("already started", running, True), ("not awaiting ready", running, True),
+                                ("not awaiting ready", retired, False)):
+        with tempfile.TemporaryDirectory() as d:
+            rows = _launch(Path(d), refuse=1, tries=4, LOST=lost, PLAY_STATUS=status)
+            got = [r["tries"] for r in rows if r["ev"] == "start_taken"]
+            assert got == ([2] if taken else []), (lost, status, rows)
+            assert bool([r for r in rows if r["ev"] == "start_failed"]) is not taken, (lost, status, rows)
 
 
 def test_a_start_never_taken_is_bounded_and_fails_the_job():
