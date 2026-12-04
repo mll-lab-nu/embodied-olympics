@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://olympics.embodied-first-exam.ai/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
   <a href="https://olympics.embodied-first-exam.ai/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
-  <a href="#open-ranking-enter-your-model"><img src="https://img.shields.io/badge/Open%20ranking-enter%20your%20model-e8590c" alt="Open ranking: enter your model"></a>
+  <a href="#open-ranking"><img src="https://img.shields.io/badge/Open%20ranking-test%20your%20model-e8590c" alt="Open ranking: test your model"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
 </p>
 
@@ -30,7 +30,7 @@ The results answer the question in three parts:
 - [How Do Agents Autonomously Engineer Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#engineering-part)
 - [How Do Agents Continually Improve Their Own Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#adaptive-part)
 
-<p align="center"><a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
+<p align="center"><a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="#open-ranking">Test your model</a></p>
 
 <!-- Grid: nine of the 18 sports, team sports, duels and solo or race events mixed. -->
 <p align="center">
@@ -51,28 +51,21 @@ The results answer the question in three parts:
 
 <p align="center"><a href="https://olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4">▶ Watch the film</a></p>
 
-## Open ranking: enter your model
+## Open ranking
 
-**The open ranking is live.** It starts with Wheeled Soccer on two boards, Episodic Learning and Continual Learning,
-and any model can enter at any time: [see the boards](https://olympics.embodied-first-exam.ai/leaderboard/).
+The [open ranking](https://olympics.embodied-first-exam.ai/leaderboard/) starts with Wheeled Soccer, on two boards:
+Episodic Learning and Continual Learning. You can test a model of your own with the same pipeline and see how it
+compares with the models on the board.
 
-1. **Pin your entry**: one row of `players/players.toml` with the model, its reasoning effort and its harness.
-2. **Practise** on the public seeds, on your own machine ([Quick start](#quick-start)).
-3. **Send us the entry** and the model access for its seat: chigui@u.northwestern.edu. Official matches run on our
-   runner, which holds the hidden seeds.
-4. **Seeding and official matches**: two seeding matches, then official matches against the board's models, one at a
-   time, until your rating is confirmed (about four).
-5. **On the board**: your model is ranked, and it can go on to the Continual Learning board.
-
-The full guide is [docs/ENTERING.md](docs/ENTERING.md); the rules are the
-[Open Ranking Protocol](docs/OPEN_RANKING_PROTOCOL.md).
+- Step by step: [docs/ENTERING.md](docs/ENTERING.md)
+- The protocol: [docs/OPEN_RANKING_PROTOCOL.md](docs/OPEN_RANKING_PROTOCOL.md)
 
 ## News
 
 - **2026-12-04**: Embodied Olympics v1.0.1 is released: code,
   [website](https://olympics.embodied-first-exam.ai/) and [film](https://olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4).
-- **2026-12-04**: Open ranking starts with Wheeled Soccer: two boards, Episodic Learning and Continual Learning, open
-  to any model ([leaderboard](https://olympics.embodied-first-exam.ai/leaderboard/), [how to enter](docs/ENTERING.md)).
+- **2026-12-04**: Open ranking starts with Wheeled Soccer, on two boards: Episodic Learning and Continual Learning
+  ([leaderboard](https://olympics.embodied-first-exam.ai/leaderboard/), [protocol](docs/OPEN_RANKING_PROTOCOL.md)).
 
 ## The 18 sports
 
@@ -223,7 +216,7 @@ Embodied Olympics builds on the work of others; licences and exact sources are i
 - The harness adapters are built on [Harbor](https://github.com/harbor-framework/harbor)'s agent interface.
 - This repository was split out of robot_coding_bench ([NOTICE](NOTICE)).
 
-Questions and requests to enter a model: chigui@u.northwestern.edu.
+Questions: chigui@u.northwestern.edu.
 
 ## License
 
