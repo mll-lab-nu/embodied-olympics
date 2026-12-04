@@ -43,6 +43,17 @@ sharing the site's connection get "Session open refused by peer". With `ssh_mult
 new connection opens unattended. A site whose connection you open yourself (password + 2FA, a ControlMaster in your
 ssh config) keeps `ssh_multiplex = false` and its one shared connection; the tag is then ignored, with a warning.
 
+## Long series on a cluster
+
+Start a series driver (`./eo series run ... --backend apptainer --scheduler slurm`) under `tmux` or `nohup` on the
+submit side: a dropped ssh session then changes nothing (tmux keeps the session; nohup has the hang-up ignored). In a
+bare ssh shell the hang-up stops the driver cleanly (the Run's job is cancelled and the Run sealed void, no try
+counted, exit 130; start the same command again). A driver killed without warning (out of memory, a reboot) can leave
+the job playing the match. The next
+start then refuses with one line naming the job: `scancel <job>` (or let it end); once the job is gone, start the same
+command again with `--abandon-running` (the driver asks the scheduler and refuses while the job is still listed; when
+the scheduler cannot tell, check `squeue -j <job>` yourself and add `--abandon-unverified`).
+
 ## Scheduler queries, image builds and checks
 
 - One `squeue -u $USER` per `[slurm] poll_s` (default 300 s, at least 60; `EO_SLURM_POLL_S`) for every match driver
@@ -52,5 +63,9 @@ status files are read over ssh.
 - `build` (opt-in per site; default `remote`): `remote` (the submit side's apptainer), `local` (this machine's apptainer; the SIF is copied), `job` (the
 docker archive is copied to the store and converted, hashed and given its provenance by a short job: 4 CPUs,
 16 GiB, at most `[slurm] build_time`, default 1 h).
+- Temporary and cache files of every build, probe and job stay under the site's `build_tmp` (default `<workdir>/tmp`,
+cache in its `cache/`) for both tool families: the backend sets `APPTAINER_TMPDIR` / `APPTAINER_CACHEDIR` and
+`SINGULARITY_TMPDIR` / `SINGULARITY_CACHEDIR` alike (Singularity 3.x reads only its own names and would otherwise
+fill `$HOME/.singularity/cache`).
 - `verify` (opt-in per site; default `submit`): `submit` (the submit side hashes every SIF once per run) or `job` (the match's job checks every SIF
 against its provenance on its node before any container starts; a mismatch fails the job and voids the Run).

@@ -80,6 +80,7 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,60}$")
 KEYS = {"schema", "id", "title", "task", "matches", "entrants", "seats", "first", "seeds", "level", "platform_cpus",
         "draws", "series_feed", "save_everything", "max_runs", "max_tries", "no_result", "competition_record", "notes"}
 TEXT_KEYS = ("title", "notes")          # free text: changing them does not change the series (resume compares the rest)
+NOT_STARTED_WARN = 3      # consecutive stops of one match before its start: the line then says the outage goes on
 EXIT_DONE, EXIT_REFUSED, EXIT_STOPPED, EXIT_VOID, EXIT_STOP_FILE, EXIT_ERROR, EXIT_INTERRUPTED = 0, 2, 3, 4, 5, 6, 130
 
 
@@ -464,6 +465,32 @@ def sealed_runs(runs_dir: Path, fixture_id: str) -> list[dict]:
     return out
 
 
+def running_jobs(runs_dir: Path, fixture_id: str) -> list[tuple]:
+    """(run_id, job id, scheduler) of each Run of the Fixture that a backend submitted as a job (platform/events.jsonl:
+    job_submitted) and whose record never got past running: its driver died (SIGHUP on a dropped ssh session, an OOM
+    kill, a reboot) without cancelling or collecting it, so the job may still be playing the match."""
+    from framework.run import canon  # noqa: PLC0415
+    out = []
+    for r in sorted((Path(runs_dir) / fixture_id).glob("run-*")):
+        rec = canon.read_json(r / "run.json") or {}
+        if rec.get("state") not in ("created", "provisioning", "running", "sealing"):
+            continue
+        jobs = []
+        try:
+            for line in (r / "platform" / "events.jsonl").read_text().splitlines():
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(e, dict) and e.get("ev") == "job_submitted" and e.get("job"):
+                    jobs.append((str(e["job"]), e.get("scheduler")))
+        except OSError:
+            continue
+        if jobs:
+            out.append((rec.get("run_id") or r.name, *jobs[-1]))
+    return out
+
+
 def promote(runs_dir: Path, run: dict) -> None:
     """Make a judged valid Run's carry-out snapshots advanceable, as the Runner does right after judging (idempotent):
     a driver that died between the verdict and that step leaves the next match's carry-in otherwise refused."""
@@ -510,9 +537,9 @@ def driver_alive(d: Path) -> bool:
 
 def retry(state_dir: Path, k: int, note: str | None = None) -> str:
     """Clear match k's tries so the next run plays it again (a no_result, void or stopped match whose voids came from
-    the operator's side: a broken backend, a missing image). A valid match is never cleared, and neither is a match
-    any later match of the series has already started after (its successors carried the line without it). Returns
-    one line."""
+    the operator's side: a broken backend, a missing image). Every later match that has started is cleared with it,
+    so the lines are played again from match k on; that is refused when any of them holds a valid verdict (a written
+    verdict stays final, and a valid match is never cleared) or a Fixture not reconciled yet. Returns one line."""
     d = Path(state_dir)
     sp = d / "state.json"
     if not sp.is_file():
@@ -533,34 +560,52 @@ def retry(state_dir: Path, k: int, note: str | None = None) -> str:
                               "the series again first, so its Runs are reconciled (a valid one is adopted)")
         later = sorted((kk for kk, r in st["matches"].items()
                         if int(kk) > k and (r.get("status") or r.get("history") or r.get("pending"))), key=int)
-        if later:
-            raise SeriesError(f"match {k}: later matches {later} already ran on the lines without it; playing it now "
-                              "would put a result under successors that carried the old line (a valid match is never "
-                              "played again). Only the last match a series reached can be retried; to play this line "
-                              "again, start a new series")
-        was = {"status": rec.get("status"), "tries": rec.get("tries", 0)}
-        rec.pop("status", None)
-        rec.pop("pending", None)
-        rec.pop("pending_error", None)
-        rec["tries"] = 0
-        rec.setdefault("history", []).append({"reset": True, "was": was, "note": note or "", "ended": time.time()})
+        valid_later = [kk for kk in later if st["matches"][kk].get("status") == "valid"]
+        if valid_later:
+            raise SeriesError(f"match {k}: later matches {valid_later} hold a valid verdict, played on the lines "
+                              "without it; a written verdict stays final, so match "
+                              f"{k} cannot be played again under them; to play this line again, start a new series")
+        pend_later = [kk for kk in later if st["matches"][kk].get("pending")]
+        if pend_later:
+            raise SeriesError(f"match {k}: later matches {pend_later} have a Fixture whose result is not recorded yet; "
+                              "start the series again first, so its Runs are reconciled")
+        cleared = []
+        for kk in [str(k)] + later:          # K and every later match (none holds a valid verdict): played again
+            r = st["matches"][kk]
+            was = {"status": r.get("status"), "tries": r.get("tries", 0)}
+            for x in ("status", "pending", "pending_error", "run_dir", "run_id", "manifest_files", "not_started_stops"):
+                r.pop(x, None)
+            r["tries"] = 0
+            r.setdefault("history", []).append({"reset": True, "was": was, "note": note or "",
+                                                "with_match": k if kk != str(k) else None, "ended": time.time()})
+            cleared.append((kk, was))
         st["status"] = "reset"
         st.pop("valid_matches", None)
         st.pop("error", None)
         write_atomic(sp, json.dumps(st, indent=1, sort_keys=True) + "\n")
         with open(d / "series.log", "a", encoding="utf-8") as lf:
-            lf.write(time.strftime("%Y-%m-%dT%H:%M:%S ") + f"match {k}: tries cleared (was {was['status']}, "
-                     f"{was['tries']} tries){': ' + note if note else ''}\n")
+            for kk, was in cleared:
+                lf.write(time.strftime("%Y-%m-%dT%H:%M:%S ") + f"match {kk}: tries cleared (was {was['status']}, "
+                         f"{was['tries']} tries){' with match ' + str(k) if kk != str(k) else ''}"
+                         f"{': ' + note if note else ''}\n")
     finally:
         f.close()
-    return f"match {k}: cleared (was {was['status'] or 'pending'}, {was['tries']} tries); the next run plays it"
+    kk0, was0 = cleared[0]
+    more = f"; later matches {[kk for kk, _ in cleared[1:]]} cleared with it (none held a valid verdict)" \
+        if len(cleared) > 1 else ""
+    return (f"match {k}: cleared (was {was0['status'] or 'pending'}, {was0['tries']} tries){more}; the next run plays "
+            "it")
 
 
 # --------------------------------------------------------------------------------------------------- the driver
 class Series:
     def __init__(self, s: dict, state_dir: Path, runs_dir: Path, backend_factory, *, options: dict | None = None,
-                 credentials: list | None = None, log=None, runner_kw: dict | None = None):
+                 credentials: list | None = None, log=None, runner_kw: dict | None = None,
+                 abandon_running: bool = False, abandon_unverified: bool = False, job_state=None):
         self.s, self.dir, self.runs_dir = s, Path(state_dir), Path(runs_dir)
+        self.abandon_running = bool(abandon_running)  # --abandon-running: a Run left running counts as no result,
+        self.abandon_unverified = bool(abandon_unverified)  # once its job is gone (asked: job_state; or, when the
+        self.job_state = job_state                    # scheduler cannot tell, --abandon-unverified)
         self.backend_factory = backend_factory        # credentials rows (seat-bound) -> a backend
         self.options = dict(options or {})
         self.credentials = list(credentials or [])    # [{"entrant", "var", "file", "from"}]
@@ -620,6 +665,26 @@ class Series:
         """A try recorded as started but never finished (the driver died between starting the Run and saving its
         result): a valid sealed Run of that Fixture is adopted (never played twice), sealed void Runs count the try,
         no sealed Run at all does not count it. Returns the run directory when adopted."""
+        fid = rec.get("pending")
+        for rid, jid, sched in (running_jobs(self.runs_dir, fid) if fid else []):
+            if not self.abandon_running:
+                raise SeriesError(
+                    f"match {k}: Run {rid} may still be running as {sched or 'scheduler'} job {jid}: its driver stopped "
+                    f"without collecting it, and a second Run would play the match beside it. Cancel it (scancel {jid}) "
+                    "or let it end; once the job is gone, start the same command again with --abandon-running (that "
+                    "Run then counts as no result and the match is played again from the same carry-in)")
+            try:
+                state = str(self.job_state(jid, sched)) if self.job_state else "UNKNOWN"
+            except Exception:  # noqa: BLE001  (the submit side unreachable: nothing known)
+                state = "UNKNOWN"
+            if state in ("PENDING", "RUNNING", "SUSPENDED"):
+                raise SeriesError(f"match {k}: --abandon-running, but job {jid} of Run {rid} is still {state} per the "
+                                  f"scheduler: the job must be gone first (scancel {jid}, then wait until squeue no "
+                                  "longer lists it)")
+            if state != "DONE" and not self.abandon_unverified:
+                raise SeriesError(f"match {k}: --abandon-running, but the scheduler cannot tell whether job {jid} of Run "
+                                  f"{rid} is gone ({state}): the job must be gone; check it yourself (squeue -j {jid}) "
+                                  "and add --abandon-unverified")
         fid = rec.pop("pending", None)
         errored = rec.pop("pending_error", None)
         if not fid:
@@ -646,6 +711,27 @@ class Series:
                                                   "ended": time.time()})
             self.log(f"match {k}: the pending Fixture {fid} left no judged Run: that try does not count")
         return None
+
+    def run_dir_of(self, run: dict) -> Path:
+        return self.runs_dir / run["fixture"]["id"] / f"run-{run['attempt']}"
+
+    def faults_of(self, run: dict) -> list[str]:
+        from framework.run import canon  # noqa: PLC0415
+        v = canon.read_json(self.run_dir_of(run) / "verdict.json") or {}
+        return [f"{f.get('class')}:{f.get('code')}" for f in v.get("faults") or []]
+
+    def never_started(self, run: dict) -> bool:
+        """A judged void Run whose match never started (no match_start in its timeline) and whose every fault is the
+        platform's and the whole match's (a provisioning error, a world that would not start): an infrastructure
+        outage. A fault scoped to a seat or a side (platform:no_session, a seat whose harness or login never comes up;
+        a no-show) is that entrant's problem and counts as a try, as before."""
+        from framework.run import canon  # noqa: PLC0415
+        if (run.get("outcome") or {}).get("valid") or "match_start" in (run.get("timeline") or {}):
+            return False
+        v = canon.read_json(self.run_dir_of(run) / "verdict.json") or {}
+        faults = v.get("faults") or []
+        return bool(faults) and all(f.get("class") == "platform" and f.get("scope", "match") == "match"
+                                    and not f.get("seat") for f in faults)
 
     def commit_valid(self, k: int, rec: dict, st: dict, run_dir: Path) -> None:
         """Record a valid match before anything else can fail, then its manifest."""
@@ -793,7 +879,29 @@ class Series:
                              "again")
                     return EXIT_ERROR
                 runs = judged
+                if not any(x["outcome"]["valid"] for x in runs) and all(self.never_started(x) for x in runs):
+                    # every Run of this try ended before its match started, on a platform fault (a provisioning
+                    # error, a container that would not start): an infrastructure outage, no try. The pending Fixture
+                    # stays (pending_error), so the next start plays the match again from the same carry-in.
+                    rec["pending_error"] = True
+                    rec["not_started_stops"] = int(rec.get("not_started_stops", 0)) + 1
+                    faults = sorted({f for x in runs for f in self.faults_of(x)})
+                    cause = (f"Run {runs[-1]['run_id']} ended before its match started ({', '.join(faults) or 'a platform '
+                             'fault'}): an infrastructure fault, not a match result")
+                    if rec["not_started_stops"] >= NOT_STARTED_WARN:
+                        cause += (f"; this match has now stopped {rec['not_started_stops']} times in a row before its "
+                                  "start: the infrastructure is still failing (check the site, its images and its "
+                                  "nodes before starting again)")
+                    st.update(status="error", error=f"match {k}: {cause}")
+                    rec.setdefault("history", []).append({"fixture": fixture["fixture_id"], "valid": False,
+                                                          "not_started": True, "faults": faults,
+                                                          "runs": [x["run_id"] for x in runs], "ended": time.time()})
+                    self.save(st)
+                    self.log(f"match {k}: {cause}; the try does not count; fix the cause and start the same command "
+                             "again")
+                    return EXIT_ERROR
                 rec.pop("pending", None)
+                rec.pop("not_started_stops", None)          # a try counted: the outage run of this match is over
                 rec["tries"] += 1
                 last = runs[-1] if runs else None
                 valid = bool(last and last["outcome"]["valid"])
@@ -853,6 +961,12 @@ def main(argv=None, prog: str | None = None) -> int:
     q.add_argument("--entry-record", action="append", default=None)
     q.add_argument("--preflight", default=None, choices=("official", "dev"))
     q.add_argument("--video", action="store_true")
+    q.add_argument("--abandon-running", action="store_true",
+                   help="a Run left running as a job by a driver that died: count it as no result; the job must be "
+                        "gone (scancel it first): the scheduler is asked, and a job still listed is refused")
+    q.add_argument("--abandon-unverified", action="store_true",
+                   help="with --abandon-running, when the scheduler cannot tell whether the job is gone: you checked "
+                        "it yourself (squeue -j JOB)")
     q = sub.add_parser("status")
     q.add_argument("--state", required=True)
     q.add_argument("--json", action="store_true")
@@ -930,10 +1044,20 @@ def _main(a) -> int:
                         keep=False, video=a.video)
         return make("compose", keep=False, video=a.video, env_file=a.env_file, credentials=rows)
     opts = {"preflight_mode": a.preflight} if a.preflight else {}
+
+    def job_state(jid, scheduler):
+        """A job's state from the site's scheduler (the consolidated poll): PENDING | RUNNING | SUSPENDED | DONE |
+        UNKNOWN; UNKNOWN without an apptainer site."""
+        if a.backend != "apptainer":
+            return "UNKNOWN"
+        from framework.backends import apptainer_site as asite  # noqa: PLC0415
+        site = asite.Site.load(a.site, scheduler=a.scheduler or scheduler)
+        return asite.Scheduler(site, asite.Transport(site)).state(str(jid))
     from framework.run import runner  # noqa: PLC0415
     runner.stop_on_signals()
     return Series(s, Path(a.state), runs_dir, backend_factory, options=opts, credentials=creds,
-                  log=lambda line: print(line, flush=True)).run()
+                  log=lambda line: runner.say(line), abandon_running=a.abandon_running,
+                  abandon_unverified=a.abandon_unverified, job_state=job_state).run()
 
 
 if __name__ == "__main__":

@@ -530,6 +530,299 @@ class Drive(Base):
                 self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
                 self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
 
+    def test_an_infrastructure_outage_counts_no_try_and_stops(self):
+        """The review's S1: matches 1-2 valid, then the backend fails every Run before its match starts
+        (provision_error: judged void on a platform fault, no match_start). The series stops with exit 6 and one line;
+        no try counts and no match becomes no_result; once the backend works the same command finishes the series.
+        A Run whose match did start and then failed on the platform still counts as a try (unchanged)."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=4, max_tries=1, seeds={"dev": [1, 2, 3, 1]})
+        lines = []
+        drv = self.drive(s, scripts=[{1: "valid"}, {1: "valid"}, {1: "provision_error"}, {1: "provision_error"}])
+        drv._log = lines.append
+        self.assertEqual(drv.run(), S.EXIT_ERROR)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([st["matches"][k].get("status") for k in "12"], ["valid", "valid"])
+        self.assertEqual((st["matches"]["3"]["tries"], st["matches"]["3"].get("status"), st["status"]),
+                         (0, None, "error"))
+        self.assertNotIn("4", st["matches"])
+        self.assertTrue(any("ended before its match started" in x and "does not count" in x for x in lines), lines)
+        self.assertEqual(self.drive(s).run(), 0)                      # the backend works again: the series goes on
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([(st["matches"][k]["status"], st["matches"][k]["tries"]) for k in "1234"],
+                         [("valid", 1)] * 4)
+        self.tmp2 = self.tmp / "b"
+        s2 = series_file(tv.key, matches=1, max_tries=1)
+        d2 = S.Series(s2, self.tmp2 / "st", self.tmp2 / "runs", lambda rows: FakeBackend(script={1: "platform_fault"}),
+                      runner_kw={"log": lambda *a: None, "refused_wait_s": 0})
+        self.assertEqual(d2.run(), S.EXIT_VOID)                       # started, then failed: a try, as before
+        st = json.loads((self.tmp2 / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("no_result", 1))
+
+    def test_a_seat_that_never_opens_its_session_still_costs_a_try(self):
+        """The PR review's F2: only faults of the platform scoped to the whole match make a not-started Run a stop
+        without a try. platform:no_session (a seat whose harness or login never comes up) and a no-show are the
+        entrant's and count, as before."""
+        drv = self.drive(series_file(self.view(TT).key, matches=1))
+        rd = self.tmp / "runs" / "F" / "run-1"
+        rd.mkdir(parents=True)
+        run = {"fixture": {"id": "F"}, "attempt": 1, "outcome": {"valid": False}, "timeline": {"created": "x"}}
+
+        def verdict(*faults):
+            (rd / "verdict.json").write_text(json.dumps({"valid": False, "faults": list(faults)}))
+        for faults, want in (
+                ([{"class": "platform", "code": "aborted_environment_start", "scope": "match"}], True),
+                ([{"class": "platform", "code": "aborted_backend"}], True),
+                ([{"class": "platform", "code": "no_session", "scope": "seat", "seat": "A"}], False),
+                ([{"class": "platform", "code": "aborted_environment_start", "scope": "match"},
+                  {"class": "platform", "code": "no_session", "scope": "seat", "seat": "B"}], False),
+                ([{"class": "agent", "code": "no_show", "scope": "side", "seat": "A"}], False),
+                ([], False)):
+            verdict(*faults)
+            self.assertEqual(drv.never_started(run), want, faults)
+        verdict({"class": "platform", "code": "aborted_backend", "scope": "match"})
+        self.assertFalse(drv.never_started(dict(run, timeline={"match_start": "x"})))
+
+    def test_repeated_stops_before_the_start_say_the_outage_goes_on(self):
+        """Every stop before the start is its own exit 6 (never a silent loop); from the third in a row for one match
+        the line says the infrastructure is still failing; a counted try resets the count."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+        lines = []
+        for i in range(1, 4):
+            d = self.drive(s, scripts=[{1: "provision_error"}])
+            d._log = lines.append
+            self.assertEqual(d.run(), S.EXIT_ERROR)
+            st = json.loads((self.tmp / "st" / "state.json").read_text())
+            self.assertEqual((st["matches"]["1"]["tries"], st["matches"]["1"]["not_started_stops"]), (0, i))
+        self.assertFalse(any("still failing" in x for x in lines[:-2]), lines)
+        self.assertIn("stopped 3 times in a row before its start", lines[-2] + lines[-1])
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertNotIn("not_started_stops", st["matches"]["1"])
+
+    def test_retry_clears_k_and_the_later_matches_when_none_is_valid(self):
+        """The review's S1 recovery: matches 3-5 used their tries (no_result); `retry --match 3` clears 3, 4 and 5
+        together and the series is played on from match 3; with a valid match 4 the same retry is refused."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=5, max_tries=1, seeds={"dev": [1, 2, 3, 1, 2]})
+        bad = {1: "platform_fault"}
+        self.assertEqual(self.drive(s, scripts=[{1: "valid"}, {1: "valid"}, bad, bad, bad]).run(), S.EXIT_VOID)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([st["matches"][k]["status"] for k in "12345"],
+                         ["valid", "valid", "no_result", "no_result", "no_result"])
+        sp = self.tmp / "st" / "state.json"                           # a stop counter left on a match: cleared too
+        st["matches"]["4"]["not_started_stops"] = 2
+        sp.write_text(json.dumps(st))
+        line = S.retry(self.tmp / "st", 3, "the cluster's image store was down")
+        self.assertNotIn("not_started_stops", json.loads(sp.read_text())["matches"]["4"])
+        self.assertIn("later matches ['4', '5'] cleared with it", line)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([(st["matches"][k].get("status"), st["matches"][k]["tries"]) for k in "345"], [(None, 0)] * 3)
+        self.assertEqual(self.drive(s).run(), 0)
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual([st["matches"][k]["status"] for k in "12345"], ["valid"] * 5)
+        with self.assertRaisesRegex(S.SeriesError, "never played again"):
+            S.retry(self.tmp / "st", 3)
+        sp = self.tmp / "st" / "state.json"                           # 3 no_result under a valid 4: refused
+        st["matches"]["3"].update(status="no_result")
+        sp.write_text(json.dumps(st))
+        with self.assertRaisesRegex(S.SeriesError, r"later matches \['4', '5'\] hold a valid verdict"):
+            S.retry(self.tmp / "st", 3)
+
+    def test_a_run_left_running_as_a_job_is_never_played_beside(self):
+        """The review's S2: the driver died (SIGHUP, OOM, reboot) while its Run was running as Slurm job 4242. The same
+        command refuses with one line naming the job and what to do; with --abandon-running (after scancel) the match
+        is played again, that Run counting as no result."""
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+
+        def left_running(rd):
+            r = json.loads((rd / "run.json").read_text())
+            r.update(state="running", verdict=None, outcome={"valid": False, "rerun": "none", "next_run": None})
+            (rd / "run.json").write_text(json.dumps(r))
+            (rd / "verdict.json").unlink()
+            with open(rd / "platform" / "events.jsonl", "a") as f:
+                f.write(json.dumps({"ev": "job_submitted", "job": "4242", "scheduler": "slurm"}) + "\n")
+        with self._die_after(left_running):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        with self.assertRaises(S.SeriesError) as e:
+            self.drive(s).run()
+        self.assertIn("job 4242", str(e.exception))
+        self.assertIn("scancel 4242", str(e.exception))
+        self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+        def driver(state, **kw):
+            return S.Series(s, self.tmp / "st", self.tmp / "runs", lambda rows: FakeBackend(),
+                            runner_kw={"log": lambda *a: None, "refused_wait_s": 0}, abandon_running=True,
+                            job_state=(lambda jid, sched: state) if state else None, **kw)
+        for state, word in (("RUNNING", "still RUNNING"), ("PENDING", "still PENDING"),
+                            ("UNKNOWN", "cannot tell"), (None, "cannot tell")):      # (the review's F3)
+            with self.assertRaises(S.SeriesError) as e:
+                driver(state).run()
+            self.assertIn(word, str(e.exception))
+            self.assertIn("the job must be gone", str(e.exception))
+        self.assertFalse((self.tmp / "st" / "fixtures" / "T1-m1-t2.json").exists())
+        boom = S.Series(s, self.tmp / "st", self.tmp / "runs", lambda rows: FakeBackend(), abandon_running=True,
+                        runner_kw={"log": lambda *a: None}, job_state=lambda jid, sched: 1 / 0)
+        with self.assertRaisesRegex(S.SeriesError, "cannot tell"):                    # an unreachable side
+            boom.run()
+        self.assertEqual(driver("UNKNOWN", abandon_unverified=True).run(), 0)           # the operator checked it
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+
+    def test_abandon_running_plays_on_once_the_scheduler_says_the_job_is_gone(self):
+        tv = self.view(TT)
+        s = series_file(tv.key, matches=1, max_tries=1)
+
+        def left_running(rd):
+            r = json.loads((rd / "run.json").read_text())
+            r.update(state="running", verdict=None, outcome={"valid": False, "rerun": "none", "next_run": None})
+            (rd / "run.json").write_text(json.dumps(r))
+            (rd / "verdict.json").unlink()
+            with open(rd / "platform" / "events.jsonl", "a") as f:
+                f.write(json.dumps({"ev": "job_submitted", "job": "77", "scheduler": "slurm"}) + "\n")
+        with self._die_after(left_running):
+            with self.assertRaises(SystemExit):
+                self.drive(s).run()
+        asked = []
+        d = S.Series(s, self.tmp / "st", self.tmp / "runs", lambda rows: FakeBackend(), abandon_running=True,
+                     runner_kw={"log": lambda *a: None, "refused_wait_s": 0},
+                     job_state=lambda jid, sched: asked.append((jid, sched)) or "DONE")
+        self.assertEqual(d.run(), 0)
+        self.assertEqual(asked, [("77", "slurm")])
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["matches"]["1"]["status"], st["matches"]["1"]["tries"]), ("valid", 1))
+        with redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):
+            S.main(["run", "--help"])
+        self.assertIn("--abandon-running", out.getvalue())
+
+    def test_sighup_stops_the_runner_like_sigterm(self):
+        """A dropped ssh session (SIGHUP) stops the runner through the same clean path as SIGTERM (the job is
+        cancelled and the Run sealed), instead of killing the driver and leaving the job running."""
+        import signal  # noqa: PLC0415
+        from framework.run import runner, stop  # noqa: PLC0415
+        old = {sg: signal.getsignal(sg) for sg in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)}
+        try:
+            runner.stop_on_signals()
+            self.assertIs(signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGTERM))
+            with mock.patch.object(runner, "detach_terminal") as detach:   # (this test process keeps its terminal)
+                with self.assertRaises(KeyboardInterrupt):
+                    signal.raise_signal(signal.SIGHUP)
+            detach.assert_called_once()
+            self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)   # one stop: further hang-ups ignored
+        finally:
+            for sg, h in old.items():
+                signal.signal(sg, h)
+            stop.STOP.clear()
+
+    def test_a_real_hangup_seals_the_run_and_exits_130(self):
+        """The PR review's F1: the driver runs on a terminal (a pty, as an ssh session gives it) that goes away while
+        match 1 is being played. SIGHUP stops it through the clean path although every later write to the terminal
+        fails (EIO): the Run is sealed and judged void, the backend released, the state says interrupted with the
+        try not counted, and the driver exits 130."""
+        import fcntl  # noqa: PLC0415
+        import os  # noqa: PLC0415
+        import pty  # noqa: PLC0415
+        import subprocess  # noqa: PLC0415
+        import termios  # noqa: PLC0415
+        from framework.run import tasks  # noqa: PLC0415
+        tv = tasks.view(TT.replace("-engineer-standard", "-engineer-persistent-standard")
+                        if isinstance(TT, str) else TT)      # a real persistent Task: the driver is its own process
+        s = series_file(tv.key, matches=1, max_tries=1)
+        script = self._driver_script()
+        master, slave = pty.openpty()
+
+        def controlling_tty():
+            os.setsid()
+            fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+        p = subprocess.Popen([sys.executable, str(script), json.dumps(s), str(self.tmp / "st"), str(self.tmp / "runs")],
+                             stdin=slave, stdout=slave, stderr=slave, preexec_fn=controlling_tty, close_fds=True)
+        self._hangup_body(p, master, slave)
+
+    def _driver_script(self):
+        script = self.tmp / "driver.py"
+        script.write_text(f"""import json, sys
+from pathlib import Path
+sys.path[:0] = [{str(REPO)!r}, {str(REPO / 'tools' / 'continual')!r}]
+from framework.run import runner
+from framework.backends.fake import FakeBackend
+import series as S
+runner.stop_on_signals()
+s = json.loads(sys.argv[1])
+rc = S.Series(s, Path(sys.argv[2]), Path(sys.argv[3]), lambda rows: FakeBackend(live={{1: [{{}}] * 100000}}),
+              log=lambda line: print(line, flush=True), runner_kw={{"refused_wait_s": 0}}).run()
+print(f"exit {{rc}}", flush=True)
+sys.exit(rc)
+""")
+        return script
+
+    def _wait_running(self, p, out):
+        import time  # noqa: PLC0415
+        t0 = time.time()
+        while time.time() - t0 < 120:
+            if any((json.loads(x.read_text() or "{}").get("state") == "running")
+                   for x in (self.tmp / "runs").glob("*/run-*/run.json") if x.stat().st_size):
+                return
+            time.sleep(0.1)
+        p.kill()
+        self.fail("the match never started: " + out()[-800:])
+
+    def test_under_nohup_a_hangup_changes_nothing(self):
+        """The second review's N1: under nohup (SIGHUP inherited as ignored, output to a file) a hang-up mid-match
+        changes nothing: the driver plays the match to its end, its output still in its file, exit 0."""
+        import os  # noqa: PLC0415
+        import signal  # noqa: PLC0415
+        import subprocess  # noqa: PLC0415
+        from framework.run import tasks  # noqa: PLC0415
+        tv = tasks.view(TT.replace("-engineer-standard", "-engineer-persistent-standard"))
+        s = series_file(tv.key, matches=1, max_tries=1)
+        log = self.tmp / "nohup.out"
+        with open(log, "w") as f:
+            p = subprocess.Popen([sys.executable, str(self._driver_script()), json.dumps(s), str(self.tmp / "st"),
+                                  str(self.tmp / "runs")], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
+                                 preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))
+        self._wait_running(p, lambda: log.read_text())
+        os.kill(p.pid, signal.SIGHUP)                        # the ssh session drops; nohup made it ignored
+        rc = p.wait(timeout=120)
+        self.assertEqual(rc, 0, log.read_text()[-800:])
+        self.assertIn("exit 0", log.read_text())
+        run = json.loads(next((self.tmp / "runs").glob("*/run-*/run.json")).read_text())
+        self.assertEqual((run["state"], run["outcome"]["valid"]), ("judged", True))
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual(st["matches"]["1"]["status"], "valid")
+
+    def _hangup_body(self, p, master, slave):
+        import os  # noqa: PLC0415
+        import threading  # noqa: PLC0415
+        os.close(slave)
+        out, quit_ = [], threading.Event()
+
+        def drain():                      # never blocked in read(): a read in flight keeps the master open (no hang-up)
+            import select  # noqa: PLC0415
+            while not quit_.is_set():
+                if select.select([master], [], [], 0.05)[0]:
+                    try:
+                        b = os.read(master, 4096)
+                    except OSError:
+                        return
+                    if not b:
+                        return
+                    out.append(b)
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        self._wait_running(p, lambda: b"".join(out).decode(errors="replace"))
+        quit_.set()
+        reader.join()
+        os.close(master)                                     # the ssh session drops: SIGHUP, the terminal gone
+        rc = p.wait(timeout=120)
+        self.assertEqual(rc, 130, b"".join(out).decode(errors="replace")[-800:])
+        run = json.loads(next((self.tmp / "runs").glob("*/run-*/run.json")).read_text())
+        self.assertEqual((run["state"], run["outcome"]["valid"]), ("judged", False))
+        self.assertIn("released", run["timeline"])
+        st = json.loads((self.tmp / "st" / "state.json").read_text())
+        self.assertEqual((st["status"], st["matches"]["1"]["tries"]), ("interrupted", 0))
+
     def test_a_started_state_without_its_runs_directory_is_refused(self):
         """A state written without "runs_dir" (an earlier layout) that has started is never resumed against whatever
         directory this start names: refused with one line; a fresh state records its directory."""
@@ -744,7 +1037,7 @@ class Drive(Base):
         before = (self.tmp / "st" / "state.json").read_text()
         st = json.loads(before)
         self.assertEqual([st["matches"][k]["status"] for k in "12"], ["no_result", "valid"])
-        with self.assertRaisesRegex(S.SeriesError, r"later matches \['2'\] already ran"):
+        with self.assertRaisesRegex(S.SeriesError, r"later matches \['2'\] hold a valid verdict"):
             S.retry(self.tmp / "st", 1)
         self.assertEqual((self.tmp / "st" / "state.json").read_text(), before)
 

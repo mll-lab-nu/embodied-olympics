@@ -79,12 +79,27 @@ credential files: the two entries above are the paper's (`players/players.toml`)
 - **A resumed series is the same series.** The state records the series file (without `title` and `notes`), the Task
   release and the entries it started with; a start with other ones is refused (exit 2). A changed series, or the
   protocol's replay of a void series, takes a new state directory. One driver at a time holds a state directory.
-- **A match lost to your side.** Only a Run the Runner judged void counts as a try. A backend that cannot be made (a
-  wrong site file), a Runner error (a missing image) or any other error stops the driver with exit 6 and one line
-  naming the cause; the try does not count, and the same command goes on once the cause is fixed. A match that did
-  use up its tries on voids you know came from your side (a broken host, say) can be cleared and played again:
-  `./eo series retry --state state/P1 --match K --note "why"` (never a valid match; the note
-  goes into the match's history and the series log).
+- **A match lost to your side.** A backend that cannot be made (a wrong site file), a Runner error (a missing image),
+  a Run that ended before its match started on a platform fault of the whole match (a provisioning error, a world
+  that would not start: an infrastructure outage) or any other error stops the driver with exit 6 and one line
+  naming the cause; the try does not count, and the same command plays the match again from the same carry-in once
+  the cause is fixed. Each such stop is its own exit 6; from the third in a row for one match the line says the
+  infrastructure is still failing. A fault of one seat or side before the start (a seat whose harness or login never
+  comes up, `platform:no_session`; a no-show) is that entrant's and counts as a try, as does a Run whose match
+  started and that the Runner judged void. A match that did use up its tries
+  on voids you know came from your side (a broken host, say) can be cleared and played again:
+  `./eo series retry --state state/P1 --match K --note "why"`. Every later match that has started is cleared with
+  it, so the lines are played again from match K on; this is refused when match K or any later match holds a valid
+  verdict (a written verdict stays final). The note goes into the matches' history and the series log.
+- **Run long series under tmux or nohup.** In `tmux` a dropped ssh session changes nothing: the session and the
+  driver go on. Under `nohup` (the hang-up is ignored) the driver also plays on, its output in `nohup.out`. A driver
+  started in a bare ssh shell is stopped by the hang-up, cleanly, as on SIGTERM: the Run is sealed and judged void,
+  its job cancelled, the try not counted, exit 130; start the same command again. One killed without warning (an out-of-memory kill, a reboot of the login node) can leave a Slurm job playing the
+  match. The next start then refuses (exit 2) with one line naming the job. The job must be gone before the match is
+  played again: cancel it (`scancel <job>`) or let it end, then start the same command with `--abandon-running` (that
+  Run counts as no result, the match is played again). The driver asks the scheduler and refuses while the job is
+  still listed; when the scheduler cannot tell (it does not answer), check it yourself (`squeue -j <job>`) and add
+  `--abandon-unverified`. Start the driver in `tmux new -s series` (or `nohup ./eo series run ... &`).
 - **A snapshot left on a cluster.** With apptainer, if a match's carry-out was not collected, the driver stops with
   `eo collect <run_id>`; run that (`./eo collect <run_id> --site my_site.toml`) and start the series again.
 - **Replay the saved versions afterwards** (Checkpoint Evaluation, model access cut):
@@ -96,12 +111,12 @@ Exit codes of `run`:
 | Code | Meaning |
 |---|---|
 | 0 | the series is done: at least K - 1 valid matches |
-| 2 | refused to start, with one line on stderr: a bad series file, a Task that is not written yet, a state directory of another series or of other inputs, another driver on it |
+| 2 | refused to start, with one line on stderr: a bad series file, a Task that is not written yet, a state directory of another series or of other inputs, another driver on it, a Run left running as a job by a driver that died (`scancel` it; once it is gone, `--abandon-running`) |
 | 3 | stopped at a match without a result (`"no_result": "stop"`) |
 | 4 | the series is void: fewer than K - 1 valid matches |
 | 5 | the STOP file is present: remove it (`rm state/P1/STOP`) and start the same command again |
-| 6 | stopped by an error that is no match result (backend, Runner, docker; the line names it): nothing counted; fix it and start the same command again |
-| 130 | stopped by the operator (SIGINT / SIGTERM): the try does not count; start the same command again |
+| 6 | stopped by an error that is no match result (backend, Runner, docker, a Run that ended before its match started on a platform fault; the line names it): nothing counted; fix it and start the same command again |
+| 130 | stopped by the operator (SIGINT / SIGTERM / SIGHUP): the try does not count; start the same command again |
 
 `check`, `plan`, `status` and `retry` exit 0, or 2 with one line on stderr.
 
@@ -125,7 +140,9 @@ Exit codes of `run`:
   match takes its own seed and seats (by match number) but carries the next workspace position (the number of valid
   matches so far + 1), so after a skipped match 2, match 3 is "position 2". A series with fewer than K - 1 valid
   matches ends `void` (the protocol replays it once from the fresh state, in a new state directory).
-  `"no_result": "stop"` stops the series at such a match instead, as the paper's series were run.
+  `"no_result": "stop"` stops the series at such a match instead (exit 3), as the paper's series were run and as the
+  shipped example files do: the operator looks at the match and decides (`retry`, or go on with `"skip"` in a new
+  state directory). `"skip"` is the default because it is the protocol's rule.
 - **Series feed.** `"series_feed": "on"` (the default, as `eo run`) gives each seat, before match k + 1, the broadcast
   video, statistics and own records of match k at `/app/series` (framework/run/series_feed.py). `"off"` gives none.
 - **Records.** `"save_everything": true` (the default) keeps the seats' file captures and raw model traffic of every

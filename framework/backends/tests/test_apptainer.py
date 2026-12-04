@@ -76,6 +76,27 @@ def wait_for(fn, timeout=20.0, every=0.1):
     return None
 
 
+class RuntimeTmpDirs(unittest.TestCase):
+    """The backend sets the container runtime's temporary and cache directories in both variable families wherever
+    it sets one: Singularity 3.x reads SINGULARITY_CACHEDIR only, and a build on such a cluster wrote its cache into
+    the user's HOME when only APPTAINER_CACHEDIR was exported."""
+
+    def test_prelude_and_local_build_export_both_families(self):
+        site = site_mod.Site(name="t", scheduler="slurm", workdir="/w/eo", build_tmp="/scratch/eo tmp")
+        pre = site.prelude()
+        for k, v in (("APPTAINER_TMPDIR", "'/scratch/eo tmp'"), ("SINGULARITY_TMPDIR", "'/scratch/eo tmp'"),
+                     ("APPTAINER_CACHEDIR", "'/scratch/eo tmp/cache'"), ("SINGULARITY_CACHEDIR", "'/scratch/eo tmp/cache'")):
+            self.assertIn(f"{k}={v}", pre)
+        r = subprocess.run(["bash", "-c", pre + '\necho "$SINGULARITY_CACHEDIR|$APPTAINER_CACHEDIR"'],
+                           capture_output=True, text=True, env={"PATH": os.environ["PATH"], "HOME": "/nonexistent"})
+        self.assertIn("/scratch/eo tmp/cache|/scratch/eo tmp/cache", r.stdout)
+        env = site_mod.container_tmp_env("/t")
+        self.assertEqual(env, {"APPTAINER_TMPDIR": "/t", "APPTAINER_CACHEDIR": "/t/cache", "SINGULARITY_TMPDIR": "/t",
+                               "SINGULARITY_CACHEDIR": "/t/cache"})
+        src = (NODE.parent / "apptainer_images.py").read_text()
+        self.assertIn("container_tmp_env(tmp)", src)                     # the local build sets both too
+
+
 class SlurmPollCache(unittest.TestCase):
     """Scheduler state comes from ONE `squeue -u $USER` per site per poll_s, however many jobs / drivers ask."""
 

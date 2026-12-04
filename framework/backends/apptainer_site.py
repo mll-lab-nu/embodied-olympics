@@ -256,12 +256,21 @@ class Site:
         return self.images or f"{self.workdir.rstrip('/')}/images"
 
     def prelude(self) -> str:
-        """The site's setup lines, then the apptainer temporary and cache directories."""
+        """The site's setup lines, then the container runtime's temporary and cache directories, in both variable
+        families (apptainer reads APPTAINER_*, Singularity 3.x SINGULARITY_*: with one family only, a Singularity
+        build wrote its cache into the user's HOME)."""
         tmp = self.build_tmp or f"{self.workdir.rstrip('/')}/tmp"
-        lines = list(self.setup) + [f"export APPTAINER_TMPDIR={shlex.quote(tmp)} APPTAINER_CACHEDIR="
-                                    f"{shlex.quote(tmp)}/cache SINGULARITY_TMPDIR={shlex.quote(tmp)}",
-                                    f"mkdir -p {shlex.quote(tmp)}/cache"]
+        env = " ".join(f"{k}={shlex.quote(v)}" for k, v in container_tmp_env(tmp).items())
+        lines = list(self.setup) + [f"export {env}", f"mkdir -p {shlex.quote(tmp)}/cache"]
         return "\n".join(lines)
+
+
+def container_tmp_env(tmp: str) -> dict:
+    """The temporary and cache directories of a container runtime build under TMP, for apptainer and Singularity
+    alike (each reads its own family: APPTAINER_TMPDIR / APPTAINER_CACHEDIR, SINGULARITY_TMPDIR /
+    SINGULARITY_CACHEDIR)."""
+    return {"APPTAINER_TMPDIR": tmp, "APPTAINER_CACHEDIR": f"{tmp}/cache",
+            "SINGULARITY_TMPDIR": tmp, "SINGULARITY_CACHEDIR": f"{tmp}/cache"}
 
 
 # ------------------------------------------------------------------ the submit side: this machine or ssh

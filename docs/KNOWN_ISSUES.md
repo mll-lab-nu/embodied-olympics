@@ -54,3 +54,22 @@ These fixes touch files that are copied into every simulator, so making them wou
   switch Opus seats to a second Claude subscription when `.env.acct2` exists and `.env` holds
   `CLAUDE_CODE_OAUTH_TOKEN_2`. Without those files they behave as documented. The switch is to be removed or replaced by
   `--credential` per seat.
+
+## Recovery edge cases (fix in v1.0.2)
+
+- **A Run left sealed without a verdict is played again.** A driver can die in the seconds between sealing a Run's
+  evidence and the Judge's verdict. The next start then treats that Run as no result and plays the match again, even
+  though `./eo judge RUN` could still rule on the sealed evidence. A Run whose `verdict.json` was written is adopted.
+- **A Run directory created without its record is reused.** The Runner numbers a Fixture's next Run after the run
+  directories that hold a `run.json`. A `run-N` directory left without one (a crash while it was being created) is
+  reused for the next Run, together with whatever it holds.
+- **`players/players.py check` accepts an unknown credential variable.** It passes a row whose `account_env` is not
+  one of the frozen variable names, and the refusal comes later, from the generator. A new vendor's entrant cannot
+  use its own variable name in v1.0.1 (players/README.md says so; docs/ENTERING.md does not yet).
+- **`series retry` in `"skip"` mode, behind an outage.** With match K `no_result` and match K + 1 stopped by an
+  outage before its start (its Fixture pending), `retry --match K` is refused until the series is started again,
+  which plays match K + 1 first; if that match is valid, match K can no longer be retried (a written verdict stays
+  final). The shipped examples use `"no_result": "stop"`, which does not reach this.
+- **The running-job guard does not read a Run left `aborted`.** A driver that dies in the seconds between aborting a
+  Run and sealing it leaves its record `aborted`; the next start does not look for that Run's job (it does for
+  `created`, `provisioning`, `running` and `sealing`).

@@ -147,6 +147,7 @@ Other forms:
   series; resume, stop, exit codes): `./eo series check | plan | run | status | retry`
   ([tools/continual/README.md](../tools/continual/README.md); `./eo series --help`). One persistent match at a time
   by hand: `./eo run --persistent --series-of N` starts a line, `--carry-from RUN_ID` plays its next match.
+  A series takes hours to days: start its driver under `tmux` (or `nohup`), so a dropped ssh session does not stop it.
 - **Checkpoint Evaluation** (saved programs replayed with model access cut, against fixed opponents):
   `./eo checkpoint check | lines | plan | run | status | collect | figs` (`./eo checkpoint --help`; `./eo growth` is
   the same command); `./eo replay-controller` replays one saved program. Two runnable examples:
@@ -175,7 +176,7 @@ work directory) is a file of yours outside the repository: copy `framework/backe
   the nodes; the login node only submits jobs, copies files and answers one `squeue -u $USER` per `[slurm] poll_s`
   (default 300 s). With the defaults (`remote`, `submit`) the submit side itself runs `apptainer build` and a
   `sha256sum` of every SIF, which many clusters forbid on login nodes.
-- Persistent lines (a Continual series) run on this backend as on the docker backends.
+- Persistent lines (a Continual series) run on this backend as on the docker backends. Start a series driver under `tmux` or `nohup` on the submit side: a driver that dies without warning can leave its Slurm job playing; the next start names the job and refuses until the job is gone (`scancel`) and `--abandon-running` is given (tools/continual/README.md).
 - Model seats, GPU seats, many parallel runs: [APPTAINER.md](APPTAINER.md).
 
 ## 2. Look at a match

@@ -27,7 +27,7 @@
  "save_everything": true,
  "max_runs": 2,
  "max_tries": 2,
- "no_result": "skip",
+ "no_result": "stop",
  "competition_record": "practice_competition_duel.json",
- "notes": "Practice (unofficial results): the duel Task has three public dev seeds, so a practice series has at most three matches without repeating one. Differences from the paper's duel series: those had 7 matches, one hidden seed reference of the duel cell per match (\"seeds\": {\"hidden\": [\"hidden-pool/duel/<i>\", ...], \"competition\": ...}, published when the seeds are revealed, docs/SEEDS.md), ran on apptainer under their official record (../as_run/competition_continual_v1.0.1.json) and stopped at a match without a result (\"no_result\": \"stop\"); this file follows the protocol's rule (skip it)."
+ "notes": "Practice (unofficial results): the duel Task has three public dev seeds, so a practice series has at most three matches without repeating one. Differences from the paper's duel series: those had 7 matches, one hidden seed reference of the duel cell per match (\"seeds\": {\"hidden\": [\"hidden-pool/duel/<i>\", ...], \"competition\": ...}, published when the seeds are revealed, docs/SEEDS.md), ran on apptainer under their official record (../as_run/competition_continual_v1.0.1.json); like them, this file stops at a match without a result (\"no_result\": \"stop\": the operator looks at it and decides, e.g. ./eo series retry) instead of the protocol's rule (\"skip\")."
 }

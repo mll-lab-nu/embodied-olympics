@@ -18,7 +18,7 @@ import shlex
 import time
 
 from . import docker as dk
-from .apptainer_site import SiteError, Transport
+from .apptainer_site import SiteError, Transport, container_tmp_env
 
 
 def hex_of(image_id: str) -> str:
@@ -198,7 +198,7 @@ class SifStore:
         if not cached.is_file():
             with tempfile.TemporaryDirectory(prefix="eo-sif-", dir=str(cache)) as tmp:
                 tar, out = f"{tmp}/image.tar", f"{tmp}/image.sif"
-                env = {**dk.minimal_env(), "APPTAINER_TMPDIR": tmp, "APPTAINER_CACHEDIR": f"{tmp}/cache"}
+                env = {**dk.minimal_env(), **container_tmp_env(tmp)}    # both families (apptainer, Singularity)
                 r = subprocess.run(["docker", "save", "-o", tar, image_id], capture_output=True, timeout=7200)
                 if r.returncode != 0:
                     raise SiteError(f"docker save {image_id[:19]}: {r.stderr.decode(errors='replace')[-300:]}")
