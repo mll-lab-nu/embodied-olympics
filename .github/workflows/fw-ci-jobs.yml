@@ -175,14 +175,20 @@ jobs:
         run: bash tools/ci/runner/golden_cleanup.sh "$RO_CI_TAG"
   required:
     # the one required check: every job passed or was skipped by the scope (runs after a failed job too; a cancelled
-    # run, e.g. superseded by a newer push, reports no result). A failed scope job: everything must have run.
+    # run, e.g. superseded by a newer push, reports no result). A failed scope job: everything must have run. A pull
+    # request (not a draft) for which no job ran at all fails: a check that passes on nothing is no check.
     needs: [scope, unit-tests, static, core, sports]
     if: "!cancelled()"
     runs-on: [self-hosted, eo-ci-light]
     timeout-minutes: 5
     steps:
-      - name: "scope, unit-tests, static, core and sports: each success or skipped"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # the light runners keep a full clone: incremental
+      - name: "scope, unit-tests, static, core and sports: each success or skipped (tools/ci/required.py)"
         env:
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           SCOPE: ${{ needs.scope.result }}
           TIER: ${{ needs.scope.outputs.tier }}
@@ -192,19 +198,4 @@ jobs:
           STATIC: ${{ needs.static.result }}
           CORE: ${{ needs.core.result }}
           SPORTS: ${{ needs.sports.result }}
-        run: |
-          if [ "$FORK" = true ]; then
-            echo "::error::a pull request from a fork runs no job on the self-hosted runners: a maintainer pushes its branch to this repository"; exit 1
-          fi
-          echo "scope=$SCOPE tier=${TIER:-?} (already tested: ${TESTED:-false}) unit-tests=$UNIT_TESTS static=$STATIC core=$CORE sports=$SPORTS (shards: ${ANY:-?})"
-          rc=0
-          for r in "$UNIT_TESTS" "$STATIC" "$CORE" "$SPORTS"; do
-            case "$r" in success|skipped) ;; *) rc=1 ;; esac
-          done
-          if [ "$SCOPE" != success ]; then
-            echo "::error::the scope job failed: the sport shards could not run"; rc=1
-          elif [ "$ANY" = true ] && [ "$SPORTS" != success ]; then
-            rc=1
-          fi
-          [ $rc = 0 ] && echo "required: passed" || echo "::error::required: a job failed or was cancelled"
-          exit $rc
+        run: python3 tools/ci/required.py

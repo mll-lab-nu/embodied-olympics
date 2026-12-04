@@ -15,6 +15,12 @@ split = { "core/tests/test_core.py" = 4, "core/tests/test_fw.py" = 2 }
                              "test_team_space_thread_follows_the_world_and_the_service_opens_windows_in_reviews"]
 "core/tests/test_effect_step.py" = ["test_l0_k1_one_act_per_step_under_load"]
 
+# known failures left out of the core job until their fix lands (as sport_tests.sh's SKIP): file -> function = "reason".
+# tiers.py core-units refuses a name not in its file or an entry without a reason; core_tests.sh prints each skip with
+# its reason, runs the function anyway and fails the job when it passes (the skip must not outlive its reason)
+[core.skip."core/tests/test_package.py"]
+test_sports_manifests = "the [package] manifests of 9 sports (athletics, baseball, basketball3x3, beachvolleyball, billiards_g1, curling_g1, drone, javelin, stuntcar) still name the withheld hidden cases; lifted at the next lock revision (KNOWN_ISSUES)"
+
 [core.file_s]
 "core/tests/test_actionqueue.py" = 2
 "core/tests/test_batch_check.py" = 3

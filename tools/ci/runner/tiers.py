@@ -242,21 +242,47 @@ def test_functions(path: str) -> list[str]:
             and n.name.startswith("test_")]
 
 
-def core_units(files: list[str], t: dict | None = None) -> list[tuple[str, float, str, str]]:
-    """(phase, seconds, file, names) of the core job: the files of [core] split in parts of their functions, the
-    [core.serial] functions alone afterwards, every other file whole; the parallel units longest first."""
+def core_skips(t: dict | None = None) -> dict:
+    """{file: {function: reason}} of [core.skip]: known failures left out of the core job until their fix lands (as
+    tools/ci/runner/sport_tests.sh's SKIP). Every entry names a test function of its file and gives a reason;
+    SystemExit (one line) otherwise."""
+    t = t or seconds()
+    out = {}
+    for f, fns in (t.get("core", {}).get("skip") or {}).items():
+        if not isinstance(fns, dict):
+            raise SystemExit(f"test_seconds.toml [core.skip] {f}: a table of function = \"reason\"")
+        have = set(test_functions(f)) if (ROOT / f).is_file() else set()
+        for n, why in fns.items():
+            if n not in have:
+                raise SystemExit(f"test_seconds.toml [core.skip] {f}: no such function {n} (the skip outlived it: "
+                                 "remove the entry)")
+            if not isinstance(why, str) or not why.strip():
+                raise SystemExit(f"test_seconds.toml [core.skip] {f}: {n} has no reason")
+        out[f] = dict(fns)
+    return out
+
+
+def core_units(files: list[str], t: dict | None = None) -> list[tuple[str, float, str, str, str]]:
+    """(phase, seconds, file, names, extra) of the core job: the files of [core] split in parts of their functions,
+    the [core.serial] functions alone afterwards, every other file whole; the parallel units longest first. A file
+    with [core.skip] functions runs its other functions (extra "whole:<names>": what its run "again, alone" runs)
+    and each skipped function as a unit of phase "skip" (extra: its reason): the job prints it, runs it, and fails
+    when it passes (the skip has outlived its reason)."""
     t = t or seconds()
     core, d = t["core"], float(t["default_s"])
     split, serial = core.get("split", {}), core.get("serial", {})
-    par, ser = [], []
+    skips = core_skips(t)
+    par, ser, skp = [], [], []
     for f in files:
         fs = core.get("file_s", {}).get(f, d)
         slow = set(serial.get(f, []))
-        if f in split or slow:
-            names = test_functions(f)
+        skip = skips.get(f, {})
+        if f in split or slow or skip:
+            names = [n for n in test_functions(f) if n not in skip]
             missing = slow - set(names)
             if missing:
                 raise SystemExit(f"test_seconds.toml [core.serial] {f}: no such function {sorted(missing)}")
+            whole = ("whole:" + ",".join(names)) if skip else ""
             fsec = core.get("func_s", {}).get(f, {})
             rest = [n for n in names if n not in slow]
             parts = [[] for _ in range(max(1, int(split.get(f, 1))))]
@@ -267,12 +293,13 @@ def core_units(files: list[str], t: dict | None = None) -> list[tuple[str, float
                 load[i] += float(fsec.get(n, 1))
             for p, l in zip(parts, load):
                 if p:
-                    par.append(("parallel", round(l if f in split else fs, 1), f, ",".join(p)))
+                    par.append(("parallel", round(l if f in split else fs, 1), f, ",".join(p), whole))
             if slow:
-                ser.append(("serial", sum(float(fsec.get(n, 5)) for n in slow), f, ",".join(sorted(slow))))
+                ser.append(("serial", sum(float(fsec.get(n, 5)) for n in slow), f, ",".join(sorted(slow)), whole))
+            skp += [("skip", 0.0, f, n, why) for n, why in sorted(skip.items())]
         else:
-            par.append(("parallel", float(fs), f, ""))
-    return sorted(par, key=lambda u: (-u[1], u[2], u[3])) + ser
+            par.append(("parallel", float(fs), f, "", ""))
+    return sorted(par, key=lambda u: (-u[1], u[2], u[3])) + ser + skp
 
 
 def unit_order(ids: list[str], t: dict | None = None) -> list[str]:
