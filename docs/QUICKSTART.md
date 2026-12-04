@@ -19,11 +19,11 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
 
 - Python >= 3.11 for the generator and the checks (`tomllib`); `./eo` takes `python3` (an active venv's) when it is
   3.11 or newer, else finds python3.12 / 3.11 itself (`EO_PYTHON` overrides). Docker and docker compose v2 (or
-  apptainer, below); Docker with its classic image store: the containerd image store (the default of a fresh Docker
-  Engine 29 install and of Docker Desktop) is not supported yet, check and switch it as
-  [KNOWN_ISSUES.md](KNOWN_ISSUES.md#dockers-containerd-image-store-is-not-supported-yet) says. A full match of a
-  release sport runs every seat and the world in their own containers and needs a large x86-64 Linux host whose CPU has AVX2 and FMA (golden replays reproduce bit for bit only on CPUs with AVX-512):
-  a duel needs 46 of a 48-vCPU machine's vCPUs (it reserves 44, 22 whole cores: two seats of 16 and the world 12; the
+  apptainer, below). The v1.0.1 tag as released needs Docker's classic image store; later code also works with the
+  containerd image store (the default of a fresh Docker Engine 29 install and of Docker Desktop): how to check and
+  switch is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md#dockers-containerd-image-store-in-v101-as-released). A full match
+  of a release sport runs every seat and the world in their own containers and needs a large x86-64 Linux host whose
+  CPU has AVX2 and FMA (golden replays reproduce bit for bit only on CPUs with AVX-512): a duel needs 46 of a 48-vCPU machine's vCPUs (it reserves 44, 22 whole cores: two seats of 16 and the world 12; the
   system keeps 2); the drone heats and final and full-size racing need one 96-vCPU machine, HSL Team (six seats) one
   192-vCPU machine (`python3 tools/generate.py machine SPORT` prints every Task's size).
 - GPUs: the world never uses one. In 12 sports each seat gets a GPU for training, half an NVIDIA RTX PRO 6000
