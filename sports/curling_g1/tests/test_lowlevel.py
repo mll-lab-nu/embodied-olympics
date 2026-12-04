@@ -46,6 +46,12 @@ def _cases(which):
     return C.load(HERE / cs[which])
 
 
+def _hidden_here() -> bool:
+    """The hidden API-test requests are in this checkout: they are withheld from the public release (sportlib
+    HIDDEN_WITHDRAWN), so a release clone holds only the public practice file."""
+    return (HERE / _toml()["modes"]["low"]["cases"]["hidden"]).is_file()
+
+
 # ------------------------------------------------------------------ feasibility (robot and mode rule 2, with B9)
 def test_every_hidden_request_is_feasible():
     """Robot and mode rule 2 with the B9 test (test_delivery.py: the corners of the ranges): every hidden API-test
@@ -56,7 +62,8 @@ def test_every_hidden_request_is_feasible():
     from skill_api import THROW
     ev = _evaluator()
     plat = InProcessSkill(ev.platform(), context={"spec": ev.skill_spec()})
-    for case in _cases("hidden"):
+    for case in _cases("hidden" if _hidden_here() else "public"):   # withheld from the public release: its public
+        #                                                              cases (as billiards_g1 and javelin do)
         got = ev.api_case(case, plat)
         assert THROW.judge(got)["success"], (case["id"], case["request"], got)
 
@@ -178,13 +185,18 @@ def test_exploit_toolkit_is_the_manifest():
 
 def test_exploit_hidden_cases_stay_in_the_simulator():
     """The API test's hidden requests stay on the simulator side: the seat gets only the public practice requests
-    (request and our errors; no state, no seed), hidden and public are disjoint, every request is valid."""
+    (request and our errors; no state, no seed), hidden and public are disjoint, every request is valid. Where the
+    hidden file is withheld (the public release) the disjointness has no object: the public file is checked alone, and
+    the seat's files still never name the hidden path."""
     from skilleval import cases as C
     from skill_api import THROW
     d = _toml()
     cs = d["modes"]["low"]["cases"]
-    hidden, public = _cases("hidden"), _cases("public")
-    assert C.problems(hidden, public, THROW) == []
+    public = _cases("public")
+    if _hidden_here():
+        assert C.problems(_cases("hidden"), public, THROW) == []
+    else:          # withheld from the public release: the public file alone (unique ids, practice keys only, valid
+        assert [x for x in C.problems([], public, THROW) if x != "no hidden case"] == []   # requests)
     seat = d["seat"]["low"]["files"]
     assert seat[cs["practice_path"]] == cs["public"]
     forbidden = tomllib.loads((HERE / "seat" / "toolkit.toml").read_text())["forbidden"]["modules"]
