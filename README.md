@@ -1,6 +1,5 @@
 <h1 align="center"><a href="https://olympics.embodied-first-exam.ai/"><img src="docs/assets/readme/logo.svg" alt="" height="44" align="top"></a>&nbsp;Embodied Olympics</h1>
 
-<!-- TODO(coordinator): the film link, once it is public. -->
 <p align="center">
   <a href="https://olympics.embodied-first-exam.ai/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
   <a href="https://olympics.embodied-first-exam.ai/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
@@ -49,12 +48,12 @@ The results answer the question in three parts:
   <a href="https://olympics.embodied-first-exam.ai/sports/amfootball/"><img src="docs/assets/readme/sports/amfootball.gif" alt="American Football" title="American Football" width="32%"></a>
 </p>
 
-<p align="center"><a href="https://TODO-film-url">▶ Watch the film</a></p>
+<p align="center"><a href="https://olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4">▶ Watch the film</a></p>
 
 ## News
 
 - **2026-12-04**: Embodied Olympics v1.0.1 is released: code,
-  [website](https://olympics.embodied-first-exam.ai/) and [film](https://TODO-film-url).
+  [website](https://olympics.embodied-first-exam.ai/) and [film](https://olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4).
 - **2026-12-04**: Open ranking starts with Wheeled Soccer: two boards, Episodic Learning and Continual Learning, open
   to any model ([leaderboard](https://olympics.embodied-first-exam.ai/leaderboard/), [how to enter](docs/ENTERING.md)).
 
@@ -138,11 +137,10 @@ The framework behind every match, in eight concepts: [docs/ARCHITECTURE.md](docs
 ### 1. Install
 
 ```bash
-git clone https://github.com/CHIGUI0/embodied-olympics.git && cd embodied-olympics
+git clone https://github.com/mll-lab-nu/embodied-olympics.git && cd embodied-olympics
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 ```
-<!-- TODO(coordinator): confirm the public repository URL above. -->
 
 ### 2. Run
 

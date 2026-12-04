@@ -12,11 +12,10 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
   line).
 
   ```bash
-  git clone https://github.com/CHIGUI0/embodied-olympics.git && cd embodied-olympics
+  git clone https://github.com/mll-lab-nu/embodied-olympics.git && cd embodied-olympics
   python3 -m venv .venv && . .venv/bin/activate
   pip install -r requirements.txt
   ```
-  <!-- TODO(coordinator): confirm the public repository URL above (the same line is in README.md). -->
 
 - Python >= 3.11 for the generator and the checks (`tomllib`); `./eo` takes `python3` (an active venv's) when it is
   3.11 or newer, else finds python3.12 / 3.11 itself (`EO_PYTHON` overrides). Docker and docker compose v2 (or

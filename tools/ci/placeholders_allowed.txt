@@ -11,8 +11,6 @@ players/README.md <NAME>
 #
 # The owner's open items before the public release. Remove each line when its placeholder is filled; a release
 # with any of them left is a release with a forgotten placeholder.
-README.md TODO(coordinator)
-README.md https://TODO-film-url
 docs/QUICKSTART.md TODO(coordinator)
 docs/ENTERING.md <BOARD_DATA_URL>
 docs/ENTERING.md to be added
