@@ -4,7 +4,8 @@ This repository was split out of robot_coding_bench (https://github.com/JamesKrW
 `olympiad`, commit 5563ed49fe4539cb2870617ab81b75f69d88b37d), which is released under the MIT License
 (Copyright (c) 2026 Kangrui Wang and robot_coding_bench contributors). Only the RoboOlympics part was imported, as a
 clean first commit without the earlier history. The license terms are unchanged (MIT, see LICENSE); the work of this
-repository is Copyright (c) 2026 Chi Gui and Embodied Olympics contributors.
+repository is Copyright (c) 2026 Chi Gui and Embodied Olympics contributors. The licence files inside bodies/ keep
+the notice they were released with, since they are part of the released Task packages.
 
 Task names keep the `robot-coding-bench/` prefix, and code ids keep "roboolympics" and "olympiad", so that recorded
 results and task locks stay valid and branches of the original repository can still be ported by applying patches
