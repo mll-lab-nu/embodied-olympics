@@ -52,6 +52,10 @@ class TableTest(unittest.TestCase):
         with self.assertRaises(N.AliasError):
             N.tags_for_task("no-such-task", self.al, self.pins)
 
+    def test_task_key_as_eo_run_takes_it(self):
+        self.assertEqual(N.tags_for_task("soccer-ssl-duel-engineer", self.al, self.pins),
+                         N.tags_for_task("soccer_ssl-duel-engineer-standard", self.al, self.pins))
+
     def test_plan_pulls_by_pinned_manifest(self):
         row, = N.plan(["hello-" + self.al["release"]], self.al, self.pins)
         pin = self.pins["images"][row["pin"]]

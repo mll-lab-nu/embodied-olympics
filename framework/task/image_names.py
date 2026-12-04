@@ -98,6 +98,13 @@ def tags_for_task(task_id: str, al: dict, pins: dict, tasks_dir: Path = REPO / "
     """The tags of a released Task: the images its lock pins (by image ID), plus the GPU kit seat base when its
     sport's seat images build FROM it."""
     lock_p = Path(tasks_dir) / task_id / "manifest.lock.json"
+    if not lock_p.is_file() and Path(tasks_dir) == REPO / "tasks":     # a task key, as `eo run --task` takes it
+        try:
+            from framework.run import tasks as run_tasks  # noqa: PLC0415
+            d = run_tasks.locate(task_id)
+            task_id, lock_p = d.name, d / "manifest.lock.json"
+        except (FileNotFoundError, ValueError):
+            pass
     if not lock_p.is_file():
         raise AliasError(f"no Task {task_id!r} in {tasks_dir} (no manifest.lock.json)")
     lock = json.loads(lock_p.read_text())

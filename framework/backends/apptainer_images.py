@@ -108,9 +108,10 @@ class SifStore:
             self._build_job(image_id, ident, tar, sif, t0)
             return
         if self.site.build == "local":
-            ver = self._build_local(image_id, sif)
+            ver = self._build_local(image_id, sif, ident.get("store_id") or image_id)
         else:
-            self.tr.pipe_in(["docker", "save", image_id], f"umask 022; cat > {shlex.quote(tar)}", timeout=7200)
+            self.tr.pipe_in(["docker", "save", ident.get("store_id") or image_id],     # the store's own ID
+                            f"umask 022; cat > {shlex.quote(tar)}", timeout=7200)
             build = (f"{self.site.prelude()}\n{self.site.apptainer} build --force {shlex.quote(sif)}.part "
                      f"docker-archive://{shlex.quote(tar)} >/dev/null && mv -f {shlex.quote(sif)}.part "
                      f"{shlex.quote(sif)}; rc=$?; rm -f {shlex.quote(tar)}; exit $rc")
@@ -163,7 +164,8 @@ class SifStore:
         (looked for every BUILD_JOB_POLL_S; the scheduler's state comes from its consolidated poll)."""
         from .apptainer_site import Scheduler  # noqa: PLC0415
         sched = self.sched or Scheduler(self.site, self.tr)
-        self.tr.pipe_in(["docker", "save", image_id], f"umask 022; cat > {shlex.quote(tar)}", timeout=7200)
+        self.tr.pipe_in(["docker", "save", ident.get("store_id") or image_id],         # the store's own ID
+                        f"umask 022; cat > {shlex.quote(tar)}", timeout=7200)
         h = hex_of(image_id)
         script, out = f"{tar}.build.sh", f"{tar}.build.out"
         self.tr.write(script, self.build_script(image_id, ident, tar, sif), mode="700")
@@ -185,7 +187,7 @@ class SifStore:
                 raise SiteError(f"build job {jid} of {image_id[:19]}: no SIF after {deadline - t0:.0f} s")
             time.sleep(BUILD_JOB_POLL_S)
 
-    def _build_local(self, image_id: str, sif: str) -> str:
+    def _build_local(self, image_id: str, sif: str, save_ref: str | None = None) -> str:
         """The SIF built on this machine, kept in a local cache by docker image ID ([site] local_cache, default
         ~/.cache/eo-apptainer/sif: a multi-GB GPU image is built once for every site), then copied to the store;
         this apptainer's version."""
@@ -201,7 +203,7 @@ class SifStore:
             with tempfile.TemporaryDirectory(prefix="eo-sif-", dir=str(cache)) as tmp:
                 tar, out = f"{tmp}/image.tar", f"{tmp}/image.sif"
                 env = {**dk.minimal_env(), **container_tmp_env(tmp)}    # both families (apptainer, Singularity)
-                r = subprocess.run(["docker", "save", "-o", tar, image_id], capture_output=True, timeout=7200)
+                r = subprocess.run(["docker", "save", "-o", tar, save_ref or image_id], capture_output=True, timeout=7200)
                 if r.returncode != 0:
                     raise SiteError(f"docker save {image_id[:19]}: {r.stderr.decode(errors='replace')[-300:]}")
                 r = subprocess.run([app, "build", "--force", out, f"docker-archive://{tar}"], capture_output=True,

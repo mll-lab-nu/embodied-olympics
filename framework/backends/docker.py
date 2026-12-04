@@ -51,16 +51,26 @@ def tree_hash(d: Path) -> str:
 
 
 def image_present(ref: str) -> bool:
-    return sh(["docker", "image", "inspect", ref], timeout=60).returncode == 0
+    """The image is on this host (a pinned image ID also when the containerd store knows it by its manifest)."""
+    return sh(["docker", "image", "inspect", ref], timeout=60).returncode == 0 or \
+        (str(ref).startswith("sha256:") and bool(image_identity(ref)))
+
+
+def store_ref(ref: str) -> str:
+    """The reference this host's docker resolves for `ref` (a pinned image ID: the store's own ID of that image)."""
+    return image_identity(ref).get("store_id") or ref if str(ref).startswith("sha256:") else ref
 
 
 def image_identity(ref: str) -> dict:
-    """{"ref", "id" (sha256:... of the local image), "repo_digests"} of a local image ({} when absent)."""
-    r = sh(["docker", "image", "inspect", ref, "--format", "{{json .}}"], timeout=60)
-    if r.returncode != 0:
+    """{"ref", "id", "repo_digests", "store_id"} of a local image ({} when absent). "id" is the image ID the pins and
+    the Task locks use (the configuration digest) on either image store (framework/task/images.py docker_inspect: under
+    the containerd store a pinned image is found and identified by its recorded manifest digest); "store_id" is the ID
+    this host's store uses, the reference to give docker (run, save, tag, compose) for that image."""
+    from framework.task import images as pins_mod  # noqa: PLC0415
+    d = pins_mod.docker_inspect(ref)
+    if d is None:
         return {}
-    d = json.loads(r.stdout)
-    return {"ref": ref, "id": d.get("Id"), "repo_digests": d.get("RepoDigests") or []}
+    return {"ref": ref, "id": d.get("Id"), "repo_digests": d.get("RepoDigests") or [], "store_id": d.get("StoreId")}
 
 
 class ImageBuildError(RuntimeError):
@@ -159,8 +169,9 @@ def ensure_bases(ctx: Path, dockerfile: str = "Dockerfile", log=print, pins: dic
         if have:
             raise BaseImageError(f"{ref} on this host is image {have}, not the pinned {want} (tools/images/digests.json):"
                                  f" remove or rename that image, then `./eo images pull` gets the pinned one")
-        if identity(want).get("id") == want:
-            tag_run(want, ref)
+        local = identity(want)
+        if local.get("id") == want:
+            tag_run(local.get("store_id") or want, ref)
             log(f"{ref}: the pinned image {want[:19]} is here under another name; tagged for the build")
             done.append(ref)
         elif fetch(ref):
@@ -411,6 +422,12 @@ class ComposeProject:
                     o.setdefault("environment", {}).update(v)
                 else:
                     o[k] = v
+            img = s.get("image")
+            if img and not s.get("build") and str(img).startswith("sha256:") and build:
+                ensure_image(img, log=self.log)            # a pinned image by its ID: the containerd store knows it
+                sref = store_ref(img)                       # by its manifest digest, so compose gets that reference
+                if sref != img:
+                    o["image"] = sref
         main = {"image": "busybox", "profiles": ["harbor-main"], "cpus": 0.1, "mem_limit": "64m", "pids_limit": 16}
         raw["services"]["main"] = main
         self.override.write_text(json.dumps(raw, indent=1))

@@ -635,7 +635,8 @@ class HarborBackend(Backend):
             world_env.pop(k)                              # neither the seed nor a credential enters a record
         seat_svcs = set(h.plan.task.services.values())
         seat_img = next((c.get("Image") for n, c in h.inspected.items() if n in seat_svcs), None)
-        images = {"official_runtime": sim.get("Image"), "seat_runtime": seat_img}
+        from framework.task.images import canonical_id  # noqa: PLC0415   (containerd store: manifest -> pinned ID)
+        images = {"official_runtime": canonical_id(sim.get("Image")), "seat_runtime": seat_img}
         canon.write_json(run_dir / "platform" / "images.json", images)
         if h.ckpt:
             h.ckpt.finish("end")
