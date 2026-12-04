@@ -1,4 +1,4 @@
-<!-- One part per pull request (CONTRIBUTING.md). For a NEW SPORT, fill in all of this; otherwise delete it. -->
+<!-- One part per pull request (docs/DEVELOPING.md). For a NEW SPORT, fill in all of this; otherwise delete it. -->
 ## New sport: entry gates (docs/ARCHITECTURE.md section 7)
 1. Physics is credible in the engine:
 2. The model has real decisions (not only a controller):

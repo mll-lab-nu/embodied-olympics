@@ -506,7 +506,7 @@ decimation removes; the rest are small features merged); under the KUKA's new ac
 
 ## 7. Maintainers
 
-The library is maintained by the project maintainers (see `CONTRIBUTING.md` and `NOTICE`). Each robot's maintainer is
+The library is maintained by the project maintainers (see `docs/DEVELOPING.md` and `NOTICE`). Each robot's maintainer is
 whoever brought it into the library; a change to the values of `body.toml` bumps its `revision` and re-runs the
 conformance tests. A sport that upgrades a robot it uses re-records its goldens in its own PR.
 

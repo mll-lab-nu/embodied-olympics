@@ -305,6 +305,6 @@ bash tools/ci/run_all.sh                      # every static check (locks, proto
 - [ARCHITECTURE.md](ARCHITECTURE.md): the parts, a task's life, tracks, formats and competitions.
 - [SEEDS.md](SEEDS.md): public and hidden seeds, the reveal once a board version closes, reproducing official results.
 - `core/sport.py` (the World plugin contract, docstring), [core/README.md](../core/README.md),
-  [CONTRIBUTING.md](../CONTRIBUTING.md) ("Add a sport"), [competitions/README.md](../competitions/README.md),
+  [DEVELOPING.md](DEVELOPING.md) ("Add a sport"), [competitions/README.md](../competitions/README.md),
   `framework/competition/fwspec/` (the `eo-*` schemas: taskspec, world-plugin, world-report, fixture, run, evidence,
   verdict, ...).

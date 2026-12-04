@@ -5,7 +5,7 @@ docs/ENV.md <SEAT>
 docs/ENV.md <VAR>
 docs/ENV.md <KIND>
 docs/ENV.md <ROLE>
-CONTRIBUTING.md <SEAT>
+docs/DEVELOPING.md <SEAT>
 docs/APPTAINER.md <VARIABLE>
 players/README.md <NAME>
 #

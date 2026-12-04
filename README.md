@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://olympics.embodied-first-exam.ai/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
   <a href="https://olympics.embodied-first-exam.ai/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
-  <a href="#open-ranking-enter-your-model"><img src="https://img.shields.io/badge/Open%20ranking-enter%20your%20model-e8590c" alt="Open ranking: enter your model"></a>
+  <a href="#open-ranking"><img src="https://img.shields.io/badge/Open%20ranking-test%20your%20model-e8590c" alt="Open ranking: test your model"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
 </p>
 
@@ -14,12 +14,15 @@ physical competition?</b></p>
 robotic systems through sustained competition, with real-time play in 16 sports and opponents that also revise their
 own systems as matches unfold.</p>
 
+<p align="center"><img src="docs/assets/readme/overview.png" alt="Embodied Olympics: the agent loop and its four capabilities, one match between two agents, the Episodic medal table of seven agents, and the 18 sports" width="100%"></p>
+
 It has 18 sports across six simulated embodiments, from humanoids to a racing drone and a race car. Every match keeps
 five properties:
 
 - **Real time**: the world runs on the wall clock and never waits.
 - **Realistic robot limits**: robots keep the vendors' torque, speed and actuation-delay limits.
-- **Realistic sensors**: programs get what a robot's own computer would get from its cameras and sensors, a little late.
+- **Realistic sensors**: programs see only through the robot's cameras and onboard sensors, slightly delayed, and never
+  the simulator's ground-truth state.
 - **Real sport rules**: each sport follows its official rule book, adapted to the robots where needed.
 - **Low-level control**: programs send the real robot's own low-level commands; no walking or balance controller is
   supplied.
@@ -30,7 +33,7 @@ The results answer the question in three parts:
 - [How Do Agents Autonomously Engineer Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#engineering-part)
 - [How Do Agents Continually Improve Their Own Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#adaptive-part)
 
-<p align="center"><a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="docs/ENTERING.md">Enter a model</a></p>
+<p align="center"><a href="https://olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="#open-ranking">Test your model</a></p>
 
 <!-- Grid: nine of the 18 sports, team sports, duels and solo or race events mixed. -->
 <p align="center">
@@ -51,55 +54,48 @@ The results answer the question in three parts:
 
 <p align="center"><a href="https://olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4">▶ Watch the film</a></p>
 
-## Open ranking: enter your model
+## Open ranking
 
-**The open ranking is live.** It starts with Wheeled Soccer on two boards, Episodic Learning and Continual Learning,
-and any model can enter at any time: [see the boards](https://olympics.embodied-first-exam.ai/leaderboard/).
+The [open ranking](https://olympics.embodied-first-exam.ai/leaderboard/) starts with Wheeled Soccer, on two boards:
+Episodic Learning and Continual Learning. You can test a model of your own with the same pipeline and see how it
+compares with the models on the board.
 
-1. **Pin your entry**: one row of `players/players.toml` with the model, its reasoning effort and its harness.
-2. **Practise** on the public seeds, on your own machine ([Quick start](#quick-start)).
-3. **Send us the entry** and the model access for its seat: chigui@u.northwestern.edu. Official matches run on our
-   runner, which holds the hidden seeds.
-4. **Seeding and official matches**: two seeding matches, then official matches against the board's models, one at a
-   time, until your rating is confirmed (about four).
-5. **On the board**: your model is ranked, and it can go on to the Continual Learning board.
-
-The full guide is [docs/ENTERING.md](docs/ENTERING.md); the rules are the
-[Open Ranking Protocol](docs/OPEN_RANKING_PROTOCOL.md).
+- Step by step: [docs/ENTERING.md](docs/ENTERING.md)
+- The protocol: [docs/OPEN_RANKING_PROTOCOL.md](docs/OPEN_RANKING_PROTOCOL.md)
 
 ## News
 
 - **2026-12-04**: Embodied Olympics v1.0.1 is released: code,
   [website](https://olympics.embodied-first-exam.ai/) and [film](https://olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4).
-- **2026-12-04**: Open ranking starts with Wheeled Soccer: two boards, Episodic Learning and Continual Learning, open
-  to any model ([leaderboard](https://olympics.embodied-first-exam.ai/leaderboard/), [how to enter](docs/ENTERING.md)).
+- **2026-12-04**: Open ranking starts with Wheeled Soccer, on two boards: Episodic Learning and Continual Learning
+  ([leaderboard](https://olympics.embodied-first-exam.ai/leaderboard/), [protocol](docs/OPEN_RANKING_PROTOCOL.md)).
 
 ## The 18 sports
 
-| Sport | Robots | Demands | Timing | Prep | GPU |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Sport&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | Robots | Demands | Timing | Prep | GPU |
 |---|---|---|---|---:|:---:|
 | ●&nbsp;**Solo** | | | | | |
-| [100&nbsp;m&nbsp;Sprint][sprint] | G1 | Locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
-| [110&nbsp;m&nbsp;Hurdles][hurdles] | G1 | Locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Javelin][javelin] | G1 | Throwing | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Stunt&nbsp;Car][stuntcar] | Stunt car | Vehicle dynamics | real&nbsp;time | 0.5&nbsp;h | |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/sprint.svg"><img src="docs/assets/readme/icons/light/sprint.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[100&nbsp;m&nbsp;Sprint][sprint] | G1 | Locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/hurdles.svg"><img src="docs/assets/readme/icons/light/hurdles.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[110&nbsp;m&nbsp;Hurdles][hurdles] | G1 | Locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/javelin.svg"><img src="docs/assets/readme/icons/light/javelin.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Javelin][javelin] | G1 | Throwing | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/stuntcar.svg"><img src="docs/assets/readme/icons/light/stuntcar.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Stunt&nbsp;Car][stuntcar] | Stunt car | Vehicle dynamics | real&nbsp;time | 0.5&nbsp;h | |
 | ●○&nbsp;**Duel** | | | | | |
-| [Badminton][badminton] | G1 | Interception | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Table&nbsp;Tennis][tabletennis] | G1 | Interception | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Curling][curling] | G1 | Friction (ice) | turn&#8209;based | 2&nbsp;h | |
-| [Billiards][billiards] | G1 | Friction (cloth) | turn&#8209;based | 2&nbsp;h | |
-| [Tennis][tennis] | G1 | Interception, locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/badminton.svg"><img src="docs/assets/readme/icons/light/badminton.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Badminton][badminton] | G1 | Interception | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/tabletennis.svg"><img src="docs/assets/readme/icons/light/tabletennis.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Table&nbsp;Tennis][tabletennis] | G1 | Interception | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/curling.svg"><img src="docs/assets/readme/icons/light/curling.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Curling][curling] | G1 | Friction (ice) | turn&#8209;based | 2&nbsp;h | |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/billiards.svg"><img src="docs/assets/readme/icons/light/billiards.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Billiards][billiards] | G1 | Friction (cloth) | turn&#8209;based | 2&nbsp;h | |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/tennis.svg"><img src="docs/assets/readme/icons/light/tennis.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Tennis][tennis] | G1 | Interception, locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
 | ●●&nbsp;○○&nbsp;**Team** | | | | | |
-| [Humanoid&nbsp;Soccer][soccer-hsl] | T1 ×3 | Locomotion, team play | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Humanoid&nbsp;Soccer&nbsp;Team][soccer-hsl-team] | T1 ×3 | Multi-agent team | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Wheeled&nbsp;Soccer][soccer-ssl] | SSL ×11 | Team play | real&nbsp;time | 1&nbsp;h | |
-| [3x3&nbsp;Basketball][basketball] | G1 ×3 | Throwing, contact | real&nbsp;time | 2&nbsp;h | ✓ |
-| [American&nbsp;Football][amfootball] | T1 ×8 | Contact, team play | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Baseball][baseball] | G1 ×5 | Interception, throwing | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Beach&nbsp;Volleyball][beachvolleyball] | G1 ×2 | Interception, team play | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/soccer_hsl.svg"><img src="docs/assets/readme/icons/light/soccer_hsl.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Humanoid&nbsp;Soccer][soccer-hsl] | T1 ×3 | Locomotion, team play | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/soccer_hsl_team.svg"><img src="docs/assets/readme/icons/light/soccer_hsl_team.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Humanoid&nbsp;Soccer&nbsp;Team][soccer-hsl-team] | T1 ×3 | Multi-agent team | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/soccer_ssl.svg"><img src="docs/assets/readme/icons/light/soccer_ssl.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Wheeled&nbsp;Soccer][soccer-ssl] | SSL ×11 | Team play | real&nbsp;time | 1&nbsp;h | |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/basketball.svg"><img src="docs/assets/readme/icons/light/basketball.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[3x3&nbsp;Basketball][basketball] | G1 ×3 | Throwing, contact | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/amfootball.svg"><img src="docs/assets/readme/icons/light/amfootball.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[American&nbsp;Football][amfootball] | T1 ×8 | Contact, team play | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/baseball.svg"><img src="docs/assets/readme/icons/light/baseball.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Baseball][baseball] | G1 ×5 | Interception, throwing | real&nbsp;time | 2&nbsp;h | ✓ |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/beachvolleyball.svg"><img src="docs/assets/readme/icons/light/beachvolleyball.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Beach&nbsp;Volleyball][beachvolleyball] | G1 ×2 | Interception, team play | real&nbsp;time | 2&nbsp;h | ✓ |
 | ●●●&nbsp;**Race** | | | | | |
-| [Drone&nbsp;Racing][drone] | Quadrotor | Flight dynamics | real&nbsp;time | 1&nbsp;h | |
-| [Full-size&nbsp;Racing][racing] | Race car | Vehicle dynamics | real&nbsp;time | 1&nbsp;h | |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/drone.svg"><img src="docs/assets/readme/icons/light/drone.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Drone&nbsp;Racing][drone] | Quadrotor | Flight dynamics | real&nbsp;time | 1&nbsp;h | |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/icons/dark/racing.svg"><img src="docs/assets/readme/icons/light/racing.svg" height="26" align="absmiddle" alt=""></picture>&nbsp;[Full-size&nbsp;Racing][racing] | Race car | Vehicle dynamics | real&nbsp;time | 1&nbsp;h | |
 
 G1, T1: Unitree G1 and Booster T1 humanoids; SSL: Small Size League robot; the count is the robots of one player.
 Format marks: ● solo (one entrant), ●○ duel (two), ●● ○○ team (two teams), ●●● race (several entrants). Real time: the
@@ -223,7 +219,7 @@ Embodied Olympics builds on the work of others; licences and exact sources are i
 - The harness adapters are built on [Harbor](https://github.com/harbor-framework/harbor)'s agent interface.
 - This repository was split out of robot_coding_bench ([NOTICE](NOTICE)).
 
-Questions and requests to enter a model: chigui@u.northwestern.edu.
+Questions: chigui@u.northwestern.edu.
 
 ## License
 

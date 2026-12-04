@@ -29,7 +29,7 @@
                nop on every seat scores 0; the reference player on every seat scores success = 1 in a duel (the
                match is playable) and a solo format (the success line), and plays a valid match to its end against a
                scripted opponent or with graded levels (end to end, no win required; --harbor: Harbor). Such a format
-               also gets the reference check of 2026-10-11 (CONTRIBUTING.md): the sport's [reference] match
+               also gets the reference check of 2026-10-11 (docs/DEVELOPING.md): the sport's [reference] match
                hook with truth perception, >= 20 seeds per opponent level: the majority won at the lowest level, wins
                not rising with the level (opponent calibration); camera-only can win: the camera reference (the same
                hook, perception "camera", [reference] camera_seeds) wins the lowest level's majority, or a model's
@@ -624,7 +624,7 @@ def stage_golden(sport, R: Report, external=None):
 
 
 # ------------------------------------------------------------------------------------------------ stage 5 reference
-# The reference check (rule BASEPERC, 2026-10-11; CONTRIBUTING.md "The reference check"), in two parts:
+# The reference check (rule BASEPERC, 2026-10-11; docs/DEVELOPING.md "The reference check"), in two parts:
 #   opponent calibration (one-side formats against a scripted opponent or with graded levels): the reference with
 #     TRUTH perception wins the majority of the lowest level and its wins do not rise with the level (>= 20 seeds per
 #     level); without the [reference] match hook: WARN, FAIL once frozen ([official.hidden_seeds]); truth matches
@@ -776,7 +776,7 @@ def camera_verdict(cam: dict, good: list[str], bad: list[str], level) -> tuple[b
 
 
 SHARED_HOOK = (Path(__file__).resolve().parent / "screen" / "play.py",          # the step-4 loop and the shared hook
-               Path(__file__).resolve().parent / "screen" / "reference_hook.py")  # (CONTRIBUTING.md)
+               Path(__file__).resolve().parent / "screen" / "reference_hook.py")  # (docs/DEVELOPING.md)
 
 
 def run_hook(sport: str, hook: str, fmt: str, level, seeds: list, perception: str) -> list[dict]:
@@ -814,7 +814,7 @@ def calibration_plan(sport: str, fmt: str, levels: list, n: int, n_camera: int):
         return None, None, f"the calibration registration does not verify ({e})"
     if reg is None:
         return None, None, (f"no calibration seed set registered (sports/{sport}/{seedtool.CALIBRATION_COMMITMENTS}; "
-                            "CONTRIBUTING.md \"Calibration seeds\")")
+                            "docs/DEVELOPING.md \"Calibration seeds\")")
     by_level = {}
     try:
         for lv in levels:
@@ -864,7 +864,7 @@ def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
                      "perception) with perception \"truth\" (true state) or \"camera\" (the camera-only reference) "
                      "-> {won, scores: [ours, theirs], report: {name: [count, of]}}; the shared one is two lines "
                      "(tools/screen/reference_hook.py: sports/<sport>/screen/reference.py `from reference_hook import "
-                     "hook; match = hook()`, match = \"screen.reference:match\"; CONTRIBUTING.md, "
+                     "hook; match = hook()`, match = \"screen.reference:match\"; docs/DEVELOPING.md, "
                      "\"The reference check\")" + (f"; got {hook!r}" if hook else ""), warn=not frozen)
     seeds = seed_list(rd.get("seeds"), list(range(1, MIN_SEEDS + 1)))
     cseeds = seed_list(rd.get("camera_seeds"), seeds[:CAMERA_SEEDS])

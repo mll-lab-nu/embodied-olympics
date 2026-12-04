@@ -2,7 +2,7 @@
 # One kind of change touches one part (docs/ARCHITECTURE.md §7, the contribution paths): a pull request changes ONE
 # of core/, players/, renderers/, tools/, competitions/, sports/<one sport>/ (with its generated tasks/<sport>-*, its
 # probed framework/task/plugin_facts/<sport>.json and tasks/dataset.toml), or the legacy tree (tools/olympiad/, tools/eai_standard/, tools/images/, tools/ci/, tasks/, ...). Documentation
-# (docs/, README.md, CONTRIBUTING.md) may come with any part. The base is $RO_PR_BASE (the PR's target, e.g.
+# (docs/, README.md) may come with any part. The base is $RO_PR_BASE (the PR's target, e.g.
 # origin/main); without it the check is skipped (integration branches touch many parts on purpose). A migration PR
 # (one sports/<s>/ part) may also DELETE that sport's legacy code under tools/olympiad/ (docs §10 step 6).
 set -uo pipefail
@@ -21,7 +21,7 @@ for line in (l.rstrip("\n") for l in sys.stdin if l.strip()):
     if status.startswith("D"):
         deleted.add(f)
     top = f.split("/")[0]
-    if top in ("docs",) or f in ("README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md"):
+    if top in ("docs",) or f in ("README.md", "AGENTS.md", "CLAUDE.md"):
         continue
     if top == "sports":
         key = "sports/" + f.split("/")[1]

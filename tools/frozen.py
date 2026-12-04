@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which sports are frozen (official): a sport is frozen iff its sport.toml has a registered hidden official seed set,
 [official.hidden_seeds] (sha256 + counts per cell), and the public commitments sports/<sport>/seed_commitments.json
-hash to that sha256 with those counts (core/seeds.py registered(); CONTRIBUTING.md "Freeze a sport"). The official part
+hash to that sha256 with those counts (core/seeds.py registered(); docs/DEVELOPING.md "Freeze a sport"). The official part
 of a release takes only frozen sports; the others are in screening. Nothing here reads a private seed set.
 
     python3 tools/frozen.py [SPORT ...]            a table: status, publish, frozen, revision, the registered cells
