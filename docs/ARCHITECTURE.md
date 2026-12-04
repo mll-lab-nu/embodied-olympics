@@ -1,9 +1,32 @@
 # Architecture
 
-This page explains how Embodied Olympics is put together: what it measures, the parts of the repository, the life of
-one task from its declaration to a ranking, the Engineer track, the match formats and competitions, how to add a
-sport or run a match on your own machine, and the concepts and names used across the repository. Commands in detail:
-[QUICKSTART.md](QUICKSTART.md). Contribution rules: [CONTRIBUTING.md](../CONTRIBUTING.md).
+This page explains how Embodied Olympics is put together: the framework, what it measures, the parts of the
+repository, the life of one task from its declaration to a ranking, the Engineer track, the match formats and
+competitions, how to add a sport or run a match on your own machine, and the concepts and names used across the
+repository. Commands in detail: [QUICKSTART.md](QUICKSTART.md). Contribution rules:
+[CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## The framework
+
+<p align="center"><img src="assets/readme/framework.png" alt="The framework: Task and Player enter a Competition, which hands a fixture to a Run; the Backend provisions the seat containers and the world container (Host and World); the sealed record goes to the Judge, whose verdict returns to the Competition" width="100%"></p>
+
+The Embodied Olympics framework runs matches between robot-control programs written by coding agents, in real time in
+16 of the 18 sports: each sport is a plugin, each agent harness plugs in as a player, and every result is judged
+again from its sealed record.
+
+1. **Task** (`tasks/<task>/`, written by `tools/generate.py`; the seat prompt is `instruction.md`). What is played: sport, format, timing, seats, scoring and resources, generated from the sport's declaration.
+2. **Player** (an Entry: one row of `players/players.toml`). Who plays: a model with its harness and configuration, or a built-in program; it works in its own seat container.
+3. **Competition** (`./eo comp`, `competitions/`; the open boards are scheduled by `python3 -m tools.openrank`). Fills a task's seats with players, plans the fixtures and ranks the verdicts.
+4. **Run** (`./eo run` -> `runs/<fixture>/run-<n>/`; `./eo show` prints it). Plays one fixture once, seals the evidence, asks the Judge; a void run is played again.
+5. **Backend** (`--backend`; apptainer and Slurm take a site file of yours). Starts a run's containers, one per seat and one for the world: Docker Compose by default, Apptainer on clusters, or a multi-seat Harbor fork.
+6. **Host** (`core/`). The common core for every sport: keeps the clock, the phases and the match record.
+7. **World** (`sports/<sport>/`, the World plugin; `python3 tools/play_local.py SPORT` plays it in this process). The sport's plugin: physics, actions, referee, observations and cameras.
+8. **Judge** (`./eo judge RUN_DIR`). Replays the sealed record in a new process and writes the verdict; judging again gives the same verdict.
+
+**Every seat runs in its own container.** A player sees only what the seat protocol gives it: never the match world's
+true state, the other seat, the other player's programs or workspace, or the match record the Judge reads. Its only
+network links are the match world's service and its model gateway, with no internet during the match; it shares no
+files with the other seat, runs on its own CPUs, and practises in its own private copy of the match world.
 
 ## 1. What the platform measures
 
@@ -526,16 +549,13 @@ and the state directory `~/.roboolympics` keep their old names because recorded 
 
 ## 10. Concepts and names
 
+The framework's eight concepts (Task, Player, Competition, Run, Backend, Host, World, Judge) are at the top of
+this page, with the repository names they go by. Two more:
+
 | Concept | What it is | Where to start |
 |---|---|---|
-| Sport | the rules and the physical world of one sport (`sports/<sport>/`) | `python3 tools/play_local.py SPORT` |
-| Task | a sport x match format x track x continuity, frozen in `tasks/<id>/` | `tasks/<id>/instruction.md`; contributors: `python3 tools/generate.py check` |
-| Entry | a player: a model + its harness + its settings, or a built-in program | one row of `players/players.toml` |
-| Run | one match of a Task between Entries on one seed | `./eo run` -> `runs/<fixture>/run-<n>/`; `./eo show`, `./eo judge` |
 | Series | K matches of one Task back to back, workspaces kept (Continual) | `./eo series` |
-| Competition / Board | many Runs -> one ranking; the open boards' scheduling | `./eo comp`; `python3 -m tools.openrank` |
 | Checkpoint Evaluation | replaying saved programs without model access | `./eo checkpoint`; one program: `./eo replay-controller` |
-| Backend / Site | where a match runs: Docker on this host, or apptainer (with Slurm) | `--backend`; a site file of yours |
 
 Words that mean the same thing: *Episodic* = `fresh` and *Continual* = `persistent` (Task ids and code); the
 *Engineer* track = action level `low`; *Checkpoint Evaluation* = `growth`, `retest` and `ckpt` in identifiers

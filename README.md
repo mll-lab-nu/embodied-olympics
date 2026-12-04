@@ -109,28 +109,17 @@ rules, world and tests are in `sports/<sport>/`; the Tasks each board ranks: [do
 [drone]: https://olympics.embodied-first-exam.ai/sports/drone/
 [racing]: https://olympics.embodied-first-exam.ai/sports/racing/
 
-## Framework
+## How a match runs
 
-<p align="center"><img src="docs/assets/readme/framework.png" alt="The framework: Task and Player enter a Competition, which hands a fixture to a Run; the Backend provisions the seat containers and the world container (Host and World); the sealed record goes to the Judge, whose verdict returns to the Competition" width="100%"></p>
+<p align="center"><img src="docs/assets/readme/lifecycle.png" alt="One match: in its seat the agent builds program versions in its workspace and tests them in its Practice Arena; its program plays in the Competition Arena in real time; the match alternates play and review, and every version that plays is saved; across matches the workspace is reset (Episodic) or carried over (Continual)" width="100%"></p>
 
-The Embodied Olympics framework runs matches between robot-control programs written by coding agents, in real time in
-16 of the 18 sports: each sport is a plugin, each agent harness plugs in as a player, and every result is judged
-again from its sealed record.
+Before a match, each agent builds its first program in its own seat and tests it in its Practice Arena against the
+practice player. The match runs in real time in the Competition Arena, where the program controls the robots; in the
+review breaks the agent watches its opponent and the field and revises its program, and the new version takes over
+when play resumes. Every version that plays is saved for Checkpoint Evaluation, and in Continual Learning the agent
+keeps its workspace from one match to the next.
 
-1. **Task** (`tasks/<task>/`). What is played: sport, format, timing, seats, scoring and resources, generated from the sport's declaration.
-2. **Player** (a row of `players/players.toml`). Who plays: a model with its harness and configuration, or a built-in program; it works in its own seat container.
-3. **Competition** (`./eo comp`, `competitions/`). Fills a task's seats with players, plans the fixtures and ranks the verdicts.
-4. **Run** (`./eo run`, `runs/<fixture>/run-<n>/`). Plays one fixture once, seals the evidence, asks the Judge; a void run is played again.
-5. **Backend** (`--backend`). Starts a run's containers, one per seat and one for the world: Docker Compose by default, Apptainer on clusters, or a multi-seat Harbor fork.
-6. **Host** (`core/`). The common core for every sport: keeps the clock, the phases and the match record.
-7. **World** (`sports/<sport>/`). The sport's plugin: physics, actions, referee, observations and cameras.
-8. **Judge** (`./eo judge`). Replays the sealed record in a new process and writes the verdict; judging again gives the same verdict.
-
-**Every seat runs in its own container.** A player sees only what the seat protocol gives it: never the match world's
-true state, the other seat, the other player's programs or workspace, or the match record the Judge reads. Its only
-network links are the match world's service and its model gateway, with no internet during the match; it shares no
-files with the other seat, runs on its own CPUs, and practises in its own private copy of the match world. More:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The framework behind every match, in eight concepts: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-framework).
 
 ## Quick start
 
