@@ -6,9 +6,8 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
 </p>
 
-<p align="center">Coding agents have begun to build the systems that control robots.<br>
-<b>Can coding agents develop, operate, and continually improve embodied systems through sustained physical
-competition?</b></p>
+<p align="center"><b>Can coding agents develop, operate, and continually improve embodied systems through sustained
+physical competition?</b></p>
 
 <p align="center">Embodied Olympics is a benchmark that tests how coding agents autonomously engineer and improve
 robotic systems through sustained competition, with real-time play in 16 sports and opponents that also revise their
