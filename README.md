@@ -61,27 +61,27 @@ The results answer the question in three parts:
 | Sport | Robots | Demands | Timing | Prep | GPU |
 |---|---|---|---|---:|:---:|
 | ●&nbsp;**Solo** | | | | | |
-| [100 m Sprint][sprint] | G1 | Locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
-| [110 m Hurdles][hurdles] | G1 | Locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
+| [100&nbsp;m&nbsp;Sprint][sprint] | G1 | Locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
+| [110&nbsp;m&nbsp;Hurdles][hurdles] | G1 | Locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
 | [Javelin][javelin] | G1 | Throwing | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Stunt Car][stuntcar] | Stunt car | Vehicle dynamics | real&nbsp;time | 0.5&nbsp;h | |
+| [Stunt&nbsp;Car][stuntcar] | Stunt car | Vehicle dynamics | real&nbsp;time | 0.5&nbsp;h | |
 | ●○&nbsp;**Duel** | | | | | |
 | [Badminton][badminton] | G1 | Interception | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Table Tennis][tabletennis] | G1 | Interception | real&nbsp;time | 2&nbsp;h | ✓ |
+| [Table&nbsp;Tennis][tabletennis] | G1 | Interception | real&nbsp;time | 2&nbsp;h | ✓ |
 | [Curling][curling] | G1 | Friction (ice) | turn&#8209;based | 2&nbsp;h | |
 | [Billiards][billiards] | G1 | Friction (cloth) | turn&#8209;based | 2&nbsp;h | |
 | [Tennis][tennis] | G1 | Interception, locomotion | real&nbsp;time | 2&nbsp;h | ✓ |
 | ●●&nbsp;○○&nbsp;**Team** | | | | | |
-| [Humanoid Soccer][soccer-hsl] | T1 ×3 | Locomotion, team play | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Humanoid Soccer Team][soccer-hsl-team] | T1 ×3 | Multi-agent team | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Wheeled Soccer][soccer-ssl] | SSL ×11 | Team play | real&nbsp;time | 1&nbsp;h | |
-| [3x3 Basketball][basketball] | G1 ×3 | Throwing, contact | real&nbsp;time | 2&nbsp;h | ✓ |
-| [American Football][amfootball] | T1 ×8 | Contact, team play | real&nbsp;time | 2&nbsp;h | ✓ |
+| [Humanoid&nbsp;Soccer][soccer-hsl] | T1 ×3 | Locomotion, team play | real&nbsp;time | 2&nbsp;h | ✓ |
+| [Humanoid&nbsp;Soccer&nbsp;Team][soccer-hsl-team] | T1 ×3 | Multi-agent team | real&nbsp;time | 2&nbsp;h | ✓ |
+| [Wheeled&nbsp;Soccer][soccer-ssl] | SSL ×11 | Team play | real&nbsp;time | 1&nbsp;h | |
+| [3x3&nbsp;Basketball][basketball] | G1 ×3 | Throwing, contact | real&nbsp;time | 2&nbsp;h | ✓ |
+| [American&nbsp;Football][amfootball] | T1 ×8 | Contact, team play | real&nbsp;time | 2&nbsp;h | ✓ |
 | [Baseball][baseball] | G1 ×5 | Interception, throwing | real&nbsp;time | 2&nbsp;h | ✓ |
-| [Beach Volleyball][beachvolleyball] | G1 ×2 | Interception, team play | real&nbsp;time | 2&nbsp;h | ✓ |
+| [Beach&nbsp;Volleyball][beachvolleyball] | G1 ×2 | Interception, team play | real&nbsp;time | 2&nbsp;h | ✓ |
 | ○◐●&nbsp;**Race** | | | | | |
-| [Drone Racing][drone] | Quadrotor | Flight dynamics | real&nbsp;time | 1&nbsp;h | |
-| [Full-size Racing][racing] | Race car | Vehicle dynamics | real&nbsp;time | 1&nbsp;h | |
+| [Drone&nbsp;Racing][drone] | Quadrotor | Flight dynamics | real&nbsp;time | 1&nbsp;h | |
+| [Full-size&nbsp;Racing][racing] | Race car | Vehicle dynamics | real&nbsp;time | 1&nbsp;h | |
 
 G1, T1: Unitree G1 and Booster T1 humanoids; SSL: Small Size League robot; the count is the robots of one player.
 Format marks, as on the website: ● solo (one entrant), ●○ duel (two), ●● ○○ team (two teams), ○◐● race (several, in a
