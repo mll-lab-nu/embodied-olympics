@@ -15,7 +15,12 @@ These fixes touch files that are copied into every simulator, so making them wou
   withheld without naming a path, and checks the public practice file. `tools/check`, `tools/ci/check-skilleval.py`
   and the sport tests read the rows this way.
 - **`sport.toml` `[modes.low.cases] hidden` still names the withheld file** (see RELEASES.md, "Left for the next lock
-  revision").
+  revision"). For the same reason `core/tests/test_package.py::test_sports_manifests` fails on a clone: the `[package]`
+  manifests of 9 sports (athletics, baseball, basketball3x3, beachvolleyball, billiards_g1, curling_g1, drone, javelin,
+  stuntcar) still name `lowlevel/cases/hidden.jsonl` (drone: `hidden.jsonl.gz`), which the release withholds. The test
+  file is part of every Task package, so it is left as it is: the CI's core job records a skip of that one function
+  (`tools/ci/runner/test_seconds.toml` `[core.skip]`, printed with its reason) and fails once it passes. Fixed with the
+  next lock revision.
 - **`bodies/__init__.py` still names `tianji_marvin_pro`** (see RELEASES.md).
 - **Five unranked variant Tasks run on public dev seeds only:** `athletics-100m-duel-engineer-standard`,
   `athletics-110mh-duel-engineer-standard`, `soccer_hsl-match_b-engineer-standard`,

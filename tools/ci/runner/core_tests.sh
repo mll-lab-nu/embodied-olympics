@@ -6,8 +6,10 @@
 # files (test_core.py: 4 min alone) a part of its test functions (tools/ci/run_test_funcs.py). Two phases:
 #   parallel  EO_CORE_JOBS units at a time (default: test_seconds.toml [core] jobs), longest first
 #   serial    the wall-clock-sensitive functions ([core.serial]: each failed on a loaded host), alone, on a quiet host
-# A unit that fails runs its whole file once more, alone, on a quiet host: a pass then is reported as a warning (it
-# failed beside other tests or on wall-clock timing), a second failure fails the job.
+#   skip      the known failures of test_seconds.toml [core.skip] (each with its reason, printed): run, alone; the job
+#             fails when one passes (its skip has outlived its reason); the file's other functions run as usual
+# A unit that fails runs its whole file once more, alone, on a quiet host (less its [core.skip] functions): a pass
+# then is reported as a warning (it failed beside other tests or on wall-clock timing), a second failure fails the job.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 # core 0.5.41: the native sim image (tools/images/native/; the first pin with `natives`), so the native modules' tests run
@@ -36,12 +38,14 @@ trap 'cleanup; exit 143' TERM
 trap 'cleanup; exit 130' INT
 "$py" tools/ci/runner/tiers.py core-units "${tests[@]}" > "$work/units" || { echo "::error::tiers.py core-units failed"; exit 1; }
 jobs="${EO_CORE_JOBS:-$("$py" -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["core"]["jobs"])' tools/ci/runner/test_seconds.toml)}"
-echo "core units: $(grep -c '^parallel' "$work/units") parallel ($jobs at a time), $(grep -c '^serial' "$work/units") serial"
+echo "core units: $(grep -c '^parallel' "$work/units") parallel ($jobs at a time), $(grep -c '^serial' "$work/units") serial, $(grep -c '^skip' "$work/units") skipped (known failures, run to see they still fail)"
 # run unit $1 (line $1 of $work/units, or the whole file $2 when given): output, exit code, seconds in $work/<tag>.*
 one() {
-  local i="$1" whole="${2:-}" phase est f fn tag cmd
-  IFS=$'\t' read -r phase est f fn < <(sed -n "${i}p" "$work/units")
-  if [ -n "$whole" ]; then fn=""; tag="$i.again"; else tag="$i"; fi
+  local i="$1" whole="${2:-}" phase est f fn extra tag cmd
+  IFS=$'\t' read -r phase est f fn extra < <(sed -n "${i}p" "$work/units")
+  if [ -n "$whole" ]; then                       # the whole file, less its [core.skip] functions
+    fn=""; [[ "$extra" == whole:* ]] && fn="${extra#whole:}"; tag="$i.again"
+  else tag="$i"; fi
   if [ -n "$fn" ]; then cmd=(python3 tools/ci/run_test_funcs.py "$f" --names "$fn"); else cmd=(python3 "$f"); fi
   local name="eo-core-${RO_CI_TAG:-local}-$$-$tag"; name="${name//./-}"
   echo "$name" >> "$work/containers"
@@ -57,12 +61,21 @@ npar=$(grep -c '^parallel' "$work/units")
 [ "$npar" -gt 0 ] && seq 1 "$npar" | xargs -r -P "$jobs" -I{} bash -c 'one {}'
 total=$(wc -l < "$work/units")
 for i in $(seq $((npar + 1)) "$total"); do
-  bash tools/ci/runner/wait_load.sh 32 900 >/dev/null
+  [ "$(cut -f1 <(sed -n "${i}p" "$work/units"))" = skip ] || bash tools/ci/runner/wait_load.sh 32 900 >/dev/null
   one "$i"
 done
 fail=0 flaky=0 retried=" "
 for i in $(seq 1 "$total"); do
-  IFS=$'\t' read -r phase est f fn < <(sed -n "${i}p" "$work/units")
+  IFS=$'\t' read -r phase est f fn extra < <(sed -n "${i}p" "$work/units")
+  if [ "$phase" = skip ]; then                   # a known failure: said with its reason, and it must still fail
+    echo "::group::$f $fn (skipped: a known failure, run to see it still fails) $(cat "$work/$i.s" 2>/dev/null || echo '?') s"
+    cat "$work/$i.log" 2>/dev/null; echo "::endgroup::"
+    echo "::notice::core tests: skipped $f $fn: $extra"
+    if [ "$(cat "$work/$i.rc" 2>/dev/null)" = 0 ]; then
+      echo "::error::$f $fn passes now: remove its [core.skip] entry (tools/ci/runner/test_seconds.toml) and its KNOWN_ISSUES note"; fail=1
+    fi
+    continue
+  fi
   label="$f${fn:+ (part: $(tr ',' '\n' <<< "$fn" | wc -l) functions)}${phase/parallel/}"
   echo "::group::$label $(cat "$work/$i.s" 2>/dev/null || echo '?') s"; cat "$work/$i.log" 2>/dev/null; echo "::endgroup::"
   [ "$(cat "$work/$i.rc" 2>/dev/null)" = 0 ] && continue

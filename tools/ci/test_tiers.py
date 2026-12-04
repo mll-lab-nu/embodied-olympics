@@ -56,10 +56,36 @@ class Tiers(unittest.TestCase):
     def test_core_units_cover_every_function_once(self):
         f = "core/tests/test_core.py"
         units = tiers.core_units([f, "core/tests/test_draws.py"])
-        names = [n for ph, _, ff, fn in units if ff == f for n in fn.split(",") if n]
+        names = [n for ph, _, ff, fn, _x in units if ff == f for n in fn.split(",") if n]
         self.assertEqual(sorted(names), sorted(tiers.test_functions(f)))
         self.assertTrue(any(ph == "serial" for ph, *_ in units))
-        self.assertIn(("parallel", 13.0, "core/tests/test_draws.py", ""), units)
+        self.assertIn(("parallel", 13.0, "core/tests/test_draws.py", "", ""), units)
+
+    def test_core_skip(self):
+        """[core.skip]: the skipped function leaves the file's units and becomes a unit of phase skip with its reason;
+        the file's other functions run (and its run "again, alone" names them); a name not in the file, or an entry
+        without a reason, is refused in one line. The repository's own entry is valid."""
+        f = "core/tests/test_package.py"
+        names = tiers.test_functions(f)
+        t = tiers.seconds()
+        t["core"]["skip"] = {f: {names[0]: "a known failure (test)"}}
+        units = tiers.core_units([f], t)
+        run = [n for ph, _, ff, fn, _x in units if ph != "skip" for n in fn.split(",") if n]
+        self.assertEqual(sorted(run), sorted(names[1:]))
+        self.assertEqual([u for u in units if u[0] == "skip"], [("skip", 0.0, f, names[0], "a known failure (test)")])
+        self.assertTrue(all(x == "whole:" + ",".join(names[1:]) for ph, _, _, _, x in units if ph != "skip"))
+        for bad, why in (({f: {"test_no_such_function": "x"}}, "no such function test_no_such_function"),
+                         ({f: {names[0]: ""}}, "has no reason"), ({f: {names[0]: 3}}, "has no reason"),
+                         ({f: "x"}, "a table of function")):
+            t["core"]["skip"] = bad
+            with self.assertRaises(SystemExit) as e:
+                tiers.core_units([f], t)
+            self.assertIn(why, str(e.exception))
+        real = tiers.core_skips()
+        self.assertIn("test_sports_manifests", real.get(f, {}))
+        self.assertIn("next lock revision", real[f]["test_sports_manifests"])
+        self.assertIn(("skip", 0.0, f, "test_sports_manifests", real[f]["test_sports_manifests"]),
+                      tiers.core_units([f]))
 
     def test_nothing_to_do_is_no_shard(self):
         self.assertEqual(tiers.plan({"golden": [], "golden_mode": "pr", "sport_tests": [], "smoke": []}), [])
