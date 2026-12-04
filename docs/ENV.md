@@ -346,11 +346,12 @@ missing or built from another source, the Python path of the previous revision r
 | `EO_CI_LOCK` | `/tmp/eo-ci-heavy-<uid>.lock` | The host's lock file: one heavy CI step at a time per host. | tools/ci/runner/heavy.sh |
 | `EO_NIGHTLY_BRANCH` | `fw-v2` | Branch the nightly CI run checks out. | tools/ci/runner/nightly.sh |
 | `EO_SIM_IMAGE` | the pinned simulator image | Image the core tests run in. | tools/ci/runner/core_tests.sh |
-| `EO_RUNNER_ENV` | unset | A `KEY=VALUE` file with the CI runner's settings (kept outside the repository). | tools/ci/runner/setup.sh |
-| `EO_RUNNER_REPO` | this checkout's GitHub origin | `OWNER/REPO` the self-hosted runner serves. | tools/ci/runner/setup.sh |
+| `EO_RUNNER_ENV` | unset | A `KEY=VALUE` file with the CI runner's settings (kept outside the repository). | tools/ci/runner/setup.sh, tools/ci/runner/check_online.sh |
+| `EO_RUNNER_REPO` | this checkout's GitHub origin | `OWNER/REPO` the self-hosted runner serves. | tools/ci/runner/setup.sh, tools/ci/runner/check_online.sh |
 | `EO_RUNNER_NAME` | `eo-<short host name>` | The runner's name and own label. | tools/ci/runner/setup.sh |
 | `EO_RUNNER_DIR` | `~/actions-runner/<name>` | Where the runner is installed. | tools/ci/runner/setup.sh |
 | `EO_RUNNER_LABELS` | `eo-ci,<name>` | The runner's labels. | tools/ci/runner/setup.sh |
+| `EO_RUNNER_START_WAIT_S` | `8` | Seconds `setup.sh start` waits to see the runner alive (it exits non-zero with the log's last lines when the runner died). | tools/ci/runner/setup.sh |
 
 ## Test knobs
 
