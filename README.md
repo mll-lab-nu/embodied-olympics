@@ -113,6 +113,31 @@ rules, world and tests are in `sports/<sport>/`; the Tasks each board ranks: [do
 [drone]: https://olympics.embodied-first-exam.ai/sports/drone/
 [racing]: https://olympics.embodied-first-exam.ai/sports/racing/
 
+## Framework
+
+<p align="center"><img src="docs/assets/readme/framework.png" alt="The framework: Task and Player enter a Competition, which hands a fixture to a Run; the Backend provisions the seat containers and the world container (Host and World); the sealed record goes to the Judge, whose verdict returns to the Competition" width="100%"></p>
+
+The Embodied Olympics framework runs matches between robot-control programs written by coding agents, in real time in
+16 of the 18 sports: each sport is a plugin, each agent harness plugs in as a player, and every result is judged
+again from its sealed record.
+
+| | Concept | What it is | In the repository |
+|---|---|---|---|
+| 1 | Task | What is played: sport, format, timing, seats, scoring and resources, generated from the sport's declaration. | `tasks/<task>/` |
+| 2 | Player | Who plays: a model with its harness and configuration, or a built-in program; it works in its own seat container. | a row of `players/players.toml` |
+| 3 | Competition | Fills a task's seats with players, plans the fixtures and ranks the verdicts. | `./eo comp`, `competitions/` |
+| 4 | Run | Plays one fixture once, seals the evidence, asks the Judge; a void run is played again. | `./eo run`, `runs/<fixture>/run-<n>/` |
+| 5 | Backend | Starts a run's containers, one per seat and one for the world: Docker Compose by default, Apptainer on clusters, or a multi-seat Harbor fork. | `--backend` |
+| 6 | Host | The common core for every sport: keeps the clock, the phases and the match record. | `core/` |
+| 7 | World | The sport's plugin: physics, actions, referee, observations and cameras. | `sports/<sport>/` |
+| 8 | Judge | Replays the sealed record in a new process and writes the verdict; judging again gives the same verdict. | `./eo judge` |
+
+**Every seat runs in its own container.** A player sees only what the seat protocol gives it: never the match world's
+true state, the other seat, the other player's programs or workspace, or the match record the Judge reads. Its only
+network links are the match world's service and its model gateway, with no internet during the match; it shares no
+files with the other seat, runs on its own CPUs, and practises in its own private copy of the match world. More:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Quick start
 
 ### Before you run
