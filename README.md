@@ -14,6 +14,8 @@ physical competition?</b></p>
 robotic systems through sustained competition, with real-time play in 16 sports and opponents that also revise their
 own systems as matches unfold.</p>
 
+<p align="center"><img src="docs/assets/readme/overview.png" alt="Embodied Olympics: the agent loop and its four capabilities, one match between two agents, the Episodic medal table of seven agents, and the 18 sports" width="100%"></p>
+
 It has 18 sports across six simulated embodiments, from humanoids to a racing drone and a race car. Every match keeps
 five properties:
 
