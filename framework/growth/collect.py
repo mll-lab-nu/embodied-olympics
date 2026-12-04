@@ -105,6 +105,11 @@ def rows_of(jobs: list, work: Path, cfg: dict, events: bool = True) -> tuple[lis
             excluded["invalid"].append(j["id"])
             rows.append(row)
             continue
+        if r.get("no_play"):                    # a "valid" game nobody played (0 world steps, a seat never joined)
+            excluded["no_play"].append(j["id"])
+            row["valid"] = False
+            rows.append(row)
+            continue
         acted = (r.get("sides_acted") or {}).get(j["team_side"]) if j.get("team_side") else r.get("program_acted")
         if j["kind"] != "reference" and not acted:
             excluded["never_acted"].append(j["id"])

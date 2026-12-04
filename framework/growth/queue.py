@@ -91,7 +91,7 @@ def _render_miss(note: str):
 
 
 def ok(r: dict) -> bool:
-    return not r.get("error") and bool(r.get("valid") or waived(r)) and \
+    return not r.get("error") and not r.get("no_play") and bool(r.get("valid") or waived(r)) and \
         (r.get("job", {}).get("kind") == "reference" or bool(r.get("program_acted")))
 
 
