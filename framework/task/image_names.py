@@ -14,8 +14,8 @@ digest, so the same image ID). Names are labels; the image ID is the gate.
                                                so the Runner and the seat image builds (FROM the pinned name) find it
              [--dry-run]                     print the docker commands only
 
-SPORT is a README name (sprint, soccer-ssl, ...), a sports/ directory id (soccer_ssl, athletics, ...) or a tag stem
-(soccer-ssl-champion, train-base). Standard library only.
+SPORT is a name of the table's `sports` (the README's), a sports/ directory id or a tag stem (a role image, the kit's
+seat base); `./eo images list` shows them. Standard library only.
 """
 from __future__ import annotations
 
@@ -148,13 +148,11 @@ def pull(rows: list[dict], dry_run: bool = False, run=_run, inspect=pins_mod.doc
             for c in cmds:
                 log(" ".join(c))
             continue
-        have = inspect(r["digest"])
-        if have is None or have.get("Id") != r["digest"]:
-            log(f"pulling {r['name']} ({r['pull']})")
-            p = run(cmds[0])
-            if p.returncode != 0:
-                bad.append(f"{r['tag']}: docker pull failed: {(p.stderr or p.stdout).strip()[-300:]}")
-                continue
+        log(f"pulling {r['name']} ({r['pull']})")     # layers this host has are not fetched again
+        p = run(cmds[0])
+        if p.returncode != 0:
+            bad.append(f"{r['tag']}: docker pull failed: {(p.stderr or p.stdout).strip()[-300:]}")
+            continue
         info = inspect(r["pull"])
         if info is None or info.get("Id") != r["digest"]:
             bad.append(f"{r['tag']}: image ID {(info or {}).get('Id')} is not the pinned {r['digest']} ({r['pin']})")

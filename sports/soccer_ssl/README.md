@@ -127,13 +127,13 @@ black box (`practice_player/champion.py`, `[devworld.practice_player]`). It comm
 world from a player's observation (SSL-Vision, the game controller) at the Engineer level, ball placement and stop rules
 included, at no more than real time on the seat's vCPU (up to 8; about 2.3 on average under full load). Sumatra plans
 its own robots with TIGERs' entry for the v2020 robot and predicts the other team with this robot's limits (3.0 m/s,
-4.7 m/s^2, braking 5.9 m/s^2). It runs from the image `ghcr.io/mll-lab-nu/embodied-olympics:soccer-ssl-sumatra-1.0.1`
+4.7 m/s^2, braking 5.9 m/s^2). It runs from the image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0`
 (recipe `tools/images/olympiad-ssl-sumatra/`: Sumatra's LICENSE, a NOTICE crediting TIGERs Mannheim and
 THIRD_PARTY.md inside).
 
 The same Sumatra is the held-out champion software of the match format (platform level 4, `opponents/sumatra.py`,
 8 vCPU): never a task level and never offered to a seat. Matches against it run in
-`ghcr.io/mll-lab-nu/embodied-olympics:soccer-ssl-champion-1.0.1` (the same image plus the native layer);
+`ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0` (the same image plus the native layer);
 `tools/continual/champion_task.py` writes its task (`tools/continual/README.md`, "Against the champion software").
 The scripted coach `practice_player/coach.py` is a screening baseline only.
 

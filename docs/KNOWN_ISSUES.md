@@ -30,8 +30,8 @@ These fixes touch files that are copied into every simulator, so making them wou
   sentence. Registering the cells changes `sport.toml`, and so every Task release of these sports.
 - **Two soccer_ssl files name the internal build of the practice player image.** `sports/soccer_ssl/sport.toml` (a
   comment on the practice player's image) and `sports/soccer_ssl/fullload.json` (a load-test note) still give the
-  name of the unpublished internal build that the public image `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra`
-  replaced (same Sumatra commit and JDK). Both files are part of the sport's Task releases, so the text changes with
+  name of the unpublished internal build that the public image
+  `ghcr.io/mll-lab-nu/embodied-olympics:soccer-ssl-sumatra-1.0.1` replaced (same Sumatra commit and JDK). Both files are part of the sport's Task releases, so the text changes with
   the next lock revision.
 
 ## Edge cases the checks report without fixing
