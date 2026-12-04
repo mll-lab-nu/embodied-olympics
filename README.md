@@ -21,7 +21,8 @@ five properties:
 
 - **Real time**: the world runs on the wall clock and never waits.
 - **Realistic robot limits**: robots keep the vendors' torque, speed and actuation-delay limits.
-- **Realistic sensors**: programs get what a robot's own computer would get from its cameras and sensors, a little late.
+- **Realistic sensors**: programs see only through the robot's cameras and onboard sensors, slightly delayed, and never
+  the simulator's ground-truth state.
 - **Real sport rules**: each sport follows its official rule book, adapted to the robots where needed.
 - **Low-level control**: programs send the real robot's own low-level commands; no walking or balance controller is
   supplied.
