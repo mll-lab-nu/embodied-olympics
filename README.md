@@ -1,7 +1,7 @@
 <h1 align="center"><a href="https://olympics.embodied-first-exam.ai/"><img src="docs/assets/readme/logo.svg" alt="" height="44" align="top"></a>&nbsp;Embodied Olympics</h1>
 
 <p align="center">
-  <a href="https://olympics.embodied-first-exam.ai/paper/"><img src="https://img.shields.io/badge/Paper-PDF-b31b1b" alt="Paper (PDF)"></a>
+  <a href="https://olympics.embodied-first-exam.ai/paper/"><img src="https://img.shields.io/badge/Paper-b31b1b" alt="Paper"></a>
   <a href="https://olympics.embodied-first-exam.ai/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
   <a href="https://olympics.embodied-first-exam.ai/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
   <a href="#open-ranking"><img src="https://img.shields.io/badge/Open%20ranking-test%20your%20model-e8590c" alt="Open ranking: test your model"></a>
