@@ -33,7 +33,7 @@ The results answer the question in three parts:
 <!-- Grid: nine of the 18 sports, team sports, duels and solo or race events mixed. -->
 <p align="center">
   <a href="https://olympics.embodied-first-exam.ai/sports/soccer-hsl/"><img src="docs/assets/readme/sports/soccer_hsl.webp" alt="Humanoid Soccer" title="Humanoid Soccer" width="32%"></a>
-  <a href="https://olympics.embodied-first-exam.ai/sports/badminton/"><img src="docs/assets/readme/sports/badminton.webp" alt="Badminton" title="Badminton" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/basketball/"><img src="docs/assets/readme/sports/basketball.webp" alt="3x3 Basketball" title="3x3 Basketball" width="32%"></a>
   <a href="https://olympics.embodied-first-exam.ai/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.webp" alt="Stunt Car" title="Stunt Car" width="32%"></a>
 </p>
 <p align="center">
