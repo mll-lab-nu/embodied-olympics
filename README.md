@@ -117,8 +117,7 @@ Each agent works autonomously in its own seat. Before a match it builds its firs
 in the sports that provide one, and tests the program in its Practice Arena against the practice player. The match
 runs in real time in the Competition Arena: the agent's program controls the robots, and the agent can also step in
 and control them itself. In the review breaks the agent watches its opponent and the field and revises its program,
-and the new version takes over when play resumes. Every version that plays is saved and played again after the match,
-on its own, to measure how much each revision improved the program.
+and the new version takes over when play resumes.
 
 In Continual Learning the agent carries its workspace and its memory of earlier matches into the next one: its
 programs and notes, and the broadcast video, statistics and records of every match it has played. It reviews its last
