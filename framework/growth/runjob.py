@@ -104,6 +104,107 @@ def gpu_needed(run_dir: Path, seat: str) -> bool:
     return False
 
 
+START_OLD = 'rc, out = game("start"); log("start", rc=rc, out=out[-300:])'
+
+
+def start_retry_launcher(lp: str, tries: int = 240, gap_s: float = 2.0) -> str:
+    """The frozen launcher's text with ckptfix start_retry: `game start` sent again every gap_s seconds until the world
+    takes it, at most `tries` times in all, or until the match is over. A start is taken only when its reply parses,
+    carries no http_status >= 400 (nor -1, a dropped connection) and no error other than "ready already submitted"
+    or "already started" (the turn-based world, core/turn.py: a start whose reply was lost was taken), or "not awaiting
+    ready" (the real-time world, core/realtime.py: play has begun) when `game status` shows this seat in: its ready
+    flag set, or play under way with no side retired (a side with a seat that never started loses or retires at the
+    start, core/phases.py close_start_window):
+    `game start` exits 0 on a refused reply (the world's 409 before every seat's session has started), so its exit
+    code says nothing. Each distinct refusal is logged once (start_refused), the success with its try count
+    (start_taken), a start never taken as start_failed (read by start_failures: the job fails with one sentence)."""
+    new = ('rc, out = game("start"); log("start", rc=rc, out=out[-300:])\n'
+           'def _joined():\n'
+           '    try:\n'
+           '        import ro_client as _rc\n'
+           '        _me = _rc.settings()["seat"]\n'
+           '    except Exception:\n'
+           '        _me = os.environ.get("SEAT") or ""\n'
+           '    try:\n'
+           '        _st = json.loads(game("status")[1])\n'
+           '    except ValueError:\n'
+           '        return False\n'
+           '    _in = [x for x in (_st, _st.get("now"), _st.get("state")) if isinstance(x, dict)]\n'
+           '    if any(isinstance(x.get("ready"), dict) and x["ready"].get(_me) for x in _in):\n'
+           '        return True\n'
+           '    _ph = next((x.get("phase") for x in _in if x.get("phase")), None)\n'
+           '    return _ph not in (None, "init", "prepare", "over") and not any(x.get("done") or x.get("retired") for x in _in)\n'
+           'def _start_why(rc, out):\n'
+           '    try:\n'
+           '        _o = json.loads(out)\n'
+           '    except ValueError:\n'
+           '        return "no JSON reply (rc %%s)" %% rc\n'
+           '    if not isinstance(_o, dict):\n'
+           '        return "no JSON object in the reply (rc %%s)" %% rc\n'
+           '    if _o.get("error") in ("ready already submitted", "already started"):\n'
+           '        return None\n'
+           '    if _o.get("error") == "not awaiting ready" and _joined():\n'
+           '        return None\n'
+           '    _h = _o.get("http_status")\n'
+           '    if _o.get("error") or (isinstance(_h, int) and (_h >= 400 or _h < 0)):\n'
+           '        return str(_o.get("error") or "http %%s" %% _h)[:200]\n'
+           '    return None if rc == 0 else "rc %%s" %% rc\n'
+           '_tries, _seen, _why = 1, set(), _start_why(rc, out)\n'
+           'while _why is not None and _tries < %d:\n'
+           '    if _why not in _seen:\n'
+           '        _seen.add(_why); log("start_refused", reason=_why, tries=_tries)\n'
+           '    time.sleep(%s)\n'
+           '    _rc, _o = game("status")\n'
+           '    try:\n'
+           '        _st = json.loads(_o)\n'
+           '    except ValueError:\n'
+           '        _st = {}\n'
+           '    _in = [x for x in (_st, _st.get("now"), _st.get("state")) if isinstance(x, dict)]\n'
+           '    if any(x.get("done") or x.get("phase") == "over" for x in _in): log("start_retry_stop", phase="over"); break\n'
+           '    rc, out = game("start"); _tries += 1; log("start", rc=rc, out=out[-300:], retry=_tries - 1)\n'
+           '    _why = _start_why(rc, out)\n'
+           'if _why is None:\n'
+           '    log("start_taken", tries=_tries)\n'
+           'else:\n'
+           '    log("start_failed", tries=_tries, reason=_why)\n'
+           % (int(tries), float(gap_s)))
+    if START_OLD not in lp:
+        raise RuntimeError("ckptfix start_retry: launcher text not found in this tree")
+    return lp.replace(START_OLD, new, 1)
+
+
+def start_failures(run_dir, seats) -> dict:
+    """{seat: {"tries", "reason"}} of the replayed seats whose launcher never had its `game start` taken
+    (start_failed in seats/<seat>/agent/launch.jsonl)."""
+    out = {}
+    for s in seats:
+        f = Path(run_dir) / "seats" / s / "agent" / "launch.jsonl"
+        try:
+            lines = f.read_text().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(e, dict) and e.get("ev") == "start_failed":
+                out[s] = {"tries": e.get("tries"), "reason": e.get("reason")}
+    return out
+
+
+def no_play(rec: dict, job: dict) -> str | None:
+    """Why a judged re-test is no measurement although its verdict may say valid: the world ran 0 steps, or a replayed
+    seat never joined (a launcher that never started): the other side would win without a match. None otherwise
+    (drills and references are not held to it)."""
+    if (job or {}).get("kind") not in ("replay", "team") or rec.get("state") != "judged":
+        return None
+    if rec.get("steps") == 0:
+        return "the world ran 0 steps"
+    never = sorted(s for s, x in (rec.get("seats") or {}).items() if "from" in x and x.get("joined") is False)
+    return f"replayed seat(s) {', '.join(never)} never joined" if never else None
+
+
 def adapt(a, rec: dict, job: dict | None = None) -> None:
     """The tree's machinery, adapted for the CPU-only cluster re-test (see the module text)."""
     from framework.run import alloc, canon, tasks  # noqa: PLC0415
@@ -245,23 +346,7 @@ def adapt(a, rec: dict, job: dict | None = None) -> None:
         tag = _hl.sha256(json.dumps(cfx, sort_keys=True).encode()).hexdigest()[:12]
         lp = replay.LAUNCH_PY
         if cfx.get("start_retry"):
-            OLD = 'rc, out = game("start"); log("start", rc=rc, out=out[-300:])'
-            NEW = ('rc, out = game("start"); log("start", rc=rc, out=out[-300:])\n'
-                   'for _i in range(%d):\n'
-                   '    if rc == 0: break\n'
-                   '    time.sleep(%s)\n'
-                   '    _rc, _o = game("status")\n'
-                   '    try:\n'
-                   '        _st = json.loads(_o)\n'
-                   '    except ValueError:\n'
-                   '        _st = {}\n'
-                   '    _in = [x for x in (_st, _st.get("now"), _st.get("state")) if isinstance(x, dict)]\n'
-                   '    if any(x.get("done") or x.get("phase") == "over" for x in _in): log("start_retry_stop", phase="over"); break\n'
-                   '    rc, out = game("start"); log("start", rc=rc, out=out[-300:], retry=_i + 1)\n'
-                   % (int(cfx.get("start_tries") or 240), float(cfx.get("start_gap_s") or 2.0)))
-            if OLD not in lp:
-                raise RuntimeError("ckptfix start_retry: launcher text not found in this tree")
-            lp = lp.replace(OLD, NEW, 1)
+            lp = start_retry_launcher(lp, int(cfx.get("start_tries") or 240), float(cfx.get("start_gap_s") or 2.0))
         replay.LAUNCH_PY = lp + "# ckptfix %s\n" % tag
         rec["ckptfix"] = dict(cfx, tag=tag)
 
@@ -787,6 +872,15 @@ def main(argv=None) -> int:
                 rec["seats"][s].update(joined=(fin.get("joined") or {}).get(s), applied=st.get("applied", st.get("n_act")),   # a turn sport counts n_act
                                        observations=st.get("observations"), refused=st.get("refused"),
                                        gateway_requests=replay.replay_gateway(rd, s))
+            why = no_play(rec, job)                  # a "valid" game nobody played is no measurement
+            if why:
+                rec["no_play"] = why
+            sf = start_failures(rd, [s for s, x in rec["seats"].items() if "from" in x])
+            if sf:
+                s, x = sorted(sf.items())[0]
+                rec["start_failed"] = sf
+                rec["error"] = (f"seat {s}: the frozen program's `game start` was refused {x.get('tries')} times "
+                                f"({x.get('reason')}); it never started, so this game is no measurement")
             if job["kind"] == "team":
                 team_flags(job, rec, cut)
                 rec["team_copy"] = team_copy_check(rd, job, rec)

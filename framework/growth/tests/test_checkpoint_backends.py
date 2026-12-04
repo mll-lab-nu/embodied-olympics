@@ -214,6 +214,121 @@ def test_figs_without_matplotlib_says_what_to_install():
     assert rc == 2 and "pip install matplotlib" in err.getvalue(), err.getvalue()
 
 
+FAKE_GAME = """#!/usr/bin/env python3
+# a fake `game`: refuses `start` with the world's 409 before t0 (and exits 0, as core/game.py does) the first REFUSE
+# times; `status` says over once OVER exists (written when a start is taken, or after LIMIT starts)
+import json, os, sys
+d = os.environ["FAKE_GAME_DIR"]
+n_f = os.path.join(d, "starts")
+s_f = os.path.join(d, "statuses")
+if sys.argv[1:] == ["start"]:
+    n = (int(open(n_f).read()) if os.path.exists(n_f) else 0) + 1
+    open(n_f, "w").write(str(n))
+    if n > int(os.environ["REFUSE"]) and os.environ.get("LOST"):     # the accepted start's reply was lost: the next
+        print(json.dumps({"error": os.environ["LOST"], "http_status": 409}))   # try meets the world under way
+        sys.exit(0)
+    if n <= int(os.environ["REFUSE"]):
+        print(json.dumps({"error": "the match opens when every seat's session has started", "phase": "init",
+                          "waiting_for": ["B"], "http_status": 409}))
+        if n >= int(os.environ["LIMIT"]):
+            open(os.path.join(d, "OVER"), "w").write("")
+    else:
+        print(json.dumps({"ok": True, "phase": "play"}))
+        open(os.path.join(d, "OVER"), "w").write("")
+    sys.exit(0)
+if sys.argv[1:] == ["status"]:
+    k = (int(open(s_f).read()) if os.path.exists(s_f) else 0) + 1
+    open(s_f, "w").write(str(k))
+    if os.environ.get("PLAY_STATUS") and k <= 2:
+        print(os.environ["PLAY_STATUS"])
+    else:
+        print(json.dumps({"phase": "over" if os.path.exists(os.path.join(d, "OVER")) or os.environ.get("PLAY_STATUS")
+                          else "init"}))
+    sys.exit(0)
+print("{}")
+"""
+
+
+def _launch(d: Path, refuse: int, tries: int, **env_extra) -> list:
+    """The frozen launcher with ckptfix start_retry (tries, 0.01 s apart) against the fake `game`; its log rows."""
+    import stat  # noqa: PLC0415
+    from framework.ckpt import replay  # noqa: PLC0415
+    from framework.growth import runjob  # noqa: PLC0415
+    sol, bin_, logs = d / "solution", d / "bin", d / "logs"
+    for x in (sol, bin_, logs):
+        x.mkdir()
+    (sol / "launch.py").write_text(runjob.start_retry_launcher(replay.LAUNCH_PY, tries, 0.01))
+    (sol / "launch.json").write_text(json.dumps({"procs": []}))
+    (sol / "ro_client.py").write_text("import sys\nif __name__ == '__main__':\n    sys.exit(0)\n")
+    (bin_ / "game").write_text(FAKE_GAME)
+    (bin_ / "game").chmod(0o755 | stat.S_IXUSR)
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ.get('PATH', '/usr/bin:/bin')}", "FAKE_GAME_DIR": str(d),
+           "REFUSE": str(refuse), "LIMIT": str(tries), "EO_REPLAY_LOGS": str(logs), "EO_REPLAY_POLL_S": "0.01",
+           "SEAT": "A", **env_extra}
+    r = subprocess.run([sys.executable, str(sol / "launch.py")], cwd=sol, env=env, capture_output=True, text=True,
+                       timeout=120)
+    assert r.returncode == 0, r.stderr[-2000:]
+    return [json.loads(x) for x in (logs / "launch.jsonl").read_text().splitlines() if x.strip()]
+
+
+def test_start_retry_reads_the_reply_not_the_exit_code():
+    """`game start` refused 3 times with the world's 409 (exit 0 each time): the start is taken at try 4; the refusal
+    is logged once."""
+    with tempfile.TemporaryDirectory() as d:
+        rows = _launch(Path(d), refuse=3, tries=240)
+        assert int((Path(d) / "starts").read_text()) == 4
+        assert [r["tries"] for r in rows if r["ev"] == "start_taken"] == [4], rows
+        refused = [r for r in rows if r["ev"] == "start_refused"]
+        assert len(refused) == 1 and "every seat's session has started" in refused[0]["reason"], refused
+        assert not [r for r in rows if r["ev"] == "start_failed"]
+
+
+def test_a_start_whose_reply_was_lost():
+    """The accepted start's reply is lost; the next try meets the world under way. Turn-based "already started": taken.
+    Real-time "not awaiting ready": taken when status shows this seat in (play under way, no side retired), a
+    refusal when it does not (a side retired: this seat may be the one that never started)."""
+    running = json.dumps({"phase": "running", "ready": {"A": False, "B": False}})
+    retired = json.dumps({"phase": "running", "ready": {"A": False}, "retired": ["A"]})
+    for lost, status, taken in (("already started", running, True), ("not awaiting ready", running, True),
+                                ("not awaiting ready", retired, False)):
+        with tempfile.TemporaryDirectory() as d:
+            rows = _launch(Path(d), refuse=1, tries=4, LOST=lost, PLAY_STATUS=status)
+            got = [r["tries"] for r in rows if r["ev"] == "start_taken"]
+            assert got == ([2] if taken else []), (lost, status, rows)
+            assert bool([r for r in rows if r["ev"] == "start_failed"]) is not taken, (lost, status, rows)
+
+
+def test_a_start_never_taken_is_bounded_and_fails_the_job():
+    """Every start refused: at most `tries` starts, start_failed logged; runjob reads it as one sentence (the job's
+    error), and a game nobody played (0 world steps, a replayed seat never joined) is no checkpoint result."""
+    from framework.growth import collect, queue as Q, runjob  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d:
+        rows = _launch(Path(d), refuse=10 ** 6, tries=5)
+        assert int((Path(d) / "starts").read_text()) == 5
+        failed = [r for r in rows if r["ev"] == "start_failed"]
+        assert len(failed) == 1 and failed[0]["tries"] == 5, rows
+        rd = Path(d) / "run"
+        (rd / "seats" / "A" / "agent").mkdir(parents=True)
+        (rd / "seats" / "A" / "agent" / "launch.jsonl").write_text((Path(d) / "logs" / "launch.jsonl").read_text())
+        sf = runjob.start_failures(rd, ["A"])
+        assert sf == {"A": {"tries": 5, "reason": "the match opens when every seat's session has started"}}, sf
+    job = dict(JOB)
+    rec = {"state": "judged", "steps": 0, "seats": {"A": {"from": "x", "joined": None}}}
+    assert runjob.no_play(rec, job) == "the world ran 0 steps"
+    rec = {"state": "judged", "steps": 812, "seats": {"A": {"from": "x", "joined": False}, "B": {"joined": False}}}
+    assert runjob.no_play(rec, job) == "replayed seat(s) A never joined"
+    assert runjob.no_play(dict(rec, seats={"A": {"from": "x", "joined": 3.0}}), job) is None
+    assert runjob.no_play(rec, dict(job, kind="drill")) is None
+    res = {"job": JOB, "valid": True, "program_acted": True, "wscores": {"A": 0, "B": 0}, "no_play": "the world ran 0 steps"}
+    assert not Q.ok(res) and Q.ok({k: v for k, v in res.items() if k != "no_play"})
+    with tempfile.TemporaryDirectory() as d:
+        work = Path(d)
+        (work / "res").mkdir()
+        Q.write_res(work / "res" / f"{JOB['id']}.json", res)
+        rows, excluded = collect.rows_of([JOB], work, {"sport": "toy"})
+        assert excluded == {"no_play": [JOB["id"]]} and not rows[0]["valid"], (excluded, rows)
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--child"]:
         globals()[sys.argv[2]](Path(sys.argv[3]))

@@ -50,7 +50,7 @@ rec = {}
 runjob.adapt(a, rec, {"kind": "team", "ckptfix": {"start_retry": True, "start_tries": 5, "start_gap_s": 0.5}})
 lp = replay.LAUNCH_PY
 compile(lp, "launch.py", "exec")
-print(json.dumps({"changed": lp != before, "loop": "for _i in range(5):" in lp, "gap": "time.sleep(0.5)" in lp,
+print(json.dumps({"changed": lp != before, "loop": "while _why is not None and _tries < 5:" in lp, "gap": "time.sleep(0.5)" in lp,
                   "over": "start_retry_stop" in lp, "tag": rec["ckptfix"]["tag"], "tagged": lp.rstrip().endswith(rec["ckptfix"]["tag"])}))
 ''', self.tmp)
         self.assertTrue(out["changed"] and out["loop"] and out["gap"] and out["over"] and out["tagged"])

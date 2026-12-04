@@ -52,6 +52,15 @@ These fixes touch files that are copied into every simulator, so making them wou
   evaluated into the first one's `--work` directory: its old results are taken as this plan's. Use one `--work`
   directory per played competition. Planned for v1.0.2: record the source Run's evidence digest with each result and
   compare it.
+- **`game start`, `game act` and `game ready` exit 0 on a refused reply.** A seat's command prints the world's reply,
+  including a refusal (`"http_status": 409`, e.g. "the match opens when every seat's session has started"), and exits
+  0. Read the reply's `http_status` and `error`, not the exit code. A saved program replayed by Checkpoint Evaluation
+  is started through the launcher's `start_retry` repair, which reads the reply; the default launcher sends `start`
+  once. Planned for v1.0.2 (core and the frozen launcher are part of the released Tasks).
+- **`eo comp export STATE --check` reports errors on a competition of a release Task.** The spec checker's taskspec
+  schema does not know the fields `post_match`, `sidecar.exposes`, `review.wake` and `tools.policies`, and says the
+  Task's release is "not among the examples". The competition and its records are sound; the checker's schema is
+  behind the Task format. Planned for v1.0.2.
 - **A `remote:` credential file is placed by path on the submit side.** It is refused inside the site's work
   directory, and inside this checkout when the submit side is this machine. A checkout on a remote submit side is
   not known to the backend, so it is not refused. The file's mode is checked there and on the node.
