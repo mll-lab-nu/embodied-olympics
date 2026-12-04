@@ -80,6 +80,8 @@ class SifStore:
     def ensure(self, ref: str) -> dict:
         """The SIF of a docker image of this host (by reference or ID), converted when the store lacks it."""
         ident = dk.image_identity(ref)
+        if not ident.get("id") and dk.ensure_pinned(ref, log=self.log):   # a pinned image: by its Embodied Olympics
+            ident = dk.image_identity(ref)                                 # name (docker.fetch_pinned)
         if not ident.get("id"):
             raise SiteError(f"image {ref} is not on this host (docker pull / load it first)")
         iid = ident["id"]

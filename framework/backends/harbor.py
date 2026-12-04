@@ -155,6 +155,23 @@ def competition_package(task, plan, brief: dict) -> tuple[Path, Path]:
     return pkg, overlay
 
 
+
+def seat_builds(task_path) -> list:
+    """[(build context, Dockerfile)] of the images the task's compose file builds (the seat images)."""
+    from .apptainer_plan import load_compose  # noqa: PLC0415
+    comp = Path(task_path) / "environment" / "docker-compose.yaml"
+    if not comp.is_file():
+        return []
+    out = []
+    for s in (load_compose(comp).get("services") or {}).values():
+        b = (s or {}).get("build")
+        if b:
+            b = {"context": b} if isinstance(b, str) else b
+            item = ((comp.parent / str(b.get("context") or ".")).resolve(), str(b.get("dockerfile") or "Dockerfile"))
+            if item not in out:
+                out.append(item)
+    return out
+
 class HarborHandle:
     def __init__(self, plan: Plan, cmd: list, env: dict, jobs_dir: Path, job: str, events: EventLog):
         self.plan, self.cmd, self.env, self.jobs_dir, self.job, self.events = plan, cmd, env, jobs_dir, job, events
@@ -308,6 +325,8 @@ class HarborBackend(Backend):
             pkg, overlay = competition_package(task, plan, brief)
             events.add("competition_rules", seats=sorted(plan.entries), digest=brief["digests"]["rules"])
             events.add("competition_instruction", digests=dict(brief["digests"]["instruction"]))
+        for ctx, df in seat_builds(task.path):          # Harbor builds the seat image: its pinned base first
+            dk.ensure_bases(ctx, df, log=self.log)        # (FROM the kit's base, pulled under its new name)
         cmd = [self.harbor, "run", "-p", str(pkg), *args]
         if overlay is not None:
             cmd += ["--extra-docker-compose", str(overlay)]

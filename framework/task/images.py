@@ -124,7 +124,8 @@ def verify_local(lock: dict, inspect=docker_inspect) -> list[str]:
     for name, img in sorted(lock_images(lock).items()):
         info = inspect(img["digest"])
         if info is None:
-            out.append(f"{name}: image {img['digest']} ({img['ref']}) is not on this host")
+            out.append(f"{name}: image {img['digest']} ({img['ref']}) is not on this host (`./eo images pull "
+                       f"SPORT` or `--task TASK` pulls it)")
         elif info.get("Id") != img["digest"]:
             out.append(f"{name}: {img['digest']} resolves to {info.get('Id')}")
     return out
