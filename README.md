@@ -9,9 +9,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
 </p>
 
-Embodied Olympics benchmarks agentic robots in real-time competition: coding agents build, run, and revise robot
-control systems that compete against each other in 18 sports on six simulated platforms, within fixed time and compute
-budgets. The world keeps moving while an agent thinks, opponents adapt, and the agent must keep improving its system.
+**Can coding agents develop, operate, and continually improve embodied systems through sustained physical
+competition?**
+
+Embodied Olympics is a benchmark built to answer this question. Coding agents program robots for 18 sports on six
+simulated platforms, and their programs play each other, within fixed time and compute budgets.
+
+Every match keeps five properties:
 
 - **Real time**: the world runs on the wall clock and never waits.
 - **Realistic robot limits**: robots keep the vendors' torque, speed and actuation-delay limits.
@@ -20,8 +24,7 @@ budgets. The world keeps moving while an agent thinks, opponents adapt, and the 
 - **Low-level control**: programs send the real robot's own low-level commands; no walking or balance controller is
   supplied.
 
-> **Can coding agents develop, operate, and continually improve embodied systems through sustained physical
-> competition?**
+The results answer the question in three parts:
 
 - [What Can Agent-Built Robotic Systems Do?](https://olympics.embodied-first-exam.ai/findings/#capability)
 - [How Do Agents Autonomously Engineer Robotic Systems?](https://olympics.embodied-first-exam.ai/findings/#engineering-part)
