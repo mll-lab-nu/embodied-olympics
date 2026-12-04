@@ -178,7 +178,7 @@ TASK_FILES = ("taskspec.json", "instruction.md", "manifest.json", "manifest.lock
 
 # The v1 compose contract: the credential variable NAMES every Task's compose file passes to the sim container's
 # metering proxies (COMPOSE_CREDENTIALS), and those passed per seat only (SEAT_ONLY_CREDENTIALS). Frozen at the union of
-# players/players.toml as the first edition and v1.0.1 ran (commit 8ee246ec: 33 rows): the compose file is part of every
+# players/players.toml as Season 1 and v1.0.1 ran (commit 8ee246ec: 33 rows): the compose file is part of every
 # Task's release, so a list read from the rows would change all releases whenever a row leaves or brings a new name.
 # A row may use only these names; a new name is a new compose contract, i.e. new Task releases (a later version).
 COMPOSE_CREDENTIALS = (

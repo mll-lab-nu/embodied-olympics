@@ -5562,7 +5562,7 @@
     },
     "practice_player_runtime": {
      "digest": "sha256:fc2e5841b16cfde7cb49f26ba1a72242830db3fe12524a773e2ce5711caef8a9",
-     "ref": "eao-internal/ssl-tigers"
+     "ref": "internal-build/ssl-tigers"
     },
     "practice_world": {
      "digest": "sha256:a7e98f7a68daf88e311acc45fb898a6946e7b577eba9ab0e5159d7453ea87c4c",
@@ -5661,7 +5661,7 @@
      },
      "practice_player_runtime": {
       "repo_digests": [],
-      "tag": "eao-internal/ssl-tigers:0.1.0"
+      "tag": "internal-build/ssl-tigers:0.1.0"
      }
     },
     "legacy_task_id": "soccer_ssl-duel-engineer-standard",
@@ -6131,7 +6131,7 @@
     },
     "practice_player_runtime": {
      "digest": "sha256:fc2e5841b16cfde7cb49f26ba1a72242830db3fe12524a773e2ce5711caef8a9",
-     "ref": "eao-internal/ssl-tigers"
+     "ref": "internal-build/ssl-tigers"
     },
     "practice_world": {
      "digest": "sha256:6a5057a03493f5abfaf8b58c0ecc4c4ae7bac5d0b77df128a70f09e40689a3a5",
@@ -6230,7 +6230,7 @@
      },
      "practice_player_runtime": {
       "repo_digests": [],
-      "tag": "eao-internal/ssl-tigers:0.1.0"
+      "tag": "internal-build/ssl-tigers:0.1.0"
      }
     },
     "legacy_task_id": "soccer_ssl-duel-engineer-persistent-standard",

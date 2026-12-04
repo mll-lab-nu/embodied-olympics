@@ -189,8 +189,10 @@ These are records of what was run, not files to run. `as_run/competition_continu
 record template's (the duel key in both); the driver replaces it with the series' Task at run time, as it does for
 the practice records.
 
-- Task releases: the duel `soccer_ssl-duel-engineer-persistent-standard` and the champion Task above, on the tree of
-  tag `v1.0.1` (soccer_ssl-19a, core 0.5.41; docs/RELEASES.md).
+- Task releases: the series ran on commit `8ee246ec` (soccer_ssl-19a, core 0.5.41; docs/RELEASES.md). The duel Task
+  `soccer_ssl-duel-engineer-persistent-standard` has the same release digest on `v1.0.1`. The champion Task above is
+  not committed: `tools/continual/champion_task.py` writes it on demand and checks that its release digest is the
+  as-run one.
 - Duel series: 7 matches, seats alternating, both workspaces kept, no draws (a shoot-out decides a level match), one
   hidden seed reference of the duel cell per match (published when the seeds are revealed), apptainer,
   `"no_result": "stop"`, `as_run/competition_continual_v1.0.1.json`.

@@ -32,7 +32,7 @@
 schema_version = "1"
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Board entrants: the models of the first edition's boards and of the v1.0.1 wheeled soccer series and open boards, as they played
+# Board entrants: the models of Season 1's boards and of the v1.0.1 wheeled soccer series and open boards, as they played
 # ---------------------------------------------------------------------------------------------------------------------
 
 [[player]]

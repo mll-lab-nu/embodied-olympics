@@ -3,8 +3,8 @@
 
     python3 tools/ci/check-doc-tags.py
 
-The published tag is RELEASE_TAG. Earlier versions (v1.0.0, its release candidates) may be named as facts about the
-first edition, identified by their commits; a document must not send the reader to them as tags. Scans the tracked
+The published tag is RELEASE_TAG. Earlier versions (v1.0.0, its release candidates) may be named as facts about
+Season 1, identified by their commits; a document must not send the reader to them as tags. Scans the tracked
 Markdown files outside sports/ and tasks/ for (1) `git checkout` / `git switch` / `clone --branch` of a version name,
 (2) "check out" or "tag" followed by a version name, (3) a "tag" column or heading with an earlier version. Exit 1 on a
 hit, with file:line.

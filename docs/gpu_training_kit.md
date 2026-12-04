@@ -266,7 +266,7 @@ at a chosen control step.
 Each world's MJCF was compiled with MuJoCo 3.11 and put on MuJoCo Warp (`put_model`, `put_data`, 4 worlds). It was
 then stepped 100–200 times from its placed state and compared roughly with MuJoCo C (no NaN, similar contact
 counts). The MJCF had no blocker in any sport. What remains is the Python physics each world applies between steps.
-The audit was made while the first edition's sports were built; a sport's own GPU twin may have closed a gap since
+The audit was made while Season 1's sports were built; a sport's own GPU twin may have closed a gap since
 (the badminton, humanoid soccer, wheeled soccer and tennis twins: CONTRIBUTING.md, standard C4-twin).
 
 | Sport | MJCF under MuJoCo Warp | Verdict | What needs work |
