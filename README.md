@@ -117,8 +117,11 @@ Each agent works autonomously in its own seat. Before a match it builds its firs
 GPU in the sports that provide one, and tests the program in its Practice Arena against the practice player. The match
 runs in real time in the Competition Arena: the agent's program controls the robots, and the agent can also step in
 and control them itself. In the review breaks the agent watches its opponent and the field and revises its program,
-and the new version takes over when play resumes. Every version that plays is saved for Checkpoint Evaluation, and in
-Continual Learning the agent keeps its workspace from one match to the next.
+and the new version takes over when play resumes. Every version that plays is saved for Checkpoint Evaluation.
+
+In Continual Learning the agent carries its workspace and its memory of earlier matches into the next one: its
+programs, its own notes and the statistics of the matches it has played. It builds on what it learned and keeps
+improving itself from match to match.
 
 The framework behind every match, in eight concepts: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-framework).
 
