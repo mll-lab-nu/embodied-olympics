@@ -1,11 +1,11 @@
 # Contributing to Embodied Olympics
 
-Setup and the everyday commands: [docs/QUICKSTART.md](docs/QUICKSTART.md); what each directory holds: [README.md](README.md).
+Setup and the everyday commands: [docs/QUICKSTART.md](QUICKSTART.md); what each directory holds: [README.md](../README.md).
 
 **Before you submit (every sport PR)**: the common standards and the shared resource settings, at the end of this
 page ([Standards for a sport pull request](#standards)).
 
-The design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the parts (`players/`, `sports/`, `core/`, `framework/`,
+The design is [docs/ARCHITECTURE.md](ARCHITECTURE.md): the parts (`players/`, `sports/`, `core/`, `framework/`,
 `tools/`), the engines underneath (one physics engine per sport, pluggable `renderers/`), and three contracts between
 them: (1) the seat protocol, (2) the World plugin contract, (3) the match record. **Each kind of change touches one place**, and
 every boundary has a machine check:
@@ -27,7 +27,7 @@ may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docke
 ## Add a sport
 
 > **Before a sport enters a release** it goes through the construction and screening process
-> ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 7): six steps, each ending with a check. Open **one pull
+> ([docs/ARCHITECTURE.md](ARCHITECTURE.md), section 7): six steps, each ending with a check. Open **one pull
 > request per sport**, with its screening evidence in the PR description.
 
 **Before you start: the five entry gates** (docs/ARCHITECTURE.md section 7; state each one in the PR description):
@@ -40,9 +40,9 @@ may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docke
    camera reference plays every format end to end ("The reference check" below).
 
 The PR also states **what the sport adds**: a new physics type, a capability that is covered too little, or which
-sport it replaces ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 1.6).
+sport it replaces ([docs/ARCHITECTURE.md](ARCHITECTURE.md), section 1.6).
 
-**Capability declaration** ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 1.3): `sport.toml [capabilities]`
+**Capability declaration** ([docs/ARCHITECTURE.md](ARCHITECTURE.md), section 1.3): `sport.toml [capabilities]`
 gives `a1`-`a4` and `b1`-`b3`, each 2 (primary), 1 (secondary) or 0 (none), and `physics`, the physics types tested
 from a fixed vocabulary. `tools/check` stage 1 requires the section; `python3 tools/capabilities.py` prints the sport x
 capability matrix (JSON) the site uses.
@@ -128,10 +128,10 @@ by default), the act's reply `received_step` and `effect_step`. A layer's `delay
 
 ### Freeze a sport: hidden official seeds and the continuous score (core 0.2.14)
 
-Step 6 of the construction process (freeze; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 7): before the
+Step 6 of the construction process (freeze; [docs/ARCHITECTURE.md](ARCHITECTURE.md), section 7): before the
 official matches of a season, the sport owner does three things, in the sport's own PR (the design: "Seeds" and
-"Continuous score" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 3; the seed policy, with the reveal once
-a board version closes and a fresh set for the next: [docs/SEEDS.md](docs/SEEDS.md)).
+"Continuous score" in [docs/ARCHITECTURE.md](ARCHITECTURE.md), section 3; the seed policy, with the reveal once
+a board version closes and a fresh set for the next: [docs/SEEDS.md](SEEDS.md)).
 
 1. **Declare the continuous score** in `sport.toml [score]`. **One principle for every sport**: one number per side,
    **higher is better, in the same direction as winning**, and a **fixed `forfeit` value** (the worst value the
@@ -285,8 +285,8 @@ match` gets a warning until it is frozen, then a failure.
 
 ## The Engineer mode and its skill diagnostics
 
-The Engineer track is defined in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (section 4) with the robot and mode rules
-of section 6. What sports share lives in [`framework/skilleval/`](framework/skilleval/README.md); a sport writes only
+The Engineer track is defined in [docs/ARCHITECTURE.md](ARCHITECTURE.md) (section 4) with the robot and mode rules
+of section 6. What sports share lives in [`framework/skilleval/`](../framework/skilleval/README.md); a sport writes only
 what is its own. The smallest complete example is `sports/hello` (the skill `aim(x, y)`: the player implements it from
 the launcher's flight model; the platform's own implementation lowers a landing point to one throw).
 
@@ -390,7 +390,7 @@ A sport that adopts a new robot revision re-records its goldens in its own PR.
 A player = a model + its harness + its play configuration (program play). Put the harness adapter in `players/harnesses/` (a Harbor
 agent class) and add one `[[player]]` row to `players/players.toml` (model, harness, pinned version, play modes,
 account **variable names** only, `config_version`); `python3 players/players.py check`. Evidence: one smoke match.
-Players never know a sport and never reach match state. See [players/README.md](players/README.md).
+Players never know a sport and never reach match state. See [players/README.md](../players/README.md).
 
 ## Add a renderer
 
@@ -398,18 +398,18 @@ Implement `renderers.base.Renderer` (`render(state, cameras) -> images`) in `ren
 `renderers/__init__.py`. Rules: it never changes physics or match state; it draws the same scene (geometry and camera
 poses equal to the default MuJoCo renderer's, checked before drawing); for the players' images it meets the task's
 frame budget (`renderers/budget.py`) and declares a GPU; re-rendered frames are labelled with its name. See
-[renderers/README.md](renderers/README.md).
+[renderers/README.md](../renderers/README.md).
 
 ## Change the core
 
 `core/` names no sport and no harness (`tools/ci/check-core-purity.sh`), computes no physics, and changes in its own
 PR with a version bump (`core/__init__.py`), the core tests (`core/tests/test_core.py`) and every sport's golden replay
 (`tools/golden.py replay <sport>`) passing. A core change also needs a short, user-facing entry for the new version at
-the top of [CHANGELOG.md](CHANGELOG.md) (what changes for someone running or judging matches).
+the top of [CHANGELOG.md](../CHANGELOG.md) (what changes for someone running or judging matches).
 
 ## Environment variables
 
-Every environment variable is listed in [docs/ENV.md](docs/ENV.md) (checked by `tools/ci/check-env-doc.py`); a new
+Every environment variable is listed in [docs/ENV.md](ENV.md) (checked by `tools/ci/check-env-doc.py`); a new
 variable uses the `EO_` prefix and gets a row there in the same pull request.
 
 ## Legacy sports
@@ -437,7 +437,7 @@ legacy metering reference copies were removed; they are in the git history.
 and give the evidence for each item in the PR description. These are the common standards (14 standards in five
 categories A-E, plus the resource settings every sport shares, R, and the submission process, P); code comments and
 sport files cite them by their ids ("STANDARDS C4", "A4-persist"). How the platform fits together:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+[docs/ARCHITECTURE.md](ARCHITECTURE.md).
 
 Each standard states two things: the **rule** and **how to check** (command, evidence, who looks). The items of the [copy-this checklist](#howto)
 have three more parts: **do** (what to implement), **check** (the commands that verify it) and **example** (our code
@@ -863,7 +863,7 @@ below.
 #### C4 Compute and training resources
 
 All values and fields: [R. Shared resource settings](#res). A seat with a GPU has a pinned training environment
-(/opt/train), the robot's GPU twin and a parity test ([docs/gpu_training_kit.md](docs/gpu_training_kit.md)).
+(/opt/train), the robot's GPU twin and a parity test ([docs/gpu_training_kit.md](gpu_training_kit.md)).
 
 **Seat kits give environments and general libraries only**: environments (the twin, its observation /
 action API, the minimal referee, physics, samplers of legal incoming balls, parity tests, scripted opponents that are
@@ -1026,7 +1026,7 @@ this round's data.
 
 1. **One PR per feature**, touching one part (core / sports / players / tools ...):
    `RO_PR_BASE=origin/main tools/ci/check-pr-scope.sh`.
-2. **Open a draft PR from your fork** and run the tests locally ([docs/QUICKSTART.md](docs/QUICKSTART.md), section 5). A PR
+2. **Open a draft PR from your fork** and run the tests locally ([docs/QUICKSTART.md](QUICKSTART.md), section 5). A PR
    from a fork runs the static checks only; the maintainers run the full test suite before merging, often for several
    PRs at once. Nothing merges without a maintainer's review.
 3. After a core PR, regenerate every task (`python3 tools/generate.py`).

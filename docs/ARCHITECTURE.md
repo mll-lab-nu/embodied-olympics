@@ -4,7 +4,7 @@ This page explains how Embodied Olympics is put together: the framework, what it
 repository, the life of one task from its declaration to a ranking, the Engineer track, the match formats and
 competitions, how to add a sport or run a match on your own machine, and the concepts and names used across the
 repository. Commands in detail: [QUICKSTART.md](QUICKSTART.md). Contribution rules:
-[CONTRIBUTING.md](../CONTRIBUTING.md).
+[DEVELOPING.md](DEVELOPING.md).
 
 ## The framework
 
@@ -231,7 +231,7 @@ The parts meet at three contracts, each checked by machine:
    the model-call log, the broadcast log. Tools read only these files.
 
 The shape is an hourglass: the middle (core and contracts) is narrow, versioned and rarely changed; the sides
-(players, sports) grow freely. Each kind of change touches one place (the table in [CONTRIBUTING.md](../CONTRIBUTING.md)).
+(players, sports) grow freely. Each kind of change touches one place (the table in [DEVELOPING.md](DEVELOPING.md)).
 
 The framework packages:
 
@@ -284,7 +284,7 @@ Where things are in the repository:
    records model calls) and one **seat** per entrant: the harness's container (plus, when the sport has one, a
    practice service). A seat reaches the world only through `game` and its model only through the gateway; it never
    sees the simulator, the seeds or another seat. CPUs, memory, pids and GPUs per seat come from
-   `framework/task/defaults.toml` and the sport's declarations ([CONTRIBUTING.md](../CONTRIBUTING.md#res), standard R).
+   `framework/task/defaults.toml` and the sport's declarations ([DEVELOPING.md](DEVELOPING.md#res), standard R).
 3. **Match.** Four phases:
    - *Preparation*: the world is frozen; the agent reads `game spec` and `game rules`, writes its program, may use the
      practice world. The match starts when every seat has run `game start` (a side that never starts loses by
@@ -391,7 +391,7 @@ only (`hidden-pool/<cell>/<index>`). The commands and the state layout: [competi
 
 The rules are grouped by where they are checked. Code comments cite them as "<group> rule N" (e.g. "sport rule 6").
 The commands that check each one, and the shared resource settings: the standards in
-[CONTRIBUTING.md](../CONTRIBUTING.md#standards).
+[DEVELOPING.md](DEVELOPING.md#standards).
 
 **Sport rules** (checked by `tools/check <sport>`)
 1. The observation holds only camera images, the seat's own body and the referee's information, listed as a whitelist
@@ -413,7 +413,7 @@ The commands that check each one, and the shared resource settings: the standard
 9. The reference player plays from the cameras only and finishes every format end to end (playability reported, no
    numeric gate). Formats against a scripted opponent (and one-side formats with levels) are calibrated: the reference
    with truth perception wins the lowest level and its wins fall with the level, and there is evidence that
-   camera-only play can win ([CONTRIBUTING.md](../CONTRIBUTING.md), "The reference check"). A `nop` player scores 0.
+   camera-only play can win ([DEVELOPING.md](DEVELOPING.md), "The reference check"). A `nop` player scores 0.
 10. A sport changes only its own directory; physics several sports share is first promoted to `sports/_kit/`.
 11. Execution scatter (duels) is kept, as it stands for real-robot variance. Within a match the two players' scatter
     sequences are independent; the two matches of a duel pair (same seed, first order swapped) swap the sequences, so
@@ -514,7 +514,7 @@ physically feasible under real limits; design the interface for each track; veri
 players, scripted programs, an exploit hunt); trial with a few frontier models; freeze (hidden seeds, versions) and
 run the official matches. After the freeze nothing is tuned on model results; any change is a new revision.
 
-The step-by-step guide: [CONTRIBUTING.md](../CONTRIBUTING.md) ("Add a sport"), and [QUICKSTART.md](QUICKSTART.md)
+The step-by-step guide: [DEVELOPING.md](DEVELOPING.md) ("Add a sport"), and [QUICKSTART.md](QUICKSTART.md)
 section 7.
 
 ## 8. Running it locally

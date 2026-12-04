@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hidden official seeds of a sport (core 0.2.14, core/seeds.py; docs/ARCHITECTURE.md §3; CONTRIBUTING.md "Freeze a
+"""Hidden official seeds of a sport (core 0.2.14, core/seeds.py; docs/ARCHITECTURE.md §3; docs/DEVELOPING.md "Freeze a
 sport"). The set is partitioned into cells, one per format x level (cells(): "<format>/L<level>" for a format with
 levels, else "<format>"), each with its own seeds.
 
@@ -7,7 +7,7 @@ levels, else "<format>"), each with its own seeds.
         a fresh private set (N seeds per cell; --counts overrides single cells), or the seeds of FILE: a JSON object
         {"<format>": [seeds] | {"<level>": [seeds]}} (fresh salts). Written OUTSIDE the repository to
         $RO_SEEDS_DIR/<sport>.hidden_seeds.json (mode 0600; official runs: the restricted directory of the official run
-        host, CONTRIBUTING.md); its public part to sports/<sport>/seed_commitments.json; the registration (sha256,
+        host, docs/DEVELOPING.md); its public part to sports/<sport>/seed_commitments.json; the registration (sha256,
         counts per cell) to sport.toml [official.hidden_seeds]
     python3 tools/seeds.py add SPORT --counts CELL=N,... [--out FILE]
         new cells (e.g. a format added after the set was registered) in the registered private set: fresh seeds and

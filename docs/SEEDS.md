@@ -4,7 +4,7 @@ A match's seed decides everything random in it: the course, the wind, a serve or
 the execution scatter of actions. This page explains the three kinds of seeds the platform uses, the policy for
 official evaluations, the commands, and how anyone can reproduce an official result once its seeds are revealed.
 The cryptographic design is in `core/seeds.py` (its docstring); the steps a sport owner takes to freeze a sport are in
-[CONTRIBUTING.md](../CONTRIBUTING.md) ("Freeze a sport").
+[DEVELOPING.md](DEVELOPING.md) ("Freeze a sport").
 
 ## 1. Three kinds of seeds
 
@@ -50,7 +50,7 @@ In plain words:
    ranked together.
 3. **External teams in the Open Arena have two ways to take part.**
    - **(a) Official: submit the entry.** Send the entry as a `players/players.toml` row with its harness adapter
-     (`players/harnesses/`; [CONTRIBUTING.md](../CONTRIBUTING.md), "Add a player") or as an `eo-entry/1` record.
+     (`players/harnesses/`; [DEVELOPING.md](DEVELOPING.md), "Add a player") or as an `eo-entry/1` record.
      The maintainers run it on the official hosts with the hidden seeds, and the result is official.
    - **(b) Self-run: run it yourself.** Play with the public seeds (`./eo run --task TASK --entry ENTRY --seed N`;
      `eo run` takes the task's public dev seeds) or with seeds of your own in your own setup. The result is marked

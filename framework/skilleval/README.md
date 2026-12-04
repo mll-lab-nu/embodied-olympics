@@ -34,7 +34,7 @@ The sections in `sport.toml` are `[modes.high]` (the skill layer) and `[modes.lo
 
 Like `bodies/`, `framework/skilleval/` is a library that the framework defines and all sports share, **not a fifth part
 of the framework**: the core does not know it; sports and tools use it. It names no sport (`tools/ci/check-skilleval.py`).
-How to give a sport a skill contract: [CONTRIBUTING.md](../../CONTRIBUTING.md); the smallest complete example is
+How to give a sport a skill contract: [docs/DEVELOPING.md](../../docs/DEVELOPING.md); the smallest complete example is
 [`sports/hello`](../../sports/hello/README.md).
 
 ## What is in it
@@ -74,7 +74,7 @@ sports/<sport>/
                           not distributed with this release)
   lowlevel/reference_results.json   results of the platform implementation / reference / boundary baseline (tools/skill_eval.py --record)
   [modes.low.inloop]      skill in the loop (optional; the core action no longer has to go through a skill): skills / step_every / free / noop / cpus / memory / reference_class / raw_rule
-                          (framework/skilleval/declare.py); the low level of plugin.py uses inloop.layer_from_env(...); CONTRIBUTING.md
+                          (framework/skilleval/declare.py); the low level of plugin.py uses inloop.layer_from_env(...); docs/DEVELOPING.md
 ```
 
 ## Skill in the loop (in the match)

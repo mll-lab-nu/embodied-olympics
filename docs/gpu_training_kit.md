@@ -146,7 +146,7 @@ and actions become rows. It holds no task: a subclass defines `observations()`, 
 PPO configuration; `export(run, env, path)` writes the actor as numpy arrays for a match program without torch.
 
 Seat kits ship environments and general libraries only: no task, reward function, curriculum, drill
-preset, training example or trained example policy (CONTRIBUTING.md, standard C4).
+preset, training example or trained example policy (DEVELOPING.md, standard C4).
 
 **mjlab** (`bodies/gpu/mjlab_compat.py`). Use it to build your own `ManagerBasedRlEnv` (terrain, commands,
 curriculum, domain randomization) with the match robot and chain:
@@ -234,7 +234,7 @@ passes the strict windows by the same margins (open 4e-4 rad).
    model, chain }]` and `notes = [...]` (the sport's notes and its parity numbers; `read_first` is the old name).
    A sport with its own twin of the match world (`soccer_hsl` SoccerTwin, `badminton_g1` ShuttleTwin) lists its
    bullets under `world = [...]`: they come before the robot-only twin's, and that twin's own default is the match
-   (everything that physically exists in it: field, ball or shuttle, both teams' robots; CONTRIBUTING.md, standard C4).
+   (everything that physically exists in it: field, ball or shuttle, both teams' robots; DEVELOPING.md, standard C4).
    `tools/generate.py` then does three things:
    - starts the seat image `FROM eai-train-base` (the seat's python base with the kit's `/opt/train` as one shared
      layer: `tools/build_images.sh train-kit train-base`) and copies the kit's code into `/opt/robot/lib/bodies/gpu`;
@@ -267,7 +267,7 @@ Each world's MJCF was compiled with MuJoCo 3.11 and put on MuJoCo Warp (`put_mod
 then stepped 100–200 times from its placed state and compared roughly with MuJoCo C (no NaN, similar contact
 counts). The MJCF had no blocker in any sport. What remains is the Python physics each world applies between steps.
 The audit was made while Season 1's sports were built; a sport's own GPU twin may have closed a gap since
-(the badminton, humanoid soccer, wheeled soccer and tennis twins: CONTRIBUTING.md, standard C4-twin).
+(the badminton, humanoid soccer, wheeled soccer and tennis twins: DEVELOPING.md, standard C4-twin).
 
 | Sport | MJCF under MuJoCo Warp | Verdict | What needs work |
 |---|---|---|---|

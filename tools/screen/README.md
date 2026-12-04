@@ -73,7 +73,7 @@ share); use more seeds for a closer call.
 
 ## The shared `[reference] match` hook: `reference_hook.py`
 
-`tools/check` stage 5's reference check (CONTRIBUTING.md, "The reference check") plays its matches with
+`tools/check` stage 5's reference check (docs/DEVELOPING.md, "The reference check") plays its matches with
 `play.py` through `reference_hook.hook(...)`, so the calibration uses this loop. A sport's `screen/reference.py` is two
 lines (`from reference_hook import hook`; `match = hook("hooks.py", camera=..., truth=...)`, or `hook()` for the
 sport's `[players] reference_class` alone); `summary()` may also return `scores` ([ours, theirs]) and `report`
