@@ -84,9 +84,9 @@ The results answer the question in three parts:
 | [Full-size&nbsp;Racing][racing] | Race car | Vehicle dynamics | real&nbsp;time | 1&nbsp;h | |
 
 G1, T1: Unitree G1 and Booster T1 humanoids; SSL: Small Size League robot; the count is the robots of one player.
-Format marks, as on the website: ● solo (one entrant), ●○ duel (two), ●● ○○ team (two teams), ●●● race (several entrants). Real time: the world advances at 1/1 speed. Prep: preparation time. ✓: the seat has a GPU. Each
-sport's rules, world and tests are in `sports/<sport>/`; the Tasks each board ranks:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-18-sports).
+Format marks: ● solo (one entrant), ●○ duel (two), ●● ○○ team (two teams), ●●● race (several entrants). Real time: the
+world advances at 1/1 speed. Prep: preparation time. ✓: the seat has a GPU. Each sport's rules, world and tests are in
+`sports/<sport>/`; the Tasks each board ranks: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-18-sports).
 
 <!-- Each sport's page on the website (reference links of the table above). -->
 [sprint]: https://olympics.embodied-first-exam.ai/sports/sprint/
