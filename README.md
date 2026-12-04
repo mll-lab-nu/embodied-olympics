@@ -173,12 +173,13 @@ The first command prints the result (scores, winner, `digest`) and writes `runs/
 (bit for bit)` when the replay reproduces the match.
 
 A coding agent against the RoboCup champions' software (TIGERs Mannheim's Sumatra), seven matches with the workspace
-kept, about 10-14 hours. It needs the Sumatra image, the pinned Harbor fork (docs/QUICKSTART.md, section 0) and your
-own model access; the champion software is played as a series, and the repository has no single-match command for
-it:
+kept, about 10-14 hours. It needs three images (`./eo images pull` below pulls them:
+`ghcr.io/mll-lab-nu/embodied-olympics:soccer-ssl-champion-1.0.1`, `:soccer-ssl-sumatra-1.0.1` and
+`:train-base-1.0.1`), the pinned Harbor fork (docs/QUICKSTART.md, section 0) and your own model access; the champion
+software is played as a series, and the repository has no single-match command for it:
 
 ```bash
-docker pull ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0
+./eo images pull soccer-ssl-champion     # its three images (docs/QUICKSTART.md, section 0)
 python3 tools/continual/champion_task.py      # writes the Task of the series against the champion software
 ./eo series run tools/continual/examples/champion_series.json --state state/C1 --runs-dir runs \
     --credential astra62:CODEX_ACCESS_TOKEN=$HOME/.config/eo/astra62.env \

@@ -86,7 +86,7 @@ the package `renderers` from its parent directory.
    - a presentation scene (`Scene.match` set) is drawn only after `scene_check.same_kinematics` (inherited from the
      `mujoco` renderer), and only for spectators.
 3. Tests in `renderers/test_renderers.py` (stdlib runner, in the sim image):
-   `docker run --rm -v $PWD:/w -w /w -e MUJOCO_GL=osmesa ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 renderers/test_renderers.py`
+   `docker run --rm -v $PWD:/w -w /w -e MUJOCO_GL=osmesa ghcr.io/mll-lab-nu/embodied-olympics:hello-1.0.1 python3 renderers/test_renderers.py`
 
 The path tracers export the scene with `renderers/export.py` (the format of
 `tools/olympiad/showcase/blender/export_scene.py`) and run the existing showcase scripts in their images; they need

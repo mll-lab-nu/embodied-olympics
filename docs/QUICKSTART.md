@@ -29,20 +29,28 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
   humanoid soccer and HSL Team, 3x3 basketball, beach volleyball, American football, baseball, badminton, tennis,
   table tennis, 100 m sprint, 110 m hurdles and javelin. Wheeled soccer, curling, billiards, drone racing, full-size
   racing and the stunt car run on CPUs only.
-- The simulator images. They are public from the release day on; no `docker login` is needed. Pull the ones of the
-  sports you run (recipes in `tools/images/`, `tools/build_images.sh`):
+- The simulator images. They are public from the release day on; no `docker login` is needed. All of them are tags
+  of one package, `ghcr.io/mll-lab-nu/embodied-olympics`, named by sport and release: `sprint-1.0.1`,
+  `hurdles-1.0.1`, `javelin-1.0.1`, `stuntcar-1.0.1`, `badminton-1.0.1`, `tabletennis-1.0.1`, `curling-1.0.1`,
+  `billiards-1.0.1`, `tennis-1.0.1`, `soccer-hsl-1.0.1`, `soccer-hsl-team-1.0.1`, `soccer-ssl-1.0.1`,
+  `basketball-1.0.1`, `amfootball-1.0.1`, `baseball-1.0.1`, `beachvolleyball-1.0.1`, `drone-1.0.1`,
+  `racing-1.0.1`, `hello-1.0.1`; besides them `soccer-ssl-sumatra-1.0.1` (wheeled soccer's practice player, TIGERs
+  Sumatra), `soccer-ssl-champion-1.0.1` (wheeled soccer against the champion software, level 4) and
+  `train-base-1.0.1` (the base of every GPU training kit seat image; `train-kit-1.0.1` builds it). Pull every image
+  the sports you run need with one command (recipes in `tools/images/`, `tools/build_images.sh`):
 
   ```bash
-  docker pull ghcr.io/mll-lab-nu/eai-olympiad:0.1.0                # curling, drone, full-size racing, stunt car
-  docker pull ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0         # the G1 sports, sprint, hurdles, javelin, baseball, basketball, beach volleyball, wheeled soccer
-  docker pull ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0         # humanoid soccer, American football
-  docker pull ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0   # billiards
-  docker pull ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0    # wheeled soccer's practice player (TIGERs Sumatra)
-  docker pull ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0   # wheeled soccer against the champion software (level 4)
+  ./eo images pull soccer-ssl            # a sport (README names, or the sports/ id: soccer_ssl); several at once, or all
+  ./eo images pull --task soccer_ssl-duel-engineer-standard   # exactly the images of one Task
+  ./eo images list                       # every sport, its tags and the image each tag is
   ```
 
-  GPU-tier seats also use `ghcr.io/mll-lab-nu/eai-train-base:0.2.0` and `eai-train-kit:0.2.0`
-  ([gpu_training_kit.md](gpu_training_kit.md)). Each Task pins its image by ID (`tools/images/digests.json`); the
+  `./eo images pull` pulls each image by its pinned digest, checks the image ID against the pin and also tags it
+  under the name the Task manifests record: the images were built under their original names
+  (`ghcr.io/mll-lab-nu/eai-olympiad*`, `eai-train-*`), and the Tasks, their compose files and the GPU seat images'
+  `FROM` line keep those names. By hand, for one sport: `docker pull ghcr.io/mll-lab-nu/embodied-olympics:soccer-ssl-1.0.1`
+  and `docker tag` it to the name `./eo images list` shows next to it (`--dry-run` prints the commands).
+  Each Task pins its image by ID (`tools/images/digests.json`); the
   Runner refuses a host whose image differs (`python3 -m framework.task.images check | verify LOCK`). The Sumatra
   images carry TIGERs Mannheim's licence (educational, research and non-commercial use only; `/opt/ssl/NOTICE`,
   `/opt/ssl/sumatra/LICENSE`, `/opt/ssl/THIRD_PARTY.md` in the image; recipe `tools/images/olympiad-ssl-sumatra/`).

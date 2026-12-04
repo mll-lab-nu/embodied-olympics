@@ -82,14 +82,15 @@ RoboCup SSL practice player (sports/soccer_ssl): TIGERs Mannheim's Sumatra (http
 commit 496376d77d9e208736257f4410ad1dd5ca9cf72d), copyright TIGERs Mannheim, used and redistributed with their
 permission (2026-11-03) under their licence: "You are allowed to use it for any educational, research or
 non-commercial purpose ... You are NOT allowed to sell this data or use it for any commercial purpose." Sumatra is NOT
-in this repository. The image ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra (recipe tools/images/olympiad-ssl-sumatra/)
-builds it unmodified from that commit and carries, inside: /opt/ssl/sumatra/LICENSE (TIGERs' licence, verbatim),
+in this repository. The image ghcr.io/mll-lab-nu/embodied-olympics:soccer-ssl-sumatra-1.0.1 (built as
+ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra; recipe tools/images/olympiad-ssl-sumatra/) builds it unmodified from that commit and carries, inside: /opt/ssl/sumatra/LICENSE (TIGERs' licence, verbatim),
 /opt/ssl/NOTICE (credit, upstream, commit, "unmodified") and /opt/ssl/THIRD_PARTY.md (the libraries Sumatra's build
 bundles, the Temurin JDK, each with its licence). Our adapter (sports/soccer_ssl/practice_player/champion.py,
 sports/soccer_ssl/opponents/sumatra.py, tools/ssl_tigers/; MIT) runs Sumatra as a separate program over the RoboCup
 SSL network protocols and writes only a run-time configuration of Sumatra's own configuration system. The practice
 player runs from this image. Matches against the champion software run in
-ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native, the same image with the native speed-up layer added (recipe
+ghcr.io/mll-lab-nu/embodied-olympics:soccer-ssl-champion-1.0.1 (built as
+ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native), the same image with the native speed-up layer added (recipe
 tools/images/native/), so it carries the same licence files. We thank TIGERs Mannheim (RoboCup Small Size League,
 DHBW Mannheim) for allowing us to use and redistribute Sumatra.
 

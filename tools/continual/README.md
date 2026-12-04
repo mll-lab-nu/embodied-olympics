@@ -185,12 +185,12 @@ counting all Fixtures of the match), `manifests/m<k>.sha256`, `.lock`, `STOP`.
 ## Against the champion software
 
 The opponent is TIGERs Mannheim's Sumatra (the soccer_ssl practice player), run unmodified as a black box in the
-platform seat (level 4). The practice player runs from `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0`; matches
-against the champion software run in `ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0` (the same plus the
+platform seat (level 4). The practice player runs from `ghcr.io/mll-lab-nu/embodied-olympics:soccer-ssl-sumatra-1.0.1`; matches
+against the champion software run in `ghcr.io/mll-lab-nu/embodied-olympics:soccer-ssl-champion-1.0.1` (the same plus the
 native layer), which the champion Task pins. Write its Task first, then run the series:
 
 ```
-docker pull ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0
+./eo images pull soccer-ssl-champion     # the champion world, the practice player and the seat base
 python3 tools/continual/champion_task.py     # writes tasks/soccer_ssl-match-engineer-persistent-standard__opponent-sumatra
 ./eo series run tools/continual/examples/champion_series.json --state state/C1 --runs-dir runs \
     --credential astra62:CODEX_ACCESS_TOKEN=$HOME/.config/eo/astra62.env \

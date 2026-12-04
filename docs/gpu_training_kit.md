@@ -74,8 +74,9 @@ GPU 0: NVIDIA RTX PRO 6000 Blackwell Server Edition (UUID: GPU-343b8ac5-...)
 
 The full lock (144 distributions) is `tools/images/train-kit/requirements.txt`. The image writes a license inventory
 of every distribution to `/opt/train/LICENSES.md`. The nvidia-* CUDA libraries are NVIDIA's and come as PyPI wheels
-with PyTorch. Image: `ghcr.io/mll-lab-nu/eai-train-kit:0.2.0` (pinned in `tools/images/digests.json`; build with
-`tools/build_images.sh train-kit`).
+with PyTorch. Image: `ghcr.io/mll-lab-nu/embodied-olympics:train-kit-1.0.1` (pinned in `tools/images/digests.json`; build with
+`tools/build_images.sh train-kit`); the seat images start from `ghcr.io/mll-lab-nu/embodied-olympics:train-base-1.0.1`
+(`./eo images pull train-base`, which also tags it under the name the seat Dockerfiles use).
 
 Why these versions:
 
@@ -236,7 +237,7 @@ passes the strict windows by the same margins (open 4e-4 rad).
    bullets under `world = [...]`: they come before the robot-only twin's, and that twin's own default is the match
    (everything that physically exists in it: field, ball or shuttle, both teams' robots; DEVELOPING.md, standard C4).
    `tools/generate.py` then does three things:
-   - starts the seat image `FROM eai-train-base` (the seat's python base with the kit's `/opt/train` as one shared
+   - starts the seat image `FROM` the kit's seat base (`train-base-1.0.1`; the seat's python base with the kit's `/opt/train` as one shared
      layer: `tools/build_images.sh train-kit train-base`) and copies the kit's code into `/opt/robot/lib/bodies/gpu`;
    - checks the import in the image build;
    - writes the kit's facts into the instruction's chapter 5 (Resources & Practice), subsection "GPU training kit":

@@ -1,0 +1,328 @@
+{
+ "schema": "eo-image-aliases/1",
+ "release": "1.0.1",
+ "repository": "ghcr.io/mll-lab-nu/embodied-olympics",
+ "doc": "User-facing names of the pinned images (tools/images/digests.json): each tag of `repository` is an additional registry name for exactly the manifest of its pin (same repo digest, same image ID). Task manifests keep the original build names; `./eo images pull` pulls these names, checks the image ID against the pin and tags the image locally under the pinned name.",
+ "sports": {
+  "sprint": {
+   "dir": "athletics",
+   "task_prefixes": [
+    "athletics-100m-"
+   ],
+   "tags": [
+    "sprint-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "hurdles": {
+   "dir": "athletics",
+   "task_prefixes": [
+    "athletics-110mh-"
+   ],
+   "tags": [
+    "hurdles-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "javelin": {
+   "dir": "javelin",
+   "task_prefixes": [
+    "javelin-"
+   ],
+   "tags": [
+    "javelin-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "stuntcar": {
+   "dir": "stuntcar",
+   "task_prefixes": [
+    "stuntcar-"
+   ],
+   "tags": [
+    "stuntcar-1.0.1"
+   ]
+  },
+  "badminton": {
+   "dir": "badminton_g1",
+   "task_prefixes": [
+    "badminton_g1-"
+   ],
+   "tags": [
+    "badminton-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "tabletennis": {
+   "dir": "tabletennis_g1",
+   "task_prefixes": [
+    "tabletennis_g1-"
+   ],
+   "tags": [
+    "tabletennis-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "curling": {
+   "dir": "curling_g1",
+   "task_prefixes": [
+    "curling_g1-"
+   ],
+   "tags": [
+    "curling-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "billiards": {
+   "dir": "billiards_g1",
+   "task_prefixes": [
+    "billiards_g1-"
+   ],
+   "tags": [
+    "billiards-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "tennis": {
+   "dir": "tennis_g1",
+   "task_prefixes": [
+    "tennis_g1-"
+   ],
+   "tags": [
+    "tennis-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "soccer-hsl": {
+   "dir": "soccer_hsl",
+   "task_prefixes": [
+    "soccer_hsl-duel-",
+    "soccer_hsl-match-",
+    "soccer_hsl-match_b-"
+   ],
+   "tags": [
+    "soccer-hsl-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "soccer-hsl-team": {
+   "dir": "soccer_hsl",
+   "task_prefixes": [
+    "soccer_hsl-team-",
+    "soccer_hsl-team_match-",
+    "soccer_hsl-team_match_b-"
+   ],
+   "tags": [
+    "soccer-hsl-team-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "soccer-ssl": {
+   "dir": "soccer_ssl",
+   "task_prefixes": [
+    "soccer_ssl-"
+   ],
+   "tags": [
+    "soccer-ssl-1.0.1",
+    "soccer-ssl-sumatra-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "basketball": {
+   "dir": "basketball3x3",
+   "task_prefixes": [
+    "basketball3x3-"
+   ],
+   "tags": [
+    "basketball-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "amfootball": {
+   "dir": "amfootball",
+   "task_prefixes": [
+    "amfootball-"
+   ],
+   "tags": [
+    "amfootball-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "baseball": {
+   "dir": "baseball",
+   "task_prefixes": [
+    "baseball-"
+   ],
+   "tags": [
+    "baseball-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "beachvolleyball": {
+   "dir": "beachvolleyball",
+   "task_prefixes": [
+    "beachvolleyball-"
+   ],
+   "tags": [
+    "beachvolleyball-1.0.1",
+    "train-base-1.0.1"
+   ]
+  },
+  "drone": {
+   "dir": "drone",
+   "task_prefixes": [
+    "drone-"
+   ],
+   "tags": [
+    "drone-1.0.1"
+   ]
+  },
+  "racing": {
+   "dir": "racing_full",
+   "task_prefixes": [
+    "racing_full-"
+   ],
+   "tags": [
+    "racing-1.0.1"
+   ]
+  },
+  "hello": {
+   "dir": "hello",
+   "task_prefixes": [
+    "hello-"
+   ],
+   "tags": [
+    "hello-1.0.1"
+   ]
+  },
+  "soccer-ssl-champion": {
+   "dir": null,
+   "task_prefixes": [],
+   "tags": [
+    "soccer-ssl-champion-1.0.1",
+    "soccer-ssl-sumatra-1.0.1",
+    "train-base-1.0.1"
+   ],
+   "note": "the series against the champion software (tools/continual/champion_task.py writes its Task)"
+  }
+ },
+ "tags": {
+  "sprint-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0",
+   "role": "world",
+   "sport": "sprint"
+  },
+  "hurdles-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0",
+   "role": "world",
+   "sport": "hurdles"
+  },
+  "javelin-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0",
+   "role": "world",
+   "sport": "javelin"
+  },
+  "stuntcar-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0",
+   "role": "world",
+   "sport": "stuntcar"
+  },
+  "badminton-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0",
+   "role": "world",
+   "sport": "badminton"
+  },
+  "tabletennis-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0",
+   "role": "world",
+   "sport": "tabletennis"
+  },
+  "curling-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0",
+   "role": "world",
+   "sport": "curling"
+  },
+  "billiards-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0",
+   "role": "world",
+   "sport": "billiards"
+  },
+  "tennis-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0",
+   "role": "world",
+   "sport": "tennis"
+  },
+  "soccer-hsl-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0",
+   "role": "world",
+   "sport": "soccer-hsl"
+  },
+  "soccer-hsl-team-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0",
+   "role": "world",
+   "sport": "soccer-hsl-team"
+  },
+  "soccer-ssl-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0",
+   "role": "world",
+   "sport": "soccer-ssl"
+  },
+  "basketball-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0",
+   "role": "world",
+   "sport": "basketball"
+  },
+  "amfootball-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0",
+   "role": "world",
+   "sport": "amfootball"
+  },
+  "baseball-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0",
+   "role": "world",
+   "sport": "baseball"
+  },
+  "beachvolleyball-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-native:0.1.0",
+   "role": "world",
+   "sport": "beachvolleyball"
+  },
+  "drone-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0",
+   "role": "world",
+   "sport": "drone"
+  },
+  "racing-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0",
+   "role": "world",
+   "sport": "racing"
+  },
+  "hello-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0",
+   "role": "world",
+   "sport": "hello"
+  },
+  "soccer-ssl-sumatra-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra:0.1.0",
+   "role": "practice_player",
+   "sport": "soccer-ssl",
+   "note": "wheeled soccer's practice player (TIGERs Sumatra; TIGERs' licence: educational, research and non-commercial use)"
+  },
+  "soccer-ssl-champion-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-olympiad-ssl-sumatra-native:0.1.0",
+   "role": "world",
+   "sport": "soccer-ssl",
+   "note": "wheeled soccer against the champion software (level 4, tools/continual/champion_task.py)"
+  },
+  "train-base-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-train-base:0.2.0",
+   "role": "seat_base",
+   "note": "base of the GPU training kit's seat images (FROM of the generated seat Dockerfile)"
+  },
+  "train-kit-1.0.1": {
+   "pin": "ghcr.io/mll-lab-nu/eai-train-kit:0.2.0",
+   "role": "kit",
+   "note": "the GPU training kit image (builds train-base; tools/images/train-kit)"
+  }
+ }
+}
