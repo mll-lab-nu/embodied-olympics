@@ -4,6 +4,30 @@ The hardening of v1.0.1 is frozen. This page lists what is left. None of these i
 result. Each one is either waiting for the next lock revision of the Tasks concerned, or is an edge case that the
 checks report without fixing. They are scheduled for v1.0.2.
 
+## Docker's containerd image store is not supported yet
+
+Docker matches of v1.0.1 need Docker's classic image store. With the containerd image store (the default of a fresh
+Docker Engine 29 install and of Docker Desktop) an image's ID is its manifest digest, and the image ID each Task pins
+(the digest of the image configuration) does not name any local image: `./eo images pull` refuses every image ("image
+ID sha256:… is not the pinned sha256:…"), `python3 -m framework.task.images verify` reports every image as not on
+this host, and no Docker match starts. The in-process matches (`tools/play_local.py`) are not affected. A fix is in
+progress.
+
+Which store your Docker uses:
+
+```bash
+docker info -f '{{.Driver}} | {{.DriverStatus}}'
+# containerd store (not supported yet):  overlayfs | [[driver-type io.containerd.snapshotter.v1]]
+# classic store (supported):             overlay2 | [[Backing Filesystem extfs] [Supports d_type true] ...]
+```
+
+The workaround is to switch Docker to the classic store. Docker Engine: add `{"features": {"containerd-snapshotter":
+false}}` to `/etc/docker/daemon.json` (merge it with what is there), restart Docker (`sudo systemctl restart docker`),
+check the line above, then pull again (`./eo images pull SPORT`). Docker Desktop: Settings, General, untick "Use
+containerd for pulling and storing images", Apply & restart, then pull again. Images, containers and volumes made
+under the containerd store are not visible under the classic store (and come back if you switch back); they still
+take their disk space until you remove them under the store that made them.
+
 ## Waiting for the next lock revision
 
 These fixes touch files that are copied into every simulator, so making them would change Task releases:

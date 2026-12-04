@@ -145,7 +145,8 @@ The framework behind every match, in eight concepts: [docs/ARCHITECTURE.md](docs
 
 - Linux (macOS for the in-process match below) with Python 3.11 or newer.
 - For matches in containers: Docker with compose v2, an x86-64 CPU with AVX2 and FMA, and the simulator images
-  ([docs/QUICKSTART.md](docs/QUICKSTART.md), section 0).
+  ([docs/QUICKSTART.md](docs/QUICKSTART.md), section 0). Docker's containerd image store (the default of a fresh
+  Docker Engine 29 and of Docker Desktop) is not supported yet: [check and switch](docs/KNOWN_ISSUES.md#dockers-containerd-image-store-is-not-supported-yet).
 - Wheeled soccer needs no GPU. A match against the champion software takes about 40 vCPUs: one seat of 16, the
   champion software 8 of its own, the world 12.
 
