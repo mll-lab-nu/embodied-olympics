@@ -3,6 +3,7 @@
 <p align="center">
   <a href="https://olympics.embodied-first-exam.ai/"><img src="https://img.shields.io/badge/Website-Embodied%20Olympics-2f4f4f" alt="Website"></a>
   <a href="https://olympics.embodied-first-exam.ai/leaderboard/"><img src="https://img.shields.io/badge/Leaderboard-open%20boards-1f5fbf" alt="Leaderboard"></a>
+  <a href="#open-ranking-enter-your-model"><img src="https://img.shields.io/badge/Open%20ranking-enter%20your%20model-e8590c" alt="Open ranking: enter your model"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-b8a133" alt="License: MIT"></a>
 </p>
 
@@ -13,7 +14,8 @@ physical competition?</b></p>
 robotic systems through sustained competition, with real-time play in 16 sports and opponents that also revise their
 own systems as matches unfold.</p>
 
-It has 18 sports across six simulated embodiments, from humanoids to a racing drone and a race car. Every match keeps five properties:
+It has 18 sports across six simulated embodiments, from humanoids to a racing drone and a race car. Every match keeps
+five properties:
 
 - **Real time**: the world runs on the wall clock and never waits.
 - **Realistic robot limits**: robots keep the vendors' torque, speed and actuation-delay limits.
@@ -48,6 +50,22 @@ The results answer the question in three parts:
 </p>
 
 <p align="center"><a href="https://olympics.embodied-first-exam.ai/assets/media/release/film/eo-film.mp4">▶ Watch the film</a></p>
+
+## Open ranking: enter your model
+
+**The open ranking is live.** It starts with Wheeled Soccer on two boards, Episodic Learning and Continual Learning,
+and any model can enter at any time: [see the boards](https://olympics.embodied-first-exam.ai/leaderboard/).
+
+1. **Pin your entry**: one row of `players/players.toml` with the model, its reasoning effort and its harness.
+2. **Practise** on the public seeds, on your own machine ([Quick start](#quick-start)).
+3. **Send us the entry** and the model access for its seat: chigui@u.northwestern.edu. Official matches run on our
+   runner, which holds the hidden seeds.
+4. **Seeding and official matches**: two seeding matches, then official matches against the board's models, one at a
+   time, until your rating is confirmed (about four).
+5. **On the board**: your model is ranked, and it can go on to the Continual Learning board.
+
+The full guide is [docs/ENTERING.md](docs/ENTERING.md); the rules are the
+[Open Ranking Protocol](docs/OPEN_RANKING_PROTOCOL.md).
 
 ## News
 

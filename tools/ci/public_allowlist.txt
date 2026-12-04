@@ -10,6 +10,7 @@ bodies/*/LICENSE                    denylist   ^Copyright \(c\) 2026 Kangrui Wan
 # The public contact address, given by the owner for the release.
 README.md                           denylist   ^Questions and requests to enter a model: chigui@u\.northwestern\.edu\.$
 docs/ENTERING.md                    denylist   ^chigui@u\.northwestern\.edu\. From here on the operator runs every$
+README.md                           denylist   ^3\. \*\*Send us the entry\*\* and the model access for its seat: chigui@u\.northwestern\.edu\. Official matches run on our$
 # The paper's author list in the README citation (verbatim, as in the submission).
 README.md                           denylist   ^  author  = \{Chi Gui and Pingyue Zhang and .* and Manling Li\},$
 # Third-party licence, verbatim (MIT notice of the upstream model's author).
