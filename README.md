@@ -58,31 +58,51 @@ The results answer the question in three parts:
 | Sport | Robots | Demands | Match | Timing | Prep | GPU |
 |---|---|---|---|---|---:|:---:|
 | **Solo** | | | | | | |
-| [100 m Sprint](sports/athletics/README.md) | G1 | Locomotion | 3 races | real&nbsp;time | 2&nbsp;h | ● |
-| [110 m Hurdles](sports/athletics/README.md) | G1 | Locomotion | 3 races | real&nbsp;time | 2&nbsp;h | ● |
-| [Javelin](sports/javelin/README.md) | G1 | Throwing | 6 trials, the best valid mark counts | real&nbsp;time | 2&nbsp;h | ● |
-| [Stunt Car](sports/stuntcar/README.md) | Stunt car | Vehicle dynamics | 2 practice runs, then 3 scored runs | real&nbsp;time | 0.5&nbsp;h | – |
+| [100 m Sprint][sprint] | G1 | Locomotion | 3 races | real&nbsp;time | 2&nbsp;h | ● |
+| [110 m Hurdles][hurdles] | G1 | Locomotion | 3 races | real&nbsp;time | 2&nbsp;h | ● |
+| [Javelin][javelin] | G1 | Throwing | 6 trials, the best valid mark counts | real&nbsp;time | 2&nbsp;h | ● |
+| [Stunt Car][stuntcar] | Stunt car | Vehicle dynamics | 2 practice runs, then 3 scored runs | real&nbsp;time | 0.5&nbsp;h | – |
 | **Duel** | | | | | | |
-| [Badminton](sports/badminton_g1/README.md) | G1 | Interception | One game to 11 points; a 2-point lead from 10–10, at most 15 | real&nbsp;time | 2&nbsp;h | ● |
-| [Table Tennis](sports/tabletennis_g1/README.md) | G1 | Interception | One game to 11 points with a lead of 2, or first to 15 | real&nbsp;time | 2&nbsp;h | ● |
-| [Curling](sports/curling_g1/README.md) | G1 | Friction (ice) | 4 ends of 5 stones per side, up to 3 extra ends; 1 h chess clock per side | turn&#8209;based | 2&nbsp;h | – |
-| [Billiards](sports/billiards_g1/README.md) | G1 | Friction (cloth) | One rack of eight-ball, at most 60 shots per side; 2 h chess clock per side | turn&#8209;based | 2&nbsp;h | – |
-| [Tennis](sports/tennis_g1/README.md) | G1 | Interception, locomotion | One tie-break game: first to 7 points with a lead of 2 | real&nbsp;time | 2&nbsp;h | ● |
+| [Badminton][badminton] | G1 | Interception | One game to 11 points; a 2-point lead from 10–10, at most 15 | real&nbsp;time | 2&nbsp;h | ● |
+| [Table Tennis][tabletennis] | G1 | Interception | One game to 11 points with a lead of 2, or first to 15 | real&nbsp;time | 2&nbsp;h | ● |
+| [Curling][curling] | G1 | Friction (ice) | 4 ends of 5 stones per side, up to 3 extra ends; 1 h chess clock per side | turn&#8209;based | 2&nbsp;h | – |
+| [Billiards][billiards] | G1 | Friction (cloth) | One rack of eight-ball, at most 60 shots per side; 2 h chess clock per side | turn&#8209;based | 2&nbsp;h | – |
+| [Tennis][tennis] | G1 | Interception, locomotion | One tie-break game: first to 7 points with a lead of 2 | real&nbsp;time | 2&nbsp;h | ● |
 | **Team** | | | | | | |
-| [Humanoid Soccer](sports/soccer_hsl/README.md) | T1 ×3 | Locomotion, team play | Two halves of 10 min; penalty shoot-out when a winner is needed | real&nbsp;time | 2&nbsp;h | ● |
-| [Humanoid Soccer Team](sports/soccer_hsl/README.md) | T1 ×3 | Multi-agent team | As humanoid soccer, with one agent per robot | real&nbsp;time | 2&nbsp;h | ● |
-| [Wheeled Soccer](sports/soccer_ssl/README.md) | SSL ×11 | Team play | Two halves of 5 min of playing time | real&nbsp;time | 1&nbsp;h | – |
-| [3x3 Basketball](sports/basketball3x3/README.md) | G1 ×3 | Throwing, contact | 16 check balls, 8 per team, within 8 min | real&nbsp;time | 2&nbsp;h | ● |
-| [American Football](sports/amfootball/README.md) | T1 ×8 | Contact, team play | Two halves of 10 min, 25 s play clock | real&nbsp;time | 2&nbsp;h | ● |
-| [Baseball](sports/baseball/README.md) | G1 ×5 | Interception, throwing | 2 innings, up to 2 extra innings | real&nbsp;time | 2&nbsp;h | ● |
-| [Beach Volleyball](sports/beachvolleyball/README.md) | G1 ×2 | Interception, team play | One set to 15 points with a lead of 2; at 16–16 the next point wins | real&nbsp;time | 2&nbsp;h | ● |
+| [Humanoid Soccer][soccer-hsl] | T1 ×3 | Locomotion, team play | Two halves of 10 min; penalty shoot-out when a winner is needed | real&nbsp;time | 2&nbsp;h | ● |
+| [Humanoid Soccer Team][soccer-hsl-team] | T1 ×3 | Multi-agent team | As humanoid soccer, with one agent per robot | real&nbsp;time | 2&nbsp;h | ● |
+| [Wheeled Soccer][soccer-ssl] | SSL ×11 | Team play | Two halves of 5 min of playing time | real&nbsp;time | 1&nbsp;h | – |
+| [3x3 Basketball][basketball] | G1 ×3 | Throwing, contact | 16 check balls, 8 per team, within 8 min | real&nbsp;time | 2&nbsp;h | ● |
+| [American Football][amfootball] | T1 ×8 | Contact, team play | Two halves of 10 min, 25 s play clock | real&nbsp;time | 2&nbsp;h | ● |
+| [Baseball][baseball] | G1 ×5 | Interception, throwing | 2 innings, up to 2 extra innings | real&nbsp;time | 2&nbsp;h | ● |
+| [Beach Volleyball][beachvolleyball] | G1 ×2 | Interception, team play | One set to 15 points with a lead of 2; at 16–16 the next point wins | real&nbsp;time | 2&nbsp;h | ● |
 | **Race** | | | | | | |
-| [Drone Racing](sports/drone/README.md) | Quadrotor | Flight dynamics | Flights of 3 laps: a time trial of 3 rounds, heats of three drones, a four-drone final | real&nbsp;time | 1&nbsp;h | – |
-| [Full-size Racing](sports/racing_full/README.md) | Race car | Vehicle dynamics | One race of 10 laps, all players on the track together (7 cars); Continual: a series of three races of 6 cars, ranked by total points | real&nbsp;time | 1&nbsp;h | – |
+| [Drone Racing][drone] | Quadrotor | Flight dynamics | Flights of 3 laps: a time trial of 3 rounds, heats of three drones, a four-drone final | real&nbsp;time | 1&nbsp;h | – |
+| [Full-size Racing][racing] | Race car | Vehicle dynamics | One race of 10 laps, all players on the track together (7 cars); Continual: a series of three races of 6 cars, ranked by total points | real&nbsp;time | 1&nbsp;h | – |
 
 G1, T1: Unitree G1 and Booster T1 humanoids; SSL: Small Size League robot; the count is the robots of one player.
-Real time: the world advances at 1/1 speed. Prep: preparation time. ●: the seat has a GPU; –: CPU only. The Tasks
-each board ranks: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-18-sports).
+Real time: the world advances at 1/1 speed. Prep: preparation time. ●: the seat has a GPU; –: CPU only. Each sport's
+rules, world and tests are in `sports/<sport>/`; the Tasks each board ranks: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-18-sports).
+
+<!-- Each sport's page on the website (reference links of the table above). -->
+[sprint]: https://olympics.embodied-first-exam.ai/sports/sprint/
+[hurdles]: https://olympics.embodied-first-exam.ai/sports/hurdles/
+[javelin]: https://olympics.embodied-first-exam.ai/sports/javelin/
+[stuntcar]: https://olympics.embodied-first-exam.ai/sports/stuntcar/
+[badminton]: https://olympics.embodied-first-exam.ai/sports/badminton/
+[tabletennis]: https://olympics.embodied-first-exam.ai/sports/tabletennis/
+[curling]: https://olympics.embodied-first-exam.ai/sports/curling/
+[billiards]: https://olympics.embodied-first-exam.ai/sports/billiards/
+[tennis]: https://olympics.embodied-first-exam.ai/sports/tennis/
+[soccer-hsl]: https://olympics.embodied-first-exam.ai/sports/soccer-hsl/
+[soccer-hsl-team]: https://olympics.embodied-first-exam.ai/sports/soccer-hsl-team/
+[soccer-ssl]: https://olympics.embodied-first-exam.ai/sports/soccer-ssl/
+[basketball]: https://olympics.embodied-first-exam.ai/sports/basketball/
+[amfootball]: https://olympics.embodied-first-exam.ai/sports/amfootball/
+[baseball]: https://olympics.embodied-first-exam.ai/sports/baseball/
+[beachvolleyball]: https://olympics.embodied-first-exam.ai/sports/beachvolleyball/
+[drone]: https://olympics.embodied-first-exam.ai/sports/drone/
+[racing]: https://olympics.embodied-first-exam.ai/sports/racing/
 
 ## Quick start
 
