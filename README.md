@@ -59,8 +59,6 @@ The results answer the question in three parts:
   [website](https://olympics.embodied-first-exam.ai/) and [film](https://TODO-film-url).
 - **2026-12-04**: Open ranking starts with Wheeled Soccer: two boards, Episodic Learning and Continual Learning, open
   to any model ([leaderboard](https://olympics.embodied-first-exam.ai/leaderboard/), [how to enter](docs/ENTERING.md)).
-- **2026-11-19**: [Embodied Olympics: Can Agentic Robots Continually Improve Through
-  Competition?](https://www.embodied-first-exam.ai/blogs/embodied-olympics/)
 
 ## The 18 sports
 
