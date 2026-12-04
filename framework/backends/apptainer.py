@@ -1352,8 +1352,10 @@ class ApptainerBackend(Backend):
         h.events.tearing_down()
         delivered: dict = {"world": {}, "seats": {}}
         left = []
+        ended = not h.jid                                # the job is known to have ended (its run dir may go)
         if h.jid:
-            try:
+            errs = []                                    # each step guarded on its own: a transport error in the
+            try:                                         # stop never skips the cancel
                 for s in h.plan.entries:                 # a driver still waiting at its gate: told not to run
                     self.tr.run(f"touch {shlex.quote(h.rdir)}/gate/{s}/no", timeout=60)
                 self._ctl(h, "stop")
@@ -1361,10 +1363,31 @@ class ApptainerBackend(Backend):
                     lambda: self._job_state(h) == "DONE", 150, every=3)
                 if not done:
                     h.events.add("job_cancel", job=h.jid, why="the controller did not stop in time")
-                if not self.tr.exists(f"{h.rdir}/status/done.json"):
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"stop: {e}")
+            try:
+                finished = self.tr.exists(f"{h.rdir}/status/done.json")
+            except Exception:  # noqa: BLE001
+                finished = False
+            try:
+                if not finished:
                     self.sched.cancel(h.jid)             # unless its controller finished: never a job left running
-                base_poll(lambda: self.sched.state(h.jid) == "DONE", 120, every=5)
-                if self.sched.state(h.jid) != "DONE":
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"cancel: {e}")
+            try:
+                # the job's own status/done.json is the better witness of its end (_job_state): the scheduler's
+                # consolidated answer may be [slurm] poll_s old and still say RUNNING for a job that has finished
+                ended = finished
+                if not ended:                            # cancelled, or its controller did not finish: wait for it
+                    base_poll(lambda: self.sched.state(h.jid) == "DONE", 120, every=5)
+                    if self.sched.state(h.jid) == "DONE":
+                        ended = True
+                    else:
+                        try:
+                            ended = self.tr.exists(f"{h.rdir}/status/done.json")
+                        except Exception:  # noqa: BLE001
+                            ended = False
+                if not ended:
                     left.append(f"job {h.jid}")
                 self._poll(h, force=True)
                 left += [n for n, v in (h.summary.get("steps") or {}).items()
@@ -1372,7 +1395,11 @@ class ApptainerBackend(Backend):
                 left = self._reap(h, left)
                 delivered = self._delivered(h)
             except Exception as e:  # noqa: BLE001
-                delivered["error"] = str(e)[:300]
+                errs.append(str(e))
+            if errs:
+                delivered["error"] = "; ".join(errs)[:300]
+            if not ended and f"job {h.jid}" not in left:
+                left.append(f"job {h.jid}")
             try:
                 self.tr.get(f"{h.rdir}/status", h.plan.run_dir / "platform" / "apptainer" / "status")
             except SiteError:
@@ -1381,9 +1408,14 @@ class ApptainerBackend(Backend):
             if s not in {e.get("seat") for e in h.events.of("seat_reclaimed")}:
                 h.events.add("seat_reclaimed", seat=s)
         kept = bool(h.failed and h.jid)          # a transfer of the collect failed: the remote copy is all there is
+        if not ended:                            # the job may still run: its control files stay where it reads them
+            delivered["job_outstanding"] = {"job": h.jid, "dir": h.rdir}
+            h.events.add("cleanup_failed", error=f"job {h.jid} not known to have ended: its run directory is kept")
+            self.log(f"job {h.jid} may still be running: its run directory {h.rdir} is kept; cancel the job, then "
+                     "remove the directory")
         try:
             self.tr.run(f"rm -f {shlex.quote(h.rdir)}/world.env", timeout=60)
-            if not (self.site.keep_remote or self.keep or kept):
+            if not (self.site.keep_remote or self.keep or kept or not ended):
                 self.tr.run(f"rm -rf {shlex.quote(h.rdir)}", timeout=600)
         except SiteError as e:
             h.events.add("cleanup_failed", error=str(e)[:200])

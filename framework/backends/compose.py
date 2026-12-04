@@ -850,18 +850,25 @@ class ComposeBackend(Backend):
         for s in h.plan.entries:
             if not h.events.of("seat_reclaimed") or s not in {e.get("seat") for e in h.events.of("seat_reclaimed")}:
                 h.events.add("seat_reclaimed", seat=s)
-        mine = len(dk.project_containers(h.p.project))     # safeguard (c): every container this Run started, by
-        left = h.p.down()                                  # its compose project (never by a name pattern)
-        if h.watch is not None:
-            h.watch.terminate()
-        key = (h.plan.reservation or {}).get("key")
-        if key:
-            alloc.release(key)
+        def count():                                       # a diagnostic: a failed count never skips the cleanup
+            try:
+                return len(dk.project_containers(h.p.project))
+            except Exception as e:  # noqa: BLE001
+                delivered.setdefault("error", f"container count: {e}"[:300])
+                return None
+        mine = count()                                     # safeguard (c): every container this Run started, by
+        key = (h.plan.reservation or {}).get("key")        # its compose project (never by a name pattern)
+        try:
+            left = h.p.down()
+        finally:                                           # the core reservation goes whatever down() did
+            if h.watch is not None:
+                h.watch.terminate()
+            if key:
+                alloc.release(key)
         h.events.add("cleanup", leftovers=left, reservation_released=bool(key))
         delivered["released_at"] = ids.utc_now()
         delivered["leftovers"] = left
-        delivered["removed"] = {"at": delivered["released_at"], "count": mine,
-                                "leftover": len(dk.project_containers(h.p.project))}
+        delivered["removed"] = {"at": delivered["released_at"], "count": mine, "leftover": count()}
         canon.write_json(h.plan.run_dir / "platform" / "delivered.json", delivered)
         return delivered
 

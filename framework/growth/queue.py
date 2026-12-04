@@ -11,7 +11,10 @@ replay Runs; their large raw files stay on the cluster with `keep`), entries/ (t
 (touch it: no new starts; running jobs finish).
 
 A job is done when its result has no error and its verdict is valid (or valid_waived: under_resourced only); it is
-retried up to MAX_TRIES times (INFRA_TRIES for infrastructure faults). Only this queue's own child processes are
+retried up to MAX_TRIES times (INFRA_TRIES for infrastructure faults); a runjob.py that ends without writing a result
+counts as a failed try. `run` returns 0 when every job is done, 1 when some failed after their tries, 2 (nothing
+started) when WORK/res holds results of another plan under the same job ids (check_plan: a result counts only for
+the job it records). Only this queue's own child processes are
 ever signalled (by PID); a restarted queue adopts the live children recorded in logs/<job>.pid.
 """
 from __future__ import annotations
@@ -100,6 +103,64 @@ def write_res(f: Path, r: dict, **dumps) -> None:
     os.replace(tmp, f)
 
 
+# what a job measures: a result in res/<id>.json counts for a planned job only when the job it records (runjob.py
+# writes it as `job`) agrees on these fields; the job id alone (plan._id) does not name the run dir or the seat size.
+# The code tree is not compared (the same measurement from a moved checkout), and a match's run directory (`run`, and
+# a team job's sides.*.seats.*.run) by its run id <fixture>/run-N, not its path (a moved runs archive). A field the
+# recorded job lacks (a result written before the field existed) is not recorded, never a difference.
+PLAN_KEYS = ("sport", "task", "kind", "line", "seat", "run", "which", "cp", "match", "plays_as", "state",
+             "opponent", "tier", "level", "seed", "unit", "drill", "case", "reference", "sides", "seat_cpus",
+             "seat_gpus")
+
+
+def run_id(path) -> str | None:
+    """<fixture>/run-N of a match's run directory (wherever the runs archive lies)."""
+    if not path:
+        return path
+    p = Path(str(path))
+    return f"{p.parent.name}/{p.name}"
+
+
+def _plan_value(k: str, v):
+    if k == "run":
+        return run_id(v)
+    if k == "sides" and isinstance(v, dict):
+        return {side: dict(sp, seats={s: (dict(x, run=run_id(x["run"])) if isinstance(x, dict) and x.get("run")
+                                          else x) for s, x in (sp.get("seats") or {}).items()})
+                if isinstance(sp, dict) else sp for side, sp in v.items()}
+    return v
+
+
+class OtherPlan(ValueError):
+    """WORK/res holds results written for other jobs under the same ids (a changed plan in a reused work directory)."""
+
+
+def other_plan(work: Path, jobs) -> list[tuple[str, list[str]]]:
+    """(job id, the fields that differ) for every result in WORK/res written for another job of the same id."""
+    out = []
+    for j in jobs:
+        f = Path(work) / "res" / f"{j['id']}.json"
+        try:
+            got = json.loads(f.read_text()).get("job") if f.is_file() else None
+        except (OSError, ValueError):
+            continue
+        if isinstance(got, dict):
+            diff = [k for k in PLAN_KEYS if k in got and _plan_value(k, got[k]) != _plan_value(k, j.get(k))]
+            if diff:
+                out.append((j["id"], diff))
+    return out
+
+
+def check_plan(work: Path, jobs) -> None:
+    """Refuse (OtherPlan, one sentence) to reuse or collect results of another plan."""
+    bad = other_plan(work, jobs)
+    if bad:
+        jid, diff = bad[0]
+        raise OtherPlan(f"{work}/res holds {len(bad)} result(s) recorded for other jobs under this plan's job ids "
+                        f"(e.g. {jid}, other {', '.join(diff)}): give the jobs file these results were run from, or "
+                        "use a new --work directory for the changed plan")
+
+
 def status(work: Path, j: dict) -> tuple[str, int]:
     f = work / "res" / f"{j['id']}.json"
     if not f.is_file():
@@ -154,6 +215,11 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
     python = python or os.environ.get("EO_PYTHON") or sys.executable
     for d in ("res", "logs", "jobs"):
         (work / d).mkdir(parents=True, exist_ok=True)
+    try:
+        check_plan(work, jobs_of(files))
+    except OtherPlan as e:
+        log(f"refused: {e}")
+        return 2
     running: dict = {}
 
     class Adopted:                                  # a child of an earlier queue process, still running
@@ -195,13 +261,17 @@ def run(files, work, sites_file, python=None, poll_s=30, start_gap_s=10, log=pri
                 write_res(f, r)
                 log(f"done {jid} on {site}: ok {ok(r)} scores {r.get('wscores')} faults {r.get('faults')} "
                     f"gateway_cut_ok {r.get('gateway_cut_ok')} err {(r.get('error') or '')[:160]}")
-            else:
-                log(f"done {jid} on {site}: rc {p.returncode}, no result")
+            else:                                   # a failed attempt like any other (MAX_TRIES), never relaunched
+                log(f"done {jid} on {site}: rc {p.returncode}, no result")   # without limit
+                write_res(f, {"error": f"runjob.py exited with rc {p.returncode} and wrote no result", "tries": tries,
+                              "site": site, "job": next((j for j in jobs if j["id"] == jid), None)})
         pending = [j for j in jobs if j["id"] not in running and status(work, j)[0] in ("todo", "retry")]
         pending.sort(key=order_key)
         if not pending and not running:
-            log(f"all jobs done: {summary(work, files)}")
-            return 0
+            n = summary(work, files)
+            log(f"all jobs done: {n}" if not n.get("failed") else
+                f"all jobs ended, {n['failed']} failed after their tries (res/<id>.json error / faults): {n}")
+            return 1 if n.get("failed") else 0
         started = False
         if not (work / "STOP").exists():
             while pending:

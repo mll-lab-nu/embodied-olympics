@@ -512,6 +512,35 @@ class StagedWrite(unittest.TestCase):
                 self.assertEqual((root / BED_LOW / "marker").read_text(), "old")
                 self.assertEqual({f: (root / BED_LOW / f).read_bytes() for f in g.TASK_FILES}, before)
 
+    def test_a_failed_swap_back_keeps_the_old_task(self):
+        """The new Task swapped in does not read back, and the swap back raises (an errno other than "no exchange
+        here"): the old Task is kept where the error says, never deleted with the staging directory."""
+        import errno  # noqa: PLC0415
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "tasks"
+            g.write_task(BED, BED_LOW, t, root)
+            (root / BED_LOW / "marker").write_text("old")
+            real, calls = g._exchange, []
+
+            def exchange(a, b):
+                calls.append((a, b))
+                if len(calls) > 1:
+                    raise OSError(errno.EIO, "I/O error", str(b))
+                return real(a, b)
+            (Path(d) / "x").mkdir()
+            (Path(d) / "y").mkdir()
+            if not real(Path(d) / "x", Path(d) / "y"):
+                self.skipTest("no renameat2 exchange on this platform / file system")
+            with mock.patch.object(g, "_exchange", exchange), mock.patch.object(g, "_in_place", return_value=False):
+                with self.assertRaises(OSError) as e:
+                    g.write_task(BED, BED_LOW, t, root)
+            self.assertEqual(len(calls), 2)
+            self.assertIn("I/O error", str(e.exception))
+            kept = Path(str(e.exception).split("kept at ")[1].split(";")[0])
+            self.assertEqual((kept / "marker").read_text(), "old")
+            shutil.rmtree(kept.parent, ignore_errors=True)
+
     def test_a_failed_move_into_place_restores_the_old_task(self):
         """No exchange on this platform, and putting the new Task in place fails: the old Task is moved back (the
         writer used to delete it with the staging directory)."""

@@ -18,12 +18,13 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
   ```
   <!-- TODO(coordinator): confirm the public repository URL above (the same line is in README.md). -->
 
-- Python >= 3.11 for the generator and the checks (`tomllib`); `./eo` finds python3.12 / 3.11 itself (`EO_PYTHON`
-  overrides). Docker and docker compose v2 (or apptainer, below). A full match of a release sport runs every seat and
-  the world in their own containers and needs a large x86-64 Linux host whose CPU has AVX2 and FMA (golden replays
-  reproduce bit for bit only on CPUs with AVX-512): a duel needs 46 of a 48-vCPU machine's vCPUs (it reserves 44, 22
-  whole cores: two seats of 16 and the world 12; the system keeps 2); the drone heats and final and full-size racing need one 96-vCPU machine,
-  HSL Team (six seats) one 192-vCPU machine (`python3 tools/generate.py machine SPORT` prints every Task's size).
+- Python >= 3.11 for the generator and the checks (`tomllib`); `./eo` takes `python3` (an active venv's) when it is
+  3.11 or newer, else finds python3.12 / 3.11 itself (`EO_PYTHON` overrides). Docker and docker compose v2 (or
+  apptainer, below). A full match of a release sport runs every seat and the world in their own containers and needs a
+  large x86-64 Linux host whose CPU has AVX2 and FMA (golden replays reproduce bit for bit only on CPUs with AVX-512):
+  a duel needs 46 of a 48-vCPU machine's vCPUs (it reserves 44, 22 whole cores: two seats of 16 and the world 12; the
+  system keeps 2); the drone heats and final and full-size racing need one 96-vCPU machine, HSL Team (six seats) one
+  192-vCPU machine (`python3 tools/generate.py machine SPORT` prints every Task's size).
 - GPUs: the world never uses one. In 12 sports each seat gets a GPU for training, half an NVIDIA RTX PRO 6000
   Blackwell (one 48 GB MIG slice; driver 580 or newer; driver and CUDA: [gpu_training_kit.md](gpu_training_kit.md)):
   humanoid soccer and HSL Team, 3x3 basketball, beach volleyball, American football, baseball, badminton, tennis,
@@ -163,13 +164,20 @@ Other forms:
   A series takes hours to days: start its driver under `tmux` (or `nohup`), so a dropped ssh session does not stop it.
 - **Checkpoint Evaluation** (saved programs replayed with model access cut, against fixed opponents):
   `./eo checkpoint check | lines | plan | run | status | collect | figs` (`./eo checkpoint --help`; `./eo growth` is
-  the same command); `./eo replay-controller` replays one saved program. Two runnable examples:
+  the same command; `figs` draws with matplotlib, which `requirements.txt` does not install:
+  `pip install matplotlib`); `./eo replay-controller` replays one saved program. Two runnable examples:
   `./eo checkpoint check soccer_ssl` checks the sport's fixed-opponent configuration (`sports/<sport>/retest.toml`;
   no Docker), and `./eo replay-controller runs/<fixture>/run-1 --seat A --vs oracle --seeds 1` replays seat A's last
   saved program of a model Run against the reference player on public seed 1, with its model access cut. After a
   series of your own, `./eo checkpoint lines state/P1 --series --sport soccer_ssl --tree . --out L.json` turns its
   state directory into lines (one per model entrant, its valid matches in order), the input of
-  `./eo checkpoint plan --lines L.json`.
+  `./eo checkpoint plan --lines L.json --out jobs.jsonl`. Exit codes of `run`, `status` and `collect`:
+
+  | Code | `run` | `status`, `collect` |
+  |---|---|---|
+  | 0 | every job done (or stopped with `WORK/STOP`) | done; `collect` leaves failed jobs out and lists them under `excluded` |
+  | 1 | some jobs failed after their tries; `collect` still collects the others | (not used) |
+  | 2 | nothing started: `WORK/res` holds results of other jobs under these job ids (give the jobs file they were run from, or a new `--work`) | the same refusal |
 
 ### On apptainer, under Slurm or on one machine (no docker on the nodes)
 

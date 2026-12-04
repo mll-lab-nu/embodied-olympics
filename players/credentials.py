@@ -103,7 +103,59 @@ def plan(vendor: str, config: dict | None = None) -> Plan:
         missing = [f for f in spec.get("required", []) if not (Path(p.login_dir) / f).exists()]
         if missing:
             raise ValueError(f"{vendor}: {p.login_dir} has no {missing} (log in first: tools/eo_login.py {vendor})")
+        why = login_problem(p)
+        if why:
+            raise ValueError(f"{vendor}: subscription login refused: {why}")
     return p
+
+
+def _credperm():
+    """framework/run/credperm.py (standard library only), also where the repository root is not on sys.path."""
+    try:
+        from framework.run import credperm  # noqa: PLC0415
+        return credperm
+    except ImportError:
+        import importlib.util  # noqa: PLC0415
+        spec = importlib.util.spec_from_file_location(
+            "_eo_credperm", Path(__file__).resolve().parents[1] / "framework" / "run" / "credperm.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+
+
+def login_problem(p: Plan) -> str | None:
+    """Why the login files of a subscription in the seat may not be uploaded, or None: the rule of every credential
+    file (framework/run/credperm.py): the login directory outside the repository, each login file there readable by
+    its owner only (tools/eo_login.py logs in under umask 077). Only modes and paths are read, never the content."""
+    cp = _credperm()
+    if os.environ.get("EO_ALLOW_OPEN_SECRETS") == "1":
+        return None
+    if cp.inside_repo(p.login_dir):
+        return (f"login_dir {p.login_dir} is inside the repository: log in again into a directory outside it "
+                f"(tools/eo_login.py {p.vendor})")
+    import stat  # noqa: PLC0415
+    paths = []
+    for rel in p.files:
+        f = Path(p.login_dir) / rel
+        paths += sorted(x for x in f.rglob("*") if x.is_file()) if f.is_dir() else [f]
+    inside = [x for x in paths if x.exists() and cp.inside_repo(x)]      # a link into the repository
+    if inside:
+        return (f"login file {inside[0]} lies inside the repository: log in again into a directory outside it "
+                f"(tools/eo_login.py {p.vendor})")
+    open_ = []
+    for x in paths:
+        try:
+            mode = stat.S_IMODE(x.stat().st_mode)
+        except OSError:
+            continue
+        if mode & 0o077:
+            open_.append((x, mode))
+    if open_:
+        x, mode = open_[0]
+        return (f"{len(open_)} login file(s) in {p.login_dir} can be read by their group or other users (e.g. "
+                f"{x.relative_to(p.login_dir) if x.is_relative_to(p.login_dir) else x}, mode {mode:03o}): "
+                f"chmod -R go-rwx {p.login_dir}")
+    return None
 
 
 def route_spec(p: Plan, effort: str | None = None, side: list[str] | None = None) -> str:

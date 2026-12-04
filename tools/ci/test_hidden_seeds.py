@@ -53,7 +53,60 @@ def main():
     print("ok: tools/seeds.py new --from refuses dev, diagnostic, practice and public seeds")
     calibration_pool(tools_seeds)
     add_cell(tools_seeds)
+    resolve_on_a_fresh_clone(tools_seeds)
+    replay_check_of_the_docs()
     print("hidden seeds check tests passed")
+
+
+def resolve_on_a_fresh_clone(ts):
+    """`tools/seeds.py resolve tasks/<task> INDEX` on a fresh clone (no generated package, so no tests/contract.json):
+    the cell comes from the committed taskspec.json, the same one the package's contract gives."""
+    import os  # noqa: PLC0415
+    import shutil  # noqa: PLC0415
+    task = "soccer_ssl-duel-engineer-standard"
+    with tempfile.TemporaryDirectory() as d:
+        t = Path(d) / task
+        t.mkdir()
+        shutil.copy(REPO / "tasks" / task / "taskspec.json", t)
+        sport, cell = ts.task_cell(t, None)
+        assert sport == "soccer_ssl" and cell, (sport, cell)
+        spec = json.loads((t / "taskspec.json").read_text())
+        (t / "tests").mkdir()
+        (t / "tests" / "contract.json").write_text(json.dumps({"sport": spec["sport"], "format": spec["format"]}))
+        assert ts.task_cell(t, None) == (sport, cell)
+        (t / "tests" / "contract.json").unlink()
+        r = subprocess.run([sys.executable, str(REPO / "tools/seeds.py"), "resolve", str(t), "0"], capture_output=True,
+                           text=True, env={**os.environ, "RO_SEEDS_DIR": str(Path(d) / "none")})
+        assert r.returncode == 1 and "needs --cell" not in r.stderr and "not on this host" in r.stderr, r.stderr
+    print("ok: tools/seeds.py resolve takes a task directory of a fresh clone (taskspec.json)")
+
+
+def replay_check_of_the_docs():
+    """docs/SEEDS.md section 4 step 3, as written: the comparison reads only the replay's own replay_check.json (the
+    published one is not copied into the work directory), fails when the replay wrote none, exits 1 on DIFFERENT."""
+    import re  # noqa: PLC0415
+    import shlex  # noqa: PLC0415
+    text = (REPO / "docs" / "SEEDS.md").read_text()
+    block = re.search(r"\*\*3\. Replay the match.*?```bash\n(.*?)```", text, re.S).group(1)
+    cp = next(x for x in block.splitlines() if x.startswith("cp -r RUN_DIR/world ep"))
+    cmp_ = next(x for x in block.splitlines() if x.startswith("python3 -c 'import json, sys;"))
+    with tempfile.TemporaryDirectory() as d:
+        run = Path(d) / "run"
+        (run / "world").mkdir(parents=True)
+        (run / "world" / "episode.jsonl").write_text("{}\n")
+        (run / "world" / "replay_check.json").write_text(json.dumps({"state_sha": "aaa"}))
+
+        def sh(cmd):
+            return subprocess.run(["bash", "-c", cmd.replace("RUN_DIR", shlex.quote(str(run)))], cwd=d,
+                                  capture_output=True, text=True)
+        assert sh(cp).returncode == 0
+        r = sh(cmp_)                                        # the replay failed: no fresh replay_check.json
+        assert r.returncode != 0 and "same match" not in r.stdout, (r.stdout, r.stderr)
+        for sha, rc, word in (("bbb", 1, "DIFFERENT"), ("aaa", 0, "same match")):
+            (Path(d) / "ep" / "replay_check.json").write_text(json.dumps({"state_sha": sha}))
+            r = sh(cmp_)
+            assert (r.returncode, r.stdout.strip()) == (rc, word), (sha, r.returncode, r.stdout, r.stderr)
+    print("ok: docs/SEEDS.md replay check: a failed replay or a different state_sha fails")
 
 
 TOML = """[sport]

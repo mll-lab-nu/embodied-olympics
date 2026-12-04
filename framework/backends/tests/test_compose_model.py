@@ -729,6 +729,30 @@ class Lifecycle(unittest.TestCase):
             be._note_reclaims(h)                                         # collect: nothing more (no exit for B)
             self.assertEqual(len([e for e in h.events.rows if e["ev"] in ("harness_exit", "harness_reclaimed")]), 2)
 
+    def test_release_cleans_up_when_the_container_count_fails(self):
+        """release(): the containers' count is a diagnostic; when docker cannot answer it, the stack still goes down
+        and the Run's core reservation is still released (both used to be skipped)."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            h, _ = self.handle(d, {})
+            downs, freed = [], []
+            h.p.down = lambda: downs.append(1) or []
+            h.released, h.watch, h.inspected = False, None, {"sim": {}}
+            h.plan.reservation = {"key": "k1"}
+
+            def boom(project):
+                raise RuntimeError("docker ps: the daemon does not answer")
+            be = compose.ComposeBackend(log=lambda *a: None)
+            with mock.patch.object(compose.dk, "project_containers", boom), \
+                    mock.patch.object(compose.alloc, "release", freed.append), \
+                    mock.patch.multiple(compose.ComposeBackend, _ckpt_end=lambda *a: None,
+                                        _delivered=lambda self, h, cs: {"world": {}, "seats": {}}):
+                out = be.release(h)
+            self.assertEqual((downs, freed), ([1], ["k1"]))
+            self.assertEqual((out["removed"]["count"], out["removed"]["leftover"]), (None, None))
+            self.assertIn("container count", out["error"])
+            self.assertTrue((d / "platform" / "delivered.json").is_file())
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as d:

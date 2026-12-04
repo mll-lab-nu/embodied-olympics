@@ -116,17 +116,18 @@ The same pair comes from `resolve tasks/<task> INDEX --level L`, as the Runner c
 INDEX of cell CELL in `sports/<sport>/seed_commitments.json` and equals `seed_proof.commitment`.
 
 **3. Replay the match in a fresh process.** The replay takes the pair from `RO_SEED` / `RO_SEED_SALT`
-([ENV.md](ENV.md)) and refuses a pair that does not give the episode's commitment. Work on a copy, so the published
-`replay_check.json` stays as it is:
+([ENV.md](ENV.md)) and refuses a pair that does not give the episode's commitment. Work on a copy without the
+published `replay_check.json`, so the comparison reads only the one this replay writes (a failed replay writes none,
+and the check then fails); the check exits 1 on `DIFFERENT`:
 
 ```bash
-cp -r RUN_DIR/world ep
+cp -r RUN_DIR/world ep && rm -f ep/replay_check.json
 python3 -c 'import sys; sys.path.insert(0, "tools"); import sportlib; sportlib.assemble_sim(sys.argv[1], sportlib.Path(sys.argv[2])); print(sportlib.image(sys.argv[1]))' SPORT sim
 #   -> writes the sport's simulator directory to sim/ and prints the pinned image (IMAGE below)
 docker run --rm --network none --pids-limit 1024 --memory 16g --user "$(id -u):$(id -g)" \
   -v "$PWD/sim:/srv:ro" -v "$PWD/ep:/ep" -w /srv -e MUJOCO_GL=osmesa \
-  -e RO_SEED="$SEED" -e RO_SEED_SALT="$SALT" IMAGE python3 -m core.episode /srv/sport/plugin.py /ep
-python3 -c 'import json, sys; a, b = (json.load(open(p))["state_sha"] for p in sys.argv[1:]); print("same match" if a == b else "DIFFERENT")' RUN_DIR/world/replay_check.json ep/replay_check.json
+  -e RO_SEED="$SEED" -e RO_SEED_SALT="$SALT" IMAGE python3 -m core.episode /srv/sport/plugin.py /ep &&
+python3 -c 'import json, sys; a, b = (json.load(open(p))["state_sha"] for p in sys.argv[1:]); print("same match" if a == b else "DIFFERENT"); sys.exit(a != b)' RUN_DIR/world/replay_check.json ep/replay_check.json
 ```
 
 The replay restarts itself under the float settings the match recorded. Official matches were played in the portable

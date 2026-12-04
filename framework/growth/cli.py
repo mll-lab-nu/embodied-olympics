@@ -129,6 +129,11 @@ def cmd_run(a) -> int:
 
 
 def cmd_status(a) -> int:
+    try:
+        Q.check_plan(Path(a.work), Q.jobs_of(a.jobs))
+    except Q.OtherPlan as e:
+        print(f"eo checkpoint status: {e}", file=sys.stderr)
+        return 2
     print(json.dumps(Q.summary(Path(a.work), a.jobs)))
     return 0
 
@@ -136,7 +141,11 @@ def cmd_status(a) -> int:
 def cmd_collect(a) -> int:
     jobs = Q.jobs_of(a.jobs)
     cfg = _cfg_tree(jobs[0]["sport"], jobs[0].get("tree"), a.config, a.config_dir)
-    res = CO.collect(a.jobs, a.work, cfg, events=not a.no_events)
+    try:
+        res = CO.collect(a.jobs, a.work, cfg, events=not a.no_events)
+    except Q.OtherPlan as e:
+        print(f"eo checkpoint collect: {e}", file=sys.stderr)
+        return 2
     Path(a.out).write_text(json.dumps(res, indent=1, ensure_ascii=False, default=str))
     print(f"{len(res['rows'])} row(s), excluded {({k: len(v) for k, v in res['excluded'].items()})}, "
           f"gateway {res['gateway']}, gpu_needed {res['gpu_needed']}")
@@ -149,6 +158,12 @@ def cmd_collect(a) -> int:
 
 
 def cmd_figs(a) -> int:
+    try:
+        import matplotlib  # noqa: F401, PLC0415   (only the figures need it: requirements.txt does not install it)
+    except ImportError:
+        print("eo checkpoint figs draws with matplotlib, which requirements.txt does not install: "
+              "pip install matplotlib", file=sys.stderr)
+        return 2
     from . import figures as F  # noqa: PLC0415
     res = json.loads(Path(a.res).read_text())
     cfg = _cfg(a.config or (res.get("config") if res.get("config") and Path(res["config"]).is_file() else None)
