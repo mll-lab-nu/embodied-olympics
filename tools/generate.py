@@ -2749,6 +2749,23 @@ def _conventions():
     return mod
 
 
+KEPT_MARK = "KEPT_OLD_TASK"                  # a staging directory that holds a Task the writer could not put back
+STALE_STAGING_S = 3600                       # a writer's staging directory this old is a killed writer's leftover
+
+
+def _sweep_staging(base: Path, tid: str) -> None:
+    """Remove the leftovers of killed writers of Task `tid` (each a full package): its staging directories older
+    than STALE_STAGING_S, never one marked KEPT_MARK. Called under the Task's lock."""
+    import time  # noqa: PLC0415
+    now = time.time()
+    for d in Path(base).glob(f"{tid}-*"):
+        try:
+            if d.is_dir() and not (d / KEPT_MARK).exists() and now - d.stat().st_mtime > STALE_STAGING_S:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            continue
+
+
 def _staging_base(root: Path) -> Path:
     """Where write_task builds: outside the Tasks' directory, so no lister of it ever sees a half-built Task or a
     leftover. build/.staging for a directory in this repository (tasks/, build/tasks/), else a sibling dot-directory
@@ -2855,6 +2872,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path, expect: dict | None = 
     lk = _lock(lock_p)
     keep = False
     try:
+        _sweep_staging(base, tid)
         stage_root = Path(tempfile.mkdtemp(prefix=f"{tid}-", dir=base))
         try:
             built = _write_task_into(sport, tid, t, stage_root / tid)
@@ -2894,6 +2912,11 @@ def write_task(sport: str, tid: str, t: dict, root: Path, expect: dict | None = 
         finally:
             if not keep:
                 shutil.rmtree(stage_root, ignore_errors=True)
+            else:                                    # the old Task is in it: never swept as a leftover
+                try:
+                    (stage_root / KEPT_MARK).write_text(f"{tid}: the old Task is kept here; move it back to {out}\n")
+                except OSError:
+                    pass
     finally:
         _unlock(lk, lock_p)
         try:

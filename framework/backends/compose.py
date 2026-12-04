@@ -49,6 +49,11 @@ POLL_S = 3.0
 NOP_SESSION = "python3 -m ro_client --session > /logs/agent/nop_session.txt 2>&1"
 
 
+def _say(*a) -> None:
+    """The backend's default log line: runner.say (a write error to a closed terminal or pipe is dropped)."""
+    from framework.run.runner import say  # noqa: PLC0415
+    say(*a)
+
 def project_name(run_id: str) -> str:
     fx, n = ids.parse_run_id(run_id)
     return f"eo-{dk.slug(fx, 40)}-r{n}"
@@ -96,7 +101,7 @@ class ComposeBackend(Backend):
         self.keep, self.lean_net, self.video = keep, lean, video
         self.env_file = env_file
         self.credentials = list(credentials or [])
-        self.log = log or (lambda *a: print("[compose]", *a, flush=True))
+        self.log = log or (lambda *a: _say("[compose]", *a))   # a dead terminal or pipe never breaks a cleanup
 
     # ------------------------------------------------------------------ capabilities and check
     def capabilities(self) -> dict:
@@ -547,7 +552,7 @@ class ComposeBackend(Backend):
                 from framework.ckpt import link  # noqa: PLC0415
                 link.finalize(run_dir, cfg["store"], seats=list(h.plan.entries))
             except Exception as e:  # noqa: BLE001
-                print(f"[compose] controller snapshots: link failed: {type(e).__name__}: {e}", flush=True)
+                _say(f"[compose] controller snapshots: link failed: {type(e).__name__}: {e}")
 
     def _watch_events(self, h: ComposeHandle) -> None:
         """docker events of the project -> platform events (container start / die / OOM / kill)."""

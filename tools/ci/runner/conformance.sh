@@ -5,7 +5,7 @@
 #     tools/ci/runner/conformance.sh [P0 P1 ...]
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
-py="$(bash tools/ci/runner/venv.sh)"
+py="$(bash tools/ci/runner/venv.sh)" || exit 1      # no CI venv: stop (never another python)
 out="${OUT:-_conformance}"; mkdir -p "$out"
 cases=("$@"); [ ${#cases[@]} -eq 0 ] && cases=(P0 P1 P3 P4 P5)
 fail=0; skipped=()

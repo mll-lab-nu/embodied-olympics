@@ -11,7 +11,7 @@
 # tools/ci/testmap.py), not here.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
-py="$(bash tools/ci/runner/venv.sh)"
+py="$(bash tools/ci/runner/venv.sh)" || exit 1      # no CI venv: stop (never another python)
 export PATH="$(dirname "$py"):$PATH" RO_GENERATE_CHECKED=1 RO_MODEL_LOCK_IN_UNIT=1
 scope="${1:-all}"; rc=0
 echo "static scope: $scope"

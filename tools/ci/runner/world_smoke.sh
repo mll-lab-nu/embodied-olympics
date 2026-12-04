@@ -6,7 +6,7 @@
 #     tools/ci/runner/world_smoke.sh [--only a,b]
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
-py="$(bash tools/ci/runner/venv.sh)"
+py="$(bash tools/ci/runner/venv.sh)" || exit 1      # no CI venv: stop (never another python)
 only=""
 while [ $# -gt 0 ]; do
   case "$1" in --only) only=",$2,"; shift 2 ;; *) shift ;; esac

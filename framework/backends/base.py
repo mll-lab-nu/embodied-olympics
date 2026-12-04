@@ -513,8 +513,9 @@ class Backend(abc.ABC):
                 row("task_package", "matches its lock", "ok" if rep["ok"] else "; ".join(rep["problems"][:3])[:200],
                     rep["ok"])
             for name, want, have in lock_images(task):
-                row(f"image.{name}", want, have or f"absent on this host (load the pinned image by its ID: ssh <a host "
-                    f"that has it> docker save {want} | docker load)", bool(have) and digest_matches(want, have))
+                row(f"image.{name}", want, have or f"absent on this host: pull or build the image first (the Task's "
+                    f"tag; or load the pinned image by its ID: ssh <a host that has it> docker save {want} | docker "
+                    "load), then start again", bool(have) and digest_matches(want, have))
         if task is not None and isinstance(getattr(task, "taskspec", None), dict) and \
                 task.taskspec.get("schema") == "eo-taskspec/1":
             from framework.task.release import bounds_problem  # noqa: PLC0415
@@ -614,8 +615,8 @@ class Backend(abc.ABC):
                                or None, "networks": request["networks"], "until": "release",
                                "key": ids.slug(run_id), "env": env}
                 row("whole_cores", need_cores, need_cores, True)
-            except alloc.NoRoom as e:
-                row("whole_cores", need_cores, str(e)[:120], False)
+            except alloc.NoRoom as e:                  # whole: it names who holds the cores
+                row("whole_cores", need_cores, str(e)[:1500], False)
         result = verdict_of(rows, mode)
         if result == "refuse" and reservation:
             alloc.release(reservation["key"])

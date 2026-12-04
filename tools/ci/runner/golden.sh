@@ -13,7 +13,7 @@
 # shards of one N cover every sport exactly once; a shard with no sport passes.
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
-py="$(bash tools/ci/runner/venv.sh)"
+py="$(bash tools/ci/runner/venv.sh)" || exit 1      # no CI venv: stop (never another python)
 except=""; only=""; shard=""; mode=full
 while [ $# -gt 0 ]; do
   case "$1" in --except) except=",$2,"; shift 2 ;; --only) only=",$2,"; shift 2 ;; --shard) shard="$2"; shift 2 ;;

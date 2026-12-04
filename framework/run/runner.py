@@ -65,8 +65,14 @@ def official_seed_problem(value, salt) -> str | None:
     return None
 
 
-REFUSED_FOR_GOOD = ("credentials.", "build_context.", "host_capacity")   # pre-start rows whose refusal no retry cures (the operator
-#                                                         must fix them: a seat's credentials, the clone's permissions)
+ABANDONED = "platform/abandoned.json"   # a Run its ended driver left under way, closed by the next driver (eo comp run)
+REFUSED_FOR_GOOD = ("credentials.", "build_context.", "host_capacity",   # pre-start rows whose refusal no retry cures (the
+                    "seat_adapters", "harbor_pinned_fork", "task_package", "image.", "seat_spec.", "launch.",
+                    "release_frozen", "backend_certified", "termination_bounds", "seats", "isolation", "no_internet",
+                    "observation_whitelist")
+#   operator must fix them: a seat's credentials, the clone's permissions, the seat adapters' Harbor fork, the Task's
+#   package or images, the backend's own capabilities); only live capacity (whole_cores, networks, GPUs, the host's
+#   load) is waited for and tried again
 
 
 # fixtures the platform makes for its own checks (framework/ckpt/replay.py one_match: the post-match playable check,
@@ -236,8 +242,8 @@ class Runner:
                 d = finish_judging(p, self.store) or d
                 if was == "sealed" and d.get("state") == "judged":
                     self.log(f"{d.get('run_id')}: its verdict was written before the record said judged: completed")
-            if d.get("state") == "refused":
-                continue
+            if d.get("state") == "refused" or (p / ABANDONED).is_file():   # an abandoned Run (its driver ended; closed
+                continue                                                   # by the next one) played no try
             executed += 1
             last, last_reason = d.get("run_id"), (canon.read_json(p / "verdict.json") or {}).get("rerun", {}).get("reason")
             if (d.get("outcome") or {}).get("valid"):
@@ -245,12 +251,24 @@ class Runner:
                 return [d]
         max_runs = int(fixture["rerun"]["max_runs"])
         refusals = 0
+        mine: set = set()
         while executed < max_runs:
             stop.check()                               # an operator stop between Runs (eo comp run: worker threads)
-            n += 1
-            rid = ids.run_id(fid, n)
-            rec = RunRecord.create(fdir / f"run-{n}", rid, fixture, attempt=n, rerun_of=last,
-                                   rerun_reason=last_reason, backend=self.backend.descriptor())
+            other = self._valid_elsewhere(fdir, mine)  # before EVERY new Run (after a refusal's wait, before a rerun):
+            if other is not None:                      # another Runner of this fixture got a valid result meanwhile
+                self.log(f"{fid}: already has a valid result ({other.get('run_id')}, played by another Runner): "
+                         "adopted, not played again")
+                return records + [other]
+            while True:                                # run-N claimed exclusively: another Runner's directory is
+                n += 1                                 # never shared, the next number is taken
+                rid = ids.run_id(fid, n)
+                try:
+                    rec = RunRecord.create(fdir / f"run-{n}", rid, fixture, attempt=n, rerun_of=last,
+                                           rerun_reason=last_reason, backend=self.backend.descriptor())
+                    break
+                except FileExistsError:
+                    continue
+            mine.add(rec.dir.name)
             self.log(f"{rid}: start ({self.backend.kind}, task {task.key}, release {task.release[:19]}…)")
             todo = [i for i in (inject or []) if executed + 1 in (i.get("attempts") or [1])]
             self._one(rec, fixture, task, ents, todo, hooks or {})
@@ -312,6 +330,18 @@ class Runner:
                                           if creds else "not rerun (the fault is a result)"))
             break
         return records
+
+    @staticmethod
+    def _valid_elsewhere(fdir: Path, mine: set) -> dict | None:
+        """The record of a judged, valid Run of the fixture that this call did not make (another Runner's), or None.
+        Only a judged Run counts: a sealed one is still its own Runner's to judge."""
+        for p in sorted(fdir.glob("run-*"), key=lambda q: int(q.name.split("-")[1]) if q.name[4:].isdigit() else 0):
+            if p.name in mine or not (p / "run.json").is_file():
+                continue
+            d = canon.read_json(p / "run.json") or {}
+            if d.get("state") == "judged" and (d.get("outcome") or {}).get("valid"):
+                return d
+        return None
 
     def _probe_credentials(self, run_dir: Path, pre: dict, ents: dict, mode: str) -> None:
         """The live credential check (framework/run/credprobe.py): one probe call per model seat with its delivered
@@ -486,8 +516,9 @@ class Runner:
                 self.backend.release_reservation(pre)
                 why = [r["name"] for r in pre["checks"] if not (r["ok"] or r.get("waived"))] + adm.get("reasons", [])
                 self.log(f"{rec.run_id}: refused before the start: {why}")
-                for r in pre["checks"]:          # the credentials rows say which seat lacks which variable (names only)
-                    if not (r["ok"] or r.get("waived")) and str(r.get("name", "")).startswith(REFUSED_FOR_GOOD):
+                for r in pre["checks"]:          # the credentials rows say which seat lacks which variable (names only);
+                    if not (r["ok"] or r.get("waived")) and (    # whole_cores names who holds the cores
+                            str(r.get("name", "")).startswith(REFUSED_FOR_GOOD) or r.get("name") == "whole_cores"):
                         self.log(f"{rec.run_id}: {r['name']}: {r.get('offer')}")
                 rec.to("refused")
                 return

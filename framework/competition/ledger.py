@@ -38,6 +38,8 @@ from . import canon
 
 EVENTS_FILE = "ledger.events.jsonl"
 TERMINAL = ("resolved", "no_result")
+NOT_EXECUTED = ("refused", "abandoned")   # attempts that are recorded but played nothing that counts: a refusal,
+#                                          and a Run its driver left under way, closed by the next driver
 
 
 class LedgerError(ValueError):
@@ -246,13 +248,17 @@ class LedgerState:
     def _ev_run(self, ev, check):
         r = self._row(ev)
         if check:
+            if r.status in TERMINAL:
+                raise LedgerError(f"{r.fixture_id}: {ev.get('run_id')} was reported after the fixture's result was "
+                                  f"recorded ({r.status}): another driver played it too; that run is not recorded "
+                                  "(one `eo comp run` per competition)")
             if r.status not in ("ready", "running"):
                 raise LedgerError(f"{r.fixture_id}: a run reported while {r.status}")
             if ev["run_id"] in r.run_ids:
                 raise LedgerError(f"{ev['run_id']} is already recorded")
             if not str(ev["run_id"]).startswith(r.fixture_id + "/run-"):
                 raise LedgerError(f"{ev['run_id']} is not a run of {r.fixture_id}")
-            prev = [x for x in r.runs if x.get("state") != "refused"]
+            prev = [x for x in r.runs if x.get("state") not in NOT_EXECUTED]
             if prev and prev[-1].get("valid"):
                 raise LedgerError(f"{r.fixture_id}: a run after a valid run ({prev[-1]['run_id']})")
             return
@@ -264,7 +270,7 @@ class LedgerState:
         if check:
             if r.terminal:
                 raise LedgerError(f"{r.fixture_id}: already {r.status}")
-            done = [x for x in r.runs if x.get("state") != "refused"]
+            done = [x for x in r.runs if x.get("state") not in NOT_EXECUTED]
             if not done or not done[-1].get("valid") or done[-1]["run_id"] != ev["final_run"]:
                 raise LedgerError(f"{r.fixture_id}: resolved only by its last run, which must be valid")
             return
@@ -275,7 +281,7 @@ class LedgerState:
         if check:
             if r.terminal:
                 raise LedgerError(f"{r.fixture_id}: already {r.status}")
-            done = [x for x in r.runs if x.get("state") != "refused"]
+            done = [x for x in r.runs if x.get("state") not in NOT_EXECUTED]
             if done and (done[-1].get("valid") or done[-1].get("rerun") == "scheduled"):
                 raise LedgerError(f"{r.fixture_id}: no_result needs a last void run that is not rerun")
             return

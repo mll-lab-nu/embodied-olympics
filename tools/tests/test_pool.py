@@ -3,6 +3,7 @@
 docker). python3.11+ tools/tests/test_pool.py"""
 from __future__ import annotations
 
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -591,6 +592,117 @@ class Pool(unittest.TestCase):
         self.assertTrue(all((c + 8 in got) for c in got if c < 8))      # both threads of each core
         self.assertEqual(pool_alloc.take(cores, set(range(3)), 2, False), None)
         self.assertEqual(pool_alloc.fmt_list(pool_alloc.parse_list("0-2,8,9-10")), "0-2,8-10")
+
+
+class DeadHolders(unittest.TestCase):
+    """A reservation the Runner made records its holder (pid, host, start time). A holder that ended on this host
+    (a driver killed by SIGKILL / the OOM killer) frees its cores at the next allocation once no container pins them;
+    a live holder, another host's, an entry without a holder, or one whose containers still run are kept, and the
+    refusal names every holder and the compose projects pinning CPUs, with the recovery."""
+
+    def setUp(self):
+        import tempfile  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cores = [{"threads": [i, i + 4], "l3": "a"} for i in range(4)]       # 8 logical CPUs
+        self.pinned, self.projects = set(), {}
+        self.patches = [mock.patch.object(pool_alloc, "LEDGER", Path(self.tmp.name) / "ledger.json"),
+                        mock.patch.object(pool_alloc, "topology", lambda: self.cores),
+                        mock.patch.object(pool_alloc, "docker_pinned", lambda: set(self.pinned)),
+                        mock.patch.object(pool_alloc, "docker_projects", lambda: dict(self.projects))]
+        for x in self.patches:
+            x.start()
+
+    def tearDown(self):
+        for x in self.patches:
+            x.stop()
+        self.tmp.cleanup()
+
+    @staticmethod
+    def dead_pid() -> int:
+        import subprocess  # noqa: PLC0415
+        p = subprocess.Popen([sys.executable, "-c", "pass"])
+        p.wait()
+        return p.pid
+
+    def hold(self, **holder):
+        pool_alloc.allocate("old-run", {"A": 4}, 4, holder=holder or None)      # the whole host
+
+    def take(self):
+        return pool_alloc.allocate("new-run", {"A": 4}, 4, holder=pool_alloc.holder())
+
+    def test_a_dead_holders_cores_are_freed(self):
+        self.hold(pid=self.dead_pid(), host=os.uname().nodename, pstart="1")
+        self.assertIn("RCB_POOL_CPUS_A", self.take())
+        import json  # noqa: PLC0415
+        data = json.loads(pool_alloc.LEDGER.read_text())
+        self.assertEqual(sorted(data), ["new-run"])
+        self.assertEqual(data["new-run"]["pid"], os.getpid())
+
+    def test_kept_when_alive_elsewhere_unknown_or_its_containers_run(self):
+        me = pool_alloc.holder()
+        dead = self.dead_pid()
+        for case, holder, pinned in (("live", me, set()),
+                                     ("another host", dict(pid=dead, host="other-host", pstart="1"), set()),
+                                     ("no holder", {}, set()),
+                                     ("containers still up", dict(pid=dead, host=os.uname().nodename, pstart="1"),
+                                      {0, 4})):
+            with self.subTest(case=case):
+                pool_alloc.LEDGER.unlink(missing_ok=True)
+                self.pinned = set()
+                self.hold(**holder)
+                self.pinned, self.projects = pinned, ({"eo-fx-1-r1": sorted(pinned)} if pinned else {})
+                with self.assertRaises(pool_alloc.NoRoom) as e:
+                    self.take()
+                why = str(e.exception)
+                self.assertIn("held by old-run (", why)
+                if holder.get("pid"):
+                    self.assertIn(f"pid {holder['pid']} on {holder['host']}", why)
+                if pinned:
+                    self.assertIn("ended", why)
+                    self.assertIn("containers pinning CPUs: eo-fx-1-r1 (2)", why)
+                    self.assertIn("docker compose -p <project> down -v", why)
+
+    def test_a_silent_docker_keeps_a_dead_holders_entry(self):
+        """docker times out, fails or is not on PATH: its empty answer says nothing about the killed Run's
+        containers, so the entry stays (until its TTL, as before); only a docker that answers frees it."""
+        import subprocess  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        real_pinned = self.patches[2]
+        real_pinned.stop()                                  # the real docker_pinned, its docker call faked
+        try:
+            def timeout(*a, **k):
+                raise subprocess.TimeoutExpired(a[0], 30)
+
+            def failing(*a, **k):
+                return subprocess.CompletedProcess(a[0], 1, "", "Cannot connect to the Docker daemon")
+
+            def absent(*a, **k):
+                raise FileNotFoundError(2, "No such file or directory", "docker")
+            def answers(*a, **k):
+                return subprocess.CompletedProcess(a[0], 0, "", "")
+            for case, run, kept in (("timeout", timeout, True), ("error", failing, True), ("no docker", absent, True),
+                                    ("answers: none", answers, False)):
+                with self.subTest(case=case):
+                    pool_alloc.LEDGER.unlink(missing_ok=True)
+                    with mock.patch.object(pool_alloc.subprocess, "run", run):
+                        self.assertEqual(getattr(pool_alloc.docker_pinned(), "known", True), not kept)
+                        self.hold(pid=self.dead_pid(), host=os.uname().nodename, pstart="1")
+                        if kept:
+                            with self.assertRaises(pool_alloc.NoRoom):
+                                self.take()
+                        else:
+                            self.assertIn("RCB_POOL_CPUS_A", self.take())
+        finally:
+            real_pinned.start()
+
+    def test_holder_gone(self):
+        host = os.uname().nodename
+        self.assertFalse(pool_alloc.holder_gone(pool_alloc.holder()))
+        self.assertTrue(pool_alloc.holder_gone({"pid": self.dead_pid(), "host": host}))
+        self.assertTrue(pool_alloc.holder_gone({"pid": os.getpid(), "host": host, "pstart": "0"}))   # pid reused
+        self.assertFalse(pool_alloc.holder_gone({"pid": self.dead_pid(), "host": "elsewhere"}))
+        self.assertFalse(pool_alloc.holder_gone({}))
 
 
 if __name__ == "__main__":

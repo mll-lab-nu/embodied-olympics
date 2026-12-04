@@ -21,8 +21,8 @@ a series). The Tasks are committed under `tasks/`: running a match needs no gene
 - Python >= 3.11 for the generator and the checks (`tomllib`); `./eo` finds python3.12 / 3.11 itself (`EO_PYTHON`
   overrides). Docker and docker compose v2 (or apptainer, below). A full match of a release sport runs every seat and
   the world in their own containers and needs a large x86-64 Linux host whose CPU has AVX2 and FMA (golden replays
-  reproduce bit for bit only on CPUs with AVX-512): a duel reserves 46 whole-core vCPUs of a 48-vCPU machine (two
-  seats of 16, the world 12, the system 2); the drone heats and final and full-size racing need one 96-vCPU machine,
+  reproduce bit for bit only on CPUs with AVX-512): a duel needs 46 of a 48-vCPU machine's vCPUs (it reserves 44, 22
+  whole cores: two seats of 16 and the world 12; the system keeps 2); the drone heats and final and full-size racing need one 96-vCPU machine,
   HSL Team (six seats) one 192-vCPU machine (`python3 tools/generate.py machine SPORT` prints every Task's size).
 - GPUs: the world never uses one. In 12 sports each seat gets a GPU for training, half an NVIDIA RTX PRO 6000
   Blackwell (one 48 GB MIG slice; driver 580 or newer; driver and CUDA: [gpu_training_kit.md](gpu_training_kit.md)):
@@ -124,8 +124,21 @@ its last Run.
 ./eo run --task soccer-ssl-duel-engineer --entry A=oracle --entry B=oracle --seed 2
 ```
 
-It reserves 46 whole-core vCPUs of a 48-vCPU host (two seats of 16, the world 12, the system 2); the match is played in real time
-(two halves and a break, about half an hour), and the Task allows at most 2.9 h.
+It needs 46 vCPUs of a 48-vCPU host: it reserves 44 (22 whole cores: two seats of 16, the world 12) and the system
+keeps 2. The match is played in real time (two halves and a break, about half an hour), and the Task allows at most
+2.9 h. A real-time match needs the host otherwise idle: on a host loaded by other work the world falls behind real time
+and the Run is judged void (`world_stall`, `world_lag`, `late_step`).
+
+Pull the Task's images before you start a Run: a Run refused because an image is absent is not retried. The first Run
+of a Task builds its seat image, which needs network access (the base image `python:3.12.14-slim` from
+Docker Hub and pinned PyPI packages); later Runs reuse it.
+
+**After a driver was killed** (SIGKILL, the OOM killer): its containers can stay up and keep their cores, and the next
+`eo run` is refused `whole_cores`; the refusal names the holders. A reservation whose holder process has ended is freed
+by the next start once its containers are gone. Remove the containers of the killed Run with
+`docker compose -p <project> down -v` (the project the refusal names, `eo-<fixture>-r<N>`), then start again;
+`python3 tools/pool_alloc.py show` lists the reservations. A long run's driver belongs in `tmux` (or its output in a
+file): a pipe such as `| tee log` dies with the ssh session.
 
 Other forms:
 
@@ -140,7 +153,7 @@ Other forms:
   (`racing_full-time_trial-engineer-standard`). Which Tasks the boards rank and which are unranked variants:
   [ARCHITECTURE.md](ARCHITECTURE.md), "The 18 sports".
 - Entries are `players/players.toml` ids. `oracle` is the sport's built-in reference player (no model). The built-in
-  `nop` never opens a session, so a Run with it is judged void (`platform/no_session`).
+  `nop` opens its session and then does nothing: its side loses by no-show (the Run is valid).
 - Every Run reserves whole cores in the pool ledger (`python3 tools/pool_alloc.py show`) and releases them; float mode
   `portable` by default (`--float-mode`).
 - **A Continual series** (seven matches, workspace kept, seats alternating; machine, time and cost; a no-model trial
@@ -181,7 +194,8 @@ work directory) is a file of yours outside the repository: copy `framework/backe
 
 ## 2. Look at a match
 
-- `./eo show runs/<fixture>/run-1`: validity, scores, faults and the evidence check of one Run.
+- `./eo show runs/<fixture>/run-1`: validity, scores, faults and the evidence check of one Run (any Run directory
+  or fixture directory, wherever it lies); it exits 1 when `verdict.json` disagrees with the Run record.
 - A spectator video: `./eo run ... --video` draws it during the match; for a Run without one,
   `python3 -m framework.run.video runs/<fixture>/run-1 --command docker --out DIR` renders it afterwards from the
   recorded states (`--command apptainer` on a cluster).

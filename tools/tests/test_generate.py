@@ -488,6 +488,7 @@ class StagedWrite(unittest.TestCase):
             kept = Path(str(e.exception).split("kept at ")[1].split(";")[0])
             self.assertEqual({f: (kept / f).read_bytes() for f in g.TASK_FILES}, before)
             self.assertFalse((root / BED_LOW).exists())
+            self.assertTrue((kept.parent / g.KEPT_MARK).is_file())        # never swept as a killed writer's leftover
             shutil.rmtree(kept.parent, ignore_errors=True)
 
     def test_the_old_task_goes_only_after_the_new_one_reads_back(self):
@@ -575,6 +576,29 @@ class StagedWrite(unittest.TestCase):
             self.assertEqual(tasks_listed, [BED_LOW])
             self.assertFalse(any(str(x).startswith(str(root)) for x in base.rglob("*")))
             os.utime(stale_lock)                                          # the stale lock stays harmless if kept
+
+    def test_old_leftovers_of_killed_writers_are_swept(self):
+        """A killed writer's staging directory (a full package) is removed by the next write of that Task once it is
+        older than STALE_STAGING_S; a recent one (a writer at work) and one marked KEPT_MARK (it holds an old Task the
+        writer could not put back) stay."""
+        import os  # noqa: PLC0415
+        import time  # noqa: PLC0415
+        t = dict(dict(g.tasks_of(BED))[BED_LOW])
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d) / "tasks"
+            g.write_task(BED, BED_LOW, t, root)
+            base = g._staging_base(root)
+            base.mkdir(parents=True, exist_ok=True)
+            old, recent, kept = (base / f"{BED_LOW}-{x}" for x in ("killed", "busy", "kept"))
+            for x in (old, recent, kept):
+                (x / BED_LOW).mkdir(parents=True)
+            (kept / g.KEPT_MARK).write_text("the old Task\n")
+            long_ago = time.time() - g.STALE_STAGING_S - 60
+            for x in (old, kept):
+                os.utime(x, (long_ago, long_ago))
+            g.write_task(BED, BED_LOW, t, root)
+            self.assertFalse(old.exists())
+            self.assertTrue(recent.is_dir() and kept.is_dir())
 
     def test_an_existing_task_is_replaced_by_exchange(self):
         """Where renameat2 exchange works (Linux), the replace never removes the Task directory: os.rename is not

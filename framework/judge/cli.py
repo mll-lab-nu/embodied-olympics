@@ -121,7 +121,11 @@ def run(a) -> int:
         print("eo judge: give one RUN_DIR (or --batch DIR...)", file=sys.stderr)
         return 2
     run_dir = Path(a.run_dir[0])
-    v = judge_dir(run_dir)
+    try:
+        v = judge_dir(run_dir)
+    except (ValueError, FileNotFoundError) as e:   # not a Run directory: one line
+        print(f"eo judge: {e}", file=sys.stderr)
+        return 2
     run_dir = evidence.load(run_dir).root if not is_run_dir(run_dir) else run_dir
     print(_summary(v))
     if a.out:

@@ -9,6 +9,8 @@ root="${EO_CI_CACHE:-$HOME/.cache/eo-ci}"
 venv="$root/venv-$key"
 uv="$(command -v uv || echo "$HOME/.local/bin/uv")"
 if [ ! -x "$venv/bin/python3" ] || [ ! -f "$venv/.ready" ]; then
+  [ -x "$uv" ] || { echo "venv.sh: the CI venv needs uv (not on PATH, not at ~/.local/bin/uv): install it" \
+    "(https://docs.astral.sh/uv/), then run again; the tests never fall back to another python" >&2; exit 1; }
   mkdir -p "$root"
   rm -rf "$venv"
   "$uv" venv -q -p 3.12 "$venv" >&2

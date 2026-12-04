@@ -24,7 +24,12 @@ host the runner allocates disjoint sets here before `harbor run` and releases th
   release   frees the trial's CPUs / GPUs.   show   prints the ledger.
 
 Ledger: $RCB_POOL_LEDGER (default /tmp/rcb_pool_ledger.json, flock-protected); entries older than --ttl-h (default 12)
-are dropped. Standard library only.
+are dropped. A reservation the framework's Runner makes records its holder (pid, host, the process's start time): when
+that process is gone from this host (a driver killed by SIGKILL or the OOM killer) and no running container pins any of
+its CPUs (docker answered: a docker that times out or fails keeps every entry), the next allocation drops it. Never
+across hosts, never for a live holder, never for an entry without a holder
+(this CLI's: its own process ends at once). A refusal names every holder and the compose projects pinning CPUs, with
+the recovery for a killed Run's containers (docker compose -p <project> down -v). Standard library only.
 """
 from __future__ import annotations
 
@@ -85,17 +90,98 @@ def topology() -> list[dict]:
     return cores
 
 
-def docker_pinned() -> set[int]:
-    """CPUs pinned by running containers (any runner, any trial: a trial started without the allocator included)."""
+def docker_projects() -> dict:
+    """{compose project (or container name): [CPUs]} of running containers that pin CPUs (for the refusal's text)."""
     try:
         ids = subprocess.run(["docker", "ps", "-q"], capture_output=True, text=True, timeout=30).stdout.split()
         if not ids:
-            return set()
-        out = subprocess.run(["docker", "inspect", "--format", "{{.HostConfig.CpusetCpus}}", *ids],
+            return {}
+        out = subprocess.run(["docker", "inspect", "--format", '{{index .Config.Labels "com.docker.compose.project"}}'
+                              ' {{.Name}} {{.HostConfig.CpusetCpus}}', *ids],
                              capture_output=True, text=True, timeout=60).stdout
     except (OSError, subprocess.TimeoutExpired):
-        return set()
-    return {c for line in out.split() for c in parse_list(line)}
+        return {}
+    got: dict = {}
+    for line in out.splitlines():
+        bits = line.split()
+        if len(bits) == 3:
+            proj, cpus = bits[0], bits[2]
+        elif len(bits) == 2 and bits[0].startswith("/"):
+            proj, cpus = bits[0].lstrip("/"), bits[1]
+        else:
+            continue
+        if proj in ("<no", "value>"):
+            continue
+        got.setdefault(proj, set()).update(parse_list(cpus))
+    return {k: sorted(v) for k, v in got.items() if v}
+
+
+def proc_start(pid: int) -> str | None:
+    """The start time of process PID on this host (/proc/<pid>/stat field 22, clock ticks since boot), or None."""
+    try:
+        s = Path(f"/proc/{int(pid)}/stat").read_text()
+        return s[s.rfind(")") + 2:].split()[19]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def holder() -> dict:
+    """This process as a reservation's holder: {"pid", "host", "pstart"}."""
+    return {"pid": os.getpid(), "host": os.uname().nodename, "pstart": proc_start(os.getpid())}
+
+
+def holder_gone(v: dict) -> bool:
+    """Whether the entry's holder is known to have ended: recorded, on this host, and its pid is not running (or now
+    another process, started at another time). Unknown (no holder, another host, no /proc) is never gone."""
+    pid, host = v.get("pid"), v.get("host")
+    if not pid or host != os.uname().nodename or not Path("/proc/self/stat").is_file():
+        return False
+    now = proc_start(pid)
+    return now is None or (v.get("pstart") is not None and now != v.get("pstart"))
+
+
+def holders_text(data: dict, projects: dict) -> str:
+    """Who holds this host's CPUs: the ledger's entries (with their holder) and the compose projects pinning CPUs."""
+    bits = []
+    for k, v in sorted(data.items()):
+        who = (f"pid {v['pid']} on {v.get('host')}, {'ended' if holder_gone(v) else 'running'}" if v.get("pid")
+               else "no holder recorded")
+        since = time.strftime("%H:%M", time.localtime(v.get("t", 0)))
+        bits.append(f"{k} ({len(v.get('cpus') or [])} CPUs, {who}, since {since})")
+    out = "held by " + ("; ".join(bits) if bits else "no reservation")
+    if projects:
+        out += ("; containers pinning CPUs: " + ", ".join(f"{p} ({len(c)})" for p, c in sorted(projects.items()))
+                + " (a Run whose driver was killed leaves its containers up: docker compose -p <project> down -v, "
+                  "then start again)")
+    return out
+
+
+class Pinned(set):
+    """docker_pinned's answer: the CPUs, and whether docker answered (`known`; False: it timed out or failed, so the
+    set says nothing about the containers that run)."""
+
+    def __init__(self, cpus=(), known: bool = True):
+        super().__init__(cpus)
+        self.known = known
+
+
+def docker_pinned() -> set[int]:
+    """CPUs pinned by running containers (any runner, any trial: a trial started without the allocator included). A
+    docker that is not on PATH, times out or fails is unknown (Pinned.known False): an entry is then never dropped."""
+    try:
+        r = subprocess.run(["docker", "ps", "-q"], capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            return Pinned(known=False)
+        ids = r.stdout.split()
+        if not ids:
+            return Pinned()
+        r = subprocess.run(["docker", "inspect", "--format", "{{.HostConfig.CpusetCpus}}", *ids],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 and not r.stdout.strip():
+            return Pinned(known=False)
+    except (OSError, subprocess.TimeoutExpired):   # no docker on PATH, a timeout, an error: nothing known
+        return Pinned(known=False)
+    return Pinned({c for line in r.stdout.split() for c in parse_list(line)})
 
 
 def gpus(listing: str | None = None, table: str | None = None) -> list[dict]:
@@ -224,7 +310,7 @@ class NoRoom(RuntimeError):
 
 
 def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = False, gpu_share: bool = False,
-             ttl_h: float = 12, platform: int = 0) -> dict:
+             ttl_h: float = 12, platform: int = 0, holder: dict | None = None) -> dict:
     """Allocate disjoint whole-core cpusets for the world (`sim` CPUs), each seat ({seat: cpus}) and the platform seat
     (`platform` CPUs, 0: none) and a GPU per gpu seat, record them in the ledger under `trial` and return
     {"RCB_SIM_CPUS": the world's + the platform seat's, "RCB_PLATFORM_CPUS": the platform seat's,
@@ -236,7 +322,11 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
     with Ledger() as L:
         now = time.time()
         L.data = {k: v for k, v in L.data.items() if now - v.get("t", 0) < ttl_h * 3600 and k != trial}
-        held = {c for v in L.data.values() for c in v["cpus"]} | docker_pinned()
+        pinned = docker_pinned()
+        if getattr(pinned, "known", True):             # docker answered: a killed holder's entry whose containers are
+            L.data = {k: v for k, v in L.data.items()  # gone too is dropped (docker silent: nothing is, TTL only)
+                      if not (holder_gone(v) and not set(v.get("cpus") or []) & pinned)}
+        held = {c for v in L.data.values() for c in v["cpus"]} | pinned
         free = {t for c in cores for t in c["threads"]} - held
         out, mine = {}, []
         groups = [("RCB_SIM_CPUS", sim)] + [(f"RCB_POOL_CPUS_{s}", n) for s, n in seats.items()] + \
@@ -244,8 +334,9 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
         for name, n in groups:
             got = take(cores, free, n, smt_share)
             if got is None:
+                L.save()                           # the dropped entries stay dropped
                 raise NoRoom(f"pool_alloc: no room for {name} ({n} CPUs; {len(free)} free logical CPUs, whole-core "
-                             f"rule{' off' if smt_share else ' on'})")
+                             f"rule{' off' if smt_share else ' on'}); {holders_text(L.data, docker_projects())}")
             if len(got) > n:                       # an odd size: hand out n, hold the spare sibling
                 mine += got
                 got = got[:n]
@@ -268,7 +359,7 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
             g = min(cand, key=lambda g: (g["mem"], g["util"]))["index"]
             mine_g.append(g)
             out[f"RCB_POOL_GPU_{s}"] = g
-        L.data[trial] = {"cpus": sorted(set(mine)), "gpus": mine_g, "env": out, "t": now}
+        L.data[trial] = {"cpus": sorted(set(mine)), "gpus": mine_g, "env": out, "t": now, **(holder or {})}
         L.save()
     return out
 

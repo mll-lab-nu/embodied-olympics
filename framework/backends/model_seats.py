@@ -282,7 +282,7 @@ def runtime_row() -> dict:
     py = adapter_python()
     p = pin() or "unpinned"
     return {"name": "seat_adapters", "need": f"the pinned Harbor fork {FORK}@{p[:8]} (the seat adapters)",
-            "offer": (py or "no interpreter") if ok else msg[-200:], "ok": bool(ok and py)}
+            "offer": (py or "no interpreter") if ok else msg, "ok": bool(ok and py)}
 
 
 # ------------------------------------------------------------------ credentials by pointing at files

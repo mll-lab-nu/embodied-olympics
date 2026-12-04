@@ -47,6 +47,11 @@ def _cfg_tree(name: str, tree, explicit=None, fixes=None) -> dict:
 
 def cmd_check(a) -> int:
     cfgs = C.all_configs()
+    unknown = [s for s in a.sports or [] if s not in cfgs]
+    if unknown:
+        print(f"eo checkpoint check: no retest.toml for {', '.join(unknown)} (sports with one: "
+              f"{', '.join(sorted(cfgs))})", file=sys.stderr)
+        return 2
     bad = 0
     for s, c in sorted(cfgs.items()):
         if a.sports and s not in a.sports:
