@@ -22,8 +22,15 @@
 # The runner runs as this user: jobs can read what this user can read. Only workflows of this repository reach it
 # (fork pull requests do not run workflows on self-hosted runners of a private repository by default; fw-ci.yml also
 # skips them). Stop it by PID (stop), never by process name. It is not a system service: after a reboot run
-# `setup.sh start`.
+# `setup.sh start` (README.md, "After a reboot"); `check_online.sh` says whether any runner is online.
+#   EO_RUNNER_START_WAIT_S  seconds `start` waits to see the runner alive (default 8)
 set -euo pipefail
+# a boot context (an @reboot crontab line, a bare `sh -c`) may lack the login variables: under `set -u` a missing USER
+# stopped every runner of a host after a reboot, unnoticed for days
+USER="${USER:-$(id -un)}"
+HOME="${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}"
+LOGNAME="${LOGNAME:-$USER}"
+export USER HOME LOGNAME
 here="$(cd "$(dirname "$0")" && pwd)"
 if [ -n "${EO_RUNNER_ENV:-}" ]; then set -a; . "$EO_RUNNER_ENV"; set +a; fi
 origin_repo() {
@@ -49,8 +56,19 @@ start() {
       XDG_RUNTIME_DIR="$rt" DBUS_SESSION_BUS_ADDRESS="unix:path=$rt/bus" \
       RUNNER_ALLOW_RUNASROOT=0 nohup ./run.sh >> runner.log 2>&1 < /dev/null &
   echo $! > runner.pid
-  sleep 5
-  echo "runner started (pid $(cat runner.pid)); log $DIR/runner.log"
+  # alive after a few seconds, or the start failed (it once logged "runner started" for a process already gone)
+  local i p; p="$(cat runner.pid)"
+  for i in $(seq "${EO_RUNNER_START_WAIT_S:-8}"); do
+    sleep 1
+    kill -0 "$p" 2>/dev/null || break
+  done
+  if ! kill -0 "$p" 2>/dev/null; then
+    rm -f runner.pid
+    echo "runner did not stay up (pid $p ended); the last lines of $DIR/runner.log:" >&2
+    tail -n 20 runner.log >&2 || true
+    exit 1
+  fi
+  echo "runner started (pid $p, alive after ${EO_RUNNER_START_WAIT_S:-8} s); log $DIR/runner.log"
 }
 
 stop() {

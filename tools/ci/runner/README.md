@@ -55,6 +55,40 @@ Requirements: Linux x64, docker + docker compose v2, `uv` (the CI venv, `venv.sh
 The runner is not a system service: after a reboot run `setup.sh start` again (or add an `@reboot` crontab line).
 Stop it with `setup.sh stop` (by its PID).
 
+## After a reboot
+
+Each runner instance must be started again; nothing starts it but `setup.sh start` (or the `@reboot` crontab line
+that calls it):
+
+```sh
+EO_RUNNER_ENV=~/.config/embodied-olympics/runner.env bash tools/ci/runner/setup.sh start         # the heavy instance
+EO_RUNNER_ENV=~/.config/embodied-olympics/runner-light.env bash tools/ci/runner/setup.sh start   # the light one
+bash tools/ci/runner/check_online.sh        # every runner and its status; exit 1 when no eo-ci / eo-ci-light runner is online
+```
+
+`setup.sh start` now waits a few seconds (`EO_RUNNER_START_WAIT_S`, default 8) and exits non-zero with the last lines
+of `runner.log` when the runner died at once; it sets `USER`, `HOME` and `LOGNAME` itself when the boot context has
+none. A copy without that fails at boot with `USER: unbound variable`, and the host's runners stay offline. **Refresh the copies of `setup.sh` the hosts run at boot** (an `@reboot` line that calls a copy in the runner
+directory, not the checkout's) on each runner host, for each of its instances:
+
+```sh
+cp tools/ci/runner/setup.sh "$EO_RUNNER_DIR/setup.sh"     # EO_RUNNER_DIR of that instance's site file
+```
+
+or point the `@reboot` line at the checkout's own script:
+`@reboot EO_RUNNER_ENV=$HOME/.config/embodied-olympics/runner.env bash /path/to/checkout/tools/ci/runner/setup.sh start >> /tmp/eo-runner-boot.log 2>&1`.
+
+`check_online.sh` uses the gh CLI's own login (no token in any file); a cron line or watchdog that runs it alerts when
+the runners are gone (exit 1: a required label has no online runner; exit 2: gh could not list them).
+
+## Which branches run fw-ci
+
+`fw-ci.yml` runs for pull requests into `main`, `fw-v2`, `dev/**` and `release/**`, and for pushes to these and to
+`integ/**` (a trial merge of several pull requests). A pull request into any other branch starts no fw-ci run
+(`static-checks.yml` runs its job for fork pull requests only, so it shows "skipped" there). Draft pull requests
+run like any other (no job skips drafts). `ci / required` fails a pull request that is not a draft when none of
+unit-tests, static, core and sports ran (`tools/ci/required.py`): a check that passes on nothing is no check.
+
 ## Nightly run
 
 `nightly.sh [REF]` points the branch `ci/fw-nightly` at REF (default `origin/fw-v2`, or `origin/$EO_NIGHTLY_BRANCH`);
