@@ -31,7 +31,7 @@ budgets. The world keeps moving while an agent thinks, opponents adapt, and the 
 
 <!-- Grid: every row and column holds one team sport on a green field, one indoor duel, one solo or race event. -->
 <p align="center">
-  <a href="https://olympics.embodied-first-exam.ai/sports/soccer-hsl-team/"><img src="docs/assets/readme/sports/soccer_hsl_team.gif" alt="Humanoid Soccer Team" title="Humanoid Soccer Team" width="32%"></a>
+  <a href="https://olympics.embodied-first-exam.ai/sports/soccer-hsl/"><img src="docs/assets/readme/sports/soccer_hsl.gif" alt="Humanoid Soccer" title="Humanoid Soccer" width="32%"></a>
   <a href="https://olympics.embodied-first-exam.ai/sports/badminton/"><img src="docs/assets/readme/sports/badminton.gif" alt="Badminton" title="Badminton" width="32%"></a>
   <a href="https://olympics.embodied-first-exam.ai/sports/stuntcar/"><img src="docs/assets/readme/sports/stuntcar.gif" alt="Stunt Car" title="Stunt Car" width="32%"></a>
 </p>
