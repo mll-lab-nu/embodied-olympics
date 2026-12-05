@@ -7,6 +7,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import sys
+from pathlib import Path as _Path
+
+sys.path.insert(0, str(_Path(__file__).resolve().parents[3]))  # run as a script from anywhere
+
 from framework.task import image_names as N
 from framework.task import images as P
 
@@ -51,6 +56,10 @@ class TableTest(unittest.TestCase):
             N.tags_for("nope", self.al)
         with self.assertRaises(N.AliasError):
             N.tags_for_task("no-such-task", self.al, self.pins)
+
+    def test_task_key_as_eo_run_takes_it(self):
+        self.assertEqual(N.tags_for_task("soccer-ssl-duel-engineer", self.al, self.pins),
+                         N.tags_for_task("soccer_ssl-duel-engineer-standard", self.al, self.pins))
 
     def test_plan_pulls_by_pinned_manifest(self):
         row, = N.plan(["hello-" + self.al["release"]], self.al, self.pins)

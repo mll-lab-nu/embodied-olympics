@@ -155,6 +155,33 @@ def competition_package(task, plan, brief: dict) -> tuple[Path, Path]:
     return pkg, overlay
 
 
+
+def service_images(task_path) -> list:
+    """The images the task's compose file names by image ID (sha256:...): the pinned official images."""
+    from .apptainer_plan import load_compose  # noqa: PLC0415
+    comp = Path(task_path) / "environment" / "docker-compose.yaml"
+    if not comp.is_file():
+        return []
+    return sorted({str(s["image"]) for s in (load_compose(comp).get("services") or {}).values()
+                   if isinstance(s, dict) and not s.get("build") and str(s.get("image") or "").startswith("sha256:")})
+
+
+def seat_builds(task_path) -> list:
+    """[(build context, Dockerfile)] of the images the task's compose file builds (the seat images)."""
+    from .apptainer_plan import load_compose  # noqa: PLC0415
+    comp = Path(task_path) / "environment" / "docker-compose.yaml"
+    if not comp.is_file():
+        return []
+    out = []
+    for s in (load_compose(comp).get("services") or {}).values():
+        b = (s or {}).get("build")
+        if b:
+            b = {"context": b} if isinstance(b, str) else b
+            item = ((comp.parent / str(b.get("context") or ".")).resolve(), str(b.get("dockerfile") or "Dockerfile"))
+            if item not in out:
+                out.append(item)
+    return out
+
 class HarborHandle:
     def __init__(self, plan: Plan, cmd: list, env: dict, jobs_dir: Path, job: str, events: EventLog):
         self.plan, self.cmd, self.env, self.jobs_dir, self.job, self.events = plan, cmd, env, jobs_dir, job, events
@@ -308,6 +335,14 @@ class HarborBackend(Backend):
             pkg, overlay = competition_package(task, plan, brief)
             events.add("competition_rules", seats=sorted(plan.entries), digest=brief["digests"]["rules"])
             events.add("competition_instruction", digests=dict(brief["digests"]["instruction"]))
+        for ctx, df in seat_builds(task.path):          # Harbor builds the seat image: its pinned base first
+            dk.ensure_bases(ctx, df, log=self.log)        # (FROM the kit's base, pulled under its new name)
+        for img in service_images(task.path):           # Harbor's compose names the pinned images by their IDs
+            dk.ensure_image(img, log=self.log)
+            if dk.store_ref(img) != img:
+                raise BackendError(f"the harbor backend needs Docker's classic image store: this host's store knows "
+                                   f"the pinned image {img[:19]} only by its manifest digest (--backend compose "
+                                   "works on both stores)")
         cmd = [self.harbor, "run", "-p", str(pkg), *args]
         if overlay is not None:
             cmd += ["--extra-docker-compose", str(overlay)]
@@ -616,7 +651,8 @@ class HarborBackend(Backend):
             world_env.pop(k)                              # neither the seed nor a credential enters a record
         seat_svcs = set(h.plan.task.services.values())
         seat_img = next((c.get("Image") for n, c in h.inspected.items() if n in seat_svcs), None)
-        images = {"official_runtime": sim.get("Image"), "seat_runtime": seat_img}
+        from framework.task.images import canonical_id  # noqa: PLC0415   (containerd store: manifest -> pinned ID)
+        images = {"official_runtime": canonical_id(sim.get("Image")), "seat_runtime": seat_img}
         canon.write_json(run_dir / "platform" / "images.json", images)
         if h.ckpt:
             h.ckpt.finish("end")

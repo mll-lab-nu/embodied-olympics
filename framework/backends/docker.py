@@ -51,24 +51,139 @@ def tree_hash(d: Path) -> str:
 
 
 def image_present(ref: str) -> bool:
-    return sh(["docker", "image", "inspect", ref], timeout=60).returncode == 0
+    """The image is on this host (a pinned image ID also when the containerd store knows it by its manifest)."""
+    return sh(["docker", "image", "inspect", ref], timeout=60).returncode == 0 or \
+        (str(ref).startswith("sha256:") and bool(image_identity(ref)))
+
+
+def store_ref(ref: str) -> str:
+    """The reference this host's docker resolves for `ref` (a pinned image ID: the store's own ID of that image)."""
+    return image_identity(ref).get("store_id") or ref if str(ref).startswith("sha256:") else ref
 
 
 def image_identity(ref: str) -> dict:
-    """{"ref", "id" (sha256:... of the local image), "repo_digests"} of a local image ({} when absent)."""
-    r = sh(["docker", "image", "inspect", ref, "--format", "{{json .}}"], timeout=60)
-    if r.returncode != 0:
+    """{"ref", "id", "repo_digests", "store_id"} of a local image ({} when absent). "id" is the image ID the pins and
+    the Task locks use (the configuration digest) on either image store (framework/task/images.py docker_inspect: under
+    the containerd store a pinned image is found and identified by its recorded manifest digest); "store_id" is the ID
+    this host's store uses, the reference to give docker (run, save, tag, compose) for that image."""
+    from framework.task import images as pins_mod  # noqa: PLC0415
+    d = pins_mod.docker_inspect(ref)
+    if d is None:
         return {}
-    d = json.loads(r.stdout)
-    return {"ref": ref, "id": d.get("Id"), "repo_digests": d.get("RepoDigests") or []}
+    return {"ref": ref, "id": d.get("Id"), "repo_digests": d.get("RepoDigests") or [], "store_id": d.get("StoreId")}
 
 
 class ImageBuildError(RuntimeError):
     """A docker build that failed: the same context fails again, so the Runner does not rerun the match for it."""
 
 
+class BaseImageError(ImageBuildError):
+    """A build's pinned base image is on this host under its build name but is another image than the pin."""
+
+
+_FROM = re.compile(r"^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(\S+)(?:[ \t]+AS[ \t]+(\S+))?[ \t]*$", re.I | re.M)
+
+
+def dockerfile_bases(text: str) -> list[str]:
+    """The external images a Dockerfile's FROM lines name (not its own build stages, not `scratch`), in order."""
+    out, stages = [], set()
+    for m in _FROM.finditer(text):
+        ref, alias = m.group(1), m.group(2)
+        if ref.lower() != "scratch" and ref.lower() not in stages and ref not in out:
+            out.append(ref)
+        if alias:
+            stages.add(alias.lower())
+    return out
+
+
+def pinned_name_of_id(ref: str, pins: dict | None = None) -> str | None:
+    """The pinned build name (tools/images/digests.json) whose image ID is `ref` (sha256:...), else None."""
+    if not str(ref).startswith("sha256:"):
+        return None
+    if pins is None:
+        from framework.task import images as pins_mod  # noqa: PLC0415
+        pins = pins_mod.load()
+    return next((t for t, p in sorted((pins.get("images") or {}).items()) if p.get("digest") == ref), None)
+
+
+def fetch_pinned(name: str, log=print, pull=None) -> bool:
+    """A pinned image this host lacks, pulled under its Embodied Olympics name (tools/images/aliases.json: the
+    registry copy of the pinned manifest, pulled by digest), its image ID checked against the pin and tagged under the
+    pinned build name as well (framework/task/image_names.py). False when the table has no copy of it or the pull or
+    the check failed (each problem logged)."""
+    from framework.task import image_names as names  # noqa: PLC0415
+    from framework.task import images as pins_mod  # noqa: PLC0415
+    al, pins = names.load(), pins_mod.load()
+    tag = next((t for t, v in (al.get("tags") or {}).items() if v.get("pin") == name), None)
+    if tag is None:
+        return False
+    bad = (pull or names.pull)(names.plan([tag], al, pins), log=log)
+    for line in bad:
+        log(f"pulling {name} as {names.name_of(al, tag)}: {line}")
+    return not bad
+
+
+def ensure_pinned(ref: str, log=print, fetch=None) -> bool:
+    """True when the image `ref` is on this host, after fetching it under its Embodied Olympics name when `ref` is a
+    pinned image (by its ID or its build name) this host lacks; False otherwise (not pinned, or the fetch failed)."""
+    if image_present(ref):
+        return True
+    from framework.task import images as pins_mod  # noqa: PLC0415
+    pins = pins_mod.load()
+    name = pinned_name_of_id(ref, pins) or (ref if ref in (pins.get("images") or {}) else None)
+    if name is None:
+        return False
+    return bool((fetch or (lambda n: fetch_pinned(n, log=log)))(name)) and image_present(ref)
+
+
+def ensure_bases(ctx: Path, dockerfile: str = "Dockerfile", log=print, pins: dict | None = None,
+                 identity=None, tag_run=None, fetch=None) -> list[str]:
+    """Before a build: every FROM of the Dockerfile that is a pinned build name (tools/images/digests.json, e.g. the
+    GPU training kit's seat base) must be exactly the pinned image on this host.
+      * on this host under that name with the pinned ID: nothing to do;
+      * not under that name, but the pinned image ID is here (pulled under its Embodied Olympics name,
+        ghcr.io/mll-lab-nu/embodied-olympics:<tag>, or loaded): tagged under the build name;
+      * not here at all: pulled under its Embodied Olympics name by digest and checked (fetch_pinned); when the table
+        has no copy of it, docker build pulls the build name itself, as before;
+      * here under that name as another image (a local build, a moved tag): BaseImageError, the build would not start
+        from the pinned base.
+    Returns the names it tagged or fetched."""
+    if pins is None:
+        from framework.task import images as pins_mod  # noqa: PLC0415
+        pins = pins_mod.load()
+    identity = identity or image_identity
+    tag_run = tag_run or (lambda src, dst: sh(["docker", "tag", src, dst], timeout=120, check=True))
+    fetch = fetch or (lambda name: fetch_pinned(name, log=log))
+    p = Path(ctx) / dockerfile
+    if not p.is_file():
+        return []
+    done = []
+    for ref in dockerfile_bases(p.read_text()):
+        pin = (pins.get("images") or {}).get(ref)
+        if pin is None:
+            continue
+        want = pin["digest"]
+        have = identity(ref).get("id")
+        if have == want:
+            continue
+        if have:
+            raise BaseImageError(f"{ref} on this host is image {have}, not the pinned {want} (tools/images/digests.json):"
+                                 f" remove or rename that image, then `./eo images pull` gets the pinned one")
+        local = identity(want)
+        if local.get("id") == want:
+            tag_run(local.get("store_id") or want, ref)
+            log(f"{ref}: the pinned image {want[:19]} is here under another name; tagged for the build")
+            done.append(ref)
+        elif fetch(ref):
+            if identity(ref).get("id") != want:
+                raise BaseImageError(f"{ref}: the fetched image is not the pinned {want}")
+            done.append(ref)
+    return done
+
+
 def build_image(ctx: Path, tag: str, dockerfile: str = "Dockerfile", log=print) -> str:
     if not image_present(tag):
+        ensure_bases(ctx, dockerfile, log=log)
         log(f"building {tag} from {ctx}")
         r = sh(["docker", "build", "-q", "-t", tag, "-f", str(Path(ctx) / dockerfile), str(ctx)], timeout=3600)
         if r.returncode != 0:
@@ -79,7 +194,10 @@ def build_image(ctx: Path, tag: str, dockerfile: str = "Dockerfile", log=print) 
 
 
 def ensure_image(ref: str, log=print) -> None:
-    if not image_present(ref):
+    """The image on this host, pulled when absent. A pinned image named by its ID (a compose file names the official
+    images so) or by its build name comes from its Embodied Olympics name (fetch_pinned): a registry cannot be asked
+    for an image ID, and the build names need not be public."""
+    if not image_present(ref) and not ensure_pinned(ref, log=log):
         log(f"pulling {ref}")
         sh(["docker", "pull", ref], timeout=3600, check=True)
 
@@ -304,6 +422,12 @@ class ComposeProject:
                     o.setdefault("environment", {}).update(v)
                 else:
                     o[k] = v
+            img = s.get("image")
+            if img and not s.get("build") and str(img).startswith("sha256:") and build:
+                ensure_image(img, log=self.log)            # a pinned image by its ID: the containerd store knows it
+                sref = store_ref(img)                       # by its manifest digest, so compose gets that reference
+                if sref != img:
+                    o["image"] = sref
         main = {"image": "busybox", "profiles": ["harbor-main"], "cpus": 0.1, "mem_limit": "64m", "pids_limit": 16}
         raw["services"]["main"] = main
         self.override.write_text(json.dumps(raw, indent=1))

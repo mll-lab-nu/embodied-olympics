@@ -77,12 +77,123 @@ def compose_ref(pin: dict) -> str:
     return pin["digest"]
 
 
-def docker_inspect(ref: str) -> dict | None:
+def raw_inspect(ref: str) -> dict | None:
+    """`docker image inspect REF` as this host's daemon answers it (None when it has no such image)."""
     r = subprocess.run(["docker", "image", "inspect", ref], capture_output=True, text=True, timeout=60)
     if r.returncode != 0:
         return None
     rows = json.loads(r.stdout)
     return rows[0] if rows else None
+
+
+# Two image stores. Docker's classic store names an image by its ID, the digest of its configuration: the digest the
+# pins record. The containerd image store (the default of a fresh Docker Engine 29 and of Docker Desktop) names it by
+# the digest of its manifest (or of its index, for a multi-platform image), and the configuration digest names no
+# local image there. A manifest names its configuration by digest, so an image whose manifest digest is one the pin
+# recorded (repo_digests: the registry's manifest of exactly that configuration) is the pinned image: the check stays
+# content-based on both stores; a name alone never satisfies a pin.
+
+def containerd_store(info: dict | None) -> bool:
+    """The inspect output comes from the containerd image store (it carries the image's descriptor)."""
+    return bool(info) and isinstance(info.get("Descriptor"), dict)
+
+
+def manifest_digests(pin: dict) -> list[str]:
+    """The registry manifest digests recorded for a pin (from its repo_digests)."""
+    return [d.split("@", 1)[1] for d in pin.get("repo_digests") or [] if "@" in d]
+
+
+def pin_of(digest: str, pins: dict | None = None) -> tuple[str, dict] | None:
+    """(tag, pin) of the pin whose image ID (configuration digest) or recorded manifest digest is `digest`."""
+    pins = load() if pins is None else pins
+    for tag, p in sorted((pins.get("images") or {}).items()):
+        if digest == p.get("digest") or digest in manifest_digests(p):
+            return tag, p
+    return None
+
+
+def canonical_id(digest: str | None, pins: dict | None = None) -> str | None:
+    """A local image ID as the pins and locks name it: a pinned manifest digest (the containerd store's ID of a pinned
+    image) becomes the pin's configuration digest; any other ID is returned as it is."""
+    hit = pin_of(digest, pins) if digest else None
+    return hit[1]["digest"] if hit else digest
+
+
+def _docker_api(path: str) -> dict | list | None:
+    """GET on this host's Docker API over its unix socket (DOCKER_HOST, else the current context's, else the
+    default socket); None when it is not a unix socket or the call fails. Used only to list the platform manifests
+    of an image index under the containerd store (the CLI does not show them)."""
+    import http.client  # noqa: PLC0415
+    import os  # noqa: PLC0415
+    import socket as so  # noqa: PLC0415
+    host = os.environ.get("DOCKER_HOST") or ""
+    if not host:
+        r = subprocess.run(["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+                           capture_output=True, text=True, timeout=30)
+        host = (r.stdout or "").strip() or "unix:///var/run/docker.sock"
+    if not host.startswith("unix://"):
+        return None
+
+    class Conn(http.client.HTTPConnection):
+        def connect(self):
+            self.sock = so.socket(so.AF_UNIX, so.SOCK_STREAM)
+            self.sock.settimeout(30)
+            self.sock.connect(host[len("unix://"):])
+    try:
+        c = Conn("localhost")
+        c.request("GET", path)
+        resp = c.getresponse()
+        return json.loads(resp.read()) if resp.status == 200 else None
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+
+
+def platform_manifests(ref: str, api=_docker_api) -> list[str]:
+    """The platform manifest digests of a local image under the containerd store (an index lists one per platform;
+    a single manifest lists itself)."""
+    import urllib.parse  # noqa: PLC0415
+    d = api(f"/images/{urllib.parse.quote(ref, safe='')}/json?manifests=1")
+    rows = (d or {}).get("Manifests") or [] if isinstance(d, dict) else []
+    return [m.get("ID") for m in rows if m.get("Kind", "image") == "image" and m.get("ID")]
+
+
+def normalize(info: dict | None, pins: dict | None = None, manifests=platform_manifests) -> dict | None:
+    """The inspect output with "Id" the pinned image ID (configuration digest) when the local image is a pinned one
+    by content: its ID is the pin's (classic store), or its manifest digest, or a platform manifest of its index, is a
+    manifest digest recorded for the pin (containerd store). "StoreId" keeps the ID the store uses (a reference that
+    resolves on this host). An image that is not pinned is returned as it is (StoreId = Id)."""
+    if info is None:
+        return None
+    sid = info.get("Id")
+    out = dict(info, StoreId=sid)
+    pins = load() if pins is None else pins
+    hit = pin_of(sid, pins) if sid else None
+    if hit is None and containerd_store(info):
+        for m in manifests(sid) or []:
+            hit = pin_of(m, pins)
+            if hit is not None:
+                break
+    if hit is not None:
+        out["Id"] = hit[1]["digest"]
+    return out
+
+
+def docker_inspect(ref: str, pins: dict | None = None, raw=raw_inspect, manifests=platform_manifests) -> dict | None:
+    """`docker image inspect REF` on either image store, normalized (normalize): REF may be a pinned image ID that the
+    containerd store does not know by that digest; it is then looked up by the pin's recorded manifest digests."""
+    pins = load() if pins is None else pins
+    info = raw(ref)
+    if info is None and str(ref).startswith("sha256:"):
+        hit = pin_of(ref, pins)
+        if hit is not None and hit[1].get("digest") == ref:
+            for m in manifest_digests(hit[1]):
+                for cand in (m, f"{hit[1].get('ref')}@{m}"):
+                    info = raw(cand)
+                    if info is not None:
+                        break
+                if info is not None:
+                    break
+    return normalize(info, pins, manifests=manifests)
 
 
 def pin(tags: list[str], force: bool = False, path: Path = PINS) -> list[str]:
@@ -92,9 +203,12 @@ def pin(tags: list[str], force: bool = False, path: Path = PINS) -> list[str]:
         if tag in pins["images"] and not force:
             out.append(f"{tag}: kept {pins['images'][tag]['digest']} (use --force to re-pin)")
             continue
-        info = docker_inspect(tag)
+        info = raw_inspect(tag)
         if info is None:
             raise PinError(f"{tag}: no such image on this host (pin it where it was built or pulled)")
+        if containerd_store(info):
+            raise PinError(f"{tag}: this host's Docker uses the containerd image store, whose image IDs are manifest "
+                           "digests; pin on a host with the classic store (the pins record the configuration digest)")
         recipe = None
         for d in sorted((REPO / "tools" / "images").glob("*/VERSION")):
             name = "eai-" + d.parent.name
@@ -124,7 +238,8 @@ def verify_local(lock: dict, inspect=docker_inspect) -> list[str]:
     for name, img in sorted(lock_images(lock).items()):
         info = inspect(img["digest"])
         if info is None:
-            out.append(f"{name}: image {img['digest']} ({img['ref']}) is not on this host")
+            out.append(f"{name}: image {img['digest']} ({img['ref']}) is not on this host (`./eo images pull "
+                       f"SPORT` or `--task TASK` pulls it)")
         elif info.get("Id") != img["digest"]:
             out.append(f"{name}: {img['digest']} resolves to {info.get('Id')}")
     return out
