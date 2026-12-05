@@ -309,17 +309,31 @@ def credential_sources(seat: str, ev, env_file: str | None, explicit: list | Non
 # optional (a second account the legacy run scripts select, a failover pool).
 
 
-def account_kwargs(ev) -> dict:
+def account_kwargs(ev, remote: bool = False) -> dict:
     """A native-harness seat's account kwargs (players/credentials.py, the user's own file: names and paths only):
     auth_mode, and for a subscription whose login the harness reads itself (players/credentials.py at = "seat")
     login_dir and login_files. The match's adapter needs them (HarborBackend passes them as --seat-kwarg,
     players.seat_args); the install into an image never gets them (apptainer_harness.installed_image: no login in a
-    committed image).
+    committed image). `remote`: the apptainer backend's seat driver, which reads the login on the site
+    (remote_login_dir when the user set one: remote_login).
     Empty for every other player."""
     if not ev.player.get("vendor"):
         return {}
     from framework.run.entries import pl  # noqa: PLC0415
+    if remote:
+        from players import credentials  # noqa: PLC0415
+        return dict(credentials.seat_kwargs(pl().vendor_plan(ev.player), remote=True))
     return dict(pl().vendor_kwargs(ev.player))
+
+
+def remote_login(ev):
+    """The user's auth plan (players/credentials.py Plan) of a native-harness seat whose login folder the operator
+    placed on the apptainer site (remote_login_dir), else None. Names and paths only."""
+    if not ev.player.get("vendor"):
+        return None
+    from framework.run.entries import pl  # noqa: PLC0415
+    p = pl().vendor_plan(ev.player)
+    return p if p.at == "seat" and p.remote_login_dir else None
 
 
 def seat_route(ev) -> str:
@@ -348,12 +362,14 @@ def required_credentials(ev) -> list[str]:
     return list(refs if need is None else need)
 
 
-def seat_login_row(seat: str, ev) -> dict | None:
+def seat_login_row(seat: str, ev, remote: bool = False) -> dict | None:
     """GEMVM 11-05: the pre-start row of a native-harness seat on a subscription whose login its harness reads itself
     (players/credentials.py at = "seat") when no credential file was given: the seat's gateway
     reads no secret on that route (players.py GATEWAY_CREDENTIALS empty), so no file is needed; the login dir the run's
     credentials file (EO_CREDENTIALS) names must hold the vendor's required login files (credentials.plan checks).
-    None for every other seat (the file rules apply). Names and paths only."""
+    None for every other seat (the file rules apply). `remote`: the apptainer backend, which may bind the login folder
+    the operator placed on the site (remote_login_dir; apptainer.remote_login_problem checks it there). Names and
+    paths only."""
     if not ev.player.get("vendor"):
         return None
     from framework.run.entries import pl  # noqa: PLC0415
@@ -365,6 +381,14 @@ def seat_login_row(seat: str, ev) -> dict | None:
         return {"name": name, "need": need, "offer": str(e)[:400], "ok": False}
     if p.at != "seat" or required_credentials(ev):
         return None
+    if remote and p.remote_login_dir:
+        return {"name": name, "need": need, "ok": True,
+                "offer": f"{p.vendor} {p.mode} in the seat: login dir remote:{p.remote_login_dir} on the site "
+                         f"({len(p.files)} login files, placed there by the operator); the gateway reads no secret"}
+    if not p.login_dir:
+        return {"name": name, "need": need, "ok": False,
+                "offer": f"{p.vendor}: only remote_login_dir is set, which only the apptainer backend uses; this "
+                         f"backend reads the login on this machine: set login_dir too (tools/eo_login.py {p.vendor})"}
     return {"name": name, "need": need, "ok": True,
             "offer": f"{p.vendor} {p.mode} in the seat: login dir {p.login_dir} ({len(p.files)} login files); "
                      "the gateway reads no secret"}

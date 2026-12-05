@@ -464,6 +464,9 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
     for s, (spec, instruction) in (adapters or {}).items():
         files[f"seats/{s}/driver/spec.json"] = json.dumps(spec, indent=1, sort_keys=True)
         files[f"seats/{s}/driver/instruction.md"] = instruction
+        if spec.get("login_check") and spec.get("login_host_dir"):     # a login folder placed on the site by the
+            lc = spec["login_check"]                                     # operator: checked on the node first
+            prepare.append(login_check_cmd(s, spec["login_host_dir"], lc.get("files") or [], lc.get("required") or []))
         step(f"driver_{s}", "driver", s, [], 1, 2048, 256, "", _driver_script(site, s, sifs, spec.get("login_host_dir")))
         steps[-1]["needs"] = [f"x/{s.lower()}/exec.sock"]
 
@@ -567,6 +570,31 @@ def _script(site, name: str, members: list, cont: dict, binds: dict, sifs: dict,
         cmd = " ".join(_q(x) for x in _apptainer(site, m, binds[m.name], sif) + argv)
         last = i == len(members) - 1
         lines.append(("exec " if last else "") + cmd + ("" if last else " &"))
+    return "\n".join(lines) + "\n"
+
+
+def login_check_cmd(seat: str, login: str, files: list, required: list) -> str:
+    """A bash check of a login folder the operator placed on the site (players/credentials.py remote_login_dir), run
+    on the node before any seat starts (a `prepare` command of the job) and on the submit side before the match
+    (apptainer.remote_login_problem): the folder exists, holds the vendor's required login files, and neither the
+    folder nor any login file in it can be read by its group or other users (framework/run/credperm.py's rule;
+    EO_ALLOW_OPEN_SECRETS=1 skips the modes). On failure it prints one sentence and exits 1. Paths and modes only."""
+    q = shlex.quote
+    lines = [f'd={q(login)}; at="seat {seat}: login folder $d on $(hostname)"',
+             '[ -d "$d" ] || { echo "$at is missing: place the vendor login there before the match '
+             '(remote_login_dir in the credentials file)"; exit 1; }']
+    for rel in required:
+        lines.append(f'[ -e "$d"/{q(rel)} ] || {{ echo "$at has no {rel}: log in again and place the folder there"; '
+                     'exit 1; }')
+    lines += ['[ "${EO_ALLOW_OPEN_SECRETS:-}" = 1 ] && exit 0',
+              'm=$(stat -L -c %a "$d" 2>/dev/null) || { echo "$at: its mode could not be read"; exit 1; }',
+              '[ $((8#$m & 8#077)) -eq 0 ] || { echo "$at has mode $m (its group or other users can open it): '
+              'chmod -R go-rwx $d"; exit 1; }']
+    if files:
+        lines += ["o=$(find -L " + " ".join(f'"$d"/{q(rel)}' for rel in files)
+                  + " -type f -perm /077 2>/dev/null | head -n 1)",
+                  '[ -z "$o" ] || { echo "$at holds a login file its group or other users can read ($o): '
+                  'chmod -R go-rwx $d"; exit 1; }']
     return "\n".join(lines) + "\n"
 
 

@@ -19,6 +19,11 @@ Two ways a seat gets its credential, one interface (`plan(vendor)`):
     its proxy, which forwards that vendor's model paths only (route option auth=seat) and tunnels nothing but the
     vendor's auth hosts; the files are in the adapter's snapshot_exclude (players/adapters.toml), so no snapshot,
     carry, transcript or log ever holds them.
+    On an apptainer site whose nodes do not see `login_dir` at the same path (a remote site reached over ssh), the
+    vendor's table may add `remote_login_dir = "/absolute/path/on/the/site"`: a copy of the login folder the operator
+    placed on the site beforehand (directory mode 700, files 600). The apptainer backend binds that folder instead of
+    login_dir and checks it on the site (the submit side before the start, the node before any seat starts); with
+    remote_login_dir alone, nothing is checked on this machine and only the apptainer backend can play the vendor.
 Without a file (CI, a fresh clone) every vendor is `api_key` with its default variable.
 """
 from __future__ import annotations
@@ -67,6 +72,9 @@ class Plan:
     at: str = "proxy"                                    # proxy | seat
     login_dir: str | None = None                         # seat: the host directory holding the login files
     files: list[str] = field(default_factory=list)       # seat: login files relative to login_dir / the seat HOME
+    required: list[str] = field(default_factory=list)    # seat: the login files that must exist
+    remote_login_dir: str | None = None                  # seat: the operator's copy of the login folder on an
+    #                                                      apptainer site (submit side and nodes), bound there instead
 
 
 def user_file() -> Path:
@@ -96,10 +104,19 @@ def plan(vendor: str, config: dict | None = None) -> Plan:
     env = [mine["env"]] if isinstance(mine.get("env"), str) else list(mine.get("env") or spec.get("env", []))
     p = Plan(vendor=vendor, mode=mode, route=spec["route"], env=env, at=spec.get("at", "proxy"))
     if p.at == "seat":
+        remote = mine.get("remote_login_dir")
+        if remote is not None and not (isinstance(remote, str) and remote.startswith("/")):
+            raise ValueError(f"{vendor}: remote_login_dir must be an absolute path on the apptainer site, got "
+                             f"{remote!r}")
+        p.files = list(spec.get("files", []))
+        p.required = list(spec.get("required", []))
+        if remote:
+            p.remote_login_dir = remote.rstrip("/") or "/"
+            if not mine.get("login_dir"):    # pre-placed on the site only: checked there (apptainer backend)
+                return p
         if not mine.get("login_dir"):
             raise ValueError(f"{vendor}: subscription in the seat needs login_dir (run tools/eo_login.py {vendor})")
         p.login_dir = str(Path(mine["login_dir"]).expanduser())
-        p.files = list(spec.get("files", []))
         missing = [f for f in spec.get("required", []) if not (Path(p.login_dir) / f).exists()]
         if missing:
             raise ValueError(f"{vendor}: {p.login_dir} has no {missing} (log in first: tools/eo_login.py {vendor})")
@@ -166,9 +183,14 @@ def route_spec(p: Plan, effort: str | None = None, side: list[str] | None = None
     return ";".join(opts)
 
 
-def seat_kwargs(p: Plan) -> dict:
-    """The adapter's seat kwargs for this plan (the adapter reads only these)."""
+def seat_kwargs(p: Plan, remote: bool = False) -> dict:
+    """The adapter's seat kwargs for this plan (the adapter reads only these). `remote`: for the apptainer backend,
+    whose seat driver reads the login on the site (remote_login_dir when the user set one, else login_dir)."""
     out = {"auth_mode": p.mode}
     if p.at == "seat":
-        out.update(login_dir=p.login_dir, login_files=",".join(p.files))
+        login = p.remote_login_dir if remote and p.remote_login_dir else p.login_dir
+        if not login:
+            raise ValueError(f"{p.vendor}: only remote_login_dir is set, which only the apptainer backend uses; this "
+                             f"backend reads the login on this machine: set login_dir too (tools/eo_login.py {p.vendor})")
+        out.update(login_dir=login, login_files=",".join(p.files))
     return out

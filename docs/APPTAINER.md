@@ -19,6 +19,26 @@ site's submit side that is read only there.
          --credential A:<VARIABLE>=<file>[:<variable in the file>] --credential B:<VARIABLE>=<file>
 ```
 
+A subscription whose login the seat's harness reads itself (Antigravity, Kimi Code: `login_dir` in your credentials
+file, `players/credentials.example.toml`) is bound read-only into the seat driver's step from `login_dir`, the same
+path on the node as on this machine. When the nodes do not see that path (a remote site reached over ssh), place a
+copy of the login folder on the site yourself (directory mode 700, each file 600, outside the site's work directory)
+and name it in the vendor's table:
+
+```toml
+[google]
+mode = "subscription"
+login_dir = "~/.google-eo"                        # this machine's login (optional with remote_login_dir; checked here)
+remote_login_dir = "/home/<you>/.google-eo"       # the copy on the site: an absolute path on its submit side and nodes
+```
+
+The apptainer backend then binds `remote_login_dir` and checks it on the site: the pre-start check on the submit side
+(the folder exists, holds the vendor's required login files, nobody but its owner can read the folder or a login file,
+and it lies outside the site's work directory and, when the submit side is this machine, outside the repository), and
+the job on the node before any seat starts (the same test; a failure ends the job during provisioning with one
+sentence). With `remote_login_dir` alone, nothing is read on this machine and the other backends refuse that vendor.
+The backend never copies a login folder to the site.
+
 ## GPU seats
 
 GPU-tier tasks: a seat whose compose service reserves a GPU gets one GPU in its own job step (`[gpu] gres`, e.g.
