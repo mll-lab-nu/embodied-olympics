@@ -7,6 +7,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import sys
+from pathlib import Path as _Path
+
+sys.path.insert(0, str(_Path(__file__).resolve().parents[3]))  # run as a script from anywhere
+
 from framework.backends import docker as dk
 
 NAME = "reg/old-base:0.2.0"

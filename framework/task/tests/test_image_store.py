@@ -7,6 +7,11 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
+import sys
+from pathlib import Path as _Path
+
+sys.path.insert(0, str(_Path(__file__).resolve().parents[3]))  # run as a script from anywhere
+
 from framework.task import image_names as N
 from framework.task import images as P
 
