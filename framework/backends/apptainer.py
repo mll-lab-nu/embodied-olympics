@@ -1630,30 +1630,51 @@ def remote_secret_mode(tr, path: str) -> str | None:
     return f"mode {mode:03o}" if mode & 0o077 else None
 
 
-def remote_secret_place(tr, path: str) -> str | None:
+def remote_secret_place(tr, path: str, what: str = "credentials file") -> str | None:
     """A `remote:` credentials file in a place where it may not be kept, as the one line a local file gets
     (framework/run/credperm.py): inside the repository when the submit side is this machine, or inside the site's
     work directory (shared with the nodes, copied back with the Runs). The path is resolved on the submit side
-    (readlink -f); a path that cannot be resolved is refused too. Names and paths only."""
+    (readlink -f); a path that cannot be resolved is refused too. `what`: the noun of the sentence (a login folder
+    the operator placed on the site: remote_login_problem). Names and paths only."""
     from framework.run import credperm  # noqa: PLC0415
     if os.environ.get("EO_ALLOW_OPEN_SECRETS") == "1":
         return None
     out = tr.run(f"readlink -f -- {shlex.quote(path)}").stdout.decode(errors="replace").strip()
     real = out.splitlines()[-1].strip() if out else ""
     if not real.startswith("/"):
-        return f"credentials file remote:{path}: its place on the submit side could not be resolved"
+        return f"{what} remote:{path}: its place on the submit side could not be resolved"
     if not getattr(tr, "remote", False) and credperm.inside_repo(real):
-        return credperm.inside_message(f"remote:{path}")
+        return credperm.inside_message(f"remote:{path}") if what == "credentials file" else \
+            f"{what} remote:{path} is inside the repository: keep it outside the clone (mode 700)"
     site = getattr(tr, "site", None)
     work = str(getattr(site, "workdir", "") or "").rstrip("/")
     if work:
         wr = tr.run(f"readlink -f -- {shlex.quote(work)}").stdout.decode(errors="replace").strip()
         wr = (wr.splitlines()[-1].strip() if wr else "").rstrip("/") or work
         if real == wr or real.startswith(wr + "/"):
-            return (f"credentials file remote:{path} is inside the site's work directory {work} (shared with the "
+            return (f"{what} remote:{path} is inside the site's work directory {work} (shared with the "
                     "nodes and copied back with the Runs): keep it outside, e.g. ~/.config/eo/ on the submit side "
-                    "(mode 600)")
+                    f"(mode {'600' if what == 'credentials file' else '700'})")
     return None
+
+
+def remote_login_problem(tr, seat: str, p) -> str | None:
+    """Why the login folder the operator placed on the site for `seat` (players/credentials.py remote_login_dir) may
+    not be used, checked on the submit side before the match: the node's check (apptainer_plan.login_check_cmd: it
+    exists, holds the required login files, folder and files readable by their owner only), then its place
+    (remote_secret_place: outside the site's work directory, and outside the repository when the submit side is this
+    machine). The node runs the same check again before any seat starts. None when it may. Paths and modes only."""
+    from . import apptainer_plan as ap  # noqa: PLC0415
+    cmd = ap.login_check_cmd(seat, p.remote_login_dir, p.files, p.required)
+    if os.environ.get("EO_ALLOW_OPEN_SECRETS") == "1":
+        cmd = "EO_ALLOW_OPEN_SECRETS=1\n" + cmd
+    r = tr.run(cmd)
+    if r.returncode != 0:
+        out = (r.stdout or b"").decode(errors="replace").strip()
+        return (out.splitlines()[-1] if out else
+                f"seat {seat}: login folder remote:{p.remote_login_dir} could not be checked on the submit side "
+                f"(rc {r.returncode})")
+    return remote_secret_place(tr, p.remote_login_dir, what="login folder")
 
 
 def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport) -> dict:
@@ -1665,7 +1686,10 @@ def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport)
     name, need = f"credentials.{seat}", f"seat-scoped: {', '.join(refs) or 'none'}"
     if not refs:
         return {"name": name, "need": need, "offer": "none declared", "ok": True}
-    if not rows and (lr := ms.seat_login_row(seat, ev)) is not None:     # a subscription login in the seat
+    if not rows and (lr := ms.seat_login_row(seat, ev, remote=True)) is not None:   # a subscription login in the
+        if lr["ok"] and (p := ms.remote_login(ev)) is not None:                    # seat; one placed on the site:
+            if (why := remote_login_problem(tr, seat, p)):                          # checked there
+                return {**lr, "offer": why, "ok": False}
         return lr
     if not rows:
         return {"name": name, "need": need, "offer": "no credentials file for this seat (--env-file FILE, or "

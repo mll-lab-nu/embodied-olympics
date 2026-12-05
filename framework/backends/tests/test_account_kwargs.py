@@ -173,5 +173,181 @@ class Account(unittest.TestCase):
                 self.assertIn(f"192.0.2.{i + 1}:{8080 + i}", site.allow(r), r)
 
 
+class RemoteLogin(unittest.TestCase):
+    """remote_login_dir (players/credentials.py): a login folder the operator placed on an apptainer site at a path
+    this machine does not have. The apptainer backend binds it into the seat driver, checks it on the submit side
+    before the match and on the node before any seat starts; other backends refuse a vendor that has it alone; a file
+    without it plans exactly as before. Dummy files in temporary directories only."""
+    TOKEN = ".gemini/antigravity-cli/antigravity-oauth-token"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.site_login = root / "site-home" / ".google-eo"         # "on the site": the local transport's side
+        tok = self.site_login / self.TOKEN
+        tok.parent.mkdir(parents=True)
+        tok.write_text("")
+        tok.chmod(0o600)
+        for d in [tok.parent, *tok.parent.parents]:
+            if d == self.site_login.parent:
+                break
+            d.chmod(0o700)
+        self.work = root / "work"
+        self.work.mkdir()
+        self.cfg = root / "credentials.toml"
+        self.write(f'[google]\nmode = "subscription"\nremote_login_dir = "{self.site_login}"\n')
+        self.env = mock.patch.dict(os.environ, {"EO_CREDENTIALS": str(self.cfg)})
+        self.env.start()
+        os.environ.pop("EO_ALLOW_OPEN_SECRETS", None)
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def write(self, text):
+        self.cfg.write_text(text)
+
+    def transport(self):
+        return site_mod.Transport(site_mod.Site(name="t", scheduler="local", workdir=str(self.work)))
+
+    def test_plan(self):
+        from players import credentials  # noqa: PLC0415
+        p = credentials.plan("google")
+        self.assertEqual((p.login_dir, p.remote_login_dir), (None, str(self.site_login)))
+        self.assertIn(self.TOKEN, p.required)
+        with self.assertRaisesRegex(ValueError, "only remote_login_dir is set"):
+            credentials.seat_kwargs(p)                           # Harbor / compose: no login on this machine
+        self.assertEqual(credentials.seat_kwargs(p, remote=True)["login_dir"], str(self.site_login))
+        with self.assertRaisesRegex(ValueError, "absolute path"):
+            credentials.plan("google", {"google": {"mode": "subscription", "remote_login_dir": "~/.google-eo"}})
+        missing = str(Path(self.tmp.name) / "no-login-here")
+        with self.assertRaisesRegex(ValueError, "has no"):         # both set: the local copy is checked as today
+            credentials.plan("google", {"google": {"mode": "subscription", "login_dir": missing,
+                                                   "remote_login_dir": str(self.site_login)}})
+        both = credentials.plan("google", {"google": {"mode": "subscription", "login_dir": str(self.site_login),
+                                                      "remote_login_dir": "/elsewhere/.google-eo"}})
+        self.assertEqual(credentials.seat_kwargs(both)["login_dir"], str(self.site_login))
+        self.assertEqual(credentials.seat_kwargs(both, remote=True)["login_dir"], "/elsewhere/.google-eo")
+
+    def test_other_backends_refuse_it(self):
+        g = entries.resolve("gemini")
+        row = ms.credential_row("A", g, "", [])                  # compose's pre-start row
+        self.assertFalse(row["ok"], row)
+        self.assertIn("only remote_login_dir is set", row["offer"])
+
+    def test_apptainer_submit_side_check(self):
+        from framework.backends import apptainer as abe  # noqa: PLC0415
+        g, tr = entries.resolve("gemini"), self.transport()
+        row = abe._credential_row("A", g, "", [], tr)
+        self.assertTrue(row["ok"], row)
+        self.assertIn(f"remote:{self.site_login}", row["offer"])
+        tok = self.site_login / self.TOKEN
+        tok.chmod(0o644)
+        row = abe._credential_row("A", g, "", [], tr)
+        self.assertFalse(row["ok"], row)
+        self.assertIn("group or other users can read", row["offer"])
+        tok.chmod(0o600)
+        self.site_login.chmod(0o755)
+        row = abe._credential_row("A", g, "", [], tr)
+        self.assertFalse(row["ok"], row)
+        self.assertIn("has mode 755", row["offer"])
+        self.site_login.chmod(0o700)
+        with mock.patch.dict(os.environ, {"EO_ALLOW_OPEN_SECRETS": "1"}):
+            self.site_login.chmod(0o755)
+            self.assertTrue(abe._credential_row("A", g, "", [], tr)["ok"])
+            self.site_login.chmod(0o700)
+        tok.unlink()
+        row = abe._credential_row("A", g, "", [], tr)
+        self.assertFalse(row["ok"], row)
+        self.assertIn(f"has no {self.TOKEN}", row["offer"])
+        self.write('[google]\nmode = "subscription"\nremote_login_dir = "/no/such/login-folder"\n')
+        row = abe._credential_row("A", g, "", [], tr)
+        self.assertFalse(row["ok"], row)
+        self.assertIn("is missing", row["offer"])
+        inside = self.work / "login"                              # inside the site's work directory: refused
+        (inside / self.TOKEN).parent.mkdir(parents=True)
+        (inside / self.TOKEN).write_text("")
+        (inside / self.TOKEN).chmod(0o600)
+        for d in [(inside / self.TOKEN).parent, *(inside / self.TOKEN).parent.parents]:
+            if d == self.work:
+                break
+            d.chmod(0o700)
+        self.write(f'[google]\nmode = "subscription"\nremote_login_dir = "{inside}"\n')
+        row = abe._credential_row("A", g, "", [], tr)
+        self.assertFalse(row["ok"], row)
+        self.assertIn("inside the site's work directory", row["offer"])
+        self.assertIn("login folder", row["offer"])
+
+    def test_node_check_script(self):
+        from players import credentials  # noqa: PLC0415
+        p = credentials.plan("google")
+        cmd = ap.login_check_cmd("A", p.remote_login_dir, p.files, p.required)
+
+        def run(env=None):
+            import subprocess  # noqa: PLC0415
+            e = {k: v for k, v in os.environ.items() if k != "EO_ALLOW_OPEN_SECRETS"}
+            r = subprocess.run(["bash", "-c", cmd], capture_output=True, text=True, env={**e, **(env or {})})
+            return r.returncode, r.stdout.strip()
+        self.assertEqual(run(), (0, ""))
+        (self.site_login / ".gemini/config").mkdir(parents=True)      # an optional login file, world-readable
+        extra = self.site_login / ".gemini/config/projects"
+        extra.mkdir()
+        (extra / "default-cli-project.json").write_text("{}")
+        (extra / "default-cli-project.json").chmod(0o644)
+        rc, out = run()
+        self.assertEqual(rc, 1)
+        self.assertIn("seat A: login folder", out)
+        self.assertIn("default-cli-project.json", out)
+        self.assertEqual(len(out.splitlines()), 1)
+        self.assertEqual(run({"EO_ALLOW_OPEN_SECRETS": "1"})[0], 0)
+        (extra / "default-cli-project.json").chmod(0o600)
+        self.assertEqual(run()[0], 0)
+        (self.site_login / self.TOKEN).unlink()
+        rc, out = run({"EO_ALLOW_OPEN_SECRETS": "1"})            # a missing required file: refused always
+        self.assertEqual(rc, 1)
+        self.assertIn("has no", out)
+
+    def _bundle(self):
+        tv = view()
+        g = entries.resolve("gemini")
+        ents = {s: g for s in tv.seats}
+        plan = SimpleNamespace(world_env={"DUEL_SEED": "1", "RCB_SEED": "1", "RO_SEAT_CODES": "A=x,B=y",
+                                          "FIRST_PLAYER": "A"},
+                               seat_env={s: entries.seat_env(ents[s], s) for s in tv.seats}, entries=ents,
+                               reservation={}, run_dir=Path("/tmp/x/run-1"), run_id="X/run-1", options={},
+                               brief=None, carry_out=False)
+        adapters = {s: ah.driver_spec(tv, ents[s], s, plan) for s in tv.seats}
+        sifs = {"world": "/i/w.sif", "seat": "/i/s.sif", "driver": "/i/d.sif",
+                **{f"seat:{x}": "/i/s.sif" for x in tv.seats}}
+        return tv, adapters, ap.build(tv, plan, sifs=sifs, entry_kinds={s: "model" for s in tv.seats}, egress={},
+                                      site=site_mod.Site(name="t", scheduler="slurm", workdir="/shared"),
+                                      adapters=adapters)
+
+    def test_apptainer_binds_remote_login_and_checks_on_node(self):
+        tv, adapters, bundle = self._bundle()
+        bind = f"{self.site_login}:{ah.LOGIN_MOUNT}:ro"
+        for s in tv.seats:
+            spec = adapters[s][0]
+            self.assertEqual(spec["kwargs"]["login_dir"], ah.LOGIN_MOUNT)
+            self.assertEqual(spec["login_host_dir"], str(self.site_login))
+            self.assertIn(self.TOKEN, spec["login_check"]["required"])
+        for name, text in bundle.files.items():
+            if name.startswith("steps/"):
+                self.assertEqual(bind in text, name.startswith("steps/driver_"), name)
+        checks = [c for c in bundle.job["prepare"] if "login folder" in c]
+        self.assertEqual(len(checks), len(tv.seats))
+        self.assertTrue(all(str(self.site_login) in c for c in checks))
+
+    def test_default_plans_carry_no_node_check(self):
+        """login_dir alone (the default): no login_check in the driver spec, no check among the job's prepare
+        commands; the driver step binds login_dir as before."""
+        self.write(f'[google]\nmode = "subscription"\nlogin_dir = "{self.site_login}"\n')
+        tv, adapters, bundle = self._bundle()
+        for s in tv.seats:
+            self.assertNotIn("login_check", adapters[s][0])
+            self.assertEqual(adapters[s][0]["login_host_dir"], str(self.site_login))
+        self.assertFalse([c for c in bundle.job["prepare"] if "login folder" in c])
+
+
 if __name__ == "__main__":
     unittest.main()

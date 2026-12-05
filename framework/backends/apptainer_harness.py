@@ -163,9 +163,10 @@ def driver_image(log=print) -> str:
 def driver_spec(task, entry, seat: str, plan) -> tuple[dict, str]:
     """The seat driver's spec on the node: the seat by its exec channel, its files in the driver step's mounts."""
     seats = ms.task_seats(task.path)
-    acct = ms.account_kwargs(entry)                   # the user's account (as on Harbor); a login the harness reads
-    login_host = acct.get("login_dir")                # itself is bound read-only into the driver step at LOGIN_MOUNT
-    if login_host:                                    # (the same path on the node: the user's own login there)
+    remote = ms.remote_login(entry)                   # the login folder the operator placed on the site, if any
+    acct = ms.account_kwargs(entry, remote=remote is not None)   # the user's account (as on Harbor); a login the
+    login_host = acct.get("login_dir")                # harness reads itself is bound read-only into the driver step at
+    if login_host:                                    # LOGIN_MOUNT (login_dir: the same path on the node)
         acct["login_dir"] = LOGIN_MOUNT
     more = {**acct, **dict((plan.options.get("seat_kwargs") or {}).get(seat) or {})}
     if ms.import_path(entry) == ms.STUB_SEAT:         # the re-wake test seat: the reference program the backend
@@ -180,5 +181,7 @@ def driver_spec(task, entry, seat: str, plan) -> tuple[dict, str]:
             "setup_timeout_s": ms.setup_timeout_s(), "session_id": f"{plan.run_id.replace('/', '_')}__seat_{seat}"}
     if login_host and more.get("login_dir") == LOGIN_MOUNT:
         spec["login_host_dir"] = login_host           # apptainer_plan binds it (read-only) into the driver step
+        if remote is not None:                        # remote_login_dir: the node checks it before any seat
+            spec["login_check"] = {"files": list(remote.files), "required": list(remote.required)}   # starts
     brief = ms.plan_brief(plan, task)          # a competition's fixture: the instruction the Runner composed
     return spec, (brief["instruction"][seat] if brief is not None else ms.instruction(task.path, seats.get(seat) or {}))

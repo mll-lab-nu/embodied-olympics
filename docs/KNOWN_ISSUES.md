@@ -96,6 +96,10 @@ These fixes touch files that are copied into every simulator, so making them wou
 - **A `remote:` credential file is placed by path on the submit side.** It is refused inside the site's work
   directory, and inside this checkout when the submit side is this machine. A checkout on a remote submit side is
   not known to the backend, so it is not refused. The file's mode is checked there and on the node.
+- **A subscription login folder on a remote site.** v1.0.1 as released binds a seat's `login_dir` on the node at the
+  path it has on this machine, so a login-folder subscription (Antigravity, Kimi Code) plays on a remote apptainer
+  site only when both see the folder at the same path. The code on the `release/v1.0.1` branch after the tag adds
+  `remote_login_dir`, a copy the operator places on the site (docs/APPTAINER.md, "Model seats").
 - **The series reads its competition record twice.** It reads the record once for the Runner's options and once for
   the hash stored with the series' inputs. If the file is swapped between the two reads, the record a series ran on
   can differ from the one its state names. Keep competition records unchanged while a series runs.
