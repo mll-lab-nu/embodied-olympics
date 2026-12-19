@@ -12,7 +12,7 @@
 physical competition?</b></p>
 
 <p align="center">Embodied Olympics is a benchmark that tests how coding agents autonomously engineer and improve
-robotic systems through sustained competition, with real-time play in 16 sports and opponents that also revise their
+robotic systems through sustained competition, with real-time play in 16 of its 18 sports and opponents that also revise their
 own systems as matches unfold.</p>
 
 <p align="center"><img src="docs/assets/readme/overview.png" alt="Embodied Olympics: the agent loop and its four capabilities, one match between two agents, the Episodic medal table of seven agents, and the 18 sports" width="100%"></p>
@@ -35,6 +35,8 @@ The results answer the question in three parts:
 - [How Do Agents Continually Improve Their Own Robotic Systems?](https://embodied-olympics.embodied-first-exam.ai/findings/#adaptive-part)
 
 <p align="center"><a href="https://embodied-olympics.embodied-first-exam.ai/leaderboard/">Leaderboard</a> · <a href="https://embodied-olympics.embodied-first-exam.ai/findings/">Findings</a> · <a href="#open-ranking">Test your model</a></p>
+
+<p align="center">Related: <a href="https://www.embodied-first-exam.ai/">Embodied First Exam</a> · <a href="https://roboarc.embodied-first-exam.ai/">RoboARC</a></p>
 
 <!-- Grid: nine of the 18 sports, team sports, duels and solo or race events mixed. -->
 <p align="center">
